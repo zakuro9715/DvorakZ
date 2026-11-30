@@ -5,7 +5,6 @@
 package env
 
 import (
-	"fmt"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -186,7 +185,7 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []string) 
 		}
 
 		event := events[index]
-		key := formatKey(event.Key)
+		key := keys.Name(event.Key)
 		length := eventTokenLength(events, index)
 		switch {
 		case length == 2:
@@ -209,33 +208,4 @@ func eventTokenLength(events []keyboard.Event, index int) int {
 		return 2
 	}
 	return 1
-}
-
-func formatKey(key keys.Key) string {
-	if name := keys.Name(key); name != "" {
-		return name
-	}
-	if key.Extended {
-		return fmt.Sprintf("0xE0%02X", key.ScanCode)
-	}
-	switch key.ScanCode {
-	case 0x1D:
-		return "ctrl"
-	case 0x38:
-		return "alt"
-	case 0x2A, 0x36:
-		return "shift"
-	case 0x3A:
-		return "caps"
-	case 0x01:
-		return "esc"
-	case 0x0F:
-		return "tab"
-	case 0x1C:
-		return "enter"
-	case 0x39:
-		return "space"
-	default:
-		return fmt.Sprintf("0x%X", key.ScanCode)
-	}
 }

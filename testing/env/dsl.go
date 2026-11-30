@@ -44,8 +44,5 @@ func parseKey(name string) (keys.Key, bool) {
 		value, err := strconv.ParseUint(name[2:], 16, 16)
 		return keys.Key{ScanCode: uint16(value)}, err == nil
 	}
-	if key, ok := keys.Lookup(name); ok {
-		return key, true
-	}
-	return keys.Key{}, false
+	return keys.Lookup(name)
 }
