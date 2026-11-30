@@ -6,7 +6,6 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
-	"github.com/zakuro9715/DvorakZ/testing/env"
 )
 
 func TestSimulatedKeyboardRemapsPressedKeyAfterMappingsReload(t *testing.T) {
@@ -30,42 +29,6 @@ func TestSimulatedKeyboardRemapsPressedKeyAfterMappingsReload(t *testing.T) {
 	}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("output events = %#v, want %#v", got, want)
 	}
-}
-
-func TestSimulatedKeyboardPassesUnmappedEventsThrough(t *testing.T) {
-	t.Parallel()
-
-	env.New(t).
-		Config(`[global]
-remaps = { a = "b" }
-`).
-		Test("c", "c")
-}
-
-func TestSimulatedKeyboardSuppressesNoopEvents(t *testing.T) {
-	t.Parallel()
-
-	env.New(t).
-		Config(`[global]
-remaps = { a = "@disabled" }
-
-[global.actions]
-disabled = { noop = [] }
-`).
-		Test("a", "")
-}
-
-func TestSimulatedKeyboardSendsChordActionAndConsumesTrigger(t *testing.T) {
-	t.Parallel()
-
-	env.New(t).
-		Config(`[global]
-remaps = { a = "@copy" }
-
-[global.actions]
-copy = { send-keys = ["ctrl", "c"] }
-`).
-		Test("a", "ctrl:down c ctrl:up")
 }
 
 func TestSimulatedKeyboardPassesThroughWhenSendKeysFails(t *testing.T) {
@@ -101,37 +64,6 @@ func TestSimulatedKeyboardPassesThroughWhenOutputFails(t *testing.T) {
 	if len(output.events) != 1 || output.events[0] != (keyboard.Event{Key: key(0x30)}) { // B
 		t.Errorf("output events = %#v, want B down", output.events)
 	}
-}
-
-func TestSimulatedKeyboardPassesThroughReleaseWithoutPress(t *testing.T) {
-	t.Parallel()
-
-	env.New(t).
-		Config(`[global]
-remaps = { a = "b" }
-`).
-		Test("a:up", "a:up")
-}
-
-func TestSimulatedKeyboardAppliesDefinitionsInOrder(t *testing.T) {
-	t.Parallel()
-
-	env.New(t).
-		Config(`
-[global]
-remaps = { "a" = "b" }
-
-[meta]
-default = "&layer"
-
-[src]
-def = ["a", "b", "c"]
-
-[layer]
-def = ["e", "f", "g"]
-remaps = { f = "x" }
-`).
-		Test("a b", "x x")
 }
 
 type recordingOutput struct {

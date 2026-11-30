@@ -1,0 +1,9 @@
+# An unmapped key passes through unchanged.
+[global]
+remaps = { a = "b" }
+
+# Input:
+# c
+
+# Output:
+# c

@@ -1,0 +1,12 @@
+# The trigger is consumed and Ctrl stays pressed while C is tapped.
+[global]
+remaps = { a = "@copy" }
+
+[global.actions]
+copy = { send-keys = ["ctrl", "c"] }
+
+# Input:
+# a
+
+# Output:
+# ctrl:down c ctrl:up
