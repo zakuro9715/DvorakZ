@@ -1,0 +1,12 @@
+# Every trigger press emits the sequence and the matching release is consumed.
+[global]
+remaps = { x = "@emit" }
+
+[global.actions]
+emit = { send-keys = ["a", "b"] }
+
+# Input:
+# x:down c x:down x:up
+
+# Output:
+# a b c a b

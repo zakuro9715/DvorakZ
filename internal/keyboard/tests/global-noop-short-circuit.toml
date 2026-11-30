@@ -1,0 +1,22 @@
+# A global noop consumes the trigger before either layer stage.
+[global]
+remaps = { a = "@block" }
+
+[global.actions]
+block = { noop = [] }
+
+[meta]
+default = "&layer"
+
+[src]
+def = "a b"
+
+[layer]
+def = "x y"
+remaps = { a = "z", x = "w" }
+
+# Input:
+# a b
+
+# Output:
+# y

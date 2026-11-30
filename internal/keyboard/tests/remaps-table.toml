@@ -1,0 +1,9 @@
+# A standard remap table changes only its mapped key.
+[global.remaps]
+a = "b"
+
+# Input:
+# a c
+
+# Output:
+# b c

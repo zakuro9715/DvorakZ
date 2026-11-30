@@ -1,0 +1,24 @@
+# Layer remap actions receive keys transformed by both earlier stages.
+[global.remaps]
+a = "c"
+b = "d"
+
+[meta]
+default = "&layer"
+
+[src]
+def = "c d"
+
+[layer]
+def = "x y"
+remaps = { x = "@block", y = "@emit" }
+
+[layer.actions]
+block = { noop = [] }
+emit = { send-keys = ["e", "f"] }
+
+# Input:
+# a b q
+
+# Output:
+# e f q

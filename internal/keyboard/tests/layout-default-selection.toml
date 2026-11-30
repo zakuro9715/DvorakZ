@@ -1,0 +1,18 @@
+# The quoted default layer takes precedence over another valid layout.
+[meta]
+default = "&base.layout"
+
+[src]
+def = "a b"
+
+[alternate]
+def = "x y"
+
+["base.layout"]
+def = "c d"
+
+# Input:
+# a b
+
+# Output:
+# c d

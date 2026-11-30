@@ -1,0 +1,12 @@
+# Whitespace separates taps and repeated keys retain their order.
+[global]
+remaps = { x = "@emit" }
+
+[global.actions]
+emit = { send-keys = "  a\t a  b " }
+
+# Input:
+# x
+
+# Output:
+# a a b

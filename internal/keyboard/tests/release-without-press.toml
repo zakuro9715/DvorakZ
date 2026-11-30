@@ -1,0 +1,9 @@
+# A release without a matching press passes through with its original key.
+[global]
+remaps = { a = "b" }
+
+# Input:
+# a:up
+
+# Output:
+# a:up

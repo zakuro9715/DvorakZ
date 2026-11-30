@@ -1,0 +1,15 @@
+# Array definitions can exchange punctuation keys.
+[meta]
+default = "&layer"
+
+[src]
+def = ["{,}", "{;}", "'", '\']
+
+[layer]
+def = ["{;}", "{,}", '\', "'"]
+
+# Input:
+# comma semicolon quote backslash
+
+# Output:
+# semicolon comma backslash quote

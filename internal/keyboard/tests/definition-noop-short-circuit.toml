@@ -1,0 +1,19 @@
+# A definition noop consumes repeats and their release while an unmatched release passes through.
+[meta]
+default = "&layer"
+
+[src]
+def = "a"
+
+[layer]
+def = "@block"
+remaps = { a = "x" }
+
+[layer.actions]
+block = { noop = [] }
+
+# Input:
+# a:up a:down a:down b a:up
+
+# Output:
+# a:up b

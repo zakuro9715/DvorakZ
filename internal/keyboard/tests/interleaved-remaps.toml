@@ -1,0 +1,10 @@
+# Two held keys retain their own mappings in either release order.
+[global.remaps]
+a = "x"
+b = "y"
+
+# Input:
+# a:down b:down a:up b:up a:down b:down b:up a:up
+
+# Output:
+# x:down y:down x:up y:up x:down y:down y:up x:up

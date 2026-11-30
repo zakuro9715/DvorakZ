@@ -39,8 +39,9 @@ func TestEscapeHold(t *testing.T) {
 		if stops != 0 {
 			t.Fatal("stopped before the second press reached three seconds")
 		}
-		// A repeat just before the deadline must not extend the hold.
+		// Neither a repeat nor a duplicate initial press extends an active hold.
 		hold.Observe(Event{Key: esc}, true)
+		hold.Observe(Event{Key: esc}, false)
 		time.Sleep(time.Millisecond)
 		synctest.Wait()
 		if stops != 1 {

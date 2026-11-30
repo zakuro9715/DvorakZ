@@ -1,0 +1,10 @@
+# Braced remap keys and values exchange comma and semicolon.
+[global.remaps]
+"{,}" = "{;}"
+"{;}" = "{,}"
+
+# Input:
+# comma semicolon
+
+# Output:
+# semicolon comma

@@ -1,0 +1,13 @@
+# Function, navigation, keypad, Japanese input, and media keys can be remapped.
+[global.remaps]
+f1 = "f2"
+up = "down"
+kp1 = "kp2"
+henkan = "muhenkan"
+volumeup = "volumedown"
+
+# Input:
+# f1 up kp1 henkan volumeup f3 left kp3 kana volumemute
+
+# Output:
+# f2 down kp2 muhenkan volumedown f3 left kp3 kana volumemute

@@ -1,0 +1,9 @@
+# A mapped key stays held across an unrelated tap.
+[global.remaps]
+a = "b"
+
+# Input:
+# a:down c a:up
+
+# Output:
+# b:down c b:up

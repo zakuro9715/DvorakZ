@@ -1,0 +1,9 @@
+# Inline tables merge and the last spelling of A wins.
+[global]
+remaps = [{ a = "b" }, { c = "d" }, { A = "e" }]
+
+# Input:
+# a c
+
+# Output:
+# e d

@@ -1,0 +1,23 @@
+# A definition action emits its exact sequence before the final stage.
+[global.remaps]
+b = "x"
+c = "y"
+
+[meta]
+default = "&layer"
+
+[src]
+def = "a"
+
+[layer]
+def = "@emit"
+remaps = { a = "q", b = "w", c = "z" }
+
+[layer.actions]
+emit = { send-keys = ["b", "c"] }
+
+# Input:
+# a b c
+
+# Output:
+# b c x y

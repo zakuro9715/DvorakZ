@@ -1,0 +1,22 @@
+# Later remap tables override X and preserve independent entries.
+[meta]
+default = "&layer"
+
+[src]
+def = "a"
+
+[layer]
+def = "x"
+
+[[layer.remaps]]
+x = "y"
+q = "w"
+
+[[layer.remaps]]
+x = "z"
+
+# Input:
+# a q
+
+# Output:
+# z w
