@@ -31,7 +31,6 @@ Press physical Esc key 3 seconds to force quit.
 
 ## Development
 
-- go tool lefthook install
 - [golangci-lint](https://golangci-lint.run/docs/welcome/install/local/)
 - lcov (optional)
 
