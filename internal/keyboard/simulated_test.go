@@ -2,6 +2,7 @@ package keyboard_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
@@ -48,6 +49,35 @@ func TestSimulatedKeyboardPassesThroughWhenSendKeysFails(t *testing.T) {
 	}
 }
 
+func TestSendSequenceStopsAtFailedEvent(t *testing.T) {
+	ctrl := key(keys.LeftCtrl)
+	a := key(keys.A)
+	shift := key(keys.LeftShift)
+	sequence := []keys.Key{ctrl, a, shift}
+	events := []keyboard.Event{
+		{Key: ctrl},
+		{Key: a},
+		{Key: a, KeyUp: true},
+		{Key: shift},
+		{Key: shift, KeyUp: true},
+		{Key: ctrl, KeyUp: true},
+	}
+	wantErr := errors.New("send event")
+
+	// Inject a failure at each event and verify that no later event is attempted.
+	for index, name := range []string{"ctrl down", "a down", "a up", "shift down", "shift up", "ctrl up"} {
+		t.Run(name, func(t *testing.T) {
+			output := &recordingOutput{err: wantErr, failAt: index + 1}
+			if err := keyboard.SendSequence(output, sequence); !errors.Is(err, wantErr) {
+				t.Fatalf("SendSequence error = %v, want %v", err, wantErr)
+			}
+			if want := events[:index+1]; !slices.Equal(output.events, want) {
+				t.Errorf("attempted events = %v, want %v", output.events, want)
+			}
+		})
+	}
+}
+
 func TestSimulatedKeyboardPassesThroughWhenOutputFails(t *testing.T) {
 	wantErr := errors.New("send event")
 	output := &recordingOutput{err: wantErr}
@@ -69,6 +99,7 @@ func TestSimulatedKeyboardPassesThroughWhenOutputFails(t *testing.T) {
 type recordingOutput struct {
 	events []keyboard.Event
 	err    error
+	failAt int
 }
 
 func key(scanCode uint16) keys.Key {
@@ -77,5 +108,8 @@ func key(scanCode uint16) keys.Key {
 
 func (output *recordingOutput) Send(event keyboard.Event) error {
 	output.events = append(output.events, event)
+	if output.failAt != 0 && len(output.events) != output.failAt {
+		return nil
+	}
 	return output.err
 }
