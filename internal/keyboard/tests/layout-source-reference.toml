@@ -1,0 +1,16 @@
+# A whitespace-padded source reference preserves the layout before remaps.
+[meta]
+default = "&layer"
+
+[src]
+def = ["a", "b"]
+
+[layer]
+def = " #src "
+remaps = { b = "x" }
+
+# Input:
+# a b c
+
+# Output:
+# a x c

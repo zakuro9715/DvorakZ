@@ -1,0 +1,10 @@
+# The mapped modifier remains held across a mapped tap.
+[global.remaps]
+caps = "ctrl"
+a = "b"
+
+# Input:
+# caps:down a caps:up
+
+# Output:
+# ctrl:down b ctrl:up

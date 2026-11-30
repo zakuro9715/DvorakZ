@@ -1,0 +1,25 @@
+# Multiline definitions accept mixed separators, comments, and a literal comma.
+[meta]
+default = "&layer"
+
+[src]
+def = """
+  # Source row
+  a |	b,
+
+  c
+"""
+
+[layer]
+def = """
+  # Destination row
+  {,} | x,
+
+  y
+"""
+
+# Input:
+# a b c
+
+# Output:
+# comma x y

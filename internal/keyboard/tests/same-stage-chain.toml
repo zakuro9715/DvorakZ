@@ -1,0 +1,19 @@
+# Each mapping stage applies at most one transformation.
+[global]
+remaps = { a = "b", b = "c" }
+
+[meta]
+default = "&layer"
+
+[src]
+def = "b c d"
+
+[layer]
+def = "d e f"
+remaps = { d = "x", x = "y" }
+
+# Input:
+# a b d x
+
+# Output:
+# x e f y

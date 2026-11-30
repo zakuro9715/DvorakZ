@@ -1,0 +1,12 @@
+# An action containing only modifiers releases each in reverse order.
+[global]
+remaps = { x = "@emit" }
+
+[global.actions]
+emit = { send-keys = ["ctrl", "shift", "alt"] }
+
+# Input:
+# x
+
+# Output:
+# ctrl:down shift:down alt:down alt:up shift:up ctrl:up

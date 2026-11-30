@@ -1,0 +1,25 @@
+# Each action reference resolves in its own configuration table.
+[global]
+remaps = { a = "@emit" }
+
+[global.actions]
+emit = { send-keys = "x" }
+
+[meta]
+default = "&layer"
+
+[src]
+def = "b"
+
+[layer]
+def = "@emit"
+remaps = { c = "@emit" }
+
+[layer.actions]
+emit = { send-keys = "y" }
+
+# Input:
+# a b c
+
+# Output:
+# x y y

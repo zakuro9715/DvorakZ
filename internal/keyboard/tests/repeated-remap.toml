@@ -1,0 +1,9 @@
+# Repeat presses keep the mapping, and an extra release passes through.
+[global.remaps]
+a = "b"
+
+# Input:
+# a:down a:down a:up a:up a
+
+# Output:
+# b:down b:down b:up a:up b

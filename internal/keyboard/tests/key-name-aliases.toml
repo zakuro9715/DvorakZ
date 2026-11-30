@@ -1,0 +1,10 @@
+# Configuration and input aliases resolve case-insensitively.
+[global.remaps]
+CapsLock = "Escape"
+Escape = "CapsLock"
+
+# Input:
+# caps ESC
+
+# Output:
+# esc caps
