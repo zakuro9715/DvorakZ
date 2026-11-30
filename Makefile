@@ -24,7 +24,7 @@ test.win.cov:
 	make genhtml
 genhtml:
 	go run ./cmd/tools/gocov2lcov coverage.out lcov.info
-	genhtml lcov.info --o coverage
+	genhtml -q lcov.info --o coverage
 open-cov:
 	open coverage/index.html
 pkgsite:
