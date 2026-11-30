@@ -1,0 +1,9 @@
+# A and B swap places while unmapped keys pass through unchanged.
+[global]
+remaps = { 'a' = 'b', 'b' = 'a' }
+
+# Input:
+# a b c d
+
+# Output:
+# b a c d
