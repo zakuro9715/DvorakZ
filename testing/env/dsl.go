@@ -8,9 +8,15 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
-func parseEvents(t testingT, text string) []keyboard.Event {
+type sourceToken struct {
+	text       string
+	start, end int
+}
+
+func parseEvents(t testingT, text string) ([]keyboard.Event, []sourceToken) {
 	t.Helper()
 	var events []keyboard.Event
+	var tokens []sourceToken
 	for token := range strings.FieldsSeq(stripComments(text)) {
 		name, action, hasAction := strings.Cut(token, ":")
 		if name == "" || (hasAction && action != "down" && action != "up") {
@@ -20,13 +26,20 @@ func parseEvents(t testingT, text string) []keyboard.Event {
 		if !ok {
 			t.Fatalf("unsupported key %q", name)
 		}
+		code := keyboard.Code{Key: key}
+		start := len(events)
 		if !hasAction {
-			events = append(events, keyboard.Event{Key: key}, keyboard.Event{Key: key, KeyUp: true})
-			continue
+			events = append(events, keyboard.Event{Code: code}, keyboard.Event{Code: code, Kind: keyboard.Release})
+		} else {
+			var kind keyboard.OutputKind = keyboard.Press
+			if action == "up" {
+				kind = keyboard.Release
+			}
+			events = append(events, keyboard.Event{Code: code, Kind: kind})
 		}
-		events = append(events, keyboard.Event{Key: key, KeyUp: action == "up"})
+		tokens = append(tokens, sourceToken{token, start, len(events)})
 	}
-	return events
+	return events, tokens
 }
 
 func stripComments(text string) string {

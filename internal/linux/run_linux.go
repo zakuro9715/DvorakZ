@@ -3,6 +3,7 @@
 package linux
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -13,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
+	"github.com/zakuro9715/DvorakZ/internal/config"
 )
 
 type device struct {
@@ -24,7 +25,7 @@ type device struct {
 }
 
 // Run manages Linux keyboards until stop is closed.
-func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debug io.Writer) error {
+func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error {
 	probe, err := openUinput()
 	if err != nil {
 		return fmt.Errorf("open uinput (check device and write permission): %w", err)
@@ -40,13 +41,22 @@ func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debug io.Writer) err
 	var nextScan time.Time
 	for {
 		select {
-		case <-stop:
+		case next, ok := <-updates:
+			if ok {
+				cfg = next
+				for _, d := range devices {
+					d.remap.keyboard.ReplaceConfig(cfg)
+				}
+			} else {
+				updates = nil
+			}
+		case <-ctx.Done():
 			return nil
 		default:
 		}
 		now := time.Now()
 		if !now.Before(nextScan) {
-			reconcile(devices, failures, mappings, debug)
+			reconcile(devices, failures, cfg, debug)
 			nextScan = now.Add(time.Second)
 		}
 		if err := pollDevices(devices, failures); err != nil {
@@ -55,7 +65,7 @@ func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debug io.Writer) err
 	}
 }
 
-func reconcile(devices map[string]*device, failures map[string]string, mappings *keyboard.Mappings, debug io.Writer) {
+func reconcile(devices map[string]*device, failures map[string]string, cfg config.Config, debug io.Writer) {
 	paths, err := filepath.Glob("/dev/input/event*")
 	if err != nil {
 		reportFailure(failures, "/dev/input", err)
@@ -66,7 +76,7 @@ func reconcile(devices map[string]*device, failures map[string]string, mappings 
 		present[path] = true
 		d := devices[path]
 		if d == nil {
-			d, err = openKeyboard(path, mappings)
+			d, err = openKeyboard(path, cfg)
 			if err != nil {
 				reportFailure(failures, path, err)
 				continue
@@ -104,7 +114,7 @@ func reconcile(devices map[string]*device, failures map[string]string, mappings 
 	}
 }
 
-func openKeyboard(path string, mappings *keyboard.Mappings) (*device, error) {
+func openKeyboard(path string, cfg config.Config) (*device, error) {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, err
@@ -119,7 +129,7 @@ func openKeyboard(path string, mappings *keyboard.Mappings) (*device, error) {
 		_ = unix.Close(fd)
 		return nil, fmt.Errorf("create virtual keyboard: %w", err)
 	}
-	return &device{input: fd, output: output, name: name, remap: newRemapper(mappings, func(code uint16, value int32) error {
+	return &device{input: fd, output: output, name: name, remap: newRemapper(cfg, func(code uint16, value int32) error {
 		return writeKey(output, code, value)
 	})}, nil
 }
@@ -239,15 +249,13 @@ func (d *device) process(kind, code uint16, value int32) error {
 		d.dropped = false
 		return d.remap.sync(state)
 	case !d.dropped && kind == evKey:
-		return d.remap.handle(code, value, false)
+		return d.remap.handle(code, value)
 	}
 	return nil
 }
 
 func (d *device) close() {
-	for code := range d.remap.held {
-		_ = writeKey(d.output, code, 0)
-	}
+	_ = d.remap.keyboard.ReleaseAll()
 	_ = unix.Close(d.input)                   // Closing evdev releases its exclusive grab.
 	_ = unix.IoctlSetInt(d.output, 0x5502, 0) // UI_DEV_DESTROY
 	_ = unix.Close(d.output)

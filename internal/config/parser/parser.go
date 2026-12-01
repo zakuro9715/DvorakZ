@@ -16,15 +16,16 @@ func LoadFile(path string) (config.Config, error) {
 	if err != nil {
 		return config.Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
-	return parse(data, path)
+	return ParseFile(path, data)
 }
 
-// Parse decodes TOML and resolves all configured bindings.
+// Parse decodes TOML and validates action references and configured bindings.
 func Parse(data []byte) (config.Config, error) {
-	return parse(data, "")
+	return ParseFile("", data)
 }
 
-func parse(data []byte, path string) (config.Config, error) {
+// ParseFile validates configuration bytes and attaches path to diagnostics.
+func ParseFile(path string, data []byte) (config.Config, error) {
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return config.Config{}, syntaxError(data, path, err)

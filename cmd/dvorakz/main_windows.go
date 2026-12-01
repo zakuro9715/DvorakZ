@@ -3,16 +3,13 @@
 package main
 
 import (
-	"os"
+	"context"
+	"io"
 
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/windows"
 )
 
-func run(mappings *keyboard.Mappings, stop <-chan struct{}, debug bool) error {
-	var debugOutput *os.File
-	if debug {
-		debugOutput = os.Stderr
-	}
-	return windows.Run(mappings, stop, debugOutput)
+func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error {
+	return windows.Run(ctx, cfg, updates, debug)
 }

@@ -5,76 +5,29 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
-
-func TestSimulatedKeyboardRemapsPressedKeyAfterMappingsReload(t *testing.T) {
-	t.Parallel()
-
-	mappings := keyboard.NewMappings(map[keys.Key]keys.Key{key(0x1E): key(0x30)}) // A -> B
-	output := new(recordingOutput)
-	simulated := keyboard.NewSimulatedKeyboard(mappings, output)
-
-	// A pressed key keeps its original destination after the mapping reload.
-	if handled, err := simulated.Handle(keyboard.Event{Key: key(0x1E)}); !handled || err != nil { // A
-		t.Fatalf("handle key down = (%t, %v), want (true, nil)", handled, err)
-	}
-	mappings.Replace(map[keys.Key]keys.Key{key(0x1E): key(0x2E)})                                              // A -> C
-	if handled, err := simulated.Handle(keyboard.Event{Key: key(0x1E), KeyUp: true}); !handled || err != nil { // A
-		t.Fatalf("handle key up = (%t, %v), want (true, nil)", handled, err)
-	}
-
-	if got, want := output.events, []keyboard.Event{
-		{Key: key(0x30)}, {Key: key(0x30), KeyUp: true}, // B
-	}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
-		t.Errorf("output events = %#v, want %#v", got, want)
-	}
-}
 
 func TestSimulatedKeyboardPassesThroughWhenSendKeysFails(t *testing.T) {
 	wantErr := errors.New("send event")
 	output := &recordingOutput{err: wantErr}
 	simulated := keyboard.NewSimulatedKeyboard(
-		keyboard.NewMappingsWithActions(nil, nil, map[keys.Key][]keys.Key{key(0x1E): {key(0x1D)}}), // A triggers Ctrl.
-		output,
+		parseConfig(t, `[global.remaps]
+a="@ctrl"
+[global.actions]
+ctrl={send-keys="ctrl"}`), // A triggers Ctrl.
+		output, keyboard.Intercept,
 	)
 
-	handled, err := simulated.Handle(keyboard.Event{Key: key(0x1E)}) // A
-	if handled || !errors.Is(err, wantErr) {
+	handled, err := simulated.Handle(inputEvent(key(0x1E), false)) // A
+	if handled != keyboard.PassThrough || !errors.Is(err, wantErr) {
 		t.Fatalf("handle action = (%t, %v), want (false, %v)", handled, err, wantErr)
 	}
-	if handled, err := simulated.Handle(keyboard.Event{Key: key(0x1E), KeyUp: true}); handled || err != nil {
+	if handled, err := simulated.Handle(inputEvent(key(0x1E), true)); handled != keyboard.PassThrough || err != nil {
 		t.Fatalf("handle failed action release = (%t, %v), want (false, nil)", handled, err)
-	}
-}
-
-func TestSendSequenceStopsAtFailedEvent(t *testing.T) {
-	ctrl := key(keys.LeftCtrl)
-	a := key(keys.A)
-	shift := key(keys.LeftShift)
-	sequence := []keys.Key{ctrl, a, shift}
-	events := []keyboard.Event{
-		{Key: ctrl},
-		{Key: a},
-		{Key: a, KeyUp: true},
-		{Key: shift},
-		{Key: shift, KeyUp: true},
-		{Key: ctrl, KeyUp: true},
-	}
-	wantErr := errors.New("send event")
-
-	// Inject a failure at each event and verify that no later event is attempted.
-	for index, name := range []string{"ctrl down", "a down", "a up", "shift down", "shift up", "ctrl up"} {
-		t.Run(name, func(t *testing.T) {
-			output := &recordingOutput{err: wantErr, failAt: index + 1}
-			if err := keyboard.SendSequence(output, sequence); !errors.Is(err, wantErr) {
-				t.Fatalf("SendSequence error = %v, want %v", err, wantErr)
-			}
-			if want := events[:index+1]; !slices.Equal(output.events, want) {
-				t.Errorf("attempted events = %v, want %v", output.events, want)
-			}
-		})
 	}
 }
 
@@ -82,16 +35,17 @@ func TestSimulatedKeyboardPassesThroughWhenOutputFails(t *testing.T) {
 	wantErr := errors.New("send event")
 	output := &recordingOutput{err: wantErr}
 	simulated := keyboard.NewSimulatedKeyboard(
-		keyboard.NewMappings(map[keys.Key]keys.Key{key(0x1E): key(0x30)}), // A -> B
-		output,
+		parseConfig(t, `[global.remaps]
+a="b"`), // A -> B
+		output, keyboard.Intercept,
 	)
 
 	// An output failure makes the event unhandled while preserving the error.
-	handled, err := simulated.Handle(keyboard.Event{Key: key(0x1E)}) // A
-	if handled || !errors.Is(err, wantErr) {
+	handled, err := simulated.Handle(inputEvent(key(0x1E), false)) // A
+	if handled != keyboard.PassThrough || !errors.Is(err, wantErr) {
 		t.Fatalf("handle key = (%t, %v), want (false, %v)", handled, err, wantErr)
 	}
-	if len(output.events) != 1 || output.events[0] != (keyboard.Event{Key: key(0x30)}) { // B
+	if len(output.events) != 1 || output.events[0] != (keyboard.Event{Code: keyboard.Code{Key: key(0x30)}}) { // B
 		t.Errorf("output events = %#v, want B down", output.events)
 	}
 }
@@ -112,4 +66,157 @@ func (output *recordingOutput) Send(event keyboard.Event) error {
 		return nil
 	}
 	return output.err
+}
+
+func parseConfig(t *testing.T, text string) config.Config {
+	t.Helper()
+	cfg, err := parser.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func inputEvent(key keys.Key, up bool) keyboard.InputEvent {
+	var kind keyboard.EventKind = keyboard.Press
+	if up {
+		kind = keyboard.Release
+	}
+	return keyboard.InputEvent{Code: keyboard.Code{Key: key}, Key: key, Kind: kind}
+}
+
+func (*recordingOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
+	return keyboard.Code{Key: key}, true
+}
+
+func TestSyncPressedReconcilesDeviceState(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+a = "b"
+c = "@emit"
+[global.actions]
+emit = { send-keys = "d" }`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	a, b, c, d := key(keys.A), key(keys.B), key(keys.C), key(keys.D)
+	first := inputEvent(a, false)
+	action := inputEvent(c, false)
+
+	// Recover a remapped press, then replace it with an action found in the next snapshot.
+	if err := k.SyncPressed([]keyboard.InputKey{first.InputKey}); err != nil {
+		t.Fatal(err)
+	}
+	if !k.IsPressed(first.Code) || !k.IsRemapped(first.Code) {
+		t.Fatal("recovered press is missing its remapping")
+	}
+	if err := k.SyncPressed([]keyboard.InputKey{action.InputKey}); err != nil {
+		t.Fatal(err)
+	}
+	bCode := keyboard.Code{Key: b}
+	dCode := keyboard.Code{Key: d}
+	want := []keyboard.Event{{Code: bCode}, {Code: bCode, Kind: keyboard.Release}, {Code: dCode}, {Code: dCode, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want[:2]) || k.IsPressed(first.Code) || !k.IsRemapped(action.Code) {
+		t.Fatalf("unexpected state after recovery: %v", out.events)
+	}
+
+	// The recovered action runs only when a real repeat arrives.
+	action.Kind = keyboard.Repeat
+	if handled, err := k.Handle(action); handled != keyboard.Consume || err != nil {
+		t.Fatalf("repeat = (%t, %v)", handled, err)
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestSyncPressedCanRetryFailedTransitions(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+a = "b"`)
+	failure := errors.New("output unavailable")
+	input := inputEvent(key(keys.A), false)
+
+	// A failed press leaves no held key, so the same snapshot can be retried.
+	out := &recordingOutput{err: failure, failAt: 1}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	snapshot := []keyboard.InputKey{input.InputKey}
+	if err := k.SyncPressed(snapshot); !errors.Is(err, failure) || k.IsPressed(input.Code) {
+		t.Fatalf("failed press left unexpected state: %v", err)
+	}
+	if err := k.SyncPressed(snapshot); err != nil {
+		t.Fatal(err)
+	}
+
+	// A failed release keeps the original press until the next snapshot succeeds.
+	out.failAt = 3
+	if err := k.SyncPressed(nil); !errors.Is(err, failure) || !k.IsPressed(input.Code) {
+		t.Fatalf("failed release did not retain the press: %v", err)
+	}
+	if err := k.SyncPressed(nil); err != nil || k.IsPressed(input.Code) {
+		t.Fatalf("release retry retained the press: %v", err)
+	}
+	b := keyboard.Code{Key: key(keys.B)}
+	want := []keyboard.Event{{Code: b}, {Code: b}, {Code: b, Kind: keyboard.Release}, {Code: b, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("attempted events = %v, want %v", out.events, want)
+	}
+}
+
+func TestTapAndRepeat(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+a = "b"`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a := inputEvent(key(keys.A), false)
+	c := inputEvent(key(keys.C), false)
+	steps := []struct {
+		input keyboard.InputKey
+		kind  keyboard.EventKind
+		want  bool
+	}{
+		{a.InputKey, keyboard.Repeat, false}, // No matching press.
+		{a.InputKey, keyboard.Tap, true},
+		{a.InputKey, keyboard.Press, true},
+		{a.InputKey, keyboard.Press, true}, // Duplicate press emits nothing.
+		{a.InputKey, keyboard.Repeat, true},
+		{a.InputKey, keyboard.Release, true},
+		{c.InputKey, keyboard.Press, false},
+		{c.InputKey, keyboard.Repeat, false}, // The original repeat passes through.
+		{c.InputKey, keyboard.Release, false},
+	}
+	for _, step := range steps {
+		event := keyboard.InputEvent{InputKey: step.input, Kind: step.kind}
+		if handled, err := k.Handle(event); bool(handled) != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", event, handled, err, step.want)
+		}
+	}
+	b := keyboard.Code{Key: key(keys.B)}
+	want := []keyboard.Event{
+		{Code: b},
+		{Code: b, Kind: keyboard.Release},
+		{Code: b},
+		{Code: b, Kind: keyboard.Repeat},
+		{Code: b, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) || k.IsPressed(a.Code) || k.IsOutputHeld(b) {
+		t.Errorf("unexpected output or held state: %v, want %v", out.events, want)
+	}
+}
+
+func TestTapWhilePhysicalKeyIsHeld(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+a = "b"`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	event := inputEvent(key(keys.A), false)
+	// A tap on the same physical code must leave the original B press held.
+	for _, kind := range []keyboard.EventKind{keyboard.Press, keyboard.Tap, keyboard.Repeat, keyboard.Release} {
+		event.Kind = kind
+		if disposition, err := k.Handle(event); disposition != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%v, %v)", kind, disposition, err)
+		}
+	}
+	b := keyboard.Code{Key: key(keys.B)}
+	want := []keyboard.Event{{Code: b}, {Code: b, Kind: keyboard.Repeat}, {Code: b, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Fatalf("events = %v, want %v", out.events, want)
+	}
 }

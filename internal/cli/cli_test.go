@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
@@ -23,16 +24,16 @@ func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err := Run(ctx, []string{"dvorakz", "--config", configPath, "--debug"}, func(mappings *keyboard.Mappings, stop <-chan struct{}, debug bool) error {
-		if !debug {
+	err := Run(ctx, []string{"dvorakz", "--config", configPath, "--debug"}, func(ctx context.Context, cfg config.Config, _ <-chan config.Config, debug io.Writer) error {
+		if debug != os.Stderr {
 			t.Error("debug = false, want true")
 		}
-		if got := len(mappings.Load()); got != 1 {
-			t.Errorf("len(mappings.Load()) = %d, want 1", got)
+		if got := len(cfg.Global); got != 1 {
+			t.Errorf("len(cfg.Global) = %d, want 1", got)
 		}
 		cancel()
 		select {
-		case <-stop:
+		case <-ctx.Done():
 		case <-time.After(time.Second):
 			t.Fatal("stop channel was not closed after context cancellation")
 		}
@@ -49,7 +50,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := loadConfig(configPath, "config.toml")
+	_, err := parseConfig(configPath, "config.toml", []byte("[global]\nunknown = true\n"))
 	validation, ok := errors.AsType[*parser.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -91,33 +92,67 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 
 func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	mappings := keyboard.NewMappings(nil)
-	input, _ := keys.Lookup("a")
+	initial := []byte("[global.remaps]\na='a'")
+	ticks := make(chan time.Time)
+	updates := make(chan config.Config, 2)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); watchConfig(ctx, path, "", initial, updates, ticks, nil) }()
+	defer func() { cancel(); <-done }()
+	stamp := time.Now().Add(-time.Hour)
 	write := func(destination string) {
 		t.Helper()
-		data := fmt.Sprintf("[global.remaps]\na = %q\n", destination)
-		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		if err := os.WriteFile(path, fmt.Appendf(nil, "[global.remaps]\na='%s'", destination), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Load a valid mapping, then verify a failed reload keeps it active.
+	tick := func() {
+		t.Helper()
+		select {
+		case ticks <- time.Now():
+		case <-time.After(time.Second):
+			t.Fatal("watcher stopped")
+		}
+	}
+	expect := func(name string) {
+		t.Helper()
+		select {
+		case cfg := <-updates:
+			a, _ := keys.Lookup("a")
+			want, _ := keys.Lookup(name)
+			if cfg.Global[a].Destination != want {
+				t.Fatalf("unexpected configuration: %v", cfg)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing configuration update")
+		}
+	}
+	// The first poll sees an edit made since the initial load.
 	write("b")
-	if err := reloadConfig(path, "", mappings); err != nil {
-		t.Fatal(err)
+	tick()
+	expect("b")
+	write("c")
+	tick()
+	expect("c")
+	write("invalid")
+	tick()
+	tick()
+	select {
+	case <-updates:
+		t.Fatal("invalid update published")
+	default:
 	}
-	write("invalid-key")
-	if err := reloadConfig(path, "", mappings); err == nil {
-		t.Fatal("reload succeeded with an invalid key")
-	}
-	want, _ := keys.Lookup("b")
-	if got, ok := mappings.Resolve(input); !ok || got.Destination != want {
-		t.Fatalf("mapping after failed reload = %#v, want b", got)
-	}
+	write("d")
+	tick()
+	expect("d")
 }
 
 func TestFormatErrorPreservesReadErrorAndPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.toml")
-	_, err := loadConfig(path, "config.toml")
+	_, err := readConfig(path)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("loadConfig() = %v, want missing file error", err)
 	}
@@ -131,7 +166,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadConfig(path, "config.toml")
+	_, err := parseConfig(path, "config.toml", []byte("[global]\nremaps = ]\n"))
 	syntax, ok := errors.AsType[*parser.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)

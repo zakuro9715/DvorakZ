@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,11 +18,10 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 )
 
 // Runner starts the platform-specific remapping backend.
-type Runner func(mappings *keyboard.Mappings, stop <-chan struct{}, debug bool) error
+type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error
 
 // Run parses command-line arguments and runs the remapper.
 func Run(ctx context.Context, args []string, runner Runner) error {
@@ -57,95 +58,91 @@ func run(ctx context.Context, configPath string, debug bool, runner Runner) erro
 	if err != nil {
 		return err
 	}
-	loaded, err := loadConfig(configPath, displayPath)
+	data, err := readConfig(configPath)
 	if err != nil {
 		return err
 	}
-	mappings := keyboard.NewMappingsFromConfig(loaded)
-	if debug {
-		fmt.Fprintf(os.Stderr, "dvorakz: debug: loaded config from %s\n", configPath)
+	loaded, err := parseConfig(configPath, displayPath, data)
+	if err != nil {
+		return err
 	}
-
-	stop := make(chan struct{})
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(signals)
-	runContext, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go func() {
-		select {
-		case <-runContext.Done():
-		case <-signals:
+	updates := make(chan config.Config)
+	var log io.Writer
+	if debug {
+		log = os.Stderr
+		if _, err := fmt.Fprintf(log, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
+			return fmt.Errorf("write debug log: %w", err)
 		}
-		close(stop)
+	}
+	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ticker := time.NewTicker(time.Second)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer close(updates)
+		watchConfig(ctx, configPath, displayPath, data, updates, ticker.C, log)
 	}()
-
-	go watchConfig(configPath, displayPath, mappings, stop, debug)
-
+	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
 	fmt.Printf("DvorakZ remapping configured keys; press Ctrl+C to stop.\n")
-	return runner(mappings, stop, debug)
+	return runner(ctx, loaded, updates, log)
 }
 
-type configFileState struct {
-	size    int64
-	modTime time.Time
-}
-
-func watchConfig(path, displayPath string, mappings *keyboard.Mappings, stop <-chan struct{}, debug bool) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-
-	info, err := os.Stat(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "dvorakz: watch config %q: %v\n", path, err)
-		return
-	}
-	previous := configFileState{size: info.Size(), modTime: info.ModTime()}
+func watchConfig(ctx context.Context, path, displayPath string, previous []byte, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
 	lastFailure := ""
-
 	for {
 		select {
-		case <-stop:
+		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			info, err := os.Stat(path)
-			if err != nil {
-				if message := err.Error(); message != lastFailure {
-					fmt.Fprintf(os.Stderr, "dvorakz: reload config %q: %v\n", path, err)
-					lastFailure = message
-				}
-				continue
-			}
+		case <-ticks:
+		}
+		data, err := readConfig(path)
+		if err != nil {
+			reportReloadFailure(path, err, &lastFailure)
+			continue
+		}
+		if bytes.Equal(previous, data) {
 			lastFailure = ""
-			current := configFileState{size: info.Size(), modTime: info.ModTime()}
-			if current == previous {
-				continue
-			}
-			previous = current
-
-			if err := reloadConfig(path, displayPath, mappings); err != nil {
-				fmt.Fprintln(os.Stderr, formatReloadError(path, err, colorOutput(os.Stderr)))
-				continue
-			}
-			if debug {
-				fmt.Fprintf(os.Stderr, "dvorakz: debug: reloaded config from %s\n", path)
+			continue
+		}
+		previous = data
+		cfg, err := parseConfig(path, displayPath, data)
+		if err != nil {
+			reportReloadFailure(path, err, &lastFailure)
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case updates <- cfg:
+		}
+		lastFailure = ""
+		if log != nil {
+			if _, err := fmt.Fprintf(log, "dvorakz: debug: reloaded config from %s\n", path); err != nil {
+				fmt.Fprintln(os.Stderr, "dvorakz: debug:", err)
+				return
 			}
 		}
 	}
 }
 
-func reloadConfig(path, displayPath string, mappings *keyboard.Mappings) error {
-	loaded, err := loadConfig(path, displayPath)
-	if err != nil {
-		return err
+func reportReloadFailure(path string, err error, lastFailure *string) {
+	if msg := err.Error(); msg != *lastFailure {
+		fmt.Fprintln(os.Stderr, formatReloadError(path, err, colorOutput(os.Stderr)))
+		*lastFailure = msg
 	}
-	mappings.ReplaceConfig(loaded)
-	return nil
 }
 
-func loadConfig(path, displayPath string) (config.Config, error) {
-	loaded, err := parser.LoadFile(path)
+func readConfig(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read config %q: %w", path, err)
+	}
+	return data, nil
+}
+
+func parseConfig(path, displayPath string, data []byte) (config.Config, error) {
+	loaded, err := parser.ParseFile(path, data)
 	if err != nil && displayPath != "" {
 		return loaded, &configDisplayError{error: err, path: displayPath}
 	}

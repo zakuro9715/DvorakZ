@@ -3,6 +3,7 @@
 package macos
 
 import (
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -34,121 +35,50 @@ var names = map[int]string{
 	mediaBase + 19: "medianext", mediaBase + 20: "mediaprev",
 }
 
-type binding struct {
-	code     int
-	mapped   bool
-	sequence []keys.Key
-}
-
 type remapper struct {
-	mappings     *keyboard.Mappings
+	keyboard     *keyboard.SimulatedKeyboard
 	destinations map[keys.Key]int
-	active       map[int]binding
-	held         map[int]int
-	emit         func(code int, up, repeat bool)
+	emit         func(code int, up, repeat bool) error
 }
 
-func newRemapper(mappings *keyboard.Mappings, emit func(int, bool, bool)) *remapper {
+func newRemapper(cfg config.Config, emit func(int, bool, bool) error) *remapper {
 	destinations := make(map[keys.Key]int)
 	for code, name := range names {
 		if key, ok := keys.Lookup(name); ok && code != mediaBase+19 && code != mediaBase+20 {
 			destinations[key] = code
 		}
 	}
-	return &remapper{mappings, destinations, make(map[int]binding), make(map[int]int), emit}
+	r := &remapper{destinations: destinations, emit: emit}
+	r.keyboard = keyboard.NewSimulatedKeyboard(cfg, r, keyboard.Intercept)
+	return r
 }
 
-func (r *remapper) resolve(code int) binding {
-	key, known := keys.Lookup(names[code])
-	if !known {
-		return binding{code: code}
-	}
-	mapping, ok := r.mappings.Resolve(key)
-	if !ok {
-		return binding{code: code}
-	}
-	if mapping.Noop {
-		return binding{code: -1, mapped: true}
-	}
-	if len(mapping.SendKeys) != 0 {
-		for _, key := range mapping.SendKeys {
-			if _, ok := r.destinations[key]; !ok {
-				return binding{code: code}
-			}
-		}
-		return binding{code: -1, mapped: true, sequence: mapping.SendKeys}
-	}
-	if destination, ok := r.destinations[mapping.Destination]; ok && destination != code {
-		return binding{code: destination, mapped: true}
-	}
-	return binding{code: code}
-}
-
-func (r *remapper) change(code int, up, repeat, mapped bool) bool {
-	if repeat {
-		if mapped {
-			r.emit(code, false, true)
-		}
-		return mapped
-	}
-	before := r.held[code]
-	if up {
-		if before > 1 {
-			r.held[code]--
-			return true
-		}
-		delete(r.held, code)
-	} else {
-		r.held[code]++
-		if before > 0 {
-			return true
-		}
-	}
-	if mapped {
-		r.emit(code, up, false)
-	}
-	return mapped
+func (r *remapper) Resolve(key keys.Key) (keyboard.Code, bool) {
+	code, ok := r.destinations[key]
+	return keyboard.Code{Native: code}, ok
 }
 
 func (r *remapper) Send(event keyboard.Event) error {
-	r.change(r.destinations[event.Key], event.KeyUp, false, true)
-	return nil
+	return r.emit(event.Code.Native, event.Kind == keyboard.Release, event.Kind == keyboard.Repeat)
+}
+
+func (r *remapper) input(code int, kind keyboard.EventKind) bool {
+	key, _ := keys.Lookup(names[code])
+	handled, _ := r.keyboard.Handle(keyboard.InputEvent{Code: keyboard.Code{Native: code}, Key: key, Kind: kind})
+	return handled == keyboard.Consume
 }
 
 func (r *remapper) handle(code int, up, repeat bool) bool {
-	b, active := r.active[code]
-	switch {
-	case up:
-		if !active {
-			return false
-		}
-		delete(r.active, code)
-	case !active:
-		if repeat {
-			return false
-		}
-		b = r.resolve(code)
-		r.active[code] = b
-	case !repeat:
-		return b.mapped
+	var kind keyboard.EventKind = keyboard.Press
+	if up {
+		kind = keyboard.Release
+	} else if repeat {
+		kind = keyboard.Repeat
 	}
-	if b.code >= 0 {
-		return r.change(b.code, up, repeat, b.mapped)
-	}
-	if !up {
-		_ = keyboard.SendSequence(r, b.sequence)
-	}
-	return true
+	return r.input(code, kind)
 }
 
-func (r *remapper) release() {
-	for code, b := range r.active {
-		if b.mapped && b.code >= 0 {
-			r.change(b.code, true, false, true)
-		}
-		delete(r.active, code)
-	}
-}
+func (r *remapper) release() { _ = r.keyboard.ReleaseAll() }
 
 const capsFlag = 1 << 16
 
@@ -184,10 +114,10 @@ func (r *remapper) outputFlags(flags uint64, suppressCaps, caps bool) uint64 {
 	}
 	flags &^= physicalGroups
 	for _, mod := range modifiers {
-		if b := r.active[mod.code]; b.mapped {
+		if r.keyboard.IsRemapped(keyboard.Code{Native: mod.code}) {
 			flags &^= mod.side
 		}
-		if r.held[mod.code] != 0 {
+		if r.keyboard.IsOutputHeld(keyboard.Code{Native: mod.code}) {
 			flags |= mod.side
 		}
 	}

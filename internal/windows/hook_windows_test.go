@@ -4,6 +4,7 @@ package windows
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"strings"
 	"syscall"
@@ -11,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -36,16 +38,16 @@ func TestSend(t *testing.T) {
 		want  keyboardInput
 		sent  uintptr
 	}{
-		{"scan press", keyboard.Event{Key: keys.Key{ScanCode: keys.A}}, keyboardInput{ScanCode: keys.A, Flags: keyeventfScancode}, 1},
+		{"scan press", keyboard.Event{Code: keyboard.Code{Key: keys.Key{ScanCode: keys.A}}}, keyboardInput{ScanCode: keys.A, Flags: keyeventfScancode}, 1},
 		{
 			"extended release",
-			keyboard.Event{Key: keys.Key{ScanCode: keys.ArrowRight, Extended: true}, KeyUp: true},
+			keyboard.Event{Code: keyboard.Code{Key: keys.Key{ScanCode: keys.ArrowRight, Extended: true}}, Kind: keyboard.Release},
 			keyboardInput{ScanCode: keys.ArrowRight, Flags: keyeventfScancode | keyeventfExtendedKey | keyeventfKeyUp},
 			1,
 		},
 		{
 			"virtual key failure",
-			keyboard.Event{Key: keys.Key{VirtualKeyCode: vkA, ScanCode: keys.B, Extended: true}, KeyUp: true},
+			keyboard.Event{Code: keyboard.Code{Key: keys.Key{VirtualKeyCode: vkA, ScanCode: keys.B, Extended: true}}, Kind: keyboard.Release},
 			keyboardInput{VirtualKey: vkA, Flags: keyeventfKeyUp},
 			0,
 		},
@@ -87,15 +89,18 @@ func testRunScenario(t *testing.T, scenario string) {
 	t.Helper()
 	var log bytes.Buffer
 	var debug io.Writer = &log
-	var stop chan struct{}
+	ctx := context.Background()
 	switch scenario {
 	case "quit without stop channel":
 		debug = nil
 	case "preclosed stop with events":
-		stop = make(chan struct{})
-		close(stop)
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		cancel()
 	default:
-		stop = make(chan struct{})
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
 	}
 
 	var callback uintptr
@@ -108,7 +113,7 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 	stubProcedure(t, &procSetWindowsHookExW, func(kind, address, module, thread uintptr) uintptr {
 		installs++
-		if kind != whKeyboardLL || address == 0 || module != 0 || thread != 0 || (stop != nil && peeks != 1) {
+		if kind != whKeyboardLL || address == 0 || module != 0 || thread != 0 || (ctx.Done() != nil && peeks != 1) {
 			t.Error("unexpected hook registration arguments or missing message queue")
 		}
 		callback = address
@@ -133,9 +138,9 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 
 	arrow := keys.Key{ScanCode: keys.ArrowRight, Extended: true}
-	mappings := keyboard.NewMappings(map[keys.Key]keys.Key{
-		arrow: {ScanCode: keys.B}, {ScanCode: keys.C}: {ScanCode: keys.D},
-	})
+	cfg := config.Config{Global: config.Bindings{
+		arrow: {Kind: config.RemapKey, Destination: keys.Key{ScanCode: keys.B}}, {ScanCode: keys.C}: {Kind: config.RemapKey, Destination: keys.Key{ScanCode: keys.D}},
+	}}
 	events := stubHookEvents(t)
 	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
 		reads++
@@ -156,7 +161,7 @@ func testRunScenario(t *testing.T, scenario string) {
 		return 0
 	})
 
-	err := Run(mappings, stop, debug)
+	err := Run(ctx, cfg, nil, debug)
 	wantReads, wantUninstalls, wantError := 1, 1, ""
 	switch scenario {
 	case "install failure":

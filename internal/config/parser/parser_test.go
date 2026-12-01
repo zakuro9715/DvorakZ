@@ -2,6 +2,7 @@ package parser
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -82,9 +83,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Global[key("x")]; got.Kind != config.NoopAction {
-		t.Fatalf("binding = %#v, want noop", got)
-	}
+	assertNoopReference(t, loaded.Global[key("x")], loaded.GlobalActions)
 }
 
 func TestParseKeepsBindingStagesSeparate(t *testing.T) {
@@ -134,9 +133,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Layers["base"].Remaps[key("z")]; got.Kind != config.NoopAction {
-		t.Fatalf("binding = %#v, want noop", got)
-	}
+	assertNoopReference(t, loaded.Layers["base"].Remaps[key("z")], loaded.Layers["base"].Actions)
 }
 
 func TestParseNonDefaultLayerRemapsAreValidated(t *testing.T) {
@@ -182,9 +179,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Global[key("caps")]; got.Kind != config.NoopAction {
-		t.Fatalf("binding = %#v, want noop", got)
-	}
+	assertNoopReference(t, loaded.Global[key("caps")], loaded.GlobalActions)
 }
 
 func TestParseSendKeysActionReferencesSupportStringAndArray(t *testing.T) {
@@ -199,8 +194,8 @@ paste = { send-keys = "ctrl v" }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertSequence(t, loaded.Global[key("x")], "ctrl", "c")
-	assertSequence(t, loaded.Global[key("y")], "ctrl", "v")
+	assertSequence(t, loaded.GlobalActions[loaded.Global[key("x")].ActionName], "ctrl", "c")
+	assertSequence(t, loaded.GlobalActions[loaded.Global[key("y")].ActionName], "ctrl", "v")
 }
 
 func TestParseRejectsInvalidSendKeysAction(t *testing.T) {
@@ -252,9 +247,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Layers["base"].Definition[key("a")]; got.Kind != config.NoopAction {
-		t.Fatalf("binding = %#v, want noop", got)
-	}
+	assertNoopReference(t, loaded.Layers["base"].Definition[key("a")], loaded.Layers["base"].Actions)
 }
 
 func TestParseLayerSendKeysActionReference(t *testing.T) {
@@ -274,7 +267,7 @@ copy = { send-keys = "ctrl c" }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertSequence(t, loaded.Layers["base"].Definition[key("a")], "ctrl", "c")
+	assertSequence(t, loaded.Layers["base"].Actions[loaded.Layers["base"].Definition[key("a")].ActionName], "ctrl", "c")
 }
 
 func TestParseRejectsUnknownAction(t *testing.T) {
@@ -574,7 +567,17 @@ func assertDestination(t *testing.T, bindings config.Bindings, from, to string) 
 	}
 }
 
-func assertSequence(t *testing.T, binding config.Binding, names ...string) {
+func assertNoopReference(t *testing.T, binding config.Binding, actions config.Actions) {
+	t.Helper()
+	if binding.Kind != config.ActionReference || binding.ActionName != "disable" {
+		t.Fatalf("binding = %#v, want @disable", binding)
+	}
+	if got := actions[binding.ActionName]; got.Kind != config.NoopAction {
+		t.Fatalf("action = %#v, want noop", got)
+	}
+}
+
+func assertSequence(t *testing.T, binding config.Action, names ...string) {
 	t.Helper()
 	want := make([]keys.Key, len(names))
 	for i, name := range names {
@@ -684,4 +687,199 @@ func validationIssues(err error) ([]*FieldError, bool) {
 		issues = append(issues, field)
 	}
 	return issues, true
+}
+
+func TestParseRetainsActionScopes(t *testing.T) {
+	cfg, err := Parse([]byte(`[global.actions]
+emit = { send-keys = "a" }
+shared = { noop = [] }
+[meta]
+default = "&base"
+[src]
+def = "x y"
+[base]
+def = "@emit @shared"
+[base.actions]
+emit = { send-keys = "b" }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	layer := cfg.Layers["base"]
+	assertSequence(t, cfg.GlobalActions["emit"], "a")
+	assertSequence(t, layer.Actions["emit"], "b")
+	if _, ok := layer.Actions["shared"]; ok {
+		t.Fatal("global action copied into layer")
+	}
+	for source, name := range map[string]string{"x": "emit", "y": "shared"} {
+		if got := layer.Definition[key(source)]; got != (config.Binding{Kind: config.ActionReference, ActionName: name}) {
+			t.Errorf("binding for %s = %#v, want @%s", source, got, name)
+		}
+	}
+}
+
+func TestLoadFileReadsAndParsesConfiguration(t *testing.T) {
+	path := t.TempDir() + "/config.toml"
+	data := []byte("[global.remaps]\na = 'b'\n")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := LoadFile(path)
+	if err != nil {
+		t.Fatalf("LoadFile() error = %v", err)
+	}
+	assertDestination(t, loaded.Global, "a", "b")
+}
+
+func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "action is not a table",
+			body: `bad = "invalid"`,
+			want: `action "bad" must contain exactly one action`,
+		},
+		{
+			name: "multiple actions",
+			body: `bad = { noop = [], send-keys = "a" }`,
+			want: `action "bad" must contain exactly one action`,
+		},
+		{
+			name: "noop arguments",
+			body: `bad = { noop = [1] }`,
+			want: "noop action does not accept arguments",
+		},
+		{
+			name: "unsupported action",
+			body: `bad = { unsupported = [] }`,
+			want: `unsupported action in "bad"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte("[global.actions]\n" + test.body + "\n[global.remaps]\nx = '@bad'\n"))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseRejectsNonStringSendKeysArgument(t *testing.T) {
+	_, err := Parse([]byte(`[global.actions]
+	copy = { send-keys = ["ctrl", 1] }
+	[global.remaps]
+	x = "@copy"
+	`))
+	if err == nil || !hasErrorMessage(err, "send-keys argument at position 1 must be a string") {
+		t.Fatalf("Parse() error = %v, want non-string send-keys argument error", err)
+	}
+}
+
+func TestParseRejectsInvalidDefinitionValues(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "empty source definition",
+			data: "[meta]\ndefault = '&base'\n[src]\ndef = []\n[base]\ndef = ['a']\n",
+			want: "src.def must contain at least one key",
+		},
+		{
+			name: "non-string source definition",
+			data: "[meta]\ndefault = '&base'\n[src]\ndef = 1\n[base]\ndef = ['a']\n",
+			want: "src.def must be a string or string array",
+		},
+		{
+			name: "non-string array item",
+			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a', 1]\n[base]\ndef = ['a', 'b']\n",
+			want: "src.def[1] must be a string",
+		},
+		{
+			name: "missing layer definition",
+			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n",
+			want: "[base].def is required",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "global is not a table",
+			data: "global = []\n",
+			want: "[global] must be a TOML table",
+		},
+		{
+			name: "meta is not a table",
+			data: "meta = []\n[src]\ndef = ['a']\n",
+			want: "[meta] must be a TOML table",
+		},
+		{
+			name: "invalid remap entry",
+			data: "[global]\nremaps = [1]\n",
+			want: "global.remaps[0] must be a TOML table",
+		},
+		{
+			name: "boolean destination",
+			data: "[global.remaps]\na = true\n",
+			want: "invalid remap destination: expected string, got boolean",
+		},
+		{
+			name: "array destination",
+			data: "[global.remaps]\na = []\n",
+			want: "invalid remap destination: expected string, got array",
+		},
+		{
+			name: "table destination",
+			data: "[global.remaps]\na = {}\n",
+			want: "invalid remap destination: expected string, got table",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseResolvesEscapedDefinitionKey(t *testing.T) {
+	loaded, err := Parse([]byte(`[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = "\u0061"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	assertDestination(t, loaded.Layers["base"].Definition, "a", "a")
+}
+
+func TestValidationErrorWithoutIssuesHasDefaultSummary(t *testing.T) {
+	if got := (&ValidationError{}).Error(); got != "invalid configuration" {
+		t.Errorf("Error() = %q, want default summary", got)
+	}
 }

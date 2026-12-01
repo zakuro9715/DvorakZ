@@ -2,6 +2,7 @@ package configtests
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/internal/cli"
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
+	"github.com/zakuro9715/DvorakZ/internal/config"
 )
 
 func TestConfigErrors(t *testing.T) {
@@ -29,7 +30,7 @@ func TestConfigErrors(t *testing.T) {
 			}
 			t.Chdir(dir)
 
-			err := cli.Run(context.Background(), []string{"dvorakz", "--config", path}, func(*keyboard.Mappings, <-chan struct{}, bool) error {
+			err := cli.Run(context.Background(), []string{"dvorakz", "--config", path}, func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
 				t.Fatal("runner called for invalid configuration")
 				return nil
 			})
