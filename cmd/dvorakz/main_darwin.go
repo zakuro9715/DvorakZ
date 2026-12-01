@@ -3,17 +3,13 @@
 package main
 
 import (
+	"context"
 	"io"
-	"os"
 
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/macos"
 )
 
-func run(mappings *keyboard.Mappings, stop <-chan struct{}, debug bool) error {
-	var output io.Writer
-	if debug {
-		output = os.Stderr
-	}
-	return macos.Run(mappings, stop, output)
+func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error {
+	return macos.Run(ctx, cfg, updates, debug)
 }

@@ -1,158 +1,146 @@
 package keyboard
 
 import (
-	"slices"
+	"sync/atomic"
 
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/internal/config"
 )
 
-// Event is an OS-independent scan code event.
-type Event struct {
-	Key   keys.Key
-	KeyUp bool
-}
-
-// Output emits simulated key events.
-type Output interface {
-	Send(Event) error
-}
-
-// SimulatedKeyboard remaps key events and emits simulated replacements.
+// SimulatedKeyboard owns input and output state. Serialize event operations;
+// ReplaceConfig may run concurrently with them.
 type SimulatedKeyboard struct {
-	mappings *Mappings
-	output   Output
-	pressed  map[keys.Key]Mapping
+	config  atomic.Pointer[snapshot]
+	output  Output
+	mode    Mode
+	pressed map[Code]*keyPress
+	held    map[Code]int
+	emitted map[Code]bool
 }
 
-// NewSimulatedKeyboard creates a simulated keyboard backed by mappings.
-func NewSimulatedKeyboard(mappings *Mappings, output Output) *SimulatedKeyboard {
-	return &SimulatedKeyboard{
-		mappings: mappings,
-		output:   output,
-		pressed:  make(map[keys.Key]Mapping),
-	}
+// NewSimulatedKeyboard creates an engine. Use Forward when the output must
+// receive original keys as well as replacements, as with a virtual device.
+func NewSimulatedKeyboard(cfg config.Config, output Output, mode Mode) *SimulatedKeyboard {
+	k := &SimulatedKeyboard{output: output, mode: mode, pressed: make(map[Code]*keyPress), held: make(map[Code]int), emitted: make(map[Code]bool)}
+	k.ReplaceConfig(cfg)
+	return k
 }
 
-// Handle remaps event and sends it to the output.
-//
-// It returns false when the event is not mapped or the output rejects it, so
-// callers can pass the original event through to the operating system.
-func (k *SimulatedKeyboard) Handle(event Event) (bool, error) {
-	mapping, ok := k.mapping(event)
-	if !ok {
+// IsPressed reports whether a physical key is down.
+func (k *SimulatedKeyboard) IsPressed(code Code) bool { _, ok := k.pressed[code]; return ok }
+
+// IsRemapped reports whether a physical key's original event is replaced.
+func (k *SimulatedKeyboard) IsRemapped(code Code) bool {
+	p := k.pressed[code]
+	return p != nil && p.mapped
+}
+
+// IsOutputHeld reports whether the destination is held.
+func (k *SimulatedKeyboard) IsOutputHeld(code Code) bool { return k.held[code] > 0 }
+
+// Handle processes a physical event and reports whether the original is consumed.
+func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
+	switch event.Kind {
+	case Press:
+		handled, err := k.press(event.InputKey, false)
+		return Disposition(handled), err
+	case Release:
+		handled, err := k.release(event.Code)
+		return Disposition(handled), err
+	case Repeat:
+		p := k.pressed[event.Code]
+		if p == nil {
+			return false, nil
+		}
+		if p.action {
+			err := k.sendSequence(p.sequence)
+			if err != nil {
+				delete(k.pressed, event.Code)
+			}
+			return Disposition(err == nil || k.mode == Forward), err
+		}
+		if p.passthrough {
+			return false, nil
+		}
+		return true, k.output.Send(Event{p.destination, Repeat})
+	case Tap:
+		p := k.preparePress(event.InputKey)
+		if p.action {
+			err := k.sendSequence(p.sequence)
+			return Disposition(err == nil || k.mode == Forward), err
+		}
+		emit := p.mapped || k.mode == Forward
+		if !emit {
+			return Disposition(k.IsOutputHeld(p.destination)), nil
+		}
+		if err := k.acquire(p.destination, true); err != nil {
+			return Disposition(k.mode == Forward), err
+		}
+		return Consume, k.releaseOutput(p.destination, true)
+	default:
 		return false, nil
 	}
-	if mapping.Noop {
-		return true, nil
-	}
+}
 
-	if len(mapping.SendKeys) != 0 {
-		if event.KeyUp {
+func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
+	if p := k.pressed[input.Code]; p != nil {
+		return !p.passthrough, nil
+	}
+	p := k.preparePress(input)
+	k.pressed[input.Code] = p
+	if p.action {
+		if recovery {
 			return true, nil
 		}
-		if err := k.sendKeys(mapping.SendKeys); err != nil {
-			delete(k.pressed, event.Key)
-			return false, err
+		if err := k.sendSequence(p.sequence); err != nil {
+			delete(k.pressed, input.Code)
+			return (k.mode == Forward), err
 		}
 		return true, nil
 	}
-
-	if err := k.output.Send(Event{Key: mapping.Destination, KeyUp: event.KeyUp}); err != nil {
-		return false, err
+	emit := p.mapped || (k.mode == Forward)
+	p.passthrough = !emit && !k.IsOutputHeld(p.destination)
+	if err := k.acquire(p.destination, emit); err != nil {
+		delete(k.pressed, input.Code)
+		return (k.mode == Forward), err
 	}
-	return true, nil
+	return !p.passthrough, nil
 }
 
-func (k *SimulatedKeyboard) mapping(event Event) (Mapping, bool) {
-	if event.KeyUp {
-		mapping, ok := k.pressed[event.Key]
-		if !ok {
-			return Mapping{}, false
-		}
-		delete(k.pressed, event.Key)
-		return mapping, true
+func (k *SimulatedKeyboard) release(code Code) (bool, error) {
+	p := k.pressed[code]
+	if p == nil {
+		return (k.mode == Forward), nil
 	}
-
-	if mapping, ok := k.pressed[event.Key]; ok {
-		return mapping, true
+	if p.action {
+		delete(k.pressed, code)
+		return true, nil
 	}
-
-	mapping, ok := k.mappings.Resolve(event.Key)
-	if !ok {
-		return Mapping{}, false
+	emit := p.mapped || (k.mode == Forward)
+	consumed := emit || k.held[p.destination] > 1
+	if err := k.releaseOutput(p.destination, emit); err != nil {
+		return (k.mode == Forward), err
 	}
-	k.pressed[event.Key] = mapping
-	return mapping, true
+	delete(k.pressed, code)
+	return consumed, nil
 }
 
-// Resolve returns the effective mapping for a new key press.
-func (m *Mappings) Resolve(key keys.Key) (Mapping, bool) {
-	snapshot, _ := m.value.Load().(mappingSnapshot)
-	if snapshot.stages != nil {
-		return resolveStages(key, snapshot.stages)
+// SyncPressed reconciles a device snapshot without running actions for recovered presses.
+func (k *SimulatedKeyboard) SyncPressed(inputs []InputKey) error {
+	present := make(map[Code]bool, len(inputs))
+	for _, input := range inputs {
+		present[input.Code] = true
 	}
-	mapping, ok := snapshot.direct[key]
-	return mapping, ok
-}
-
-func resolveStages(key keys.Key, stages []MappingStage) (Mapping, bool) {
-	current := key
-	matched := false
-	for _, stage := range stages {
-		mapping, ok := stage.Mappings[current]
-		if !ok || mapping.Passthrough {
-			continue
-		}
-		matched = true
-		if mapping.Noop {
-			return Mapping{Noop: true}, true
-		}
-		if len(mapping.SendKeys) != 0 {
-			return Mapping{SendKeys: slices.Clone(mapping.SendKeys)}, true
-		}
-		current = mapping.Destination
-	}
-	if !matched {
-		return Mapping{}, false
-	}
-	return Mapping{Destination: current}, true
-}
-
-func (k *SimulatedKeyboard) sendKeys(sendKeys []keys.Key) error {
-	return SendSequence(k.output, sendKeys)
-}
-
-// SendSequence emits a configured sequence through output.
-func SendSequence(output Output, sendKeys []keys.Key) error {
-	held := make([]keys.Key, 0, len(sendKeys))
-	for _, key := range sendKeys {
-		if isModifier(key) {
-			if err := output.Send(Event{Key: key}); err != nil {
+	for code := range k.pressed {
+		if !present[code] {
+			if _, err := k.release(code); err != nil {
 				return err
 			}
-			held = append(held, key)
-			continue
-		}
-		if err := output.Send(Event{Key: key}); err != nil {
-			return err
-		}
-		if err := output.Send(Event{Key: key, KeyUp: true}); err != nil {
-			return err
 		}
 	}
-	for _, key := range slices.Backward(held) {
-		if err := output.Send(Event{Key: key, KeyUp: true}); err != nil {
+	for _, input := range inputs {
+		if _, err := k.press(input, true); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func isModifier(key keys.Key) bool {
-	switch key.ScanCode {
-	case 0x1D, 0x2A, 0x36, 0x38, 0x5B, 0x5C: // Ctrl, Shift, Alt, Left/Right Win
-		return true
-	default:
-		return false
-	}
 }

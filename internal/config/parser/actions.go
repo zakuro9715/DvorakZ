@@ -9,8 +9,8 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
-func (p *validator) parseActions(value any, path string) map[string]config.Binding {
-	actions := make(map[string]config.Binding)
+func (p *validator) parseActions(value any, path string) config.Actions {
+	actions := make(config.Actions)
 	if value == nil {
 		return actions
 	}
@@ -32,13 +32,13 @@ func (p *validator) parseActions(value any, path string) map[string]config.Bindi
 				p.reportValuef(joinPath(path, name)+".noop", "noop action does not accept arguments")
 				continue
 			}
-			actions[name] = config.Binding{Kind: config.NoopAction}
+			actions[name] = config.Action{Kind: config.NoopAction}
 		case body["send-keys"] != nil:
 			keys, ok := p.parseSendKeys(body["send-keys"], joinPath(path, name)+".send-keys")
 			if !ok {
 				continue
 			}
-			actions[name] = config.Binding{Kind: config.SendKeysAction, Keys: keys}
+			actions[name] = config.Action{Kind: config.SendKeysAction, Keys: keys}
 		default:
 			for kind := range body {
 				p.reportf(joinPath(joinPath(path, name), kind), "unsupported action in %q", name)

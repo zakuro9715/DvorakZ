@@ -6,7 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
+	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
@@ -20,7 +21,7 @@ func key(t *testing.T, name string) keys.Key {
 }
 
 func TestNativeKeyNames(t *testing.T) {
-	r := newRemapper(nil, nil)
+	r := newRemapper(config.Config{}, nil)
 	for code, name := range names {
 		key(t, name)
 		if code == mediaBase+19 || code == mediaBase+20 {
@@ -38,18 +39,21 @@ func TestRemapper(t *testing.T) {
 		up, repeat bool
 	}
 	var got []event
-	a, b, s := key(t, "a"), key(t, "b"), key(t, "s")
-	volume := key(t, "volumeup")
-	mappings := keyboard.NewMappings(map[keys.Key]keys.Key{a: b, s: b, volume: a})
-	r := newRemapper(mappings, func(code int, up, repeat bool) {
+	cfg := parseConfig(t, `[global.remaps]
+a="b"
+s="b"
+volumeup="a"`)
+	r := newRemapper(cfg, func(code int, up, repeat bool) error {
 		got = append(got, event{code, up, repeat})
+		return nil
 	})
 
 	// Hold two sources for the same output and reload before releasing them.
 	r.handle(0, false, false) // A
 	r.handle(1, false, false) // S
 	r.handle(1, false, true)  // S repeat
-	mappings.Replace(map[keys.Key]keys.Key{a: volume})
+	r.keyboard.ReplaceConfig(parseConfig(t, `[global.remaps]
+a="volumeup"`))
 	r.handle(0, true, false) // A
 	r.handle(1, true, false) // S
 
@@ -63,18 +67,22 @@ func TestRemapper(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	mappings := keyboard.NewMappingsWithActions(nil,
-		map[keys.Key]bool{key(t, "a"): true},
-		map[keys.Key][]keys.Key{
-			key(t, "s"): {key(t, "lmet"), key(t, "c")},
-			key(t, "d"): {key(t, "c"), key(t, "f24")},
-		})
+	cfg := parseConfig(t, `[global.remaps]
+a="@ignore"
+s="@copy"
+d="@unsupported"
+[global.actions]
+ignore={noop=[]}
+copy={send-keys="lmet c"}
+unsupported={send-keys="c f24"}`)
 	var got []int
-	r := newRemapper(mappings, func(code int, up, _ bool) {
+	r := newRemapper(cfg, func(code int, up, _ bool) error {
 		if up {
 			code = -code
 		}
 		got = append(got, code)
+
+		return nil
 	})
 
 	// Consume a disabled key and emit a Command+C chord for S.
@@ -92,8 +100,11 @@ func TestActions(t *testing.T) {
 }
 
 func TestModifierFlags(t *testing.T) {
-	mappings := keyboard.NewMappings(map[keys.Key]keys.Key{key(t, "lctl"): key(t, "rmet")})
-	r := newRemapper(mappings, func(int, bool, bool) {})
+	cfg := parseConfig(t, `[global.remaps]
+lctl="rmet"`)
+	r := newRemapper(cfg, func(int, bool, bool) error {
+		return nil
+	})
 	const ctrl, command = 1 << 18, 1 << 20
 
 	// Hold both Controls with only Left Control mapped to Right Command.
@@ -130,5 +141,40 @@ func TestMediaKey(t *testing.T) {
 		if code != test.code || up != test.up || repeat != test.repeat || ok != test.ok {
 			t.Errorf("payload %#x decoded to (%d, %v, %v, %v)", test.data, code, up, repeat, ok)
 		}
+	}
+}
+
+func parseConfig(t *testing.T, text string) config.Config {
+	t.Helper()
+	cfg, err := parser.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestMediaAliasesReleaseIndependently(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+medianext = "b"`)
+	var releases []bool
+	r := newRemapper(cfg, func(_ int, up, _ bool) error {
+		releases = append(releases, up)
+		return nil
+	})
+
+	// Both native Next Track codes hold B until the last physical release.
+	for _, code := range []int{mediaBase + 17, mediaBase + 19} {
+		if !r.handle(code, false, false) {
+			t.Fatalf("press %d passed through", code)
+		}
+	}
+	r.keyboard.ReplaceConfig(config.Config{})
+	for _, code := range []int{mediaBase + 17, mediaBase + 19} {
+		if !r.handle(code, true, false) {
+			t.Fatalf("release %d passed through", code)
+		}
+	}
+	if !reflect.DeepEqual(releases, []bool{false, true}) {
+		t.Errorf("output key-up flags = %v, want [false true]", releases)
 	}
 }

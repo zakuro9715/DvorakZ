@@ -1,0 +1,25 @@
+# The active layer inherits the global action even when another layer overrides it.
+[global.actions]
+emit = { send-keys = "x" }
+
+[meta]
+default = "&second"
+
+[src]
+def = "a"
+
+[first]
+def = "@emit"
+
+[first.actions]
+emit = { send-keys = "y" }
+
+[second]
+def = "#src"
+remaps = { a = "@emit" }
+
+# Input:
+# a
+
+# Output:
+# x

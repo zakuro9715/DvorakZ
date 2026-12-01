@@ -24,7 +24,7 @@ type Environment struct {
 	keyboard    *keyboard.SimulatedKeyboard
 	formatter   *diff.Formatter
 	inputEvents []keyboard.Event
-	inputTokens []string
+	inputTokens []sourceToken
 }
 
 type testingT interface {
@@ -42,8 +42,8 @@ func New(t testingT) *Environment {
 		output:    output,
 		formatter: diff.NewFormatter(),
 		keyboard: keyboard.NewSimulatedKeyboard(
-			keyboard.NewMappings(nil),
-			output,
+			config.Config{},
+			output, keyboard.Intercept,
 		),
 	}
 	return environment
@@ -103,15 +103,24 @@ func (environment *Environment) loadConfig(path string, callerSkip int) *Environ
 // Simulate sends input events described by the DSL to the simulated keyboard.
 func (environment *Environment) Simulate(text string) *Environment {
 	environment.t.Helper()
-	events := parseEvents(environment.t, text)
-	environment.inputEvents = events
-	environment.inputTokens = strings.Fields(stripComments(text))
+	events, tokens := parseEvents(environment.t, text)
+	offset := len(environment.inputEvents)
+	environment.inputEvents = append(environment.inputEvents, events...)
+	for _, token := range tokens {
+		token.start += offset
+		token.end += offset
+		environment.inputTokens = append(environment.inputTokens, token)
+	}
 	for _, event := range events {
-		handled, err := environment.keyboard.Handle(event)
+		kind := keyboard.EventKind(event.Kind)
+		if kind == keyboard.Press && environment.keyboard.IsPressed(event.Code) {
+			kind = keyboard.Repeat
+		}
+		handled, err := environment.keyboard.Handle(keyboard.InputEvent{Code: event.Code, Key: event.Code.Key, Kind: kind})
 		if err != nil {
 			environment.t.Fatalf("simulate event %#v: %v", event, err)
 		}
-		if !handled {
+		if handled == keyboard.PassThrough {
 			if err := environment.output.Send(event); err != nil {
 				environment.t.Fatalf("record passthrough event %#v: %v", event, err)
 			}
@@ -133,7 +142,7 @@ func (environment *Environment) Expect(text string) {
 }
 
 func (environment *Environment) expect(text string) *Environment {
-	want := parseEvents(environment.t, text)
+	want, _ := parseEvents(environment.t, text)
 	if !reflect.DeepEqual(environment.output.events, want) {
 		wantText, gotText := environment.formatter.Format(
 			stripComments(text),
@@ -151,47 +160,54 @@ func (environment *Environment) expect(text string) *Environment {
 
 func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.t.Helper()
-	mappings := keyboard.NewMappingsFromConfig(loaded)
-	environment.keyboard = keyboard.NewSimulatedKeyboard(mappings, environment.output)
+	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
+	environment.inputTokens = nil
+	environment.inputEvents = nil
 }
 
 type recordingOutput struct {
 	events []keyboard.Event
 }
 
+func (*recordingOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
+	return keyboard.Code{Key: key}, true
+}
+
 func (output *recordingOutput) Send(event keyboard.Event) error {
+	if event.Kind == keyboard.Repeat {
+		event.Kind = keyboard.Press
+	}
 	output.events = append(output.events, event)
 	return nil
 }
 
-func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []string) string {
+func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceToken) string {
 	tokens := make([]string, 0, len(events))
+	sourceIndex := 0
 	for index := 0; index < len(events); index++ {
-		sourceIndex := 0
-		sourceOffset := 0
-		for sourceOffset < index && sourceOffset < len(sourceEvents) {
-			sourceOffset += eventTokenLength(sourceEvents, sourceOffset)
+		for sourceIndex < len(sourceTokens) && sourceTokens[sourceIndex].start < index {
 			sourceIndex++
 		}
-		if sourceOffset == index && sourceIndex < len(sourceTokens) {
-			length := eventTokenLength(sourceEvents, sourceOffset)
+		if sourceIndex < len(sourceTokens) && sourceTokens[sourceIndex].start == index {
+			token := sourceTokens[sourceIndex]
+			length := token.end - token.start
 			if index+length <= len(events) &&
-				reflect.DeepEqual(events[index:index+length], sourceEvents[sourceOffset:sourceOffset+length]) {
-				tokens = append(tokens, sourceTokens[sourceIndex])
+				reflect.DeepEqual(events[index:index+length], sourceEvents[token.start:token.end]) {
+				tokens = append(tokens, token.text)
 				index += length - 1
 				continue
 			}
 		}
 
 		event := events[index]
-		key := keys.Name(event.Key)
+		key := keys.Name(event.Code.Key)
 		length := eventTokenLength(events, index)
 		switch {
 		case length == 2:
 			tokens = append(tokens, key)
 			index += length - 1
-		case event.KeyUp:
+		case event.Kind == keyboard.Release:
 			tokens = append(tokens, key+":up")
 		default:
 			tokens = append(tokens, key+":down")
@@ -202,9 +218,9 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []string) 
 
 func eventTokenLength(events []keyboard.Event, index int) int {
 	if index+1 < len(events) &&
-		!events[index].KeyUp &&
-		events[index+1].Key == events[index].Key &&
-		events[index+1].KeyUp {
+		events[index].Kind != keyboard.Release &&
+		events[index+1].Code == events[index].Code &&
+		events[index+1].Kind == keyboard.Release {
 		return 2
 	}
 	return 1

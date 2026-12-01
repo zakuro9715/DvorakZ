@@ -3,12 +3,14 @@
 package windows
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"runtime"
 	"syscall"
 	"unsafe"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -73,19 +75,23 @@ type point struct {
 
 type output struct{}
 
+func (output) Resolve(key keys.Key) (keyboard.Code, bool) {
+	return keyboard.Code{Key: key}, true
+}
+
 func (o output) Send(event keyboard.Event) error {
 	flags := uint32(0)
 	inputKey := keyboardInput{ExtraInfo: injectionMarker}
-	if event.Key.VirtualKeyCode != 0 {
-		inputKey.VirtualKey = event.Key.VirtualKeyCode
+	if event.Code.Key.VirtualKeyCode != 0 {
+		inputKey.VirtualKey = event.Code.Key.VirtualKeyCode
 	} else {
 		flags |= keyeventfScancode
-		inputKey.ScanCode = event.Key.ScanCode
-		if event.Key.Extended {
+		inputKey.ScanCode = event.Code.Key.ScanCode
+		if event.Code.Key.Extended {
 			flags |= keyeventfExtendedKey
 		}
 	}
-	if event.KeyUp {
+	if event.Kind == keyboard.Release {
 		flags |= keyeventfKeyUp
 	}
 	inputKey.Flags = flags
@@ -101,13 +107,18 @@ func (o output) Send(event keyboard.Event) error {
 }
 
 // Run intercepts and remaps key events until stop is closed.
-func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debugOutput io.Writer) error {
+func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
-	simulated := keyboard.NewSimulatedKeyboard(mappings, output{})
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output{}, keyboard.Intercept)
+	defer func() {
+		if err := simulated.ReleaseAll(); err != nil {
+			debugf(debugOutput, "release simulated keys: %v", err)
+		}
+	}()
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
 		code := int(int32(rawCode))
 		if code < 0 {
@@ -123,18 +134,19 @@ func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debugOutput io.Write
 		if keyUp {
 			eventType = "up"
 		}
-		handled, err := simulated.Handle(keyboard.Event{
-			Key: keys.New(
-				uint16(event.VirtualKey),
-				uint16(event.ScanCode),
-				event.Flags&keyeventfExtendedKey != 0,
-			),
-			KeyUp: keyUp,
-		})
+		key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
+		physical := keyboard.Code{Key: key}
+		var kind keyboard.EventKind = keyboard.Press
+		if keyUp {
+			kind = keyboard.Release
+		} else if simulated.IsPressed(physical) {
+			kind = keyboard.Repeat
+		}
+		handled, err := simulated.Handle(keyboard.InputEvent{Code: physical, Key: key, Kind: kind})
 		if err != nil {
 			debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
 		}
-		if !handled {
+		if handled == keyboard.PassThrough {
 			return callNext(code, wParam, event)
 		}
 		debugf(debugOutput, "remap sc=0x%02X (%s)", event.ScanCode, eventType)
@@ -142,7 +154,7 @@ func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debugOutput io.Write
 	}
 
 	var msg message
-	if stop != nil {
+	if ctx.Done() != nil {
 		// Ensure WM_QUIT can be posted even when stop is already closed.
 		_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
 	}
@@ -156,21 +168,28 @@ func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debugOutput io.Write
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
 
-	if stop != nil {
+	if ctx.Done() != nil || updates != nil {
 		done := make(chan struct{})
 		joined := make(chan struct{})
 		go func() {
 			defer close(joined)
-			select {
-			case <-stop:
-				_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmQuit, 0, 0)
-			case <-done:
+			for {
+				select {
+				case <-ctx.Done():
+					_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmQuit, 0, 0)
+					return
+				case <-done:
+					return
+				case cfg, ok := <-updates:
+					if ok {
+						simulated.ReplaceConfig(cfg)
+					} else {
+						updates = nil
+					}
+				}
 			}
 		}()
-		defer func() {
-			close(done)
-			<-joined
-		}()
+		defer func() { close(done); <-joined }()
 	}
 
 	for {

@@ -1,0 +1,25 @@
+[meta]
+default = "&layer"
+
+[global]
+remaps = { "1" = "@a2" }
+[global.actions]
+a1 = { send-keys = ["a", "1"] }
+a2 = { send-keys = ["a", "2"] }
+
+[src]
+def = "a b"
+
+[layer]
+def = "@a1 @b1"
+remaps= { "2" = "@b2" }
+
+[layer.actions]
+b1 = { send-keys = ["b", "1"] }
+b2 = { send-keys = ["b", "2"] }
+
+# Input:
+# a b 1 2
+
+# Output:
+# a 1 b 1 a 2 b 2

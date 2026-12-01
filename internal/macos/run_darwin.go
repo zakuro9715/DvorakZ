@@ -11,6 +11,7 @@ package macos
 import "C"
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"runtime/cgo"
 	"unsafe"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 )
 
@@ -34,18 +36,20 @@ type session struct {
 }
 
 // Run remaps keyboard events in the active macOS session until stop is closed.
-func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debug io.Writer) error {
+func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
 	s := &session{}
-	s.remapper = newRemapper(mappings, func(code int, up, repeat bool) {
+	s.remapper = newRemapper(cfg, func(code int, up, repeat bool) error {
 		if code == capsCode && !up && !repeat {
 			s.caps = !s.caps
 		}
 		if C.dvorak_emit(s.proxy, C.int(code), cbool(up), cbool(repeat), C.uint64_t(s.outputFlags(s.flags, s.suppressCaps, s.caps))) == 0 {
 			s.failed = true
+			return errors.New("emit macOS keyboard event")
 		}
+		return nil
 	})
 	handle := cgo.NewHandle(s)
 	defer handle.Delete()
@@ -67,10 +71,20 @@ func Run(mappings *keyboard.Mappings, stop <-chan struct{}, debug io.Writer) err
 	done, joined := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(joined)
-		select {
-		case <-stop:
-			C.dvorak_stop(tap.loop)
-		case <-done:
+		for {
+			select {
+			case <-ctx.Done():
+				C.dvorak_stop(tap.loop)
+				return
+			case <-done:
+				return
+			case cfg, ok := <-updates:
+				if ok {
+					s.keyboard.ReplaceConfig(cfg)
+				} else {
+					updates = nil
+				}
+			}
 		}
 	}()
 	C.dvorak_run(tap)
@@ -108,10 +122,10 @@ func dvorakEvent(handle C.uintptr_t, proxy C.CGEventTapProxy, rawCode, up, repea
 	keyUp := up != 0
 	if changed != 0 {
 		if code == capsCode {
-			s.suppressCaps = s.resolve(code).mapped
+			// Apply synthetic Caps Lock state while the mapped press emits events.
+			s.suppressCaps = true
+			s.suppressCaps = s.input(code, keyboard.Tap)
 			if s.suppressCaps {
-				s.handle(code, false, false)
-				s.handle(code, true, false)
 				return 1
 			}
 			*flags = C.uint64_t(s.outputFlags(s.flags, false, s.caps))

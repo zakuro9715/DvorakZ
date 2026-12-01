@@ -17,8 +17,8 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	loaded := config.Config{Layers: make(map[string]config.Layer)}
 	if value, ok := raw["global"]; ok {
 		if table := p.table(value, "global", "actions", "remaps"); table != nil {
-			actions := p.parseActions(table["actions"], "global.actions")
-			loaded.Global = p.remaps(table["remaps"], "global.remaps", actions)
+			loaded.GlobalActions = p.parseActions(table["actions"], "global.actions")
+			loaded.Global = p.remaps(table["remaps"], "global.remaps", config.ActionScope{Global: loaded.GlobalActions})
 		}
 	}
 	if len(raw) == 0 || (len(raw) == 1 && raw["global"] != nil) {
@@ -37,9 +37,11 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		path := joinPath("", name)
 		if table := p.table(raw[name], path, "def", "actions", "remaps"); table != nil {
 			actions := p.parseActions(table["actions"], path+".actions")
+			scope := config.ActionScope{Local: actions, Global: loaded.GlobalActions}
 			loaded.Layers[name] = config.Layer{
-				Definition: p.layerDefinition(table["def"], path+".def", actions, source),
-				Remaps:     p.remaps(table["remaps"], path+".remaps", actions),
+				Actions:    actions,
+				Definition: p.layerDefinition(table["def"], path+".def", scope, source),
+				Remaps:     p.remaps(table["remaps"], path+".remaps", scope),
 			}
 		}
 	}
@@ -125,7 +127,7 @@ func (p *validator) source(raw map[string]any) []keys.Key {
 	return source
 }
 
-func (p *validator) layerDefinition(value any, path string, actions map[string]config.Binding, source []keys.Key) config.Bindings {
+func (p *validator) layerDefinition(value any, path string, scope config.ActionScope, source []keys.Key) config.Bindings {
 	bindings := make(config.Bindings)
 	if spelling, ok := value.(string); ok && strings.TrimSpace(spelling) == "#src" {
 		for _, key := range source {
@@ -145,7 +147,7 @@ func (p *validator) layerDefinition(value any, path string, actions map[string]c
 		if !token.escaped && token.value == "_" {
 			continue
 		}
-		binding, ok := p.binding(token, indexPath(path, i), "layer", actions)
+		binding, ok := p.binding(token, indexPath(path, i), "layer", scope)
 		if ok && aligned {
 			bindings[source[i]] = binding
 		}
@@ -153,17 +155,17 @@ func (p *validator) layerDefinition(value any, path string, actions map[string]c
 	return bindings
 }
 
-func (p *validator) remaps(value any, path string, actions map[string]config.Binding) config.Bindings {
+func (p *validator) remaps(value any, path string, scope config.ActionScope) config.Bindings {
 	bindings := make(config.Bindings)
 	switch value := value.(type) {
 	case nil:
 	case map[string]any:
-		p.mergeRemaps(bindings, value, path, actions)
+		p.mergeRemaps(bindings, value, path, scope)
 	case []any:
 		for i, entry := range value {
 			entryPath := indexPath(path, i)
 			if table, ok := entry.(map[string]any); ok {
-				p.mergeRemaps(bindings, table, entryPath, actions)
+				p.mergeRemaps(bindings, table, entryPath, scope)
 			} else {
 				p.reportf(entryPath, "%s must be a TOML table", entryPath)
 			}
@@ -174,7 +176,7 @@ func (p *validator) remaps(value any, path string, actions map[string]config.Bin
 	return bindings
 }
 
-func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, path string, actions map[string]config.Binding) {
+func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, path string, scope config.ActionScope) {
 	seen := make(map[keys.Key]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
@@ -203,7 +205,7 @@ func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, 
 			continue
 		}
 		token := definitionToken{value: keyName, escaped: keyName != destination}
-		if binding, ok := p.binding(token, entry, "remap destination", actions); ok {
+		if binding, ok := p.binding(token, entry, "remap destination", scope); ok {
 			bindings[key] = binding
 		}
 	}
@@ -230,14 +232,14 @@ func tomlValueType(value any) string {
 	}
 }
 
-func (p *validator) binding(token definitionToken, path, context string, actions map[string]config.Binding) (config.Binding, bool) {
+func (p *validator) binding(token definitionToken, path, context string, scope config.ActionScope) (config.Binding, bool) {
 	if name, reference := strings.CutPrefix(token.value, "@"); reference && !token.escaped {
-		binding, ok := actions[name]
+		_, ok := scope.Lookup(name)
 		if !ok || name == "" {
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
 		}
-		return binding, true
+		return config.Binding{Kind: config.ActionReference, ActionName: name}, true
 	}
 	key, ok := keys.Lookup(token.value)
 	if !ok {
