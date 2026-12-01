@@ -25,10 +25,6 @@ events:
 .\dvorakz.exe --debug
 ```
 
-### Force Quit
-
-Press physical Esc key 3 seconds to force quit.
-
 ## Development
 
 - [golangci-lint](https://golangci-lint.run/docs/welcome/install/local/)
