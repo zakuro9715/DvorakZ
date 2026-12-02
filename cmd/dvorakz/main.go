@@ -1,3 +1,4 @@
+// Package main provides the DvorakZ command-line application.
 package main
 
 import (
