@@ -883,3 +883,173 @@ func TestValidationErrorWithoutIssuesHasDefaultSummary(t *testing.T) {
 		t.Errorf("Error() = %q, want default summary", got)
 	}
 }
+
+func TestParseLayerSwitchAction(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[global.actions]
+to-base = { layer-switch = "base" }
+to-alt-ref = { layer-switch = "&alt" }
+to-quoted-arr = { layer-switch = ["my.layer"] }
+to-alt-arr-ref = { layer-switch = ["&alt"] }
+
+[global.remaps]
+1 = "@to-base"
+2 = "@to-alt-ref"
+3 = "@to-quoted-arr"
+4 = "@to-alt-arr-ref"
+
+[src]
+def = ["a"]
+
+[base]
+def = "#src"
+
+[base.actions]
+self-switch = { layer-switch = "&base" }
+to-alt = { layer-switch = "alt" }
+
+[base.remaps]
+5 = "@self-switch"
+6 = "@to-alt"
+
+[alt]
+def = ["b"]
+
+[alt.actions]
+to-base = { layer-switch = ["base"] }
+
+[alt.remaps]
+1 = "@to-base"
+
+["my.layer"]
+def = ["c"]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	assertLayerSwitch := func(actions config.Actions, name, wantLayer string) {
+		t.Helper()
+		action, ok := actions[name]
+		if !ok || action.Kind != config.LayerSwitchAction || action.Layer != wantLayer {
+			t.Errorf("action %q = %#v, want layer-switch %q", name, action, wantLayer)
+		}
+	}
+	assertLayerSwitch(loaded.GlobalActions, "to-base", "base")
+	assertLayerSwitch(loaded.GlobalActions, "to-alt-ref", "alt")
+	assertLayerSwitch(loaded.GlobalActions, "to-quoted-arr", "my.layer")
+	assertLayerSwitch(loaded.GlobalActions, "to-alt-arr-ref", "alt")
+	assertLayerSwitch(loaded.Layers["base"].Actions, "self-switch", "base")
+	assertLayerSwitch(loaded.Layers["base"].Actions, "to-alt", "alt")
+	assertLayerSwitch(loaded.Layers["alt"].Actions, "to-base", "base")
+}
+
+func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
+	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n"
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "non-string non-array boolean",
+			data: base + "[global.actions]\nsw = { layer-switch = true }\n",
+			want: "layer-switch must be a string or single-element string array",
+		},
+		{
+			name: "non-string non-array number",
+			data: base + "[global.actions]\nsw = { layer-switch = 1 }\n",
+			want: "layer-switch must be a string or single-element string array",
+		},
+		{
+			name: "non-string non-array table",
+			data: base + "[global.actions]\nsw = { layer-switch = {} }\n",
+			want: "layer-switch must be a string or single-element string array",
+		},
+		{
+			name: "empty array",
+			data: base + "[global.actions]\nsw = { layer-switch = [] }\n",
+			want: "layer-switch must contain exactly one layer",
+		},
+		{
+			name: "multiple layers in array",
+			data: base + "[global.actions]\nsw = { layer-switch = ['base', 'alt'] }\n",
+			want: "layer-switch must contain exactly one layer",
+		},
+		{
+			name: "non-string array element",
+			data: base + "[global.actions]\nsw = { layer-switch = [1] }\n",
+			want: "layer-switch argument must be a string",
+		},
+		{
+			name: "empty string",
+			data: base + "[global.actions]\nsw = { layer-switch = '' }\n",
+			want: "layer-switch must specify a layer name",
+		},
+		{
+			name: "ampersand only string",
+			data: base + "[global.actions]\nsw = { layer-switch = '&' }\n",
+			want: "layer-switch must specify a layer name",
+		},
+		{
+			name: "empty string in array",
+			data: base + "[global.actions]\nsw = { layer-switch = [''] }\n",
+			want: "layer-switch must specify a layer name",
+		},
+		{
+			name: "ampersand only in array",
+			data: base + "[global.actions]\nsw = { layer-switch = ['&'] }\n",
+			want: "layer-switch must specify a layer name",
+		},
+		{
+			name: "undefined layer",
+			data: base + "[global.actions]\nsw = { layer-switch = 'missing' }\n",
+			want: `layer-switch references undefined layer "missing"`,
+		},
+		{
+			name: "at-sign prefix is rejected as undefined",
+			data: base + "[global.actions]\nsw = { layer-switch = '@base' }\n",
+			want: `layer-switch references undefined layer "@base"`,
+		},
+		{
+			name: "reserved src",
+			data: base + "[global.actions]\nsw = { layer-switch = 'src' }\n",
+			want: `layer-switch references undefined layer "src"`,
+		},
+		{
+			name: "reserved global",
+			data: base + "[global.actions]\nsw = { layer-switch = 'global' }\n",
+			want: `layer-switch references undefined layer "global"`,
+		},
+		{
+			name: "reserved meta",
+			data: base + "[global.actions]\nsw = { layer-switch = 'meta' }\n",
+			want: `layer-switch references undefined layer "meta"`,
+		},
+		{
+			name: "non-table top-level section",
+			data: base + "notlayer = 123\n[global.actions]\nsw = { layer-switch = 'notlayer' }\n",
+			want: `layer-switch references undefined layer "notlayer"`,
+		},
+		{
+			name: "global-only config",
+			data: "[global.actions]\nsw = { layer-switch = 'base' }\n[global.remaps]\na = '@sw'\n",
+			want: `layer-switch references undefined layer "base"`,
+		},
+		{
+			name: "layer action referencing undefined layer",
+			data: base + "[base.actions]\nsw = { layer-switch = ['&missing'] }\n",
+			want: `layer-switch references undefined layer "missing"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}

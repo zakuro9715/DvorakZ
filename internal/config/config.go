@@ -39,6 +39,7 @@ const (
 	_ ActionKind = iota
 	NoopAction
 	SendKeysAction
+	LayerSwitchAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.
@@ -50,8 +51,9 @@ type Binding struct {
 
 // Action describes a named keyboard operation.
 type Action struct {
-	Kind ActionKind
-	Keys []keys.Key
+	Kind  ActionKind
+	Keys  []keys.Key
+	Layer string
 }
 
 // Actions associates names with definitions in one configuration scope.

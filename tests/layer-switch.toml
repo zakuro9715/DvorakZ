@@ -1,0 +1,37 @@
+# Switch across multiple layers using all syntax forms and a quoted layer name.
+[meta]
+default = "&base"
+
+[global.actions]
+to-base = { layer-switch = "base" }
+to-dvorak = { layer-switch = "&dvorak" }
+to-symbols = { layer-switch = ["&symbols.layer"] }
+
+[global.remaps]
+1 = "@to-base"
+2 = "@to-dvorak"
+3 = "@to-symbols"
+
+[src]
+def = ["a", "b", "c"]
+
+[base]
+def = "#src"
+
+[dvorak]
+def = ["x", "y", "z"]
+
+[dvorak.actions]
+to-base-arr = { layer-switch = ["base"] }
+
+[dvorak.remaps]
+4 = "@to-base-arr"
+
+["symbols.layer"]
+def = [",", ".", "/"]
+
+# Input:
+# a b c 2 a b c 4 a 3 a b c 1 a
+
+# Output:
+# a b c x y z a , . / a

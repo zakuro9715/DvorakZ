@@ -15,9 +15,10 @@ import (
 
 func (p *validator) resolve(raw map[string]any) config.Config {
 	loaded := config.Config{Layers: make(map[string]config.Layer)}
+	definedLayers := layerNames(raw)
 	if value, ok := raw["global"]; ok {
 		if table := p.table(value, "global", "actions", "remaps"); table != nil {
-			loaded.GlobalActions = p.parseActions(table["actions"], "global.actions")
+			loaded.GlobalActions = p.parseActions(table["actions"], "global.actions", definedLayers)
 			loaded.Global = p.remaps(table["remaps"], "global.remaps", config.ActionScope{Global: loaded.GlobalActions})
 		}
 	}
@@ -36,7 +37,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 		path := joinPath("", name)
 		if table := p.table(raw[name], path, "def", "actions", "remaps"); table != nil {
-			actions := p.parseActions(table["actions"], path+".actions")
+			actions := p.parseActions(table["actions"], path+".actions", definedLayers)
 			scope := config.ActionScope{Local: actions, Global: loaded.GlobalActions}
 			loaded.Layers[name] = config.Layer{
 				Actions:    actions,
@@ -52,6 +53,20 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		p.reportValuef(joinPath("", loaded.DefaultLayer)+".def", "config must define at least one mapping")
 	}
 	return loaded
+}
+
+func layerNames(raw map[string]any) map[string]bool {
+	layers := make(map[string]bool)
+	for name, value := range raw {
+		switch name {
+		case "global", "meta", "src":
+			continue
+		}
+		if _, ok := value.(map[string]any); ok {
+			layers[name] = true
+		}
+	}
+	return layers
 }
 
 func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {

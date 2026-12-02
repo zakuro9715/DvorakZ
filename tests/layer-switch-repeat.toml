@@ -1,0 +1,30 @@
+# Repeating a held layer-switch key is consumed and does not re-trigger the switch
+# after another key switches to a different layer.
+[meta]
+default = "&first"
+
+[global.actions]
+to-second = { layer-switch = "second" }
+to-third = { layer-switch = "third" }
+
+[global.remaps]
+1 = "@to-second"
+2 = "@to-third"
+
+[src]
+def = ["a"]
+
+[first]
+def = ["x"]
+
+[second]
+def = ["y"]
+
+[third]
+def = ["z"]
+
+# Input:
+# 1:down a 2 1:down a 1:up a
+
+# Output:
+# y z z

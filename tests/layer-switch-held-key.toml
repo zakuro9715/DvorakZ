@@ -1,0 +1,25 @@
+# Switching layers while another key is held preserves the held key's release destination,
+# subsequent presses use the new layer, and releasing the switch key keeps the new layer.
+[meta]
+default = "&first"
+
+[global.actions]
+to-second = { layer-switch = "second" }
+
+[global.remaps]
+1 = "@to-second"
+
+[src]
+def = ["a", "b"]
+
+[first]
+def = ["x", "y"]
+
+[second]
+def = ["m", "n"]
+
+# Input:
+# a:down 1:down a:up a 1:up a
+
+# Output:
+# x:down x:up m m

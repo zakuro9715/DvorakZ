@@ -15,7 +15,9 @@ type stage struct {
 }
 
 type snapshot struct {
-	stages []stage
+	defaultLayer string
+	global       []stage
+	layers       map[string][]stage
 }
 
 func cloneActions(actions config.Actions) config.Actions {
@@ -29,13 +31,39 @@ func cloneActions(actions config.Actions) config.Actions {
 
 // ReplaceConfig installs a snapshot for subsequent key presses.
 func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
-	scope := config.ActionScope{Global: cloneActions(cfg.GlobalActions)}
-	s := snapshot{stages: []stage{{maps.Clone(cfg.Global), scope}}}
-	if layer, ok := cfg.Layers[cfg.DefaultLayer]; ok {
-		scope.Local = cloneActions(layer.Actions)
-		s.stages = append(s.stages, stage{maps.Clone(layer.Definition), scope}, stage{maps.Clone(layer.Remaps), scope})
+	globalScope := config.ActionScope{Global: cloneActions(cfg.GlobalActions)}
+	globalStage := stage{maps.Clone(cfg.Global), globalScope}
+	s := snapshot{
+		defaultLayer: cfg.DefaultLayer,
+		global:       []stage{globalStage},
+		layers:       make(map[string][]stage, len(cfg.Layers)),
+	}
+	for name, layer := range cfg.Layers {
+		scope := config.ActionScope{
+			Local:  cloneActions(layer.Actions),
+			Global: globalScope.Global,
+		}
+		s.layers[name] = []stage{
+			globalStage,
+			{maps.Clone(layer.Definition), scope},
+			{maps.Clone(layer.Remaps), scope},
+		}
 	}
 	k.config.Store(&s)
+}
+
+func (k *SimulatedKeyboard) activeStages(s *snapshot) []stage {
+	if k.activeLayer != "" {
+		if stages, ok := s.layers[k.activeLayer]; ok {
+			return stages
+		}
+	}
+	if stages, ok := s.layers[s.defaultLayer]; ok {
+		k.activeLayer = s.defaultLayer
+		return stages
+	}
+	k.activeLayer = ""
+	return s.global
 }
 
 type keyPress struct {
@@ -43,6 +71,7 @@ type keyPress struct {
 	action      bool
 	mapped      bool
 	passthrough bool
+	switchLayer string
 	sequence    []sequenceKey
 }
 
@@ -54,7 +83,7 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 	}
 	current := input.Key
 	matched := false
-	for _, stage := range s.stages {
+	for _, stage := range k.activeStages(s) {
 		binding, ok := stage.bindings[current]
 		if !ok {
 			continue
@@ -68,22 +97,7 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 			if !ok {
 				return fallback
 			}
-			switch action.Kind {
-			case config.NoopAction:
-				return &keyPress{action: true, mapped: true}
-			case config.SendKeysAction:
-			default:
-				return fallback
-			}
-			sequence := make([]sequenceKey, 0, len(action.Keys))
-			for _, key := range action.Keys {
-				code, ok := k.output.Resolve(key)
-				if !ok {
-					return fallback
-				}
-				sequence = append(sequence, sequenceKey{code, isModifier(key)})
-			}
-			return &keyPress{mapped: true, action: true, sequence: sequence}
+			return k.prepareAction(s, action, fallback)
 		}
 	}
 	if matched {
@@ -92,4 +106,31 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 		}
 	}
 	return fallback
+}
+
+func (k *SimulatedKeyboard) prepareAction(s *snapshot, action config.Action, fallback *keyPress) *keyPress {
+	switch action.Kind {
+	case config.NoopAction:
+		return &keyPress{action: true, mapped: true}
+	case config.LayerSwitchAction:
+		if action.Layer == "" {
+			return fallback
+		}
+		if _, ok := s.layers[action.Layer]; !ok {
+			return fallback
+		}
+		return &keyPress{action: true, mapped: true, switchLayer: action.Layer}
+	case config.SendKeysAction:
+		sequence := make([]sequenceKey, 0, len(action.Keys))
+		for _, key := range action.Keys {
+			code, ok := k.output.Resolve(key)
+			if !ok {
+				return fallback
+			}
+			sequence = append(sequence, sequenceKey{code, isModifier(key)})
+		}
+		return &keyPress{mapped: true, action: true, sequence: sequence}
+	default:
+		return fallback
+	}
 }

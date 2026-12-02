@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -99,5 +100,108 @@ emit = { send-keys = "c d" }`)
 	}
 	if len(out.events) != 0 {
 		t.Errorf("unsupported destination produced output: %v", out.events)
+	}
+}
+
+func TestLayerSwitchReload(t *testing.T) {
+	initial := `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@to-other"
+`
+	tests := []struct {
+		name   string
+		reload string
+	}{
+		{
+			name: "preserves active layer when still present",
+			reload: `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["d"]
+`,
+		},
+		{
+			name: "falls back to new default when active layer is removed",
+			reload: `
+[meta]
+default = "&fresh"
+[src]
+def = ["a"]
+[fresh]
+def = ["d"]
+`,
+		},
+		{
+			name: "falls back to global bindings when all layers are removed",
+			reload: `
+[global.remaps]
+a = "d"
+`,
+		},
+	}
+	a, one, d := key(keys.A), key(keys.Digit1), key(keys.D)
+	want := []keyboard.Event{{Code: keyboard.Code{Key: d}}, {Code: keyboard.Code{Key: d}, Kind: keyboard.Release}}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out, keyboard.Intercept)
+
+			// Switch to "other", then reload the configuration and verify the active layer resolution.
+			for _, up := range []bool{false, true} {
+				if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil { // 1
+					t.Fatalf("switch handle = (%t, %v)", handled, err)
+				}
+			}
+			k.ReplaceConfig(parseConfig(t, test.reload))
+			for _, up := range []bool{false, true} {
+				if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+					t.Fatalf("a handle = (%t, %v)", handled, err)
+				}
+			}
+			if !slices.Equal(out.events, want) {
+				t.Errorf("events = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
+
+func TestLayerSwitchMissingLayerPassesThrough(t *testing.T) {
+	a, one := key(keys.A), key(keys.Digit1)
+	for _, target := range []string{"", "missing"} {
+		cfg := config.Config{
+			DefaultLayer: "base",
+			Global: config.Bindings{
+				one: {Kind: config.ActionReference, ActionName: "sw"},
+			},
+			GlobalActions: config.Actions{
+				"sw": {Kind: config.LayerSwitchAction, Layer: target},
+			},
+			Layers: map[string]config.Layer{
+				"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: key(keys.B)}}},
+			},
+		}
+		out := new(recordingOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		// Invalid programmatic layer-switch targets pass through without changing the active layer.
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil { // 1
+				t.Fatalf("target=%q handle = (%t, %v), want passthrough", target, handled, err)
+			}
+		}
 	}
 }

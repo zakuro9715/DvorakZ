@@ -9,18 +9,26 @@ import (
 // SimulatedKeyboard owns input and output state. Serialize event operations;
 // ReplaceConfig may run concurrently with them.
 type SimulatedKeyboard struct {
-	config  atomic.Pointer[snapshot]
-	output  Output
-	mode    Mode
-	pressed map[Code]*keyPress
-	held    map[Code]int
-	emitted map[Code]bool
+	config      atomic.Pointer[snapshot]
+	output      Output
+	mode        Mode
+	activeLayer string
+	pressed     map[Code]*keyPress
+	held        map[Code]int
+	emitted     map[Code]bool
 }
 
 // NewSimulatedKeyboard creates an engine. Use Forward when the output must
 // receive original keys as well as replacements, as with a virtual device.
 func NewSimulatedKeyboard(cfg config.Config, output Output, mode Mode) *SimulatedKeyboard {
-	k := &SimulatedKeyboard{output: output, mode: mode, pressed: make(map[Code]*keyPress), held: make(map[Code]int), emitted: make(map[Code]bool)}
+	k := &SimulatedKeyboard{
+		output:      output,
+		mode:        mode,
+		activeLayer: cfg.DefaultLayer,
+		pressed:     make(map[Code]*keyPress),
+		held:        make(map[Code]int),
+		emitted:     make(map[Code]bool),
+	}
 	k.ReplaceConfig(cfg)
 	return k
 }
@@ -65,6 +73,9 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	case Tap:
 		p := k.preparePress(event.InputKey)
 		if p.action {
+			if p.switchLayer != "" {
+				k.activeLayer = p.switchLayer
+			}
 			err := k.sendSequence(p.sequence)
 			return Disposition(err == nil || k.mode == Forward), err
 		}
@@ -90,6 +101,9 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 	if p.action {
 		if recovery {
 			return true, nil
+		}
+		if p.switchLayer != "" {
+			k.activeLayer = p.switchLayer
 		}
 		if err := k.sendSequence(p.sequence); err != nil {
 			delete(k.pressed, input.Code)

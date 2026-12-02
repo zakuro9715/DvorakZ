@@ -1,0 +1,44 @@
+# Verify layer-switch triggers from global.remaps, layer.def, and layer.remaps,
+# including stage short-circuiting and local action shadowing.
+[meta]
+default = "&first"
+
+[global.actions]
+switch = { layer-switch = "&third" }
+to-second = { layer-switch = "second" }
+
+[global.remaps]
+1 = "@to-second"
+
+[src]
+def = ["a", "b", "c"]
+
+[first]
+# Pressing "a" triggers @switch in layer.def, short-circuiting first.remaps.
+def = ["@switch", "d", "e"]
+remaps = { a = "z" }
+
+[first.actions]
+# Local action shadows global @switch to go to second instead of third.
+switch = { layer-switch = "&second" }
+
+[second]
+def = ["x", "y", "z"]
+
+[second.actions]
+to-third = { layer-switch = ["third"] }
+
+[second.remaps]
+# "b" maps to "y" in second.def, which then triggers @to-third in second.remaps.
+y = "@to-third"
+# Shadowing check: "1" is handled in global.remaps and short-circuits second.remaps.
+1 = "q"
+
+[third]
+def = ["m", "n", "o"]
+
+# Input:
+# b a a b a b c 1 a
+
+# Output:
+# d x m n o x
