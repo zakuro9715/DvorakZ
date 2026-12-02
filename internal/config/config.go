@@ -1,3 +1,4 @@
+// Package config defines DvorakZ configuration values and bindings.
 package config
 
 import "github.com/zakuro9715/DvorakZ/internal/keys"
@@ -23,6 +24,7 @@ type Bindings map[keys.Key]Binding
 // BindingKind identifies the payload of a binding.
 type BindingKind uint8
 
+// BindingKind values identify the type of binding.
 const (
 	_ BindingKind = iota
 	RemapKey
@@ -32,6 +34,7 @@ const (
 // ActionKind identifies a named action operation.
 type ActionKind uint8
 
+// ActionKind values identify the type of action.
 const (
 	_ ActionKind = iota
 	NoopAction

@@ -1,3 +1,4 @@
+// Package keyboard provides platform-independent keyboard remapping primitives.
 package keyboard
 
 import (

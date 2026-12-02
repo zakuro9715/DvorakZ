@@ -19,24 +19,25 @@ linters:
     - godoclint
     - goprintffuncname
     - govet
-    - iface          # Detect the incorrect use of interfaces
-    - ineffassign    # Detect useless assignments
-    - intrange       # Use integer range for loop
-    - ireturn        # Accept Interfaces, Return Concrete Types
+    - iface         # Detect the incorrect use of interfaces
+    - ineffassign   # Detect useless assignments
+    - intrange      # Use integer range for loop
+    - ireturn       # Accept Interfaces, Return Concrete Types
     - makezero
-    - mirror         # Avoid unnecessary []byte/string conversion calls
+    - mirror        # Avoid unnecessary []byte/string conversion calls
     - misspell
     - modernize
     - nestif
     - nilnesserr
-    - nolintlint  # Report incorrect usage of nolint directives
+    - nolintlint    # Report incorrect usage of nolint directives
     - perfsprint    #Checks that fmt.Sprintf can be replaced with a faster alternative
     - prealloc      # Detect slice declarations that can be preallocated
+    - revive        # Fast, configurable, extensible, flexible, and beautiful linter for Go
     - staticcheck
     - testifylint
-    - thelper # Checks that t.Helper() is called in test helpers
-    - unconvert # Remove unnecessary type conversions
-    - unparam # Detect unused function parameters
+    - thelper       # Checks that t.Helper() is called in test helpers
+    - unconvert     # Remove unnecessary type conversions
+    - unparam       # Detect unused function parameters
     - unused
     - usestdlibvars
     - usetesting

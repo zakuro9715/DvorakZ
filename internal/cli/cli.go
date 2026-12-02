@@ -1,3 +1,4 @@
+// Package cli implements the DvorakZ command-line interface.
 package cli
 
 import (

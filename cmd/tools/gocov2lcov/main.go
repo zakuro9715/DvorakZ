@@ -1,3 +1,4 @@
+// Package main converts Go coverage profiles to LCOV format.
 package main
 
 import (

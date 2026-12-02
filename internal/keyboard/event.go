@@ -5,6 +5,7 @@ import "github.com/zakuro9715/DvorakZ/internal/keys"
 // EventKind describes a physical input transition.
 type EventKind uint8
 
+// EventKind values identify physical input transitions.
 const (
 	Press = iota
 	Release
@@ -48,6 +49,7 @@ type Output interface {
 // Mode selects how unmodified input reaches the operating system.
 type Mode uint8
 
+// Mode values identify how unmodified input reaches the operating system.
 const (
 	Intercept Mode = iota
 	Forward
@@ -56,6 +58,7 @@ const (
 // Disposition tells the backend whether to deliver the original input.
 type Disposition bool
 
+// Disposition values identify whether the original input reaches the operating system.
 const (
 	PassThrough Disposition = false
 	Consume     Disposition = true

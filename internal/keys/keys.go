@@ -13,6 +13,7 @@ type Key struct {
 	VirtualKeyCode uint16
 }
 
+// Scan code constants identify physical keyboard keys.
 const (
 	Escape         = 0x01
 	Digit1         = 0x02
@@ -141,6 +142,7 @@ const (
 	Wake       = 0x63
 )
 
+// Virtual-key constants identify Windows virtual-key codes.
 const (
 	VirtualKeyCancel           = 0x03
 	VirtualKeyClear            = 0x0C
