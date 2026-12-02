@@ -193,17 +193,18 @@ func pollDevices(devices map[string]*device, failures map[string]string) error {
 	for i, fd := range fds {
 		path := paths[i]
 		d := devices[path]
-		switch {
-		case fd.Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) != 0:
-			d.close()
-			delete(devices, path)
-		case fd.Revents&unix.POLLIN != 0:
-			if err := d.read(); err != nil {
-				reportFailure(failures, path, err)
-				d.close()
-				delete(devices, path)
+		if fd.Revents&(unix.POLLHUP|unix.POLLERR|unix.POLLNVAL) == 0 {
+			if fd.Revents&unix.POLLIN == 0 {
+				continue
 			}
+			err := d.read()
+			if err == nil {
+				continue
+			}
+			reportFailure(failures, path, err)
 		}
+		d.close()
+		delete(devices, path)
 	}
 	return nil
 }

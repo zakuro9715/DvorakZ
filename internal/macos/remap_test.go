@@ -27,8 +27,8 @@ func TestNativeKeyNames(t *testing.T) {
 		if code == mediaBase+19 || code == mediaBase+20 {
 			continue
 		}
-		if got := r.destinations[key(t, name)]; got != code {
-			t.Errorf("%s maps to %d, want %d", name, got, code)
+		if got, ok := r.Resolve(key(t, name)); !ok || got.Native != code {
+			t.Errorf("%s maps to %d, want %d", name, got.Native, code)
 		}
 	}
 }
@@ -59,7 +59,9 @@ a="volumeup"`))
 
 	// A fresh press uses the new volume mapping. Shutdown releases it.
 	r.handle(0, false, false) // A
-	r.release()
+	if err := r.keyboard.ReleaseAll(); err != nil {
+		t.Fatal(err)
+	}
 	want := []event{{11, false, false}, {11, false, true}, {11, true, false}, {mediaBase, false, false}, {mediaBase, true, false}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("events = %+v, want %+v", got, want)

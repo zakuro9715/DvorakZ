@@ -36,25 +36,28 @@ var names = map[int]string{
 }
 
 type remapper struct {
-	keyboard     *keyboard.SimulatedKeyboard
-	destinations map[keys.Key]int
-	emit         func(code int, up, repeat bool) error
+	keyboard *keyboard.SimulatedKeyboard
+	emit     func(code int, up, repeat bool) error
 }
 
-func newRemapper(cfg config.Config, emit func(int, bool, bool) error) *remapper {
+var destinations = func() map[keys.Key]int {
 	destinations := make(map[keys.Key]int)
 	for code, name := range names {
 		if key, ok := keys.Lookup(name); ok && code != mediaBase+19 && code != mediaBase+20 {
 			destinations[key] = code
 		}
 	}
-	r := &remapper{destinations: destinations, emit: emit}
+	return destinations
+}()
+
+func newRemapper(cfg config.Config, emit func(int, bool, bool) error) *remapper {
+	r := &remapper{emit: emit}
 	r.keyboard = keyboard.NewSimulatedKeyboard(cfg, r, keyboard.Intercept)
 	return r
 }
 
 func (r *remapper) Resolve(key keys.Key) (keyboard.Code, bool) {
-	code, ok := r.destinations[key]
+	code, ok := destinations[key]
 	return keyboard.Code{Native: code}, ok
 }
 
@@ -77,8 +80,6 @@ func (r *remapper) handle(code int, up, repeat bool) bool {
 	}
 	return r.input(code, kind)
 }
-
-func (r *remapper) release() { _ = r.keyboard.ReleaseAll() }
 
 const capsFlag = 1 << 16
 

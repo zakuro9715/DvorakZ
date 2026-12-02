@@ -92,7 +92,7 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	<-joined
 	C.dvorak_close(tap)
 	s.proxy = nil
-	s.release()
+	_ = s.keyboard.ReleaseAll()
 	if s.disabled {
 		return errors.New("macOS disabled the keyboard event tap")
 	}

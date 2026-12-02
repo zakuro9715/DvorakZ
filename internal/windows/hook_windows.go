@@ -121,11 +121,7 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	}()
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
 		code := int(int32(rawCode))
-		if code < 0 {
-			return callNext(code, wParam, event)
-		}
-
-		if event.ExtraInfo == injectionMarker {
+		if code < 0 || event.ExtraInfo == injectionMarker {
 			return callNext(code, wParam, event)
 		}
 
