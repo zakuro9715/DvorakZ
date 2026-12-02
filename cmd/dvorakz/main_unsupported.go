@@ -1,4 +1,4 @@
-//go:build !windows && !(linux && (amd64 || arm64)) && !darwin
+//go:build !windows
 
 package main
 
@@ -11,5 +11,5 @@ import (
 )
 
 func run(_ context.Context, _ config.Config, _ <-chan config.Config, _ io.Writer) error {
-	return errors.New("dvorakz is supported on Windows, Linux (amd64, arm64), and macOS (with cgo)")
+	return errors.New("dvorakz is supported on Windows")
 }

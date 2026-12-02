@@ -4,7 +4,7 @@ A keyboard remaper, not only dvorak.
 
 Spiritual Successor of [DvorakJ](https://web.archive.org/web/20230609021050/https://blechmusik.xii.jp/dvorakj/)
 
-Supports windows. Linux and MacOS are experimental.
+Supports Windows.
 
 ## Usage
 
@@ -92,9 +92,8 @@ Now, DvorakJ is no longer available. Website was closed.
     - No support for complex key combinations.
 - DvorakZ is a new project.
     - Not stable yet.
-- DvorakZ is not cross-platform for now.
-    - Only Windows is supported.
-    - I'm planning to support Linux and MacOS in the future.
+- DvorakZ supports Windows for now.
+    - Not support Linux or MacOS yet. But planned.
 
 ## Acknowledgements
 
