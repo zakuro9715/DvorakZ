@@ -2,9 +2,14 @@ package behavior
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"testing"
 	"testing/fstest"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/zakuro9715/DvorakZ/testing/env"
 )
 
 func TestRun(t *testing.T) {
@@ -25,6 +30,32 @@ remaps = { a = "b" }
 	if err := Run(t, fixtures); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRunFixtureReportsConfigDiagnostics(t *testing.T) {
+	const config = `[global]
+hotkeys = []
+remaps = { a = 2 }
+`
+	const want = `
+[invalid.toml:2, 1]: unsupported [global] field "hotkeys"
+   2 | hotkeys = []
+     | ^^^^^^^
+[invalid.toml:3, 16]: invalid remap destination: expected string, got number
+   3 | remaps = { a = 2 }
+     |                ^`
+
+	require.PanicsWithValue(t, want, func() {
+		runFixture(env.New(fatalRecorder{t}).DisableColor(), "invalid.toml", config, "a", "b")
+	})
+}
+
+type fatalRecorder struct {
+	*testing.T
+}
+
+func (recorder fatalRecorder) Fatalf(format string, args ...any) {
+	panic(fmt.Sprintf(format, args...))
 }
 
 func TestRunRejectsInvalidFixtures(t *testing.T) {

@@ -49,10 +49,14 @@ func Run(t *testing.T, fixtures fs.FS) error {
 		}
 
 		t.Run(path, func(t *testing.T) {
-			env.Config(t, configText).Test(input, output)
+			runFixture(env.New(t), path, configText, input, output)
 		})
 	}
 	return nil
+}
+
+func runFixture(environment *env.Environment, path, configText, input, output string) {
+	environment.ConfigSource(path, configText).Test(input, output)
 }
 
 func parseFixture(text string) (config, input, output string, err error) {

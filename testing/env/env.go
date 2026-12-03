@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/zakuro9715/DvorakZ/internal/cli"
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
@@ -23,6 +24,7 @@ type Environment struct {
 	output      *recordingOutput
 	keyboard    *keyboard.SimulatedKeyboard
 	formatter   *diff.Formatter
+	color       bool
 	inputEvents []keyboard.Event
 	inputTokens []sourceToken
 }
@@ -39,6 +41,7 @@ func New(t testingT) *Environment {
 	output := new(recordingOutput)
 	environment := &Environment{
 		t:         t,
+		color:     true,
 		output:    output,
 		formatter: diff.NewFormatter(),
 		keyboard: keyboard.NewSimulatedKeyboard(
@@ -49,24 +52,32 @@ func New(t testingT) *Environment {
 	return environment
 }
 
-// DisableColor disables ANSI colors in diff output for this environment.
+// DisableColor disables ANSI colors in diffs and configuration diagnostics.
 func (environment *Environment) DisableColor() *Environment {
 	environment.t.Helper()
 	environment.formatter.DisableColor()
+	environment.color = false
 	return environment
 }
 
 // Config configures the environment from TOML text.
 func Config(t testingT, text string) *Environment {
+	t.Helper()
 	return New(t).Config(text)
 }
 
 // Config configures the environment from TOML text.
 func (environment *Environment) Config(text string) *Environment {
 	environment.t.Helper()
-	loaded, err := parser.Parse([]byte(text))
+	return environment.ConfigSource("<input>", text)
+}
+
+// ConfigSource configures the environment from TOML text and names its source in diagnostics.
+func (environment *Environment) ConfigSource(path, text string) *Environment {
+	environment.t.Helper()
+	loaded, err := parser.ParseFile(path, []byte(text))
 	if err != nil {
-		environment.t.Fatalf("parse test configuration: %v", err)
+		environment.t.Fatalf("\n%s", cli.FormatError(err, environment.color))
 	}
 	environment.replaceConfig(loaded)
 	return environment
@@ -74,11 +85,13 @@ func (environment *Environment) Config(text string) *Environment {
 
 // LoadConfig configures the environment from a file relative to the calling test source.
 func LoadConfig(t testingT, path string) *Environment {
+	t.Helper()
 	return New(t).loadConfig(path, 2)
 }
 
 // LoadConfig configures the environment from a file relative to the calling test source.
 func (environment *Environment) LoadConfig(path string) *Environment {
+	environment.t.Helper()
 	return environment.loadConfig(path, 2)
 }
 
@@ -94,7 +107,7 @@ func (environment *Environment) loadConfig(path string, callerSkip int) *Environ
 	path = filepath.ToSlash(path)
 	loaded, err := parser.LoadFile(path)
 	if err != nil {
-		environment.t.Fatalf("load test configuration %q: %v", path, err)
+		environment.t.Fatalf("\n%s", cli.FormatError(err, environment.color))
 	}
 	environment.replaceConfig(loaded)
 	return environment
