@@ -300,3 +300,52 @@ def = ["c"]
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestReloadInvalidatesRemovedLayerImmediately(t *testing.T) {
+	initial := `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@to-other"
+`
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out, keyboard.Intercept)
+
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	// Select "other", remove it via reload, then restore it before any key press.
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil { // 1
+			t.Fatalf("switch handle = (%t, %v)", handled, err)
+		}
+	}
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+`))
+	k.ReplaceConfig(parseConfig(t, initial))
+
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a handle = (%t, %v)", handled, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

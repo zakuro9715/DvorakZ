@@ -1,7 +1,7 @@
 package keyboard
 
 import (
-	"sync/atomic"
+	"sync"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 )
@@ -9,10 +9,11 @@ import (
 // SimulatedKeyboard owns input and output state. Serialize event operations;
 // ReplaceConfig may run concurrently with them.
 type SimulatedKeyboard struct {
-	config      atomic.Pointer[snapshot]
+	mu          sync.Mutex
+	config      *snapshot
+	activeLayer string
 	output      Output
 	mode        Mode
-	activeLayer string
 	pressed     map[Code]*keyPress
 	held        map[Code]int
 	emitted     map[Code]bool
@@ -73,7 +74,7 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		p := k.preparePress(event.InputKey)
 		if p.action {
 			if p.switchLayer != "" {
-				k.activeLayer = p.switchLayer
+				k.switchLayer(p.switchLayer)
 			}
 			err := k.sendSequence(p.sequence)
 			return Disposition(err == nil || k.mode == Forward), err
@@ -102,7 +103,7 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 			return true, nil
 		}
 		if p.switchLayer != "" {
-			k.activeLayer = p.switchLayer
+			k.switchLayer(p.switchLayer)
 		}
 		if err := k.sendSequence(p.sequence); err != nil {
 			delete(k.pressed, input.Code)

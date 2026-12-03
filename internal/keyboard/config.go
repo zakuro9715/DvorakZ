@@ -49,20 +49,36 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 			{maps.Clone(layer.Remaps), scope},
 		}
 	}
-	k.config.Store(&s)
+	k.mu.Lock()
+	k.config = &s
+	if k.activeLayer != "" {
+		if _, ok := s.layers[k.activeLayer]; !ok {
+			k.activeLayer = ""
+		}
+	}
+	k.mu.Unlock()
 }
 
-func (k *SimulatedKeyboard) activeStages(s *snapshot) []stage {
-	if k.activeLayer != "" {
-		if stages, ok := s.layers[k.activeLayer]; ok {
-			return stages
-		}
-		k.activeLayer = ""
+func (k *SimulatedKeyboard) activeConfig() (*snapshot, []stage) {
+	k.mu.Lock()
+	s := k.config
+	active := k.activeLayer
+	k.mu.Unlock()
+	if active != "" {
+		return s, s.layers[active]
 	}
 	if stages, ok := s.layers[s.defaultLayer]; ok {
-		return stages
+		return s, stages
 	}
-	return s.global
+	return s, s.global
+}
+
+func (k *SimulatedKeyboard) switchLayer(layer string) {
+	k.mu.Lock()
+	if _, ok := k.config.layers[layer]; ok {
+		k.activeLayer = layer
+	}
+	k.mu.Unlock()
 }
 
 type keyPress struct {
@@ -75,14 +91,14 @@ type keyPress struct {
 }
 
 func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
-	s := k.config.Load()
 	fallback := &keyPress{destination: input.Code}
 	if input.Key == (keys.Key{}) {
 		return fallback
 	}
+	s, stages := k.activeConfig()
 	current := input.Key
 	matched := false
-	for _, stage := range k.activeStages(s) {
+	for _, stage := range stages {
 		binding, ok := stage.bindings[current]
 		if !ok {
 			continue
