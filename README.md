@@ -1,10 +1,19 @@
-# DvorakZ
+<h1 align="center">DvorakZ</h1>
+<p align="center">
+  <a href="https://github.com/zakuro9715/DvorakZ/actions/workflows/test.yaml">
+    <img src="https://github.com/zakuro9715/DvorakZ/actions/workflows/test.yaml/badge.svg" alt="test">
+  </a>
+  <a href="https://codecov.io/gh/zakuro9715/DvorakZ">
+    <img src="https://codecov.io/gh/zakuro9715/DvorakZ/graph/badge.svg?token=Q8h30FO6Un" alt="codecov"/>
+  </a>
+  <a href="https://pkg.go.dev/github.com/zakuro9715/DvorakZ">
+    <img src="https://pkg.go.dev/badge/github.com/zakuro9715/DvorakZ.svg" alt="Go Reference">
+  </a>
+</p>
 
-A keyboard remaper, not only dvorak.
-
-Spiritual Successor of [DvorakJ](https://web.archive.org/web/20230609021050/https://blechmusik.xii.jp/dvorakj/)
-
-Supports Windows.
+<p align="center">
+  A keyboard remaper, not only dvorak.
+</p>
 
 ## Usage
 
