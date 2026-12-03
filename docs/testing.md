@@ -28,7 +28,28 @@ a b c  # events are separated by space
 
 ## Config and Behavior Tests
 
-Create one `.toml` file in `internal/keyboard/tests` for each test case.
+The reusable behavior test runner is provided by
+[`testing/behavior`](../testing/behavior/behavior.go). Pass it an `fs.FS`
+containing TOML fixtures:
+
+```go
+import (
+	"embed"
+	"testing"
+
+	"github.com/zakuro9715/DvorakZ/testing/behavior"
+)
+
+//go:embed *.toml
+var fixtures embed.FS
+
+func TestConfig(t *testing.T) {
+	behavior.Run(t, fixtures)
+}
+```
+
+Create one `.toml` file in the fixture directory for each test case. The
+keyboard behavior fixtures are in [`tests`](../tests).
 Start with the DvorakZ configuration for the test, then write the input and expected output as TOML comments.
 
 - After `# Input:`, write the input events in the DSL.
@@ -46,7 +67,7 @@ remaps = { 'a' = 'b', 'b' = 'a' }
 # b a c d
 ```
 
-Run these fixtures with `go test ./internal/keyboard/tests`.
+Run these fixtures with `go test ./tests`.
 
 ## Config Error Tests
 
