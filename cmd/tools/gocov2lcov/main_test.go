@@ -94,7 +94,19 @@ func TestRunResolvesModulePaths(t *testing.T) {
 	if err := os.Mkdir(subdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(subdir)
+	originalDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restore by absolute path because testing.T.Chdir cannot restore "." on Windows.
+	if err := os.Chdir(subdir); err != nil { //nolint:usetesting
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(originalDir); err != nil { //nolint:usetesting
+			t.Fatal(err)
+		}
+	})
 	input := filepath.Join(root, "coverage.out")
 	if err := os.WriteFile(input, []byte("mode: set\nexample.org/project/sub/main.go:1.2,1.4 1 1\n"), 0o600); err != nil {
 		t.Fatal(err)

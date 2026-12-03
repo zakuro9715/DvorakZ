@@ -24,13 +24,13 @@ func TestConfigErrors(t *testing.T) {
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
 			input, want := readFixture(t, path)
-			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, path), []byte(input), 0o600); err != nil {
+			configPath := filepath.Join(t.TempDir(), path)
+			if err := os.WriteFile(configPath, []byte(input), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			t.Chdir(dir)
+			want = strings.ReplaceAll(want, "["+path+":", "["+configPath+":")
 
-			err := cli.Run(context.Background(), []string{"dvorakz", "--config", path}, func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
+			err := cli.Run(context.Background(), []string{"dvorakz", "--config", configPath}, func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
 				t.Fatal("runner called for invalid configuration")
 				return nil
 			})
