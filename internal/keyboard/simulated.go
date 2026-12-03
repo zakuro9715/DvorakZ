@@ -22,12 +22,11 @@ type SimulatedKeyboard struct {
 // receive original keys as well as replacements, as with a virtual device.
 func NewSimulatedKeyboard(cfg config.Config, output Output, mode Mode) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
-		output:      output,
-		mode:        mode,
-		activeLayer: cfg.DefaultLayer,
-		pressed:     make(map[Code]*keyPress),
-		held:        make(map[Code]int),
-		emitted:     make(map[Code]bool),
+		output:  output,
+		mode:    mode,
+		pressed: make(map[Code]*keyPress),
+		held:    make(map[Code]int),
+		emitted: make(map[Code]bool),
 	}
 	k.ReplaceConfig(cfg)
 	return k

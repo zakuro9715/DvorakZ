@@ -57,12 +57,11 @@ func (k *SimulatedKeyboard) activeStages(s *snapshot) []stage {
 		if stages, ok := s.layers[k.activeLayer]; ok {
 			return stages
 		}
+		k.activeLayer = ""
 	}
 	if stages, ok := s.layers[s.defaultLayer]; ok {
-		k.activeLayer = s.defaultLayer
 		return stages
 	}
-	k.activeLayer = ""
 	return s.global
 }
 

@@ -205,3 +205,98 @@ func TestLayerSwitchMissingLayerPassesThrough(t *testing.T) {
 		}
 	}
 }
+
+func TestReloadAppliesChangedDefaultLayer(t *testing.T) {
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[temp]
+def = ["d"]
+[global.actions]
+to-temp = { layer-switch = "temp" }
+[global.remaps]
+1 = "@to-temp"
+`), out, keyboard.Intercept)
+
+	a, b, c, one := key(keys.A), key(keys.B), key(keys.C), key(keys.Digit1)
+	pressA := func() {
+		t.Helper()
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+				t.Fatalf("a handle = (%t, %v)", handled, err)
+			}
+		}
+	}
+
+	// Using the inherited default must not pin activeLayer across a default change.
+	pressA()
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&other"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[temp]
+def = ["d"]
+[global.actions]
+to-temp = { layer-switch = "temp" }
+[global.remaps]
+1 = "@to-temp"
+`))
+	pressA()
+
+	// Explicitly switch to "temp", then reload without "temp" to fall back to "base" without pinning it.
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil { // 1
+			t.Fatalf("switch handle = (%t, %v)", handled, err)
+		}
+	}
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`))
+	pressA()
+
+	// Changing default after fallback must still take effect because activeLayer was cleared.
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&other"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`))
+	pressA()
+
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
