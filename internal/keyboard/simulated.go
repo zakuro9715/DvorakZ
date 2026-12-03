@@ -94,6 +94,10 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	}
 
 	err := k.repeatActionSteps(p)
+	if err != nil && p.forwardStarted {
+		p.steps = nil
+		return Consume, errors.Join(err, k.releaseHeld(p, true))
+	}
 	if err != nil && len(p.held) == 0 {
 		delete(k.pressed, code)
 	}
@@ -106,7 +110,7 @@ func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
 	if p.action {
 		ran, err := k.runAction(p, true)
 		if ran {
-			return Disposition(err == nil || k.mode == Forward), err
+			return k.finishActionTap(input.Code, p, err)
 		}
 		p = &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
 	}
@@ -118,6 +122,14 @@ func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
 		return Disposition(k.mode == Forward), err
 	}
 	return Consume, k.rollbackHeld(p, true)
+}
+
+func (k *SimulatedKeyboard) finishActionTap(code Code, p *keyPress, err error) (Disposition, error) {
+	if p.forwardStarted && len(p.held) != 0 {
+		p.steps = nil
+		k.pressed[code] = p
+	}
+	return Disposition(err == nil || p.forwardStarted || k.mode == Forward), err
 }
 
 func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
@@ -132,19 +144,8 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 	p := k.preparePress(input)
 	p.trigger = input.Code
 	if p.action {
-		if recovery {
-			p.snapshot = nil
-			k.pressed[input.Code] = p
-			return true, nil
-		}
-		ran, err := k.runAction(p, false)
-		if err != nil {
-			return (k.mode == Forward), err
-		}
-		if ran {
-			p.snapshot = nil
-			k.pressed[input.Code] = p
-			return true, nil
+		if handled, err := k.pressAction(input.Code, p, recovery); handled || err != nil {
+			return handled, err
 		}
 		p = &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
 	}
@@ -156,6 +157,34 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 		return (k.mode == Forward), err
 	}
 	return !p.passthrough, nil
+}
+
+func (k *SimulatedKeyboard) pressAction(code Code, p *keyPress, recovery bool) (bool, error) {
+	if recovery {
+		p.recovered = true
+		if p.forward != nil {
+			if err := k.acquireForward(p); err != nil {
+				return k.mode == Forward, err
+			}
+		}
+		p.snapshot = nil
+		k.pressed[code] = p
+		return true, nil
+	}
+	ran, err := k.runAction(p, false)
+	if err != nil {
+		if p.forwardStarted {
+			p.steps = nil
+			k.pressed[code] = p
+		}
+		return p.forwardStarted || k.mode == Forward, err
+	}
+	if !ran {
+		return false, nil
+	}
+	p.snapshot = nil
+	k.pressed[code] = p
+	return true, nil
 }
 
 func (k *SimulatedKeyboard) release(code Code) (bool, error) {

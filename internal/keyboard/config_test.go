@@ -44,6 +44,73 @@ emit={send-keys="b"}`)
 	}
 }
 
+func TestActionBindingDisposition(t *testing.T) {
+	t.Parallel()
+
+	a, b, c := key(keys.A), key(keys.B), key(keys.C)
+	tests := []struct {
+		name    string
+		actions config.Actions
+		want    keyboard.Disposition
+	}{
+		{
+			name: "missing action lets the original key through",
+			want: keyboard.PassThrough,
+		},
+		{
+			name:    "noop consumes the original key",
+			actions: config.Actions{"stop": {Kind: config.NoopAction}},
+			want:    keyboard.Consume,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := config.Config{
+				DefaultLayer:  "base",
+				Global:        config.Bindings{a: {Kind: config.RemapKey, Destination: b}},
+				GlobalActions: test.actions,
+				Layers: map[string]config.Layer{
+					"base": {
+						Definition: config.Bindings{b: {Kind: config.ActionReference, ActionName: "stop"}},
+						Remaps:     config.Bindings{b: {Kind: config.RemapKey, Destination: c}},
+					},
+				},
+			}
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+
+			// The action reference stops resolution after A maps to B, so neither B nor C is emitted.
+			for _, up := range []bool{false, true} {
+				if got, err := k.Handle(inputEvent(a, up)); got != test.want || err != nil {
+					t.Fatalf("Handle(A, up=%t) = (%t, %v), want (%t, nil)", up, got, err, test.want)
+				}
+			}
+			if len(out.events) != 0 {
+				t.Errorf("events = %v, want none", out.events)
+			}
+		})
+	}
+}
+
+func TestUnnamedInputForwardsNativeCode(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, "[global.remaps]\na = 'b'\n")
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	code := keyboard.Code{Native: 1} // Opaque backend code for an unnamed key.
+
+	// Forward mode emits the original native code when the input has no configurable key name.
+	event := keyboard.InputEvent{Code: code, Kind: keyboard.Tap}
+	if got, err := k.Handle(event); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(unnamed tap) = (%t, %v), want Consume", got, err)
+	}
+	want := []keyboard.Event{{Code: code, Kind: keyboard.Press}, {Code: code, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
 func TestSimulatedKeyboardRemapsPressedKeyAfterMappingsReload(t *testing.T) {
 	t.Parallel()
 
@@ -713,5 +780,109 @@ combo-bad = ["c", "d"]
 				t.Fatalf("empty Handle(%v) = (%t, %v), want passthrough", ev, handled, err)
 			}
 		}
+	}
+}
+
+func TestMultiActionPassthroughOrder(t *testing.T) {
+	a, b, c := key(keys.A), key(keys.B), key(keys.C)
+	bCode, cCode := keyboard.Code{Key: b}, keyboard.Code{Key: c}
+	bTap := []keyboard.Event{{Code: bCode}, {Code: bCode, Kind: keyboard.Release}}
+	cTap := []keyboard.Event{{Code: cCode}, {Code: cCode, Kind: keyboard.Release}}
+	for _, test := range []struct {
+		name string
+		mode keyboard.Mode
+		body string
+		want []keyboard.Event
+	}{
+		{"intercept passthrough first", keyboard.Intercept, `["_", { send-keys = "c" }]`, slices.Concat(bTap, cTap)},
+		{"intercept passthrough last", keyboard.Intercept, `[{ send-keys = "c" }, "_"]`, slices.Concat(cTap, bTap)},
+		{"forward passthrough first", keyboard.Forward, `["_", { send-keys = "c" }]`, slices.Concat(bTap, cTap)},
+		{"forward passthrough last", keyboard.Forward, `[{ send-keys = "c" }, "_"]`, slices.Concat(cTap, bTap)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := parseConfig(t, `
+[meta]
+default = "&base"
+[global.remaps]
+a = "b"
+[src]
+def = ["b"]
+[base]
+def = ["@combo"]
+[base.actions]
+combo = `+test.body+`
+[base.remaps]
+b = "d"
+`)
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, test.mode)
+			// A tap emits the earlier stage's B at the passthrough step, skipping the later remap to D.
+			event := inputEvent(a, false)
+			event.Kind = keyboard.Tap
+			if got, err := k.Handle(event); got != keyboard.Consume || err != nil {
+				t.Fatalf("Handle(A tap) = (%t, %v), want Consume", got, err)
+			}
+			if !slices.Equal(out.events, test.want) {
+				t.Errorf("events = %v, want %v", out.events, test.want)
+			}
+		})
+	}
+}
+
+func TestMultiActionPassthroughHeldKey(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+combo = ["_", { send-keys = "b" }]
+[global.remaps]
+a = "@combo"
+`)
+	a, b := key(keys.A), key(keys.B)
+	aCode, bCode := keyboard.Code{Key: a}, keyboard.Code{Key: b}
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	// Recover A without sending B, then repeat the action and release A after reloading.
+	if err := k.SyncPressed([]keyboard.InputKey{{Code: aCode, Key: a}}); err != nil {
+		t.Fatal(err)
+	}
+	k.ReplaceConfig(config.Config{})
+	for _, kind := range []keyboard.EventKind{keyboard.Repeat, keyboard.Release} {
+		event := keyboard.InputEvent{Code: aCode, Key: a, Kind: kind}
+		if got, err := k.Handle(event); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(A, %v) = (%t, %v), want Consume", kind, got, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: aCode},
+		{Code: aCode, Kind: keyboard.Repeat},
+		{Code: bCode},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionPassthroughCleansUpAfterError(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+combo = ["_", { send-keys = "b" }]
+[global.remaps]
+a = "@combo"
+`)
+	a := key(keys.A)
+	aCode := keyboard.Code{Key: a}
+	wantErr := errors.New("send failed")
+	out := &recordingOutput{err: wantErr, failAt: 2}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	// A has already been emitted when B fails, so consume physical A and release the synthetic key.
+	if got, err := k.Handle(inputEvent(a, false)); got != keyboard.Consume || !errors.Is(err, wantErr) {
+		t.Fatalf("Handle(A down) = (%t, %v), want Consume with %v", got, err, wantErr)
+	}
+	if got, err := k.Handle(inputEvent(a, true)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(A up) = (%t, %v), want Consume", got, err)
+	}
+	if k.IsOutputHeld(aCode) || out.events[len(out.events)-1] != (keyboard.Event{Code: aCode, Kind: keyboard.Release}) {
+		t.Errorf("A was not released: %v", out.events)
 	}
 }

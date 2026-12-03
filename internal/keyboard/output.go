@@ -97,6 +97,9 @@ func (k *SimulatedKeyboard) releaseHeld(p *keyPress, emit bool) error {
 }
 
 func (k *SimulatedKeyboard) rollbackHeld(p *keyPress, emit bool) error {
+	if p.forwardStarted {
+		return k.releaseHeld(p, emit)
+	}
 	var result error
 	for len(p.held) > 0 {
 		last := len(p.held) - 1

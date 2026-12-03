@@ -1,0 +1,31 @@
+[global.actions]
+passthrough-args = { passthrough = ['a'] }
+passthrough-type = { passthrough = true }
+alias-args = { _ = ['a'] }
+quoted-alias-args = { "_" = [1] }
+bad-shorthand = 'unknown'
+empty-shorthand = ''
+# Noop shorthand is covered by the action parser tests.
+multiple = { passthrough = [], _ = [] }
+# Output:
+# [invalid-passthrough.toml:2, 36]: passthrough action does not accept arguments
+#    2 | passthrough-args = { passthrough = ['a'] }
+#      |                                    ^^^^^
+# [invalid-passthrough.toml:3, 36]: passthrough action does not accept arguments
+#    3 | passthrough-type = { passthrough = true }
+#      |                                    ^^^^
+# [invalid-passthrough.toml:4, 20]: passthrough action does not accept arguments
+#    4 | alias-args = { _ = ['a'] }
+#      |                    ^^^^^
+# [invalid-passthrough.toml:5, 29]: passthrough action does not accept arguments
+#    5 | quoted-alias-args = { "_" = [1] }
+#      |                             ^^^
+# [invalid-passthrough.toml:6, 18]: unsupported key "unknown"
+#    6 | bad-shorthand = 'unknown'
+#      |                  ^^^^^^^
+# [invalid-passthrough.toml:7, 19]: keys must contain at least one key
+#    7 | empty-shorthand = ''
+#      |                   ^^
+# [invalid-passthrough.toml:9, 12]: action "multiple" must contain exactly one action
+#    9 | multiple = { passthrough = [], _ = [] }
+#      |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^

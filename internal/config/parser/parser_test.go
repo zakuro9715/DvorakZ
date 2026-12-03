@@ -734,9 +734,19 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
+			name: "action is not a table, array, or string",
+			body: `bad = 1`,
+			want: `action "bad" must be a TOML table, array, or string`,
+		},
+		{
 			name: "unsupported key string",
 			body: `bad = "invalid"`,
 			want: `unsupported key "invalid"`,
+		},
+		{
+			name: "empty string action",
+			body: `bad = ""`,
+			want: `keys must contain at least one key`,
 		},
 		{
 			name: "multiple actions",
@@ -747,6 +757,16 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 			name: "noop arguments",
 			body: `bad = { noop = [1] }`,
 			want: "noop action does not accept arguments",
+		},
+		{
+			name: "passthrough arguments",
+			body: `bad = { passthrough = [1] }`,
+			want: "passthrough action does not accept arguments",
+		},
+		{
+			name: "passthrough alias arguments",
+			body: `bad = { _ = [1] }`,
+			want: "passthrough action does not accept arguments",
 		},
 		{
 			name: "unsupported action",
@@ -1286,6 +1306,11 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 			},
 		},
 		{
+			name: "duplicate passthrough after expansion",
+			data: "[global.actions]\npass = ['_']\ncombo = ['@pass', { passthrough = [] }]\n",
+			want: []string{"multi-action can contain only one passthrough step"},
+		},
+		{
 			name: "self cycle",
 			data: "[global.actions]\na = ['@a']\n",
 			want: []string{`circular action reference "a"`},
@@ -1605,5 +1630,73 @@ func TestParseRejectsSourceReference(t *testing.T) {
 				t.Fatalf("Parse() error = %v, want empty definition error", err)
 			}
 		})
+	}
+}
+
+func TestParsePassthroughAction(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[global.actions]
+table-pass = { passthrough = [] }
+table-alias = { _ = [] }
+quoted-alias = { "_" = [] }
+short-pass = "passthrough"
+short-alias = "_"
+combo = [{ noop = [] }, "@table-pass"]
+inline-combo = [{ _ = [] }]
+short-combo = ["passthrough"]
+
+[global.remaps]
+1 = "@table-pass"
+2 = "@table-alias"
+3 = "@quoted-alias"
+4 = "@short-pass"
+5 = "@short-alias"
+
+[src]
+def = ["a", "b"]
+
+[base]
+def = ["@layer-pass", "@layer-alias"]
+
+[base.actions]
+layer-pass = { passthrough = [] }
+layer-alias = "_"
+layer-short = "passthrough"
+layer-table-alias = { _ = [] }
+
+[base.remaps]
+c = "@layer-short"
+d = "@layer-table-alias"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	for name, index := range map[string]int{"combo": 1, "inline-combo": 0, "short-combo": 0} {
+		got := loaded.GlobalActions[name]
+		if got.Kind != config.MultiAction || len(got.Actions) != index+1 || got.Actions[index].Kind != config.PassthroughAction {
+			t.Errorf("action %q = %#v, want passthrough at step %d", name, got, index)
+		}
+	}
+	assertPassthrough := func(actions config.Actions, name string) {
+		t.Helper()
+		action, ok := actions[name]
+		if !ok || action.Kind != config.PassthroughAction {
+			t.Errorf("action %q = %#v, want passthrough", name, action)
+		}
+	}
+	for _, name := range []string{"table-pass", "table-alias", "quoted-alias", "short-pass", "short-alias"} {
+		assertPassthrough(loaded.GlobalActions, name)
+	}
+	for _, name := range []string{"layer-pass", "layer-alias", "layer-short", "layer-table-alias"} {
+		assertPassthrough(loaded.Layers["base"].Actions, name)
+	}
+	if got := loaded.Layers["base"].Definition[key("a")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "layer-pass"}) {
+		t.Errorf("base.def[a] = %#v, want @layer-pass", got)
+	}
+	if got := loaded.Layers["base"].Remaps[key("c")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "layer-short"}) {
+		t.Errorf("base.remaps[c] = %#v, want @layer-short", got)
 	}
 }
