@@ -86,6 +86,7 @@ type stepKind uint8
 const (
 	_ stepKind = iota
 	stepHoldKeys
+	stepPassthrough
 	stepSendKeys
 	stepLayerSwitch
 )
@@ -97,15 +98,18 @@ type actionStep struct {
 }
 
 type keyPress struct {
-	trigger       Code
-	destinations  []Code
-	held          []Code
-	action        bool
-	mapped        bool
-	passthrough   bool
-	releaseFailed bool
-	steps         []actionStep
-	snapshot      *snapshot
+	forward        []Code
+	forwardStarted bool
+	recovered      bool
+	trigger        Code
+	destinations   []Code
+	held           []Code
+	action         bool
+	mapped         bool
+	passthrough    bool
+	releaseFailed  bool
+	steps          []actionStep
+	snapshot       *snapshot
 }
 
 type resolvedBinding struct {
@@ -135,7 +139,10 @@ func (k *SimulatedKeyboard) resolveBinding(key keys.Key) (*snapshot, resolvedBin
 			if !ok {
 				return s, resolvedBinding{}
 			}
-			return s, resolvedBinding{action: action, hasAction: true}
+			if action.Kind == config.PassthroughAction {
+				return s, resolvedBinding{key: current, matched: matched}
+			}
+			return s, resolvedBinding{key: current, action: action, hasAction: true}
 		}
 	}
 	return s, resolvedBinding{key: current, matched: matched}
@@ -149,10 +156,21 @@ func (s *snapshot) hasLayer(layer string) bool {
 	return ok
 }
 
-func (k *SimulatedKeyboard) pressActionSteps(p *keyPress) error {
+func (k *SimulatedKeyboard) pressActionSteps(p *keyPress, tap bool) error {
 	for _, step := range p.steps {
 		switch step.kind {
 		case stepLayerSwitch:
+		case stepPassthrough:
+			if err := k.acquireForward(p); err != nil {
+				return errors.Join(err, k.rollbackHeld(p, true))
+			}
+			if tap {
+				last := len(p.held) - 1
+				if err := k.releaseOutput(p.held[last], true); err != nil {
+					return errors.Join(err, k.rollbackHeld(p, true))
+				}
+				p.held = p.held[:last]
+			}
 		case stepHoldKeys:
 			if err := k.acquireCodes(p, step.keys, true); err != nil {
 				return err
@@ -166,13 +184,32 @@ func (k *SimulatedKeyboard) pressActionSteps(p *keyPress) error {
 	return nil
 }
 
+func (k *SimulatedKeyboard) acquireForward(p *keyPress) error {
+	if err := k.acquire(p.forward[0], true); err != nil {
+		return err
+	}
+	p.held = append(p.held, p.forward[0])
+	p.forwardStarted = true
+	return nil
+}
+
 func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
-	// Release removes keys from the end, so held keys form a prefix of the hold steps.
+	// Release removes keys from the end, so held keys follow the order of the action steps.
 	held := p.held
 	for _, step := range p.steps {
 		switch step.kind {
 		case stepLayerSwitch:
+		case stepPassthrough:
+			if len(held) > 0 {
+				if err := k.output.Send(Event{held[0], Repeat}); err != nil {
+					return err
+				}
+				held = held[1:]
+			}
 		case stepHoldKeys:
+			if p.recovered {
+				continue
+			}
 			count := min(len(held), len(step.keys))
 			for _, code := range held[:count] {
 				if err := k.output.Send(Event{code, Repeat}); err != nil {
@@ -208,7 +245,7 @@ func (k *SimulatedKeyboard) runAction(p *keyPress, tap bool) (bool, error) {
 			return false, nil
 		}
 	}
-	if err := k.pressActionSteps(p); err != nil {
+	if err := k.pressActionSteps(p, tap); err != nil {
 		return true, err
 	}
 	if tap {
@@ -265,7 +302,10 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 		if !ok {
 			return fallback
 		}
-		return &keyPress{action: true, mapped: true, steps: steps, snapshot: s}
+		if p := k.prepareCompoundPress(input, resolved.key, s, steps); p != nil {
+			return p
+		}
+		return fallback
 	}
 	if resolved.matched {
 		if code, ok := k.output.Resolve(resolved.key); ok && code != input.Code {
@@ -275,8 +315,32 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 	return fallback
 }
 
+func (k *SimulatedKeyboard) prepareCompoundPress(input InputKey, current keys.Key, s *snapshot, steps []actionStep) *keyPress {
+	p := &keyPress{action: true, mapped: true, steps: steps, snapshot: s}
+	for _, step := range steps {
+		if step.kind != stepPassthrough {
+			continue
+		}
+		if p.forward != nil {
+			return nil
+		}
+		code := input.Code
+		if current != input.Key {
+			var ok bool
+			code, ok = k.output.Resolve(current)
+			if !ok {
+				return nil
+			}
+		}
+		p.forward = []Code{code}
+	}
+	return p
+}
+
 func (k *SimulatedKeyboard) prepareActionSteps(s *snapshot, action config.Action, dst []actionStep) ([]actionStep, bool) {
 	switch action.Kind {
+	case config.PassthroughAction:
+		return append(dst, actionStep{kind: stepPassthrough}), true
 	case config.NoopAction:
 		return dst, true
 	case config.KeysAction:

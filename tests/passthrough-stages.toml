@@ -1,0 +1,43 @@
+# Verify passthrough short-circuits subsequent stages while preserving earlier remaps,
+# contrasts with layer.def placeholders, and supports local action shadowing.
+[meta]
+default = "&layer"
+
+[global.actions]
+pass = "passthrough"
+policy = { noop = [] }
+
+[global.remaps]
+# "g" triggers global @pass and short-circuits both layer.def and layer.remaps.
+g = "@pass"
+# "a" remaps to "b" globally before hitting @pass in layer.def.
+a = "b"
+# "d" remaps to "e" globally, then to "f" in layer.def, before hitting @pass in layer.remaps.
+d = "e"
+
+[src]
+def = ["g", "b", "c", "e", "p", "s"]
+
+[layer]
+# "b" hits @pass in layer.def (preserving global a -> b and skipping layer.remaps b = "z").
+# "c" hits @pass directly in layer.def (skipping layer.remaps c = "z").
+# "p" uses placeholder "_" (continuing to layer.remaps p = "q").
+# "s" uses local @policy shadowing global noop.
+def = ["x", "@pass", "@pass", "f", "_", "@policy"]
+
+[layer.actions]
+policy = "_"
+
+[layer.remaps]
+g = "z"
+x = "z"
+b = "z"
+c = "z"
+f = "@pass"
+p = "q"
+
+# Input:
+# g a:down c a:up d p s
+
+# Output:
+# g b:down c b:up f q s

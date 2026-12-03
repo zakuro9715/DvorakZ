@@ -673,3 +673,186 @@ combo = ["ctrl", { layer-switch = "second" }]
 		t.Fatalf("events = %v, want %v", out.events, want)
 	}
 }
+
+const passthroughTestConfig = `
+[meta]
+default = "&layer"
+[global.actions]
+pass = "passthrough"
+[global.remaps]
+a = "@pass"
+c = "d"
+[src]
+def = ["a", "d"]
+[layer]
+def = ["x", "@pass"]
+remaps = { d = "e" }
+`
+
+func TestPassthroughInterceptMode(t *testing.T) {
+	cfg := parseConfig(t, passthroughTestConfig)
+	a, c, d := key(keys.A), key(keys.C), key(keys.D)
+	aCode, cCode, dCode := keyboard.Code{Key: a}, keyboard.Code{Key: c}, keyboard.Code{Key: d}
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+
+	// Direct passthrough in Intercept mode returns PassThrough without emitting synthetic events.
+	for _, kind := range []keyboard.EventKind{keyboard.Press, keyboard.Repeat, keyboard.Release, keyboard.Tap} {
+		event := keyboard.InputEvent{Code: aCode, Key: a, Kind: kind} // A
+		if handled, err := k.Handle(event); handled != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(A, %v) = (%t, %v), want PassThrough", kind, handled, err)
+		}
+		if k.IsRemapped(aCode) {
+			t.Fatalf("IsRemapped(A) = true after %v, want false", kind)
+		}
+	}
+	if len(out.events) != 0 {
+		t.Fatalf("direct passthrough emitted events: %v", out.events)
+	}
+
+	// Earlier-stage remap (C -> D) into passthrough stays remapped and consumes physical C.
+	for _, kind := range []keyboard.EventKind{keyboard.Press, keyboard.Repeat, keyboard.Release, keyboard.Tap} {
+		event := keyboard.InputEvent{Code: cCode, Key: c, Kind: kind} // C
+		if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(C, %v) = (%t, %v), want Consume", kind, handled, err)
+		}
+		if kind == keyboard.Press && !k.IsRemapped(cCode) {
+			t.Fatal("IsRemapped(C) = false while held, want true")
+		}
+	}
+	want := []keyboard.Event{
+		{Code: dCode, Kind: keyboard.Press},
+		{Code: dCode, Kind: keyboard.Repeat},
+		{Code: dCode, Kind: keyboard.Release},
+		{Code: dCode, Kind: keyboard.Press},
+		{Code: dCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestPassthroughForwardMode(t *testing.T) {
+	cfg := parseConfig(t, passthroughTestConfig)
+	a := key(keys.A)
+	aCode := keyboard.Code{Key: a}
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+
+	// In Forward mode, passthrough forwards press, repeat, release, and tap of the original key.
+	for _, kind := range []keyboard.EventKind{keyboard.Press, keyboard.Repeat, keyboard.Release, keyboard.Tap} {
+		event := keyboard.InputEvent{Code: aCode, Key: a, Kind: kind} // A
+		if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(A, %v) = (%t, %v), want Consume", kind, handled, err)
+		}
+	}
+
+	// SyncPressed recovers and releases a held passthrough key without marking it remapped.
+	if err := k.SyncPressed([]keyboard.InputKey{{Code: aCode, Key: a}}); err != nil { // A
+		t.Fatalf("SyncPressed(A) error = %v", err)
+	}
+	if !k.IsPressed(aCode) || k.IsRemapped(aCode) {
+		t.Fatalf("recovered A state: pressed=%t remapped=%t, want true/false", k.IsPressed(aCode), k.IsRemapped(aCode))
+	}
+	if err := k.SyncPressed(nil); err != nil {
+		t.Fatalf("SyncPressed(nil) error = %v", err)
+	}
+
+	want := []keyboard.Event{
+		{Code: aCode, Kind: keyboard.Press},
+		{Code: aCode, Kind: keyboard.Repeat},
+		{Code: aCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Press},
+		{Code: aCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Press},
+		{Code: aCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionPassthroughOutputFailures(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+combo = ["_", "b"]
+[global.remaps]
+a = "@combo"
+`)
+	failure := errors.New("output failed")
+	press := inputEvent(key(keys.A), false)
+	release := inputEvent(press.Key, true)
+	expect := func(t *testing.T, k *keyboard.SimulatedKeyboard, event keyboard.InputEvent, want keyboard.Disposition, wantErr error) {
+		t.Helper()
+		if got, err := k.Handle(event); got != want || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, %v)", event.Kind, got, err, want, wantErr)
+		}
+	}
+
+	t.Run("recovery retries a failed forwarded press", func(t *testing.T) {
+		out := &rollbackOutput{failures: map[int]error{1: failure}}
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		inputs := []keyboard.InputKey{press.InputKey}
+		if err := k.SyncPressed(inputs); !errors.Is(err, failure) {
+			t.Fatalf("SyncPressed error = %v, want %v", err, failure)
+		}
+		if k.IsPressed(press.Code) || k.IsOutputHeld(press.Code) {
+			t.Fatal("failed recovery left A pressed or held")
+		}
+		if err := k.SyncPressed(inputs); err != nil {
+			t.Fatal(err)
+		}
+		repeat := press
+		repeat.Kind = keyboard.Repeat
+		expect(t, k, repeat, keyboard.Consume, nil)
+		expect(t, k, release, keyboard.Consume, nil)
+		want := []keyboard.Event{
+			{Code: press.Code},
+			{Code: press.Code},
+			{Code: press.Code, Kind: keyboard.Repeat},
+			{Code: press.Code, Kind: keyboard.Release},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+
+	t.Run("failed tap cleanup is retried on release", func(t *testing.T) {
+		out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure}}
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		tap := press
+		tap.Kind = keyboard.Tap
+		expect(t, k, tap, keyboard.Consume, failure)
+		if !k.IsOutputHeld(press.Code) {
+			t.Fatal("A should remain held after both release attempts fail")
+		}
+		expect(t, k, release, keyboard.Consume, nil)
+		up := keyboard.Event{Code: press.Code, Kind: keyboard.Release}
+		want := []keyboard.Event{{Code: press.Code}, up, up, up}
+		if k.IsPressed(press.Code) || k.IsOutputHeld(press.Code) || !slices.Equal(out.events, want) {
+			t.Errorf("A was not cleaned up as expected: events = %v, want %v", out.events, want)
+		}
+	})
+
+	t.Run("failed repeat releases the forwarded key and held action keys", func(t *testing.T) {
+		out := &rollbackOutput{failures: map[int]error{3: failure}}
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		expect(t, k, press, keyboard.Consume, nil)
+		repeat := press
+		repeat.Kind = keyboard.Repeat
+		expect(t, k, repeat, keyboard.Consume, failure)
+		expect(t, k, repeat, keyboard.Consume, nil)
+		expect(t, k, release, keyboard.Consume, nil)
+		b := keyboard.Code{Key: key(keys.B)}
+		want := []keyboard.Event{
+			{Code: press.Code},
+			{Code: b},
+			{Code: press.Code, Kind: keyboard.Repeat},
+			{Code: b, Kind: keyboard.Release},
+			{Code: press.Code, Kind: keyboard.Release},
+		}
+		if k.IsPressed(press.Code) || k.IsOutputHeld(press.Code) || k.IsOutputHeld(b) || !slices.Equal(out.events, want) {
+			t.Errorf("action was not cleaned up as expected: events = %v, want %v", out.events, want)
+		}
+	})
+}

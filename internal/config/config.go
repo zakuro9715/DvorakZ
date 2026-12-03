@@ -42,6 +42,7 @@ const (
 	SendKeysAction
 	LayerSwitchAction
 	MultiAction
+	PassthroughAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.

@@ -70,7 +70,7 @@ func (p *validator) parseActions(value any, path string, layers map[string]bool,
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		rawActions[name] = p.parseRawAction(table[name], joinPath(path, name), name, layers)
 	}
-	return p.resolveRawActions(rawActions, global)
+	return p.resolveRawActions(rawActions, global, path)
 }
 
 func (p *validator) parseRawAction(entry any, actionPath, name string, layers map[string]bool) rawAction {
@@ -152,6 +152,8 @@ func lookupNoArgumentAction(name string) (config.Action, bool) {
 	switch name {
 	case "noop":
 		return config.Action{Kind: config.NoopAction}, true
+	case "passthrough", "_":
+		return config.Action{Kind: config.PassthroughAction}, true
 	default:
 		return config.Action{}, false
 	}
@@ -182,6 +184,12 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.KeysAction, Keys: resolved}, true
+	case "passthrough", "_":
+		if len(args) != 0 {
+			p.reportValuef(kindPath, "passthrough action does not accept arguments")
+			return config.Action{}, false
+		}
+		return config.Action{Kind: config.PassthroughAction}, true
 	case "send-keys":
 		resolved, ok := p.parseActionKeys(args, kindPath, "send-keys", "send-keys key")
 		if !ok {
@@ -200,7 +208,7 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 	}
 }
 
-func (p *validator) resolveRawActions(rawActions map[string]rawAction, global config.Actions) config.Actions {
+func (p *validator) resolveRawActions(rawActions map[string]rawAction, global config.Actions, path string) config.Actions {
 	actions := make(config.Actions, len(rawActions))
 	state := make(map[string]visitState, len(rawActions))
 	var resolve func(name string) ([]config.Action, bool)
@@ -252,8 +260,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		if !valid {
 			return nil, false
 		}
-		actions[name] = resolvedAction(raw.multi, flat)
-		return flat, true
+		return flat, p.storeResolvedAction(actions, raw.multi, flat, path, name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(rawActions)) {
 		resolve(name)
@@ -279,11 +286,23 @@ func (p *validator) reserveActionReference(name, path string, steps []config.Act
 	return true
 }
 
-func resolvedAction(multi bool, steps []config.Action) config.Action {
-	if multi {
-		return config.Action{Kind: config.MultiAction, Actions: steps}
+func (p *validator) storeResolvedAction(actions config.Actions, multi bool, steps []config.Action, path, name string) bool {
+	if !multi {
+		actions[name] = steps[0]
+		return true
 	}
-	return steps[0]
+	var count int
+	for _, step := range steps {
+		if step.Kind == config.PassthroughAction {
+			count++
+		}
+	}
+	if count > 1 {
+		p.reportValuef(joinPath(path, name), "multi-action can contain only one passthrough step")
+		return false
+	}
+	actions[name] = config.Action{Kind: config.MultiAction, Actions: steps}
+	return true
 }
 
 func actionSteps(action config.Action) []config.Action {

@@ -255,17 +255,26 @@ a = "@abc"
 
 #### passthrough
 
-`passthrough` action send key sequence as is. It is useful for define side effect without blocking.
+A `passthrough` action keeps the current key, including any remap applied by an earlier stage, and skips all subsequent stages.
+Use `_` as an alias for `passthrough`. Both names support the no-argument string shorthand.
 
-```
-remaps = { x = '@toggle' }
-actions { toggle = [ { toggle-layer = ['layer2'] }, 'paththrough' ] }
+```toml
+pass1 = { passthrough = [] }
+pass2 = { _ = [] }
+pass3 = 'passthrough'
+pass4 = '_'
 ```
 
-You can use `_` alias for `passthrough`.
+A multi-action can contain one `passthrough` step, including one expanded from an action reference.
+A tap emits the current key at that step. A physical press holds the key until the physical release.
+A repeat emits a repeat of that key at the same step.
 
-```
-actions { toggle = [ { toggle-layer = ['layer2'] }, '_' ] }
+```toml
+[global.actions]
+keep-and-send = ['_', { send-keys = 'a b c' }]
+
+[global.remaps]
+0 = '@keep-and-send'
 ```
 
 #### layer-switch
