@@ -29,10 +29,12 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		return loaded
 	}
 
-	source := p.source(raw)
+	var source []keys.Key
+	if raw["src"] != nil || hasLayerDefinition(raw) {
+		source = p.source(raw)
+	}
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
-		switch name {
-		case "global", "meta", "src":
+		if isReservedSection(name) {
 			continue
 		}
 		path := joinPath("", name)
@@ -50,16 +52,41 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	loaded.DefaultLayer = p.defaultLayer(raw["meta"], loaded.Layers)
 	layer := loaded.Layers[loaded.DefaultLayer]
 	if len(p.issues) == 0 && len(loaded.Global)+len(layer.Definition)+len(layer.Remaps) == 0 {
-		p.reportValuef(joinPath("", loaded.DefaultLayer)+".def", "config must define at least one mapping")
+		defaultPath := joinPath("", loaded.DefaultLayer)
+		if table, ok := raw[loaded.DefaultLayer].(map[string]any); ok && table["def"] != nil {
+			p.reportValuef(defaultPath+".def", "config must define at least one mapping")
+		} else {
+			p.reportf(defaultPath, "config must define at least one mapping")
+		}
 	}
 	return loaded
+}
+
+func isReservedSection(name string) bool {
+	switch name {
+	case "global", "meta", "src":
+		return true
+	default:
+		return false
+	}
+}
+
+func hasLayerDefinition(raw map[string]any) bool {
+	for name, value := range raw {
+		if isReservedSection(name) {
+			continue
+		}
+		if table, ok := value.(map[string]any); ok && table["def"] != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func layerNames(raw map[string]any) map[string]bool {
 	layers := make(map[string]bool)
 	for name, value := range raw {
-		switch name {
-		case "global", "meta", "src":
+		if isReservedSection(name) {
 			continue
 		}
 		if _, ok := value.(map[string]any); ok {
@@ -107,7 +134,7 @@ func (p *validator) table(value any, path string, fields ...string) map[string]a
 
 func (p *validator) source(raw map[string]any) []keys.Key {
 	if raw["src"] == nil {
-		p.reportf("src", "layer configuration requires [src]")
+		p.reportf("src", "layer definition requires [src]")
 		return nil
 	}
 	table := p.table(raw["src"], "src", "def")
@@ -142,9 +169,17 @@ func (p *validator) source(raw map[string]any) []keys.Key {
 	return source
 }
 
+func isInheritedDefinition(value any) bool {
+	if value == nil {
+		return true
+	}
+	spelling, ok := value.(string)
+	return ok && strings.TrimSpace(spelling) == "#src"
+}
+
 func (p *validator) layerDefinition(value any, path string, scope config.ActionScope, source []keys.Key) config.Bindings {
 	bindings := make(config.Bindings)
-	if spelling, ok := value.(string); ok && strings.TrimSpace(spelling) == "#src" {
+	if isInheritedDefinition(value) {
 		for _, key := range source {
 			bindings[key] = config.Binding{Kind: config.RemapKey, Destination: key}
 		}

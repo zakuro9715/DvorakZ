@@ -1,0 +1,27 @@
+# Omitting [src] and def allows remaps-only layers and empty passthrough layers.
+[meta]
+default = "&qwerty"
+
+[global.actions]
+to-qwerty = { layer-switch = "&qwerty" }
+to-nav = { layer-switch = "&nav" }
+
+[global.remaps]
+1 = "@to-qwerty"
+2 = "@to-nav"
+
+# Default layer passes all keys through without needing [src] or def.
+[qwerty]
+
+# Navigation layer remaps h/j/k/l to arrow keys using only remaps.
+[nav.remaps]
+h = "left"
+j = "down"
+k = "up"
+l = "right"
+
+# Input:
+# h j k l 2 h j k l a 1 h j
+
+# Output:
+# h j k l left down up right a h j

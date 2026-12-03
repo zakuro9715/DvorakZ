@@ -62,9 +62,9 @@ _, _, _, _, _, _, _,
 '''
 ```
 
-## `def` and `remaps`
+## Layers
 
-Layer can be defined in `[layer]` table. Layer can be referred by `&layer-name`
+Layer can be defined in `[layer-name]` table.
 
 ### def
 
@@ -78,6 +78,7 @@ def = 'a b c'
 ```
 
 If `def` is not defined, it will be inherited from `src` layer.
+If no layer defines `def`, the `[src]` table can also be omitted.
 
 ### remaps
 
