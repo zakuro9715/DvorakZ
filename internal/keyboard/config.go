@@ -91,6 +91,7 @@ type keyPress struct {
 	mapped      bool
 	passthrough bool
 	steps       []actionStep
+	snapshot    *snapshot
 }
 
 type resolvedBinding struct {
@@ -134,20 +135,9 @@ func (s *snapshot) hasLayer(layer string) bool {
 	return ok
 }
 
-func (k *SimulatedKeyboard) commitLayerSwitch(layer string) {
-	k.mu.Lock()
-	if k.config.hasLayer(layer) {
-		k.activeLayer = layer
-	}
-	k.mu.Unlock()
-}
-
-func (k *SimulatedKeyboard) runAction(steps []actionStep, repeat bool) error {
+func (k *SimulatedKeyboard) sendAction(steps []actionStep) error {
 	for _, step := range steps {
 		if step.layer != "" {
-			if !repeat {
-				k.commitLayerSwitch(step.layer)
-			}
 			continue
 		}
 		if err := k.sendSequence(step.sequence); err != nil {
@@ -155,6 +145,30 @@ func (k *SimulatedKeyboard) runAction(steps []actionStep, repeat bool) error {
 		}
 	}
 	return nil
+}
+
+func (k *SimulatedKeyboard) runPressAction(p *keyPress) (bool, error) {
+	var layer string
+	for _, step := range p.steps {
+		if step.layer != "" {
+			layer = step.layer
+		}
+	}
+	if layer == "" {
+		return true, k.sendAction(p.steps)
+	}
+
+	// Keep the selected snapshot installed until output succeeds and the layer is committed.
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.config != p.snapshot {
+		return false, nil
+	}
+	if err := k.sendAction(p.steps); err != nil {
+		return true, err
+	}
+	k.activeLayer = layer
+	return true, nil
 }
 
 func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
@@ -168,7 +182,7 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 		if !ok {
 			return fallback
 		}
-		return &keyPress{action: true, mapped: true, steps: steps}
+		return &keyPress{action: true, mapped: true, steps: steps, snapshot: s}
 	}
 	if resolved.matched {
 		if code, ok := k.output.Resolve(resolved.key); ok && code != input.Code {

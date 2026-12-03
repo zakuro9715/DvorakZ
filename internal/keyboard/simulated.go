@@ -60,7 +60,7 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 			return false, nil
 		}
 		if p.action {
-			err := k.runAction(p.steps, true)
+			err := k.sendAction(p.steps)
 			if err != nil {
 				delete(k.pressed, event.Code)
 			}
@@ -73,8 +73,11 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	case Tap:
 		p := k.preparePress(event.InputKey)
 		if p.action {
-			err := k.runAction(p.steps, false)
-			return Disposition(err == nil || k.mode == Forward), err
+			ran, err := k.runPressAction(p)
+			if ran {
+				return Disposition(err == nil || k.mode == Forward), err
+			}
+			p = &keyPress{destination: event.Code}
 		}
 		emit := p.mapped || k.mode == Forward
 		if !emit {
@@ -94,17 +97,24 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 		return !p.passthrough, nil
 	}
 	p := k.preparePress(input)
-	k.pressed[input.Code] = p
 	if p.action {
 		if recovery {
+			p.snapshot = nil
+			k.pressed[input.Code] = p
 			return true, nil
 		}
-		if err := k.runAction(p.steps, false); err != nil {
-			delete(k.pressed, input.Code)
+		ran, err := k.runPressAction(p)
+		if err != nil {
 			return (k.mode == Forward), err
 		}
-		return true, nil
+		if ran {
+			p.snapshot = nil
+			k.pressed[input.Code] = p
+			return true, nil
+		}
+		p = &keyPress{destination: input.Code}
 	}
+	k.pressed[input.Code] = p
 	emit := p.mapped || (k.mode == Forward)
 	p.passthrough = !emit && !k.IsOutputHeld(p.destination)
 	if err := k.acquire(p.destination, emit); err != nil {

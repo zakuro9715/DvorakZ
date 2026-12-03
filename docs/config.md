@@ -123,6 +123,8 @@ abc-10ms-efg = [ { send-keys = ['abc'] }, 10, { send-keys = ['efg'] } ]
 Call multiple actions in one action with an array.
 Each element can be an inline action table or an `@action-name` reference to another action in scope.
 A multi-action can expand up to 4,096 steps from references. Repeated references count each time they appear.
+Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
+Layer switches in a multi-action take effect after all key output succeeds.
 
 See [examples/multi.toml](../examples/multi.toml).
 

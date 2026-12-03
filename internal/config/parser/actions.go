@@ -24,7 +24,10 @@ type rawAction struct {
 
 type visitState uint8
 
-const maxReferencedActionSteps = 4096
+const (
+	maxReferencedActionSteps = 4096
+	maxConfigReferenceCost   = 65536
+)
 
 const (
 	visitUnvisited visitState = iota
@@ -176,9 +179,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 				valid = false
 				continue
 			}
-			remaining -= len(sub)
-			if remaining < 0 {
-				p.reportContentf(step.refPath, "action %q exceeds the limit of %d referenced steps", name, maxReferencedActionSteps)
+			if !p.reserveActionReference(name, step.refPath, sub, &remaining) {
 				state[name] = visitVisited
 				return nil, false
 			}
@@ -195,6 +196,24 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		resolve(name)
 	}
 	return actions
+}
+
+func (p *validator) reserveActionReference(name, path string, steps []config.Action, remaining *int) bool {
+	if len(steps) > *remaining {
+		p.reportContentf(path, "action %q exceeds the limit of %d referenced steps", name, maxReferencedActionSteps)
+		return false
+	}
+	budget := maxConfigReferenceCost - p.referenceCost - len(steps)
+	for _, step := range steps {
+		budget -= len(step.Keys)
+		if budget < 0 {
+			p.reportContentf(path, "action references exceed the configuration limit of %d expanded steps and keys", maxConfigReferenceCost)
+			return false
+		}
+	}
+	p.referenceCost = maxConfigReferenceCost - budget
+	*remaining -= len(steps)
+	return true
 }
 
 func resolvedAction(multi bool, steps []config.Action) config.Action {

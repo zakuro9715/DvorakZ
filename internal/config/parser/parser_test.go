@@ -1349,3 +1349,28 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 		})
 	}
 }
+
+func TestParseMultiActionConfigBudgetCountsKeysAcrossScopes(t *testing.T) {
+	data := `
+[meta]
+default = "&base"
+
+[global.actions]
+long = { send-keys = "` + strings.Repeat("a ", 4095) + `" }
+unused = [` + strings.Repeat(`"@long",`, 8) + `]
+
+[global.remaps]
+x = "@long"
+
+[base.actions]
+unused = [` + strings.Repeat(`"@long",`, 9) + `]
+`
+	_, err := Parse([]byte(data))
+	issues, ok := validationIssues(err)
+	if !ok || len(issues) != 1 {
+		t.Fatalf("Parse() error = %v, want one configuration expansion error", err)
+	}
+	if got := issues[0]; got.Field() != "base.actions.unused[8]" || !strings.Contains(got.Error(), "configuration limit") {
+		t.Errorf("validation error = %q at %q, want configuration limit error at the ninth local reference", got.Error(), got.Field())
+	}
+}

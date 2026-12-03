@@ -54,8 +54,9 @@ func ParseFile(path string, data []byte) (config.Config, error) {
 }
 
 type validator struct {
-	positions sourcePositions
-	path      string
-	lines     []string
-	issues    []*FieldError
+	positions     sourcePositions
+	path          string
+	lines         []string
+	issues        []*FieldError
+	referenceCost int
 }
