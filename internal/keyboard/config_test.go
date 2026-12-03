@@ -2,6 +2,7 @@ package keyboard_test
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
@@ -348,4 +349,77 @@ def = ["b"]
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
+}
+
+func TestLayerSwitchConcurrentReload(t *testing.T) {
+	configs := []config.Config{
+		parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@to-other"
+`),
+		parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+`),
+		parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`),
+	}
+
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(configs[0], out, keyboard.Intercept)
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				k.ReplaceConfig(configs[i%len(configs)])
+			}
+		}
+	})
+
+	a, one := key(keys.A), key(keys.Digit1)
+	// Concurrently reload configs while pressing, releasing, and tapping switch and remapped keys.
+	for range 200 {
+		for _, event := range []keyboard.InputEvent{
+			inputEvent(one, false), // 1 down
+			inputEvent(one, true),  // 1 up
+			{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Tap},
+			inputEvent(a, false), // A down
+			inputEvent(a, true),  // A up
+		} {
+			if _, err := k.Handle(event); err != nil {
+				close(stop)
+				wg.Wait()
+				t.Fatalf("Handle(%v) error = %v", event, err)
+			}
+		}
+	}
+	close(stop)
+	wg.Wait()
 }

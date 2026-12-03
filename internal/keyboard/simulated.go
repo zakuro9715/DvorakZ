@@ -71,11 +71,8 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		}
 		return true, k.output.Send(Event{p.destination, Repeat})
 	case Tap:
-		p := k.preparePress(event.InputKey)
+		p := k.preparePress(event.InputKey, true)
 		if p.action {
-			if p.switchLayer != "" {
-				k.switchLayer(p.switchLayer)
-			}
 			err := k.sendSequence(p.sequence)
 			return Disposition(err == nil || k.mode == Forward), err
 		}
@@ -96,14 +93,11 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 	if p := k.pressed[input.Code]; p != nil {
 		return !p.passthrough, nil
 	}
-	p := k.preparePress(input)
+	p := k.preparePress(input, !recovery)
 	k.pressed[input.Code] = p
 	if p.action {
 		if recovery {
 			return true, nil
-		}
-		if p.switchLayer != "" {
-			k.switchLayer(p.switchLayer)
 		}
 		if err := k.sendSequence(p.sequence); err != nil {
 			delete(k.pressed, input.Code)
