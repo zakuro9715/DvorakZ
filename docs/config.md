@@ -132,9 +132,10 @@ abc = { send-keys = ['abc'] }
 # single argument shorthand
 ab = { send-keys = 'ab' }
 # no-argument shorthand
-disable-key = 'nope'
+disable-key = 'noop'
 # multi
 abc-efg = [ { send-keys = ['abc'] }, { send-keys = ['efg'] } ]
+disable-and-send = [ 'noop', { send-keys = ['abc'] } ]
 # delay
 abc-100ms-efg = [ { send-keys = ['abc'] }, { delay = [100] }, { send-keys = ['efg'] } ]
 # delay shorthand
@@ -152,6 +153,19 @@ When an action takes a single non-array argument, `{ action = arg }` is shorthan
 copy-paste = { send-keys = 'ctrl c v' }
 to-dvorak = { layer-switch = '&dvorak' }
 ```
+
+#### No-argument shorthand
+
+An action that takes no arguments can be written as its action name. The explicit empty-array form remains supported.
+
+```toml
+[global.actions]
+disable-key = 'noop'
+also-disable = { noop = [] }
+disable-and-send = ['noop', { send-keys = 'a' }]
+```
+
+Only action kinds that accept no arguments can use this shorthand.
 
 #### Multi
 

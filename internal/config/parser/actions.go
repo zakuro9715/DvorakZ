@@ -82,6 +82,12 @@ func (p *validator) parseRawAction(entry any, actionPath, name string, layers ma
 		return rawAction{steps: []rawActionStep{{action: act}}}
 	case []any:
 		return p.parseMultiAction(entry, actionPath, name, layers)
+	case string:
+		act, ok := p.parseNoArgumentAction(entry, actionPath)
+		if !ok {
+			return rawAction{invalid: true}
+		}
+		return rawAction{steps: []rawActionStep{{action: act}}}
 	default:
 		p.reportValuef(actionPath, "action %q must be a TOML table or array", name)
 		return rawAction{invalid: true}
@@ -107,15 +113,21 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 			steps = append(steps, rawActionStep{action: act})
 		case string:
 			refName, hasPrefix := strings.CutPrefix(elem, "@")
-			switch {
-			case !hasPrefix:
+			if hasPrefix {
+				if refName == "" {
+					p.reportContentf(elemPath, "undefined action %q", "")
+					invalid = true
+					continue
+				}
+				steps = append(steps, rawActionStep{ref: refName, refPath: elemPath})
+				continue
+			}
+			act, ok := lookupNoArgumentAction(elem)
+			if !ok {
 				p.reportContentf(elemPath, "action reference in %q must start with @", name)
 				invalid = true
-			case refName == "":
-				p.reportContentf(elemPath, "undefined action %q", "")
-				invalid = true
-			default:
-				steps = append(steps, rawActionStep{ref: refName, refPath: elemPath})
+			} else {
+				steps = append(steps, rawActionStep{action: act})
 			}
 		default:
 			p.reportf(elemPath, "action %q element at position %d must be a TOML table or action reference", name, index)
@@ -123,6 +135,23 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 		}
 	}
 	return rawAction{multi: true, steps: steps, invalid: invalid}
+}
+
+func (p *validator) parseNoArgumentAction(name, path string) (config.Action, bool) {
+	action, ok := lookupNoArgumentAction(name)
+	if !ok {
+		p.reportContentf(path, "unsupported no-argument action %q", name)
+	}
+	return action, ok
+}
+
+func lookupNoArgumentAction(name string) (config.Action, bool) {
+	switch name {
+	case "noop":
+		return config.Action{Kind: config.NoopAction}, true
+	default:
+		return config.Action{}, false
+	}
 }
 
 func (p *validator) parseActionTable(body map[string]any, path, actionName string, layers map[string]bool) (config.Action, bool) {

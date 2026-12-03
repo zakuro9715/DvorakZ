@@ -738,9 +738,9 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
-			name: "action is not a table or array",
+			name: "unsupported no-argument action",
 			body: `bad = "invalid"`,
-			want: `action "bad" must be a TOML table or array`,
+			want: `unsupported no-argument action "invalid"`,
 		},
 		{
 			name: "multiple actions",
@@ -1389,6 +1389,49 @@ switch-amp-arr = { layer-switch = ["&alt"] }
 		if shortAction.Kind != arrAction.Kind || shortAction.Layer != arrAction.Layer || !slices.Equal(shortAction.Keys, arrAction.Keys) {
 			t.Errorf("%s (%#v) != %s (%#v)", pair[0], shortAction, pair[1], arrAction)
 		}
+	}
+}
+
+func TestParseNoArgumentShorthand(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[src]
+def = ["a"]
+
+[base]
+def = "#src"
+
+[global.actions]
+explicit = { noop = [] }
+shorthand = "noop"
+combo = ["noop", { send-keys = "a" }]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	for _, name := range []string{"explicit", "shorthand"} {
+		if got := loaded.GlobalActions[name]; got.Kind != config.NoopAction {
+			t.Errorf("action %q = %#v, want noop", name, got)
+		}
+	}
+	combo := loaded.GlobalActions["combo"]
+	if combo.Kind != config.MultiAction || len(combo.Actions) != 2 {
+		t.Fatalf("combo = %#v, want two-step multi-action", combo)
+	}
+	if combo.Actions[0].Kind != config.NoopAction || combo.Actions[1].Kind != config.SendKeysAction {
+		t.Errorf("combo actions = %#v, want noop followed by send-keys", combo.Actions)
+	}
+}
+
+func TestParseRejectsUnsupportedNoArgumentShorthand(t *testing.T) {
+	_, err := Parse([]byte(`
+[global.actions]
+unknown = "not-an-action"
+`))
+	if err == nil || !hasErrorMessage(err, `unsupported no-argument action "not-an-action"`) {
+		t.Fatalf("Parse() error = %v, want unsupported no-argument action error", err)
 	}
 }
 
