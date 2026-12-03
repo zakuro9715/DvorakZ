@@ -4,10 +4,13 @@ empty = {}
 multiple = {noop = [], send-keys = 'a'}
 unsupported = {unknown = []}
 noop-args = {noop = ['a']}
+noop-shorthand = {noop = 'a'}
 send-type = {send-keys = true}
 send-empty = {send-keys = []}
+send-empty-arr-str = {send-keys = ['']}
 send-mixed = {send-keys = ['ctrl', 1]}
 send-unknown = {send-keys = ['unknown']}
+send-shorthand-unknown = {send-keys = 'unknown'}
 # Output:
 # [invalid-actions.toml:2, 15]: action "not-a-table" must be a TOML table or array
 #    2 | not-a-table = 1
@@ -24,15 +27,24 @@ send-unknown = {send-keys = ['unknown']}
 # [invalid-actions.toml:6, 21]: noop action does not accept arguments
 #    6 | noop-args = {noop = ['a']}
 #      |                     ^^^^^
-# [invalid-actions.toml:7, 26]: send-keys must be a string or string array
-#    7 | send-type = {send-keys = true}
+# [invalid-actions.toml:7, 26]: noop action does not accept arguments
+#    7 | noop-shorthand = {noop = 'a'}
+#      |                          ^^^
+# [invalid-actions.toml:8, 26]: send-keys argument at position 0 must be a string
+#    8 | send-type = {send-keys = true}
 #      |                          ^^^^
-# [invalid-actions.toml:8, 27]: send-keys must contain at least one key
-#    8 | send-empty = {send-keys = []}
+# [invalid-actions.toml:9, 27]: send-keys must contain at least one key
+#    9 | send-empty = {send-keys = []}
 #      |                           ^^
-# [invalid-actions.toml:9, 36]: send-keys argument at position 1 must be a string
-#    9 | send-mixed = {send-keys = ['ctrl', 1]}
+# [invalid-actions.toml:10, 36]: send-keys must contain at least one key
+#   10 | send-empty-arr-str = {send-keys = ['']}
+#      |                                    ^^
+# [invalid-actions.toml:11, 36]: send-keys argument at position 1 must be a string
+#   11 | send-mixed = {send-keys = ['ctrl', 1]}
 #      |                                    ^
-# [invalid-actions.toml:10, 30]: unsupported send-keys key "unknown"
-#   10 | send-unknown = {send-keys = ['unknown']}
+# [invalid-actions.toml:12, 30]: unsupported send-keys key "unknown"
+#   12 | send-unknown = {send-keys = ['unknown']}
 #      |                              ^^^^^^^^^
+# [invalid-actions.toml:13, 40]: unsupported send-keys key "unknown"
+#   13 | send-shorthand-unknown = {send-keys = 'unknown'}
+#      |                                        ^^^^^^^

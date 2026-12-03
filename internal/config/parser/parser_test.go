@@ -207,7 +207,7 @@ func TestParseRejectsInvalidSendKeysAction(t *testing.T) {
 		{
 			name: "invalid argument type",
 			data: "[global.actions]\ncopy = { send-keys = 1 }\n[global.remaps]\nx = '@copy'\n",
-			want: "send-keys must be a string or string array",
+			want: "send-keys argument at position 0 must be a string",
 		},
 		{
 			name: "empty argument",
@@ -738,9 +738,9 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
-			name: "action is not a table or array",
+			name: "unsupported no-argument action",
 			body: `bad = "invalid"`,
-			want: `action "bad" must be a TOML table or array`,
+			want: `unsupported no-argument action "invalid"`,
 		},
 		{
 			name: "multiple actions",
@@ -955,17 +955,17 @@ func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
 		{
 			name: "non-string non-array boolean",
 			data: base + "[global.actions]\nsw = { layer-switch = true }\n",
-			want: "layer-switch must be a string or single-element string array",
+			want: "layer-switch argument must be a string",
 		},
 		{
 			name: "non-string non-array number",
 			data: base + "[global.actions]\nsw = { layer-switch = 1 }\n",
-			want: "layer-switch must be a string or single-element string array",
+			want: "layer-switch argument must be a string",
 		},
 		{
 			name: "non-string non-array table",
 			data: base + "[global.actions]\nsw = { layer-switch = {} }\n",
-			want: "layer-switch must be a string or single-element string array",
+			want: "layer-switch argument must be a string",
 		},
 		{
 			name: "empty array",
@@ -1345,6 +1345,129 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 				if hasErrorMessage(err, forbid) {
 					t.Errorf("Parse() error = %v, must not contain %q", err, forbid)
 				}
+			}
+		})
+	}
+}
+
+func TestParseSingleArgumentShorthandEquivalence(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[src]
+def = ["a"]
+
+[base]
+def = "#src"
+
+[alt]
+def = ["b"]
+
+[global.actions]
+send-single-short = { send-keys = "a" }
+send-single-arr = { send-keys = ["a"] }
+send-seq-short = { send-keys = "ctrl c" }
+send-seq-arr = { send-keys = ["ctrl c"] }
+switch-short = { layer-switch = "base" }
+switch-arr = { layer-switch = ["base"] }
+switch-amp-short = { layer-switch = "&alt" }
+switch-amp-arr = { layer-switch = ["&alt"] }
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	pairs := [][2]string{
+		{"send-single-short", "send-single-arr"},
+		{"send-seq-short", "send-seq-arr"},
+		{"switch-short", "switch-arr"},
+		{"switch-amp-short", "switch-amp-arr"},
+	}
+	for _, pair := range pairs {
+		shortAction := loaded.GlobalActions[pair[0]]
+		arrAction := loaded.GlobalActions[pair[1]]
+		if shortAction.Kind != arrAction.Kind || shortAction.Layer != arrAction.Layer || !slices.Equal(shortAction.Keys, arrAction.Keys) {
+			t.Errorf("%s (%#v) != %s (%#v)", pair[0], shortAction, pair[1], arrAction)
+		}
+	}
+}
+
+func TestParseNoArgumentShorthand(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[src]
+def = ["a"]
+
+[base]
+def = "#src"
+
+[global.actions]
+explicit = { noop = [] }
+shorthand = "noop"
+combo = ["noop", { send-keys = "a" }]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	for _, name := range []string{"explicit", "shorthand"} {
+		if got := loaded.GlobalActions[name]; got.Kind != config.NoopAction {
+			t.Errorf("action %q = %#v, want noop", name, got)
+		}
+	}
+	combo := loaded.GlobalActions["combo"]
+	if combo.Kind != config.MultiAction || len(combo.Actions) != 2 {
+		t.Fatalf("combo = %#v, want two-step multi-action", combo)
+	}
+	if combo.Actions[0].Kind != config.NoopAction || combo.Actions[1].Kind != config.SendKeysAction {
+		t.Errorf("combo actions = %#v, want noop followed by send-keys", combo.Actions)
+	}
+}
+
+func TestParseRejectsUnsupportedNoArgumentShorthand(t *testing.T) {
+	_, err := Parse([]byte(`
+[global.actions]
+unknown = "not-an-action"
+`))
+	if err == nil || !hasErrorMessage(err, `unsupported no-argument action "not-an-action"`) {
+		t.Fatalf("Parse() error = %v, want unsupported no-argument action error", err)
+	}
+}
+
+func TestParseShorthandDiagnosticLocations(t *testing.T) {
+	tests := []struct {
+		name   string
+		data   string
+		line   int
+		column int
+		length int
+	}{
+		{
+			name:   "send-keys shorthand unknown key highlights argument content",
+			data:   "[global.actions]\ncopy = { send-keys = 'unknown' }\n",
+			line:   2,
+			column: 23,
+			length: 7,
+		},
+		{
+			name:   "layer-switch shorthand inline table highlights table value",
+			data:   "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n[global.actions]\nsw = { layer-switch = {} }\n",
+			line:   8,
+			column: 23,
+			length: 2,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			issues, ok := validationIssues(err)
+			if !ok || len(issues) != 1 {
+				t.Fatalf("Parse() error = %v, want one validation issue", err)
+			}
+			got := issues[0].Location()
+			if got.Line != test.line || got.Column != test.column || got.Length != test.length {
+				t.Errorf("Location() = %d:%d (len %d), want %d:%d (len %d)", got.Line, got.Column, got.Length, test.line, test.column, test.length)
 			}
 		})
 	}

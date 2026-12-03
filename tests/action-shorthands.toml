@@ -1,0 +1,18 @@
+[global.actions]
+one-arg = { send-keys = "a b c" }
+str = "noop"
+arr = ["noop"]
+multi = ["noop", "noop", { send-keys = "x y z" }]
+[global.remaps]
+a = "@one-arg"
+b = "@str"
+c = "@arr"
+d = "@multi"
+
+
+# Input:
+# a b c d
+
+# Output:
+# a b c
+# x y z
