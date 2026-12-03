@@ -2,8 +2,10 @@ package keyboard_test
 
 import (
 	"slices"
+	"sync"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -100,4 +102,324 @@ emit = { send-keys = "c d" }`)
 	if len(out.events) != 0 {
 		t.Errorf("unsupported destination produced output: %v", out.events)
 	}
+}
+
+func TestLayerSwitchReload(t *testing.T) {
+	initial := `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@to-other"
+`
+	tests := []struct {
+		name   string
+		reload string
+	}{
+		{
+			name: "preserves active layer when still present",
+			reload: `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["d"]
+`,
+		},
+		{
+			name: "falls back to new default when active layer is removed",
+			reload: `
+[meta]
+default = "&fresh"
+[src]
+def = ["a"]
+[fresh]
+def = ["d"]
+`,
+		},
+		{
+			name: "falls back to global bindings when all layers are removed",
+			reload: `
+[global.remaps]
+a = "d"
+`,
+		},
+	}
+	a, one, d := key(keys.A), key(keys.Digit1), key(keys.D)
+	want := []keyboard.Event{{Code: keyboard.Code{Key: d}}, {Code: keyboard.Code{Key: d}, Kind: keyboard.Release}}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out, keyboard.Intercept)
+
+			// Switch to "other", then reload the configuration and verify the active layer resolution.
+			for _, up := range []bool{false, true} {
+				if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil { // 1
+					t.Fatalf("switch handle = (%t, %v)", handled, err)
+				}
+			}
+			k.ReplaceConfig(parseConfig(t, test.reload))
+			for _, up := range []bool{false, true} {
+				if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+					t.Fatalf("a handle = (%t, %v)", handled, err)
+				}
+			}
+			if !slices.Equal(out.events, want) {
+				t.Errorf("events = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
+
+func TestLayerSwitchMissingLayerPassesThrough(t *testing.T) {
+	a, one := key(keys.A), key(keys.Digit1)
+	for _, target := range []string{"", "missing"} {
+		cfg := config.Config{
+			DefaultLayer: "base",
+			Global: config.Bindings{
+				one: {Kind: config.ActionReference, ActionName: "sw"},
+			},
+			GlobalActions: config.Actions{
+				"sw": {Kind: config.LayerSwitchAction, Layer: target},
+			},
+			Layers: map[string]config.Layer{
+				"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: key(keys.B)}}},
+			},
+		}
+		out := new(recordingOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		// Invalid programmatic layer-switch targets pass through without changing the active layer.
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil { // 1
+				t.Fatalf("target=%q handle = (%t, %v), want passthrough", target, handled, err)
+			}
+		}
+	}
+}
+
+func TestReloadAppliesChangedDefaultLayer(t *testing.T) {
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[temp]
+def = ["d"]
+[global.actions]
+to-temp = { layer-switch = "temp" }
+[global.remaps]
+1 = "@to-temp"
+`), out, keyboard.Intercept)
+
+	a, b, c, one := key(keys.A), key(keys.B), key(keys.C), key(keys.Digit1)
+	pressA := func() {
+		t.Helper()
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+				t.Fatalf("a handle = (%t, %v)", handled, err)
+			}
+		}
+	}
+
+	// Using the inherited default must not pin activeLayer across a default change.
+	pressA()
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&other"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[temp]
+def = ["d"]
+[global.actions]
+to-temp = { layer-switch = "temp" }
+[global.remaps]
+1 = "@to-temp"
+`))
+	pressA()
+
+	// Explicitly switch to "temp", then reload without "temp" to fall back to "base" without pinning it.
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil { // 1
+			t.Fatalf("switch handle = (%t, %v)", handled, err)
+		}
+	}
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`))
+	pressA()
+
+	// Changing default after fallback must still take effect because activeLayer was cleared.
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&other"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`))
+	pressA()
+
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestReloadInvalidatesRemovedLayerImmediately(t *testing.T) {
+	initial := `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@to-other"
+`
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out, keyboard.Intercept)
+
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	// Select "other", remove it via reload, then restore it before any key press.
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil { // 1
+			t.Fatalf("switch handle = (%t, %v)", handled, err)
+		}
+	}
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+`))
+	k.ReplaceConfig(parseConfig(t, initial))
+
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a handle = (%t, %v)", handled, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestLayerSwitchConcurrentReload(t *testing.T) {
+	configs := []config.Config{
+		parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@to-other"
+`),
+		parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+`),
+		parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`),
+	}
+
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(configs[0], out, keyboard.Intercept)
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				k.ReplaceConfig(configs[i%len(configs)])
+			}
+		}
+	})
+
+	a, one := key(keys.A), key(keys.Digit1)
+	// Concurrently reload configs while pressing, releasing, and tapping switch and remapped keys.
+	for range 200 {
+		for _, event := range []keyboard.InputEvent{
+			inputEvent(one, false), // 1 down
+			inputEvent(one, true),  // 1 up
+			{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Tap},
+			inputEvent(a, false), // A down
+			inputEvent(a, true),  // A up
+		} {
+			if _, err := k.Handle(event); err != nil {
+				close(stop)
+				wg.Wait()
+				t.Fatalf("Handle(%v) error = %v", event, err)
+			}
+		}
+	}
+	close(stop)
+	wg.Wait()
 }

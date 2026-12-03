@@ -10,7 +10,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
-func (p *validator) parseActions(value any, path string) config.Actions {
+func (p *validator) parseActions(value any, path string, layers map[string]bool) config.Actions {
 	actions := make(config.Actions)
 	if value == nil {
 		return actions
@@ -40,6 +40,12 @@ func (p *validator) parseActions(value any, path string) config.Actions {
 				continue
 			}
 			actions[name] = config.Action{Kind: config.SendKeysAction, Keys: keys}
+		case body["layer-switch"] != nil:
+			layer, ok := p.parseLayerSwitch(body["layer-switch"], joinPath(path, name)+".layer-switch", layers)
+			if !ok {
+				continue
+			}
+			actions[name] = config.Action{Kind: config.LayerSwitchAction, Layer: layer}
 		default:
 			for kind := range body {
 				p.reportf(joinPath(joinPath(path, name), kind), "unsupported action in %q", name)
@@ -82,4 +88,36 @@ func (p *validator) parseSendKeys(value any, path string) ([]keys.Key, bool) {
 		resolved[index] = key
 	}
 	return resolved, true
+}
+
+func (p *validator) parseLayerSwitch(value any, path string, layers map[string]bool) (string, bool) {
+	var spelling, targetPath string
+	switch value := value.(type) {
+	case string:
+		spelling, targetPath = value, path
+	case []any:
+		if len(value) != 1 {
+			p.reportValuef(path, "layer-switch must contain exactly one layer")
+			return "", false
+		}
+		name, ok := value[0].(string)
+		if !ok {
+			p.reportf(indexPath(path, 0), "layer-switch argument must be a string")
+			return "", false
+		}
+		spelling, targetPath = name, indexPath(path, 0)
+	default:
+		p.reportValuef(path, "layer-switch must be a string or single-element string array")
+		return "", false
+	}
+	name := strings.TrimPrefix(spelling, "&")
+	if name == "" {
+		p.reportContentf(targetPath, "layer-switch must specify a layer name")
+		return "", false
+	}
+	if !layers[name] {
+		p.reportContentf(targetPath, "layer-switch references undefined layer %q", name)
+		return "", false
+	}
+	return name, true
 }

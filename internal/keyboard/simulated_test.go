@@ -220,3 +220,95 @@ a = "b"`)
 		t.Fatalf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestLayerSwitchTapAndSyncPressed(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+to-second = { layer-switch = "second" }
+[global.remaps]
+1 = "@to-second"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, c, one := key(keys.A), key(keys.B), key(keys.C), key(keys.Digit1)
+
+	// Recovering a held layer-switch key via SyncPressed must not trigger the switch.
+	if err := k.SyncPressed([]keyboard.InputKey{{Code: keyboard.Code{Key: one}, Key: one}}); err != nil { // 1
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(keyboard.InputEvent{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Repeat}); handled != keyboard.Consume || err != nil {
+		t.Fatalf("repeat after recovery = (%t, %v)", handled, err)
+	}
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1
+		t.Fatalf("release after recovery = (%t, %v)", handled, err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a before tap = (%t, %v)", handled, err)
+		}
+	}
+
+	// A Tap event switches to "second" and consumes the tap.
+	if handled, err := k.Handle(keyboard.InputEvent{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Tap}); handled != keyboard.Consume || err != nil { // 1
+		t.Fatalf("tap = (%t, %v)", handled, err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a after tap = (%t, %v)", handled, err)
+		}
+	}
+
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestLayerSwitchForwardMode(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+to-second = { layer-switch = "second" }
+[global.remaps]
+1 = "@to-second"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	a, c, one := key(keys.A), key(keys.C), key(keys.Digit1)
+
+	// In Forward mode, layer-switch press, repeat, release, and tap are consumed without forwarding the trigger key.
+	for _, kind := range []keyboard.EventKind{keyboard.Press, keyboard.Repeat, keyboard.Release, keyboard.Tap} {
+		if handled, err := k.Handle(keyboard.InputEvent{Code: keyboard.Code{Key: one}, Key: one, Kind: kind}); handled != keyboard.Consume || err != nil { // 1
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", kind, handled, err)
+		}
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a handle = (%t, %v)", handled, err)
+		}
+	}
+	want := []keyboard.Event{{Code: keyboard.Code{Key: c}}, {Code: keyboard.Code{Key: c}, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

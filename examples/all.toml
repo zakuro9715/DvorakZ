@@ -9,12 +9,18 @@ remaps = [
 	{ x = "@block-key" },
 	{ y = "@copy-paste" },
 	{ z = "@copy-paste2" },
+	{ 1 = "@to-base" },
+	{ 2 = "@to-alternate" },
+	{ 3 = "@to-symbols" },
 ]
 
 [global.actions]
 block-key = { noop = [] }
 copy-paste  = { send-keys = ["ctrl", "c", "v"] }
 copy-paste2 = { send-keys = "ctrl c v" }
+to-base = { layer-switch = "&base" }
+to-alternate = { layer-switch = ["&alternate"] }
+to-symbols = { layer-switch = ["symbols"] }
 
 [src]
 def = ["a", "b", "c", "d"]
@@ -35,6 +41,12 @@ met = "alt"
 # A string definition may refer to the source definition directly.
 [alternate]
 def = "#src"
+
+[alternate.actions]
+back-to-base = { layer-switch = "base" }
+
+[alternate.remaps]
+4 = "@back-to-base"
 
 [symbols]
 def = ["{,}", ".", "_", "/"]

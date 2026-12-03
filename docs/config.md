@@ -153,11 +153,12 @@ actions { toggle = [ { toggle-layer = ['layer2'] }, '_' ] }
 
 #### layer-switch
 
-switch layer.
+Switch to another layer.
 
-```
-switch-to-layer1 = { layer-switch = ['@layer1'] }
-switch-to-layer2 = { layer-switch = ['layer2'] } # @ is optional
+```toml
+switch-to-layer1 = { layer-switch = ['&layer1'] }
+switch-to-layer2 = { layer-switch = ['layer2'] } # & is optional
+switch-to-layer3 = { layer-switch = '&layer3' }  # single argument shorthand
 ```
 
 #### toggle-layer

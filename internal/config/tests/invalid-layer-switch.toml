@@ -1,0 +1,52 @@
+[meta]
+default = '&base'
+
+[src]
+def = ['a']
+
+[base]
+def = '#src'
+
+[global.actions]
+bad-type = { layer-switch = true }
+empty-arr = { layer-switch = [] }
+multi-arr = { layer-switch = ['base', 'base'] }
+bad-elem = { layer-switch = [1] }
+empty-str = { layer-switch = '' }
+amp-only = { layer-switch = '&' }
+undef-str = { layer-switch = 'missing' }
+undef-arr = { layer-switch = ['&missing'] }
+reserved = { layer-switch = 'src' }
+at-prefix = { layer-switch = '@base' }
+
+# Output:
+# [invalid-layer-switch.toml:11, 29]: layer-switch must be a string or single-element string array
+#   11 | bad-type = { layer-switch = true }
+#      |                             ^^^^
+# [invalid-layer-switch.toml:12, 30]: layer-switch must contain exactly one layer
+#   12 | empty-arr = { layer-switch = [] }
+#      |                              ^^
+# [invalid-layer-switch.toml:13, 30]: layer-switch must contain exactly one layer
+#   13 | multi-arr = { layer-switch = ['base', 'base'] }
+#      |                              ^^^^^^^^^^^^^^^^
+# [invalid-layer-switch.toml:14, 30]: layer-switch argument must be a string
+#   14 | bad-elem = { layer-switch = [1] }
+#      |                              ^
+# [invalid-layer-switch.toml:15, 30]: layer-switch must specify a layer name
+#   15 | empty-str = { layer-switch = '' }
+#      |                              ^^
+# [invalid-layer-switch.toml:16, 30]: layer-switch must specify a layer name
+#   16 | amp-only = { layer-switch = '&' }
+#      |                              ^
+# [invalid-layer-switch.toml:17, 31]: layer-switch references undefined layer "missing"
+#   17 | undef-str = { layer-switch = 'missing' }
+#      |                               ^^^^^^^
+# [invalid-layer-switch.toml:18, 31]: layer-switch references undefined layer "missing"
+#   18 | undef-arr = { layer-switch = ['&missing'] }
+#      |                               ^^^^^^^^^^
+# [invalid-layer-switch.toml:19, 30]: layer-switch references undefined layer "src"
+#   19 | reserved = { layer-switch = 'src' }
+#      |                              ^^^
+# [invalid-layer-switch.toml:20, 31]: layer-switch references undefined layer "@base"
+#   20 | at-prefix = { layer-switch = '@base' }
+#      |                               ^^^^^
