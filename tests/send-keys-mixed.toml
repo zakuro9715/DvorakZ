@@ -1,0 +1,12 @@
+# The trigger is consumed and Ctrl is tapped before C.
+[global]
+remaps = { a = "@emit" }
+
+[global.actions]
+emit = { send-keys = ["ctrl", "c"] }
+
+# Input:
+# a
+
+# Output:
+# ctrl c

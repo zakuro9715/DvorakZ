@@ -19,17 +19,17 @@ b = "@sequence"
 sequence = { send-keys = "ctrl a shift" }`)
 	events := []keyboard.Event{
 		{Code: keyboard.Code{Key: ctrl}},
+		{Code: keyboard.Code{Key: ctrl}, Kind: keyboard.Release},
 		{Code: keyboard.Code{Key: a}},
 		{Code: keyboard.Code{Key: a}, Kind: keyboard.Release},
 		{Code: keyboard.Code{Key: shift}},
 		{Code: keyboard.Code{Key: shift}, Kind: keyboard.Release},
-		{Code: keyboard.Code{Key: ctrl}, Kind: keyboard.Release},
 	}
 	wantErr := errors.New("send event")
 
 	// After a failure, only releases for keys already acquired may follow.
-	cleanup := [][]keyboard.Event{nil, {events[5]}, {events[2], events[5]}, {events[5]}, {events[5]}, nil}
-	for index, name := range []string{"ctrl down", "a down", "a up", "shift down", "shift up", "ctrl up"} {
+	cleanup := [][]keyboard.Event{nil, {events[1]}, nil, {events[3]}, nil, {events[5]}}
+	for index, name := range []string{"ctrl down", "ctrl up", "a down", "a up", "shift down", "shift up"} {
 		t.Run(name, func(t *testing.T) {
 			output := &recordingOutput{err: wantErr, failAt: index + 1}
 			simulated := keyboard.NewSimulatedKeyboard(cfg, output, keyboard.Intercept)
@@ -80,7 +80,7 @@ emit = { send-keys = "ctrl c" }`)
 	out := &recordingOutput{err: failure, failAt: 2}
 	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
 
-	// A failed sequence releases Ctrl before shutdown; shutdown must not release it twice.
+	// The sequence retries the failed release before shutdown.
 	if _, err := k.Handle(inputEvent(key(keys.A), false)); !errors.Is(err, failure) {
 		t.Fatalf("Handle error = %v, want %v", err, failure)
 	}

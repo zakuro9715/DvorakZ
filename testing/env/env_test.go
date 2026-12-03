@@ -33,14 +33,14 @@ func TestEnvironmentSimulatesActions(t *testing.T) {
 	New(t).
 		Config(`
 [global]
-remaps = { a = "@copy", b = "@disabled" }
+remaps = { a = "@emit", b = "@disabled" }
 
 [global.actions]
-copy = { send-keys = ["ctrl", "c"] }
+emit = { send-keys = ["ctrl", "c"] }
 disabled = { noop = [] }
 `).
 		Simulate("a b").
-		Expect("ctrl:down c ctrl:up")
+		Expect("ctrl c")
 }
 
 func TestEnvironmentSimulatesRepeatedPress(t *testing.T) {

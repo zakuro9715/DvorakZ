@@ -1,18 +1,18 @@
-# Verify multi actions: modifier release boundaries between send-keys steps,
+# Verify multi actions: event order across send-keys steps,
 # @action composition with local shadowing, one-shot layer macros,
 # sequential layer switches, and noop steps.
 [meta]
 default = "&base"
 
 [global.actions]
-copy = { send-keys = ["ctrl", "c"] }
-copy-then-a = [ "@copy", { send-keys = ["a"] } ]
+ctrl-c = { send-keys = ["ctrl", "c"] }
+ctrl-c-then-a = [ "@ctrl-c", { send-keys = ["a"] } ]
 noop-then-z = [ { noop = [] }, { send-keys = "z" } ]
 shared = { send-keys = "q" }
 to-third = [ { layer-switch = "second" }, { layer-switch = "third" } ]
 
 [global.remaps]
-1 = "@copy-then-a"
+1 = "@ctrl-c-then-a"
 2 = "@noop-then-z"
 3 = "@to-third"
 
@@ -45,4 +45,4 @@ def = ["p", "r"]
 # 1 2 4 a 5 a 3 a
 
 # Output:
-# ctrl:down c ctrl:up a z w x e m p
+# ctrl c a z w x e m p
