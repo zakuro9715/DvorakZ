@@ -1,11 +1,6 @@
 package keyboard
 
-import (
-	"errors"
-	"slices"
-
-	"github.com/zakuro9715/DvorakZ/internal/keys"
-)
+import "errors"
 
 // ReleaseAll releases synthetic output and clears physical state.
 func (k *SimulatedKeyboard) ReleaseAll() error {
@@ -50,39 +45,14 @@ func (k *SimulatedKeyboard) releaseOutput(code Code, emit bool) error {
 	return nil
 }
 
-type sequenceKey struct {
-	code     Code
-	modifier bool
-}
-
-func (k *SimulatedKeyboard) sendSequence(sequence []sequenceKey) (err error) {
-	held := make([]Code, 0, len(sequence))
-	// Release only references acquired by this sequence, including on partial failure.
-	defer func() {
-		for _, code := range slices.Backward(held) {
-			err = errors.Join(err, k.releaseOutput(code, true))
-		}
-	}()
-	for _, key := range sequence {
-		if err := k.acquire(key.code, true); err != nil {
+func (k *SimulatedKeyboard) sendSequence(sequence []Code) error {
+	for _, code := range sequence {
+		if err := k.acquire(code, true); err != nil {
 			return err
 		}
-		held = append(held, key.code)
-		if !key.modifier {
-			if err := k.releaseOutput(key.code, true); err != nil {
-				return err
-			}
-			held = held[:len(held)-1]
+		if err := k.releaseOutput(code, true); err != nil {
+			return errors.Join(err, k.releaseOutput(code, true))
 		}
 	}
 	return nil
-}
-
-func isModifier(key keys.Key) bool {
-	switch key.ScanCode {
-	case keys.LeftCtrl, keys.LeftShift, keys.RightShift, keys.LeftAlt, keys.LeftWin, keys.RightWin:
-		return true
-	default:
-		return false
-	}
 }

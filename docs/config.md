@@ -150,7 +150,7 @@ When an action takes a single non-array argument, `{ action = arg }` is shorthan
 
 ```toml
 [global.actions]
-copy-paste = { send-keys = 'ctrl c v' }
+send-abc = { send-keys = 'a b c' }
 to-dvorak = { layer-switch = '&dvorak' }
 ```
 
@@ -205,18 +205,12 @@ actions { disable-key = { noop = [] } }
 
 #### send-keys
 
-`send-keys` action send key sequence. key-sequence is space separated string or array of character.
+`send-keys` accepts a space-separated string or an array of key names. It presses and releases each key in order, including modifiers.
 
 ```
 actions = { send-abc1 = { send-keys = 'a b c' } }
-actions = { send-abc2 = { send-keys = ['a', 'b', 'c'] }
-```
-
-Modifier keys are released after key sequence.
-
-```
-# press ctrl, press a, b, release ctrl.
-send-ctrl-a-b = { send-keys = ['ctrl', 'a', 'b'] }
+actions = { send-abc2 = { send-keys = ['a', 'b', 'c'] } }
+modifier = { send-keys = ['ctrl', 'c'] } # ctrl:down ctrl:up c:down c:up
 ```
 
 #### passthrough

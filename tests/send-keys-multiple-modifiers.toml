@@ -1,4 +1,4 @@
-# Modifiers surround the taps and release in reverse order.
+# Each modifier is tapped in order before A and B.
 [global]
 remaps = { x = "@emit" }
 
@@ -9,4 +9,4 @@ emit = { send-keys = ["rctrl", "rshift", "ralt", "lmet", "rmet", "a", "b"] }
 # x
 
 # Output:
-# rctrl:down rshift:down ralt:down lmet:down rmet:down a b rmet:up lmet:up ralt:up rshift:up rctrl:up
+# rctrl rshift ralt lmet rmet a b

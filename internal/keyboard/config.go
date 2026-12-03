@@ -82,7 +82,7 @@ func (s *snapshot) stages(activeLayer string) []stage {
 
 type actionStep struct {
 	layer    string
-	sequence []sequenceKey
+	sequence []Code
 }
 
 type keyPress struct {
@@ -202,13 +202,13 @@ func (k *SimulatedKeyboard) prepareActionSteps(s *snapshot, action config.Action
 		}
 		return append(dst, actionStep{layer: action.Layer}), true
 	case config.SendKeysAction:
-		sequence := make([]sequenceKey, 0, len(action.Keys))
+		sequence := make([]Code, 0, len(action.Keys))
 		for _, key := range action.Keys {
 			code, ok := k.output.Resolve(key)
 			if !ok {
 				return nil, false
 			}
-			sequence = append(sequence, sequenceKey{code, isModifier(key)})
+			sequence = append(sequence, code)
 		}
 		return append(dst, actionStep{sequence: sequence}), true
 	case config.MultiAction:
