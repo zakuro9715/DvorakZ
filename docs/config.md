@@ -213,6 +213,17 @@ actions = { send-abc2 = { send-keys = ['a', 'b', 'c'] } }
 modifier = { send-keys = ['ctrl', 'c'] } # ctrl:down ctrl:up c:down c:up
 ```
 
+When a key assigned to `send-keys` is held down, the press and release events continue to be sent repeatedly until the key is released.
+
+```
+[global.actions]
+abc = { send-keys = "a b c" }
+[global.remap]
+a = "@abc"
+
+# When you hold down `a`, it will send `a:down a:up b:down b:up c:down c:up a:down a:up ...` until you release `a`.
+```
+
 #### passthrough
 
 `passthrough` action send key sequence as is. It is useful for define side effect without blocking.
