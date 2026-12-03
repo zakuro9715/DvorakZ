@@ -141,7 +141,17 @@ abc-100ms-efg = [ { send-keys = ['abc'] }, { delay = [100] }, { send-keys = ['ef
 abc-10ms-efg = [ { send-keys = ['abc'] }, 10, { send-keys = ['efg'] } ]
 ```
 
-### Featuers
+### Features
+
+#### Single-argument shorthand
+
+When an action takes a single non-array argument, `{ action = arg }` is shorthand for `{ action = [arg] }`.
+
+```toml
+[global.actions]
+copy-paste = { send-keys = 'ctrl c v' }
+to-dvorak = { layer-switch = '&dvorak' }
+```
 
 #### Multi
 

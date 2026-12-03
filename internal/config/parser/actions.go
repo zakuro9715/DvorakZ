@@ -10,6 +10,16 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
+type actionArg struct {
+	value any
+	path  string
+}
+
+type sendKeyToken struct {
+	name string
+	path string
+}
+
 type rawActionStep struct {
 	action  config.Action
 	ref     string
@@ -34,6 +44,17 @@ const (
 	visitVisiting
 	visitVisited
 )
+
+func normalizeActionArgs(value any, path string) []actionArg {
+	if items, ok := value.([]any); ok {
+		args := make([]actionArg, len(items))
+		for i, item := range items {
+			args[i] = actionArg{value: item, path: indexPath(path, i)}
+		}
+		return args
+	}
+	return []actionArg{{value: value, path: path}}
+}
 
 func (p *validator) parseActions(value any, path string, layers map[string]bool, global config.Actions) config.Actions {
 	if value == nil {
@@ -109,30 +130,34 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 		p.reportValuef(path, "action %q must contain exactly one action", actionName)
 		return config.Action{}, false
 	}
-	switch {
-	case body["noop"] != nil:
-		arguments, ok := body["noop"].([]any)
-		if !ok || len(arguments) != 0 {
-			p.reportValuef(path+".noop", "noop action does not accept arguments")
+	var kind string
+	var value any
+	for key, item := range body {
+		kind, value = key, item
+	}
+	kindPath := joinPath(path, kind)
+	args := normalizeActionArgs(value, kindPath)
+	switch kind {
+	case "noop":
+		if len(args) != 0 {
+			p.reportValuef(kindPath, "noop action does not accept arguments")
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.NoopAction}, true
-	case body["send-keys"] != nil:
-		resolved, ok := p.parseSendKeys(body["send-keys"], path+".send-keys")
+	case "send-keys":
+		resolved, ok := p.parseSendKeys(args, kindPath)
 		if !ok {
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.SendKeysAction, Keys: resolved}, true
-	case body["layer-switch"] != nil:
-		layer, ok := p.parseLayerSwitch(body["layer-switch"], path+".layer-switch", layers)
+	case "layer-switch":
+		layer, ok := p.parseLayerSwitch(args, kindPath, layers)
 		if !ok {
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.LayerSwitchAction, Layer: layer}, true
 	default:
-		for kind := range body {
-			p.reportf(joinPath(path, kind), "unsupported action in %q", actionName)
-		}
+		p.reportf(kindPath, "unsupported action in %q", actionName)
 		return config.Action{}, false
 	}
 }
@@ -230,34 +255,16 @@ func actionSteps(action config.Action) []config.Action {
 	return []config.Action{action}
 }
 
-func (p *validator) parseSendKeys(value any, path string) ([]keys.Key, bool) {
-	var names []string
-	switch value := value.(type) {
-	case string:
-		names = strings.Fields(value)
-	case []any:
-		names = make([]string, len(value))
-		for index, item := range value {
-			name, ok := item.(string)
-			if !ok {
-				p.reportf(indexPath(path, index), "send-keys argument at position %d must be a string", index)
-				return nil, false
-			}
-			names[index] = name
-		}
-	default:
-		p.reportValuef(path, "send-keys must be a string or string array")
+func (p *validator) parseSendKeys(args []actionArg, path string) ([]keys.Key, bool) {
+	tokens, ok := p.sendKeyTokens(args, path)
+	if !ok {
 		return nil, false
 	}
-	if len(names) == 0 {
-		p.reportValuef(path, "send-keys must contain at least one key")
-		return nil, false
-	}
-	resolved := make([]keys.Key, len(names))
-	for index, name := range names {
-		key, ok := keys.Lookup(name)
+	resolved := make([]keys.Key, len(tokens))
+	for index, token := range tokens {
+		key, ok := keys.Lookup(token.name)
 		if !ok {
-			p.reportf(indexPath(path, index), "unsupported send-keys key %q", name)
+			p.reportContentf(token.path, "unsupported send-keys key %q", token.name)
 			return nil, false
 		}
 		resolved[index] = key
@@ -265,33 +272,65 @@ func (p *validator) parseSendKeys(value any, path string) ([]keys.Key, bool) {
 	return resolved, true
 }
 
-func (p *validator) parseLayerSwitch(value any, path string, layers map[string]bool) (string, bool) {
-	var spelling, targetPath string
-	switch value := value.(type) {
-	case string:
-		spelling, targetPath = value, path
-	case []any:
-		if len(value) != 1 {
-			p.reportValuef(path, "layer-switch must contain exactly one layer")
-			return "", false
-		}
-		name, ok := value[0].(string)
+func (p *validator) sendKeyTokens(args []actionArg, path string) ([]sendKeyToken, bool) {
+	if len(args) == 0 {
+		p.reportValuef(path, "send-keys must contain at least one key")
+		return nil, false
+	}
+	values := make([]string, len(args))
+	for index, arg := range args {
+		value, ok := arg.value.(string)
 		if !ok {
-			p.reportf(indexPath(path, 0), "layer-switch argument must be a string")
-			return "", false
+			if arg.path == path {
+				p.reportValuef(path, "send-keys argument at position %d must be a string", index)
+			} else {
+				p.reportValuef(arg.path, "send-keys argument at position %d must be a string", index)
+			}
+			return nil, false
 		}
-		spelling, targetPath = name, indexPath(path, 0)
-	default:
-		p.reportValuef(path, "layer-switch must be a string or single-element string array")
+		values[index] = value
+	}
+	if len(args) == 1 {
+		names := strings.Fields(values[0])
+		if len(names) == 0 {
+			p.reportValuef(args[0].path, "send-keys must contain at least one key")
+			return nil, false
+		}
+		tokens := make([]sendKeyToken, len(names))
+		for index, name := range names {
+			tokens[index] = sendKeyToken{name: name, path: args[0].path}
+		}
+		return tokens, true
+	}
+	tokens := make([]sendKeyToken, len(args))
+	for index, value := range values {
+		tokens[index] = sendKeyToken{name: value, path: args[index].path}
+	}
+	return tokens, true
+}
+
+func (p *validator) parseLayerSwitch(args []actionArg, path string, layers map[string]bool) (string, bool) {
+	if len(args) != 1 {
+		p.reportValuef(path, "layer-switch must contain exactly one layer")
+		return "", false
+	}
+	arg := args[0]
+	spelling, ok := arg.value.(string)
+	if !ok {
+		if arg.path == path {
+			p.reportValuef(path, "layer-switch argument must be a string")
+		} else {
+			p.reportf(arg.path, "layer-switch argument must be a string")
+		}
 		return "", false
 	}
 	name := strings.TrimPrefix(spelling, "&")
 	if name == "" {
-		p.reportContentf(targetPath, "layer-switch must specify a layer name")
+		p.reportContentf(arg.path, "layer-switch must specify a layer name")
 		return "", false
 	}
 	if !layers[name] {
-		p.reportContentf(targetPath, "layer-switch references undefined layer %q", name)
+		p.reportContentf(arg.path, "layer-switch references undefined layer %q", name)
 		return "", false
 	}
 	return name, true

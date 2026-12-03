@@ -20,7 +20,7 @@ reserved = { layer-switch = 'src' }
 at-prefix = { layer-switch = '@base' }
 
 # Output:
-# [invalid-layer-switch.toml:11, 29]: layer-switch must be a string or single-element string array
+# [invalid-layer-switch.toml:11, 29]: layer-switch argument must be a string
 #   11 | bad-type = { layer-switch = true }
 #      |                             ^^^^
 # [invalid-layer-switch.toml:12, 30]: layer-switch must contain exactly one layer

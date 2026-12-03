@@ -1,0 +1,10 @@
+[global.actions]
+one-arg = { send-keys = "a b c" }
+[global.remaps]
+1 = "@one-arg"
+
+# Input:
+# 1
+
+# Output:
+# a b c
