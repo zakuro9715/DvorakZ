@@ -1,10 +1,13 @@
 # Testing
 
+## Strategy
+
+### Coverage
+
+- Aim for at least 80% overall Go statement coverage.
+- Aim for at least 90% Go statement coverage on added or modified code in each pull requesat.
+
 ## Testing library
-
-### Example
-
-[testing/example_test.go](../testing/example_test.go)
 
 ### API
 
@@ -12,7 +15,7 @@
 go doc -all testing/env
 ```
 
-#### DSL
+### DSL
 
 Shared DSL to describe key event for Methods.
 
@@ -26,7 +29,13 @@ a      # same as `key:down key:up`
 a b c  # events are separated by space
 ```
 
-## Config and Behavior Tests
+## Integration Tests
+
+- `/examples` contains testable examples. It's just a example.
+- `/tests` contains integration tests for the keyboard behavior with config. Cover as many cases as possible includes edge cases.
+- `/internal/config/tests` contains integration tests for config parsing and validation. Cover as many cases as possible includes edge cases.
+
+### Behavior Tests
 
 The reusable behavior test runner is provided by
 [`testing/behavior`](../testing/behavior/behavior.go). Pass it an `fs.FS`
@@ -48,10 +57,6 @@ func TestConfig(t *testing.T) {
 }
 ```
 
-Create one `.toml` file in the fixture directory for each test case. The
-keyboard behavior fixtures are in [`tests`](../tests).
-Start with the DvorakZ configuration for the test, then write the input and expected output as TOML comments.
-
 - After `# Input:`, write the input events in the DSL.
 - After `# Output:`, write the expected events in the DSL, including events that pass through unchanged.
 - Prefix each DSL line with `# `. A section with no events can be left empty.
@@ -67,9 +72,8 @@ remaps = { 'a' = 'b', 'b' = 'a' }
 # b a c d
 ```
 
-Run these fixtures with `go test ./tests`.
 
-## Config Error Tests
+### Config Error Tests
 
 Add a `.toml` file to [`internal/config/tests`](../internal/config/tests).
 Place the exact CLI output after `# Output:`, with each line

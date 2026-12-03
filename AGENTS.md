@@ -12,14 +12,6 @@ DvorakZ is keyboard remaper.
 
 - Keep Simple.
 
-## Examples
-
-When implement feature, write a all available configuration example in `examples/all.toml`
-
-## files
-
-- `docs/config.md` for config reference and plan.
-
 ## Docs
 
 Features are documented in `docs/` folder. If you add a new feature, follow the doc.
@@ -29,15 +21,6 @@ Features are documented in `docs/` folder. If you add a new feature, follow the 
 ### Linting
 
 run `golintci-lint run` to check code style.
-
-### Testing
-
-- When testing keyboard behavior, write comments that explain what the test is doing.
-
-#### Coverage
-
-- Aim for at least 80% overall Go statement coverage, measured on Linux with `make test.cov`.
-- Aim for at least 90% Go statement coverage on added or modified code in each pull requesat.
 
 ### Comments
 
@@ -50,4 +33,3 @@ run `golintci-lint run` to check code style.
 
 - Run `make lint`
 - Run `make test.cov`
-- RUN `make test.win.cov` when change windows code.
