@@ -20,6 +20,10 @@ When implement feature, write a all available configuration example in `examples
 
 - `docs/config.md` for config reference and plan.
 
+## Docs
+
+Features are documented in `docs/` folder. If you add a new feature, follow the doc.
+
 ## Code style
 
 ### Linting
