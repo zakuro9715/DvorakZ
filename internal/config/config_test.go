@@ -10,8 +10,9 @@ import (
 func TestActionScopeLookup(t *testing.T) {
 	local := Action{Kind: SendKeysAction, Keys: []keys.Key{{ScanCode: 1}}}
 	global := Action{Kind: NoopAction}
+	multi := Action{Kind: MultiAction, Actions: []Action{local, {Kind: LayerSwitchAction, Layer: "base"}}}
 	scope := ActionScope{
-		Local:  Actions{"local": local, "shared": local},
+		Local:  Actions{"local": local, "shared": local, "multi": multi},
 		Global: Actions{"global": global, "shared": global},
 	}
 
@@ -24,6 +25,7 @@ func TestActionScopeLookup(t *testing.T) {
 		{name: "local", lookup: "local", want: local, ok: true},
 		{name: "global", lookup: "global", want: global, ok: true},
 		{name: "local shadows global", lookup: "shared", want: local, ok: true},
+		{name: "multi", lookup: "multi", want: multi, ok: true},
 		{name: "missing", lookup: "missing", ok: false},
 	}
 	for _, test := range tests {

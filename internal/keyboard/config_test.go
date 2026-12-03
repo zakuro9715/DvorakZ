@@ -1,6 +1,7 @@
 package keyboard_test
 
 import (
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -422,4 +423,201 @@ def = ["c"]
 	}
 	close(stop)
 	wg.Wait()
+}
+
+func TestMultiActionReload(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+a = "@combo"
+[global.actions]
+combo = [ { send-keys = "b" }, { send-keys = "c" } ]`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, c, d := key(keys.A), key(keys.B), key(keys.C), key(keys.D)
+
+	// Mutating nested multi-action slices must not affect the active snapshot until ReplaceConfig is called.
+	cfg.GlobalActions["combo"].Actions[0].Keys[0] = d
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("handle before reload = (%t, %v)", handled, err)
+		}
+	}
+	k.ReplaceConfig(cfg)
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("handle after reload = (%t, %v)", handled, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: d}},
+		{Code: keyboard.Code{Key: d}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionUnsupportedDestinationDoesNotSwitchLayer(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+switch-and-emit = [ { layer-switch = "other" }, { send-keys = "d" } ]
+[global.remaps]
+1 = "@switch-and-emit"
+`)
+	out := &restrictedOutput{unavailable: key(keys.D)}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+
+	// When a later send-keys step cannot be resolved, the whole multi-action passes through without switching layers.
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil { // 1
+			t.Fatalf("handle 1 = (%t, %v), want passthrough", handled, err)
+		}
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("handle a = (%t, %v)", handled, err)
+		}
+	}
+	want := []keyboard.Event{{Code: keyboard.Code{Key: b}}, {Code: keyboard.Code{Key: b}, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestProgrammaticInvalidMultiActionPassesThrough(t *testing.T) {
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	tests := []struct {
+		name   string
+		action config.Action
+	}{
+		{
+			name:   "empty multi action",
+			action: config.Action{Kind: config.MultiAction},
+		},
+		{
+			name: "unknown sub-action kind",
+			action: config.Action{
+				Kind:    config.MultiAction,
+				Actions: []config.Action{{Kind: config.SendKeysAction, Keys: []keys.Key{b}}, {}},
+			},
+		},
+		{
+			name: "missing layer in later step",
+			action: config.Action{
+				Kind: config.MultiAction,
+				Actions: []config.Action{
+					{Kind: config.SendKeysAction, Keys: []keys.Key{b}},
+					{Kind: config.LayerSwitchAction, Layer: "missing"},
+				},
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := config.Config{
+				DefaultLayer:  "base",
+				Global:        config.Bindings{one: {Kind: config.ActionReference, ActionName: "bad"}},
+				GlobalActions: config.Actions{"bad": test.action},
+				Layers: map[string]config.Layer{
+					"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}}},
+				},
+			}
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			// Invalid programmatic multi-actions pass through without emitting earlier steps.
+			for _, up := range []bool{false, true} {
+				if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil { // 1
+					t.Fatalf("Handle(1) = (%t, %v), want passthrough", handled, err)
+				}
+			}
+			if len(out.events) != 0 {
+				t.Errorf("events = %v, want none", out.events)
+			}
+		})
+	}
+}
+
+type reloadOnResolveOutput struct {
+	recordingOutput
+	reload func()
+}
+
+func (out *reloadOnResolveOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
+	if out.reload != nil {
+		reload := out.reload
+		out.reload = nil
+		reload()
+	}
+	return out.recordingOutput.Resolve(key)
+}
+
+func TestMultiActionAbortsLayerSwitch(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+switch-and-emit = [{ layer-switch = "other" }, { send-keys = "d" }]
+[global.remaps]
+1 = "@switch-and-emit"
+`)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	failure := errors.New("send failed")
+	for _, test := range []struct {
+		name string
+		err  error
+	}{
+		{name: "send fails", err: failure},
+		{name: "reload removes target"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := new(reloadOnResolveOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			wantSends := 0
+			if test.err != nil {
+				out.err, out.failAt = test.err, 1
+				wantSends = 1
+			} else {
+				out.reload = func() {
+					k.ReplaceConfig(config.Config{DefaultLayer: "base", Layers: map[string]config.Layer{"base": cfg.Layers["base"]}})
+				}
+			}
+
+			// A failed or stale action passes through and leaves the base mapping active.
+			if got, err := k.Handle(inputEvent(one, false)); got != keyboard.PassThrough || !errors.Is(err, test.err) {
+				t.Fatalf("Handle(1 down) = (%t, %v), want passthrough with %v", got, err, test.err)
+			}
+			if got, err := k.Handle(inputEvent(one, true)); got != keyboard.PassThrough || err != nil {
+				t.Fatalf("Handle(1 up) = (%t, %v), want passthrough", got, err)
+			}
+			if len(out.events) != wantSends {
+				t.Fatalf("output events = %v, want %d send attempts", out.events, wantSends)
+			}
+			if got, err := k.Handle(inputEvent(a, false)); got != keyboard.Consume || err != nil {
+				t.Fatalf("Handle(A down) = (%t, %v), want consume", got, err)
+			}
+			if want := (keyboard.Event{Code: keyboard.Code{Key: b}}); out.events[wantSends] != want {
+				t.Errorf("last event = %v, want %v", out.events[wantSends], want)
+			}
+		})
+	}
 }

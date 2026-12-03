@@ -1,0 +1,17 @@
+[meta]
+default = "&main"
+
+[main.remaps]
+1 = "@ab"
+2 = "@abcd"
+
+[main.actions]
+ab = [{ send-keys = "a" }, { send-keys = "b" }]
+abcd = ["@ab", { send-keys = "c d" }]
+
+# Input:
+# 1 2
+
+# Output:
+# a b
+# a b c d

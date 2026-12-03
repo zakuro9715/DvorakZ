@@ -1,5 +1,5 @@
 [global.actions]
-not-a-table = []
+not-a-table = 1
 empty = {}
 multiple = {noop = [], send-keys = 'a'}
 unsupported = {unknown = []}
@@ -9,9 +9,9 @@ send-empty = {send-keys = []}
 send-mixed = {send-keys = ['ctrl', 1]}
 send-unknown = {send-keys = ['unknown']}
 # Output:
-# [invalid-actions.toml:2, 15]: action "not-a-table" must contain exactly one action
-#    2 | not-a-table = []
-#      |               ^^
+# [invalid-actions.toml:2, 15]: action "not-a-table" must be a TOML table or array
+#    2 | not-a-table = 1
+#      |               ^
 # [invalid-actions.toml:3, 9]: action "empty" must contain exactly one action
 #    3 | empty = {}
 #      |         ^^
