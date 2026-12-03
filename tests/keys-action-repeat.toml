@@ -1,0 +1,12 @@
+# Repeating a held `keys` action with multiple keys repeats all keys in order and releases them in reverse order.
+[global.actions]
+abc = "a b c"
+
+[global.remaps]
+x = "@abc"
+
+# Input:
+# x:down x:down y x:down x:up
+
+# Output:
+# a:down b:down c:down a:down b:down c:down y a:down b:down c:down c:up b:up a:up

@@ -12,10 +12,10 @@ bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
 # [invalid-multi-actions.toml:2, 14]: action "empty-list" must contain at least one action
 #    2 | empty-list = []
 #      |              ^^
-# [invalid-multi-actions.toml:3, 13]: action "bad-elem" element at position 0 must be a TOML table or action reference
+# [invalid-multi-actions.toml:3, 13]: action "bad-elem" element at position 0 must be a TOML table or string
 #    3 | bad-elem = [1, []]
 #      |             ^
-# [invalid-multi-actions.toml:3, 16]: action "bad-elem" element at position 1 must be a TOML table or action reference
+# [invalid-multi-actions.toml:3, 16]: action "bad-elem" element at position 1 must be a TOML table or string
 #    3 | bad-elem = [1, []]
 #      |                ^^
 # [invalid-multi-actions.toml:4, 15]: action "bad-tables" must contain exactly one action
@@ -27,7 +27,7 @@ bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
 # [invalid-multi-actions.toml:5, 16]: unsupported action in "bad-action"
 #    5 | bad-action = [{unknown = []}]
 #      |                ^^^^^^^
-# [invalid-multi-actions.toml:6, 12]: action reference in "bad-ref" must start with @
+# [invalid-multi-actions.toml:6, 12]: unsupported key "copy"
 #    6 | bad-ref = ['copy', '@', '@missing']
 #      |            ^^^^^^
 # [invalid-multi-actions.toml:6, 20]: undefined action ""

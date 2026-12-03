@@ -38,6 +38,7 @@ type ActionKind uint8
 const (
 	_ ActionKind = iota
 	NoopAction
+	KeysAction
 	SendKeysAction
 	LayerSwitchAction
 	MultiAction

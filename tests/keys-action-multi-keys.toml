@@ -1,0 +1,20 @@
+# A keys action with multiple keys presses them in order and releases them in reverse order.
+[global.actions]
+abc = "a b c"
+copy = { keys = ["ctrl", "c"] }
+hyper = { keys = "ctrl shift" }
+
+[global.remaps]
+1 = "@abc"
+2 = "@copy"
+caps = "@hyper"
+3 = "ctrl"
+
+# Input:
+# 1 2 caps:down x caps:up 3:down 2:down 3:up 2:up
+
+# Output:
+# a:down b:down c:down c:up b:up a:up
+# ctrl:down c:down c:up ctrl:up
+# ctrl:down shift:down x shift:up ctrl:up
+# ctrl:down c:down c:up ctrl:up

@@ -119,3 +119,373 @@ a = "b"`)
 		t.Errorf("attempted events = %v, want %v", out.events, want)
 	}
 }
+
+func TestKeysActionPressRollbackOnFailure(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+abc = "a b c"
+
+[global.remaps]
+x = "@abc"
+`)
+	wantErr := errors.New("send failed")
+	out := &recordingOutput{err: wantErr, failAt: 3} // c:down fails after a:down, b:down
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+
+	x := inputEvent(key(keys.X), false)
+	if handled, err := k.Handle(x); handled != keyboard.PassThrough || !errors.Is(err, wantErr) {
+		t.Fatalf("Handle(x down) = (%t, %v), want passthrough with %v", handled, err, wantErr)
+	}
+	aCode, bCode, cCode := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.C)}
+	if k.IsPressed(x.Code) || k.IsOutputHeld(aCode) || k.IsOutputHeld(bCode) || k.IsOutputHeld(cCode) {
+		t.Fatal("failed multi-key press left pressed or held state")
+	}
+	want := []keyboard.Event{
+		{Code: aCode},
+		{Code: bCode},
+		{Code: cCode},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionKeysActionRollbackOnSendFailure(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&first"
+[src]
+def = ["q"]
+[first]
+def = ["x"]
+[second]
+def = ["y"]
+[global.actions]
+combo = ["a b", { send-keys = "c" }, { layer-switch = "second" }]
+[global.remaps]
+1 = "@combo"
+`)
+	wantErr := errors.New("send failed")
+	out := &recordingOutput{err: wantErr, failAt: 3} // c:down fails after a:down, b:down
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+
+	one := key(keys.Digit1)
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.PassThrough || !errors.Is(err, wantErr) {
+		t.Fatalf("Handle(1 down) = (%t, %v), want passthrough with %v", handled, err, wantErr)
+	}
+	aCode, bCode, cCode := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.C)}
+	if k.IsPressed(keyboard.Code{Key: one}) || k.IsOutputHeld(aCode) || k.IsOutputHeld(bCode) {
+		t.Fatal("failed multi-action left held keys")
+	}
+	want := []keyboard.Event{
+		{Code: aCode},
+		{Code: bCode},
+		{Code: cCode},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+
+	// Layer must remain "first" (q -> x).
+	out.err = nil
+	out.events = nil
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(key(keys.Q), up)); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(q) = (%t, %v)", handled, err)
+		}
+	}
+	xCode := keyboard.Code{Key: key(keys.X)}
+	if !slices.Equal(out.events, []keyboard.Event{{Code: xCode}, {Code: xCode, Kind: keyboard.Release}}) {
+		t.Errorf("post-failure layer events = %v, want x tap", out.events)
+	}
+}
+
+func TestMultiActionCommitsLastLayerSwitch(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&first"
+[src]
+def = ["q"]
+[first]
+def = ["x"]
+[second]
+def = ["y"]
+[third]
+def = ["z"]
+[global.actions]
+combo = [{ layer-switch = "second" }, "a", { layer-switch = "third" }]
+[global.remaps]
+1 = "@combo"
+`)
+	releaseErr := errors.New("release failed")
+	for _, tc := range []struct {
+		name    string
+		kind    keyboard.EventKind
+		failAt  int
+		wantErr error
+		wantKey uint16
+	}{
+		{"press", keyboard.Press, 0, nil, keys.Z},
+		{"tap", keyboard.Tap, 0, nil, keys.Z},
+		{"tap cleanup failure", keyboard.Tap, 2, releaseErr, keys.X},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := &recordingOutput{err: tc.wantErr, failAt: tc.failAt}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			trigger := inputEvent(key(keys.Digit1), false)
+			trigger.Kind = tc.kind
+			if _, err := k.Handle(trigger); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("action error = %v, want %v", err, tc.wantErr)
+			}
+			if _, err := k.Handle(inputEvent(key(keys.Q), false)); err != nil {
+				t.Fatal(err)
+			}
+			want := keyboard.Event{Code: keyboard.Code{Key: key(tc.wantKey)}, Kind: keyboard.Press}
+			if got := out.events[len(out.events)-1]; got != want {
+				t.Errorf("layer probe event = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+type rollbackOutput struct {
+	recordingOutput
+	failures map[int]error
+}
+
+func (out *rollbackOutput) Send(event keyboard.Event) error {
+	out.events = append(out.events, event)
+	return out.failures[len(out.events)]
+}
+
+func TestFailedRollbackReleaseCanBeRetried(t *testing.T) {
+	sendErr := errors.New("send failed")
+	cleanupErr := errors.New("cleanup failed")
+	for _, tc := range []struct {
+		name     string
+		action   string
+		kind     keyboard.EventKind
+		failures map[int]error
+		sync     bool
+	}{
+		{"press rollback", `"ctrl a b"`, keyboard.Press, map[int]error{3: sendErr, 5: cleanupErr}, false},
+		{"tap cleanup", `"ctrl a"`, keyboard.Tap, map[int]error{4: cleanupErr}, true},
+		{"sequence cleanup", `{send-keys = "ctrl"}`, keyboard.Press, map[int]error{2: sendErr, 3: cleanupErr}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := parseConfig(t, "[global.remaps]\nx = '@combo'\n[global.actions]\ncombo = "+tc.action+"\n")
+			out := &rollbackOutput{failures: tc.failures}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			trigger := inputEvent(key(keys.X), false)
+			trigger.Kind = tc.kind
+			ctrl := keyboard.Code{Key: key(keys.LeftCtrl)}
+			_, err := k.Handle(trigger)
+			if !errors.Is(err, cleanupErr) || (tc.kind == keyboard.Press && !errors.Is(err, sendErr)) {
+				t.Fatalf("Handle error = %v, want cleanup failure and any press failure", err)
+			}
+			if k.IsPressed(trigger.Code) || !k.IsOutputHeld(ctrl) {
+				t.Fatal("failed operation must leave only the pending output held")
+			}
+
+			if tc.sync {
+				err = k.SyncPressed(nil)
+			} else {
+				handled, releaseErr := k.Handle(inputEvent(trigger.Key, true))
+				if handled != keyboard.PassThrough {
+					t.Fatal("release of a failed press must pass through")
+				}
+				err = releaseErr
+			}
+			if err != nil || k.IsOutputHeld(ctrl) {
+				t.Fatalf("cleanup retry error = %v, ctrl held = %t", err, k.IsOutputHeld(ctrl))
+			}
+			if got, want := out.events[len(out.events)-1], (keyboard.Event{Code: ctrl, Kind: keyboard.Release}); got != want {
+				t.Errorf("last event = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestRepeatRetriesPendingReleaseBeforeRunningTrackedAction(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+x = "@combo"
+[global.actions]
+combo = ["ctrl", { send-keys = "a" }]`)
+	releaseErr := errors.New("release failed")
+	cleanupErr := errors.New("cleanup failed")
+	out := &rollbackOutput{failures: map[int]error{6: releaseErr, 7: releaseErr, 8: cleanupErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	trigger := inputEvent(key(keys.X), false)
+	if _, err := k.Handle(trigger); err != nil {
+		t.Fatal(err)
+	}
+	trigger.Kind = keyboard.Repeat
+	if _, err := k.Handle(trigger); !errors.Is(err, releaseErr) {
+		t.Fatalf("first repeat error = %v, want %v", err, releaseErr)
+	}
+	if handled, err := k.Handle(trigger); handled != keyboard.Consume || !errors.Is(err, cleanupErr) {
+		t.Fatalf("blocked repeat = (%t, %v), want consumed with %v", handled, err, cleanupErr)
+	}
+	if handled, err := k.Handle(trigger); handled != keyboard.Consume || err != nil {
+		t.Fatalf("retried repeat = (%t, %v), want consumed without error", handled, err)
+	}
+	a, ctrl := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.LeftCtrl)}
+	release := keyboard.Event{Code: a, Kind: keyboard.Release}
+	want := []keyboard.Event{release, release, {Code: ctrl, Kind: keyboard.Repeat}, {Code: a}, release}
+	if !slices.Equal(out.events[7:], want) {
+		t.Errorf("events after initial repeat failure = %v, want %v", out.events[7:], want)
+	}
+}
+
+func TestTapRetriesPendingReleaseBeforeSendingAnotherTap(t *testing.T) {
+	cfg := parseConfig(t, "[global.remaps]\na = 'b'")
+	releaseErr := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{2: releaseErr, 3: releaseErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	tap := inputEvent(key(keys.A), false)
+	tap.Kind = keyboard.Tap
+	b := keyboard.Code{Key: key(keys.B)}
+	if _, err := k.Handle(tap); !errors.Is(err, releaseErr) || !k.IsOutputHeld(b) {
+		t.Fatalf("initial tap error = %v, B held = %t", err, k.IsOutputHeld(b))
+	}
+	if _, err := k.Handle(tap); !errors.Is(err, releaseErr) || !k.IsOutputHeld(b) {
+		t.Fatalf("blocked tap error = %v, B held = %t", err, k.IsOutputHeld(b))
+	}
+	if handled, err := k.Handle(tap); handled != keyboard.Consume || err != nil || k.IsOutputHeld(b) {
+		t.Fatalf("retried tap = (%t, %v), B held = %t", handled, err, k.IsOutputHeld(b))
+	}
+	press := keyboard.Event{Code: b, Kind: keyboard.Press}
+	release := keyboard.Event{Code: b, Kind: keyboard.Release}
+	want := []keyboard.Event{press, release, release, release, press, release}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("attempted events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMappedReleaseFailureIsConsumedAndCanBeRetried(t *testing.T) {
+	cfg := parseConfig(t, "[global.remaps]\na = 'b'")
+	releaseErr := errors.New("release failed")
+	out := &recordingOutput{err: releaseErr, failAt: 2}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	press := inputEvent(key(keys.A), false)
+	release := inputEvent(press.Key, true)
+	if _, err := k.Handle(press); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(release); handled != keyboard.Consume || !errors.Is(err, releaseErr) {
+		t.Fatalf("release = (%t, %v), want consumed with %v", handled, err, releaseErr)
+	}
+	b := keyboard.Code{Key: key(keys.B)}
+	if !k.IsPressed(press.Code) || !k.IsOutputHeld(b) {
+		t.Fatal("failed release did not retain the pressed input and held output")
+	}
+	if handled, err := k.Handle(release); handled != keyboard.Consume || err != nil {
+		t.Fatalf("release retry = (%t, %v), want consumed without error", handled, err)
+	}
+	if k.IsPressed(press.Code) || k.IsOutputHeld(b) {
+		t.Fatal("successful retry left the input pressed or output held")
+	}
+}
+
+func TestReappearingKeyReleasesOldChordBeforePress(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+x = "@chord"
+[global.actions]
+chord = "a b"`)
+	releaseErr := errors.New("release failed")
+	press := inputEvent(key(keys.X), false)
+	a, b := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.B)}
+	for _, method := range []string{"press", "snapshot"} {
+		t.Run(method, func(t *testing.T) {
+			out := &rollbackOutput{failures: map[int]error{4: releaseErr, 5: releaseErr}}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			if _, err := k.Handle(press); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := k.Handle(inputEvent(press.Key, true)); !errors.Is(err, releaseErr) {
+				t.Fatalf("partial release error = %v, want %v", err, releaseErr)
+			}
+			reappear := func() error {
+				if method == "snapshot" {
+					return k.SyncPressed([]keyboard.InputKey{press.InputKey})
+				}
+				_, err := k.Handle(press)
+				return err
+			}
+			if err := reappear(); !errors.Is(err, releaseErr) {
+				t.Fatalf("reappearing key error = %v, want %v", err, releaseErr)
+			}
+			if err := reappear(); err != nil {
+				t.Fatal(err)
+			}
+			if err := reappear(); err != nil {
+				t.Fatal(err)
+			}
+			releaseA := keyboard.Event{Code: a, Kind: keyboard.Release}
+			want := []keyboard.Event{
+				{Code: a},
+				{Code: b},
+				{Code: b, Kind: keyboard.Release},
+				releaseA, releaseA, releaseA,
+				{Code: a},
+				{Code: b},
+			}
+			if !slices.Equal(out.events, want) {
+				t.Errorf("attempted events = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
+
+func TestRepeatAfterPartialRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		action string
+		failAt int
+	}{
+		{"keys", `"a b a"`, 4},
+		{"multi-action", `["a b", "a"]`, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := parseConfig(t, "[global.remaps]\nx = '@combo'\n[global.actions]\ncombo = "+tc.action+"\n")
+			releaseErr := errors.New("release failed")
+			out := &rollbackOutput{failures: map[int]error{tc.failAt: releaseErr}}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			trigger := inputEvent(key(keys.X), false)
+			release := inputEvent(trigger.Key, true)
+			if _, err := k.Handle(trigger); err != nil {
+				t.Fatal(err)
+			}
+			if handled, err := k.Handle(release); handled != keyboard.Consume || !errors.Is(err, releaseErr) {
+				t.Fatalf("first release = (%t, %v), want consumed with %v", handled, err, releaseErr)
+			}
+			trigger.Kind = keyboard.Repeat
+			if handled, err := k.Handle(trigger); handled != keyboard.Consume || err != nil {
+				t.Fatalf("repeat = (%t, %v), want consumed without error", handled, err)
+			}
+			if _, err := k.Handle(release); err != nil {
+				t.Fatal(err)
+			}
+			a, b := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.B)}
+			want := []keyboard.Event{
+				{Code: a},
+				{Code: b},
+				{Code: b, Kind: keyboard.Release},
+				{Code: a, Kind: keyboard.Repeat},
+				{Code: b, Kind: keyboard.Repeat},
+				{Code: b, Kind: keyboard.Release},
+				{Code: a, Kind: keyboard.Release},
+			}
+			if tc.failAt == 4 {
+				want = slices.Insert(want, 2, keyboard.Event{Code: a, Kind: keyboard.Repeat})
+			}
+			if !slices.Equal(out.events, want) {
+				t.Errorf("events = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
