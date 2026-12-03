@@ -62,6 +62,31 @@ _, _, _, _, _, _, _,
 '''
 ```
 
+## src
+
+Define source layer.
+
+### def
+
+`def` is source definition for layer's `def`.
+
+```
+[src]
+def = '1 2 3'
+[layer]
+def = 'a b c'
+```
+
+You can omit `[src]` when every layer omits `def`. Use `remaps` to define mappings directly. An explicit `def`, including `def = '#src'`, requires `[src]`.
+
+```toml
+[meta]
+default = '&base'
+
+[base.remaps]
+a = 'b'
+```
+
 ## Layers
 
 Layer can be defined in `[layer-name]` table.
