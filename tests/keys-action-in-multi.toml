@@ -1,0 +1,34 @@
+# Multi-actions can include keys actions via inline strings, tables, and @references,
+# holding their keys until release while repeating in order without re-switching layers.
+[meta]
+default = "&first"
+
+[global.actions]
+ab = "a b"
+hold-and-tap = ["ctrl", { send-keys = "c" }]
+hold-and-switch = ["@ab", { keys = "c" }, { layer-switch = "second" }]
+to-third = { layer-switch = "third" }
+
+[global.remaps]
+1 = "@hold-and-tap"
+2 = "@hold-and-switch"
+3 = "@to-third"
+
+[src]
+def = ["q"]
+
+[first]
+def = ["x"]
+
+[second]
+def = ["y"]
+
+[third]
+def = ["z"]
+
+# Input:
+# 1:down 1:down 1:up 2:down q 3 2:down q 2:up q
+
+# Output:
+# ctrl:down c ctrl:down c ctrl:up
+# a:down b:down c:down y a:down b:down c:down z c:up b:up a:up z

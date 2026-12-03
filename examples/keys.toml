@@ -1,0 +1,17 @@
+[meta]
+default = "&main"
+
+[main.remaps]
+1 = "@ab"
+2 = "@abcd"
+
+[main.actions]
+ab = "a b"
+abcd = ["@ab", "c", "d"]
+
+# Input:
+# 1 2
+
+# Output:
+# a:down b:down b:up a:up
+# a:down b:down c:down d:down d:up c:up b:up a:up

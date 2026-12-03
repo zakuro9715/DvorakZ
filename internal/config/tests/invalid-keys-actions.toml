@@ -1,0 +1,45 @@
+[global.actions]
+empty-str = ''
+blank-str = '   '
+unknown-str = 'unknown'
+key-type = {keys = true}
+key-empty = {keys = []}
+key-empty-arr-str = {keys = ['']}
+key-mixed = {keys = ['ctrl', 1]}
+key-unknown = {keys = ['unknown']}
+key-shorthand-unknown = {keys = 'unknown'}
+multi-bad = ['', 'unknown']
+# Output:
+# [invalid-keys-actions.toml:2, 13]: keys must contain at least one key
+#    2 | empty-str = ''
+#      |             ^^
+# [invalid-keys-actions.toml:3, 13]: keys must contain at least one key
+#    3 | blank-str = '   '
+#      |             ^^^^^
+# [invalid-keys-actions.toml:4, 16]: unsupported key "unknown"
+#    4 | unknown-str = 'unknown'
+#      |                ^^^^^^^
+# [invalid-keys-actions.toml:5, 20]: keys argument at position 0 must be a string
+#    5 | key-type = {keys = true}
+#      |                    ^^^^
+# [invalid-keys-actions.toml:6, 21]: keys must contain at least one key
+#    6 | key-empty = {keys = []}
+#      |                     ^^
+# [invalid-keys-actions.toml:7, 30]: keys must contain at least one key
+#    7 | key-empty-arr-str = {keys = ['']}
+#      |                              ^^
+# [invalid-keys-actions.toml:8, 30]: keys argument at position 1 must be a string
+#    8 | key-mixed = {keys = ['ctrl', 1]}
+#      |                              ^
+# [invalid-keys-actions.toml:9, 24]: unsupported key "unknown"
+#    9 | key-unknown = {keys = ['unknown']}
+#      |                        ^^^^^^^^^
+# [invalid-keys-actions.toml:10, 34]: unsupported key "unknown"
+#   10 | key-shorthand-unknown = {keys = 'unknown'}
+#      |                                  ^^^^^^^
+# [invalid-keys-actions.toml:11, 14]: keys must contain at least one key
+#   11 | multi-bad = ['', 'unknown']
+#      |              ^^
+# [invalid-keys-actions.toml:11, 18]: unsupported key "unknown"
+#   11 | multi-bad = ['', 'unknown']
+#      |                  ^^^^^^^^^

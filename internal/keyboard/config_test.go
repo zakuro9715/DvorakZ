@@ -621,3 +621,97 @@ switch-and-emit = [{ layer-switch = "other" }, { send-keys = "d" }]
 		})
 	}
 }
+
+func TestKeysActionReloadWhileHeld(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+combo = "a b"
+
+[global.remaps]
+1 = "@combo"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	one, a, b, c := key(keys.Digit1), key(keys.A), key(keys.B), key(keys.C)
+
+	// Mutating cfg before ReplaceConfig must not affect the installed snapshot, and held presses keep their old keys.
+	cfg.GlobalActions["combo"].Keys[1] = c
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("press before reload = (%t, %v)", handled, err)
+	}
+	k.ReplaceConfig(cfg)
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("release after reload = (%t, %v)", handled, err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.Consume || err != nil {
+			t.Fatalf("next press after reload = (%t, %v)", handled, err)
+		}
+	}
+	aCode, bCode, cCode := keyboard.Code{Key: a}, keyboard.Code{Key: b}, keyboard.Code{Key: c}
+	want := []keyboard.Event{
+		{Code: aCode},
+		{Code: bCode},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Release},
+		{Code: aCode},
+		{Code: cCode},
+		{Code: cCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestKeysActionUnsupportedAndEmptyPassThrough(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+single-bad = "d"
+multi-bad = "c d"
+combo-bad = ["c", "d"]
+
+[global.remaps]
+1 = "@single-bad"
+2 = "@multi-bad"
+3 = "@combo-bad"
+`)
+	out := &restrictedOutput{unavailable: key(keys.D)}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+
+	for _, sc := range []uint16{keys.Digit1, keys.Digit2, keys.Digit3} {
+		for _, up := range []bool{false, true} {
+			ev := inputEvent(key(sc), up)
+			if handled, err := k.Handle(ev); handled != keyboard.PassThrough || err != nil {
+				t.Fatalf("Handle(%v) = (%t, %v), want passthrough", ev, handled, err)
+			}
+		}
+	}
+	if len(out.events) != 0 {
+		t.Errorf("unsupported keys action emitted output: %v", out.events)
+	}
+
+	// Programmatic empty KeysAction (standalone and inside MultiAction) also passes through.
+	emptyCfg := config.Config{
+		Global: config.Bindings{
+			key(keys.Digit1): {Kind: config.ActionReference, ActionName: "empty"},
+			key(keys.Digit2): {Kind: config.ActionReference, ActionName: "empty-multi"},
+		},
+		GlobalActions: config.Actions{
+			"empty": {Kind: config.KeysAction},
+			"empty-multi": {
+				Kind:    config.MultiAction,
+				Actions: []config.Action{{Kind: config.KeysAction}},
+			},
+		},
+	}
+	k.ReplaceConfig(emptyCfg)
+	for _, sc := range []uint16{keys.Digit1, keys.Digit2} {
+		for _, up := range []bool{false, true} {
+			ev := inputEvent(key(sc), up)
+			if handled, err := k.Handle(ev); handled != keyboard.PassThrough || err != nil {
+				t.Fatalf("empty Handle(%v) = (%t, %v), want passthrough", ev, handled, err)
+			}
+		}
+	}
+}

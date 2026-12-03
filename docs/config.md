@@ -167,10 +167,20 @@ disable-and-send = ['noop', { send-keys = 'a' }]
 
 Only action kinds that accept no arguments can use this shorthand.
 
+#### Keys shorthand
+
+A [`keys`](#keys) action can be written as a string.
+
+```toml
+[global.actions]
+abc = 'a b c'
+explicit = { keys = ['a', 'b', 'c'] }
+```
+
 #### Multi
 
 Call multiple actions in one action with an array.
-Each element can be an inline action table or an `@action-name` reference to another action in scope.
+Each element can be an inline action table, an `@action-name` reference to another action in scope, a no-argument action name, or a shorthand string for a `keys` action.
 A multi-action can expand up to 4,096 steps from references. Repeated references count each time they appear.
 Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
 Layer switches in a multi-action take effect after all key output succeeds.
@@ -181,6 +191,7 @@ See [examples/multi.toml](../examples/multi.toml).
 [main.actions]
 ab = [{ send-keys = "a" }, { send-keys = "b" }]
 abcd = ["@ab", { send-keys = "c d" }]
+copy-and-nav = ["ctrl c", { layer-switch = "nav" }]
 ```
 
 #### Interval
@@ -203,7 +214,24 @@ remaps = { a = '@disable-key' }
 actions { disable-key = { noop = [] } }
 ```
 
+#### keys
+
+The `keys` action is similar to remaps and can also use multiple keys. It accepts a space-separated string or an array of key names.
+
+With multiple keys, pressing the trigger presses and holds all keys in order, auto-repeat repeats all keys in order, and releasing the trigger releases them in reverse order.
+
+```toml
+[global.actions]
+copy = 'ctrl c'                           # ctrl:down c:down c:up ctrl:up
+abc = { keys = 'a b c' }                   # a:down b:down c:down c:up b:up a:up
+hyper = { keys = ['ctrl', 'shift', 'alt'] }
+```
+
+See also [examples/keys.toml](../examples/keys.toml)
+
 #### send-keys
+
+Use [`keys`](#keys) to hold a key combination.
 
 `send-keys` accepts a space-separated string or an array of key names. It presses and releases each key in order, including modifiers.
 
@@ -223,6 +251,7 @@ a = "@abc"
 
 # When you hold down `a`, it will send `a:down a:up b:down b:up c:down c:up a:down a:up ...` until you release `a`.
 ```
+
 
 #### passthrough
 

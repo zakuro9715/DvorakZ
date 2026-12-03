@@ -2,6 +2,7 @@
 package keyboard
 
 import (
+	"errors"
 	"maps"
 	"slices"
 
@@ -80,18 +81,31 @@ func (s *snapshot) stages(activeLayer string) []stage {
 	return s.global
 }
 
+type stepKind uint8
+
+const (
+	_ stepKind = iota
+	stepHoldKeys
+	stepSendKeys
+	stepLayerSwitch
+)
+
 type actionStep struct {
-	layer    string
-	sequence []Code
+	kind  stepKind
+	layer string
+	keys  []Code
 }
 
 type keyPress struct {
-	destination Code
-	action      bool
-	mapped      bool
-	passthrough bool
-	steps       []actionStep
-	snapshot    *snapshot
+	trigger       Code
+	destinations  []Code
+	held          []Code
+	action        bool
+	mapped        bool
+	passthrough   bool
+	releaseFailed bool
+	steps         []actionStep
+	snapshot      *snapshot
 }
 
 type resolvedBinding struct {
@@ -135,49 +149,118 @@ func (s *snapshot) hasLayer(layer string) bool {
 	return ok
 }
 
-func (k *SimulatedKeyboard) sendAction(steps []actionStep) error {
-	for _, step := range steps {
-		if step.layer != "" {
-			continue
-		}
-		if err := k.sendSequence(step.sequence); err != nil {
-			return err
+func (k *SimulatedKeyboard) pressActionSteps(p *keyPress) error {
+	for _, step := range p.steps {
+		switch step.kind {
+		case stepLayerSwitch:
+		case stepHoldKeys:
+			if err := k.acquireCodes(p, step.keys, true); err != nil {
+				return err
+			}
+		case stepSendKeys:
+			if err := k.sendSequence(p.trigger, step.keys); err != nil {
+				return errors.Join(err, k.rollbackHeld(p, true))
+			}
 		}
 	}
 	return nil
 }
 
-func (k *SimulatedKeyboard) runPressAction(p *keyPress) (bool, error) {
-	var layer string
+func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
+	// Release removes keys from the end, so held keys form a prefix of the hold steps.
+	held := p.held
 	for _, step := range p.steps {
-		if step.layer != "" {
-			layer = step.layer
+		switch step.kind {
+		case stepLayerSwitch:
+		case stepHoldKeys:
+			count := min(len(held), len(step.keys))
+			for _, code := range held[:count] {
+				if err := k.output.Send(Event{code, Repeat}); err != nil {
+					return err
+				}
+			}
+			held = held[count:]
+		case stepSendKeys:
+			if err := k.sendSequence(p.trigger, step.keys); err != nil {
+				return err
+			}
 		}
 	}
-	if layer == "" {
-		return true, k.sendAction(p.steps)
-	}
+	return nil
+}
 
-	// Keep the selected snapshot installed until output succeeds and the layer is committed.
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.config != p.snapshot {
-		return false, nil
+func (p *keyPress) lastLayerSwitch() string {
+	for _, step := range slices.Backward(p.steps) {
+		if step.kind == stepLayerSwitch {
+			return step.layer
+		}
 	}
-	if err := k.sendAction(p.steps); err != nil {
+	return ""
+}
+
+func (k *SimulatedKeyboard) runAction(p *keyPress, tap bool) (bool, error) {
+	layer := p.lastLayerSwitch()
+	if layer != "" {
+		// Keep the selected snapshot installed through output, tap cleanup, and commit.
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		if k.config != p.snapshot {
+			return false, nil
+		}
+	}
+	if err := k.pressActionSteps(p); err != nil {
 		return true, err
 	}
-	k.activeLayer = layer
+	if tap {
+		if err := k.rollbackHeld(p, true); err != nil {
+			return true, err
+		}
+	}
+	if layer != "" {
+		k.activeLayer = layer
+	}
 	return true, nil
 }
 
+func (k *SimulatedKeyboard) resolveKeys(src []keys.Key) ([]Code, bool) {
+	codes := make([]Code, 0, len(src))
+	for _, key := range src {
+		code, ok := k.output.Resolve(key)
+		if !ok {
+			return nil, false
+		}
+		codes = append(codes, code)
+	}
+	return codes, true
+}
+
+func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, action config.Action, fallback *keyPress) *keyPress {
+	if len(action.Keys) == 0 {
+		return fallback
+	}
+	if len(action.Keys) == 1 {
+		if code, ok := k.output.Resolve(action.Keys[0]); ok && code != input.Code {
+			return &keyPress{mapped: true, destinations: []Code{code}}
+		}
+		return fallback
+	}
+	codes, ok := k.resolveKeys(action.Keys)
+	if !ok {
+		return fallback
+	}
+	return &keyPress{mapped: true, destinations: codes}
+}
+
 func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
-	fallback := &keyPress{destination: input.Code}
+	fallback := &keyPress{destinations: []Code{input.Code}}
 	if input.Key == (keys.Key{}) {
 		return fallback
 	}
 	s, resolved := k.resolveBinding(input.Key)
 	if resolved.hasAction {
+		if resolved.action.Kind == config.KeysAction {
+			return k.prepareKeysAction(input, resolved.action, fallback)
+		}
 		steps, ok := k.prepareActionSteps(s, resolved.action, nil)
 		if !ok {
 			return fallback
@@ -186,7 +269,7 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 	}
 	if resolved.matched {
 		if code, ok := k.output.Resolve(resolved.key); ok && code != input.Code {
-			return &keyPress{mapped: true, destination: code}
+			return &keyPress{mapped: true, destinations: []Code{code}}
 		}
 	}
 	return fallback
@@ -196,21 +279,26 @@ func (k *SimulatedKeyboard) prepareActionSteps(s *snapshot, action config.Action
 	switch action.Kind {
 	case config.NoopAction:
 		return dst, true
+	case config.KeysAction:
+		if len(action.Keys) == 0 {
+			return nil, false
+		}
+		codes, ok := k.resolveKeys(action.Keys)
+		if !ok {
+			return nil, false
+		}
+		return append(dst, actionStep{kind: stepHoldKeys, keys: codes}), true
 	case config.LayerSwitchAction:
 		if !s.hasLayer(action.Layer) {
 			return nil, false
 		}
-		return append(dst, actionStep{layer: action.Layer}), true
+		return append(dst, actionStep{kind: stepLayerSwitch, layer: action.Layer}), true
 	case config.SendKeysAction:
-		sequence := make([]Code, 0, len(action.Keys))
-		for _, key := range action.Keys {
-			code, ok := k.output.Resolve(key)
-			if !ok {
-				return nil, false
-			}
-			sequence = append(sequence, code)
+		sequence, ok := k.resolveKeys(action.Keys)
+		if !ok {
+			return nil, false
 		}
-		return append(dst, actionStep{sequence: sequence}), true
+		return append(dst, actionStep{kind: stepSendKeys, keys: sequence}), true
 	case config.MultiAction:
 		if len(action.Actions) == 0 {
 			return nil, false

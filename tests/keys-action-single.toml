@@ -1,0 +1,18 @@
+# Single-key keys actions behave identically to remaps, including holds, repeats, and identity passthrough.
+[global.actions]
+to-b = "b"
+to-ctrl = { keys = "ctrl" }
+to-d = { keys = ["d"] }
+self-e = "e"
+
+[global.remaps]
+a = "@to-b"
+caps = "@to-ctrl"
+c = "@to-d"
+e = "@self-e"
+
+# Input:
+# a:down a:down x a:up caps:down c caps:up e:down e:down e:up
+
+# Output:
+# b:down b:down x b:up ctrl:down d ctrl:up e:down e:down e:up

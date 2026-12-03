@@ -734,9 +734,9 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
-			name: "unsupported no-argument action",
+			name: "unsupported key string",
 			body: `bad = "invalid"`,
-			want: `unsupported no-argument action "invalid"`,
+			want: `unsupported key "invalid"`,
 		},
 		{
 			name: "multiple actions",
@@ -1264,16 +1264,16 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 			name: "invalid element types",
 			data: "[global.actions]\ncombo = [1, true, []]\n",
 			want: []string{
-				`action "combo" element at position 0 must be a TOML table or action reference`,
-				`action "combo" element at position 1 must be a TOML table or action reference`,
-				`action "combo" element at position 2 must be a TOML table or action reference`,
+				`action "combo" element at position 0 must be a TOML table or string`,
+				`action "combo" element at position 1 must be a TOML table or string`,
+				`action "combo" element at position 2 must be a TOML table or string`,
 			},
 		},
 		{
-			name: "missing at prefix and empty ref",
+			name: "invalid key string and empty ref",
 			data: "[global.actions]\ncombo = ['copy', '@']\n",
 			want: []string{
-				`action reference in "combo" must start with @`,
+				`unsupported key "copy"`,
 				`undefined action ""`,
 			},
 		},
@@ -1400,13 +1400,136 @@ combo = ["noop", { send-keys = "a" }]
 	}
 }
 
-func TestParseRejectsUnsupportedNoArgumentShorthand(t *testing.T) {
+func TestParseRejectsUnsupportedStringAction(t *testing.T) {
 	_, err := Parse([]byte(`
 [global.actions]
 unknown = "not-an-action"
 `))
-	if err == nil || !hasErrorMessage(err, `unsupported no-argument action "not-an-action"`) {
-		t.Fatalf("Parse() error = %v, want unsupported no-argument action error", err)
+	if err == nil || !hasErrorMessage(err, `unsupported key "not-an-action"`) {
+		t.Fatalf("Parse() error = %v, want unsupported key error", err)
+	}
+}
+
+func TestParseKeysAction(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[src]
+def = ["a"]
+
+[base]
+
+[global.actions]
+single-str = "b"
+single-table = { keys = "b" }
+single-arr = { keys = ["b"] }
+multi-str = "ctrl c"
+multi-table-str = { keys = "ctrl c" }
+multi-table-arr-str = { keys = ["ctrl c"] }
+multi-table-arr = { keys = ["ctrl", "c"] }
+combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "base" }]
+
+[global.remaps]
+1 = "@single-str"
+2 = "@multi-str"
+3 = "@combo"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	assertKeysAction := func(name string, want ...string) {
+		t.Helper()
+		got, ok := loaded.GlobalActions[name]
+		if !ok || got.Kind != config.KeysAction {
+			t.Fatalf("action %q = %#v, want KeysAction", name, got)
+		}
+		wantKeys := make([]keys.Key, len(want))
+		for i, keyName := range want {
+			wantKeys[i] = key(keyName)
+		}
+		if !slices.Equal(got.Keys, wantKeys) {
+			t.Errorf("action %q keys = %#v, want %v", name, got.Keys, want)
+		}
+	}
+
+	assertKeysAction("single-str", "b")
+	assertKeysAction("single-table", "b")
+	assertKeysAction("single-arr", "b")
+	assertKeysAction("multi-str", "ctrl", "c")
+	assertKeysAction("multi-table-str", "ctrl", "c")
+	assertKeysAction("multi-table-arr-str", "ctrl", "c")
+	assertKeysAction("multi-table-arr", "ctrl", "c")
+
+	combo := loaded.GlobalActions["combo"]
+	if combo.Kind != config.MultiAction || len(combo.Actions) != 5 {
+		t.Fatalf("combo = %#v, want 5-step MultiAction", combo)
+	}
+	wantSteps := []config.Action{
+		{Kind: config.KeysAction, Keys: []keys.Key{key("ctrl")}},
+		{Kind: config.KeysAction, Keys: []keys.Key{key("ctrl"), key("c")}},
+		{Kind: config.KeysAction, Keys: []keys.Key{key("a"), key("b")}},
+		{Kind: config.NoopAction},
+		{Kind: config.LayerSwitchAction, Layer: "base"},
+	}
+	for i, want := range wantSteps {
+		got := combo.Actions[i]
+		if got.Kind != want.Kind || got.Layer != want.Layer || !slices.Equal(got.Keys, want.Keys) {
+			t.Errorf("combo step %d = %#v, want %#v", i, got, want)
+		}
+	}
+}
+
+func TestParseRejectsInvalidKeysAction(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "empty shorthand string",
+			data: "[global.actions]\nabc = ''\n",
+			want: "keys must contain at least one key",
+		},
+		{
+			name: "whitespace shorthand string",
+			data: "[global.actions]\nabc = '   '\n",
+			want: "keys must contain at least one key",
+		},
+		{
+			name: "empty table array",
+			data: "[global.actions]\nabc = { keys = [] }\n",
+			want: "keys must contain at least one key",
+		},
+		{
+			name: "non-string table argument",
+			data: "[global.actions]\nabc = { keys = 1 }\n",
+			want: "keys argument at position 0 must be a string",
+		},
+		{
+			name: "non-string array element",
+			data: "[global.actions]\nabc = { keys = ['a', 1] }\n",
+			want: "keys argument at position 1 must be a string",
+		},
+		{
+			name: "unknown key in table",
+			data: "[global.actions]\nabc = { keys = ['a', 'unknown'] }\n",
+			want: `unsupported key "unknown"`,
+		},
+		{
+			name: "unknown key in multi inline string",
+			data: "[global.actions]\ncombo = ['a unknown']\n",
+			want: `unsupported key "unknown"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }
 

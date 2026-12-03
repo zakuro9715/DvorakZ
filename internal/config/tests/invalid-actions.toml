@@ -12,7 +12,7 @@ send-mixed = {send-keys = ['ctrl', 1]}
 send-unknown = {send-keys = ['unknown']}
 send-shorthand-unknown = {send-keys = 'unknown'}
 # Output:
-# [invalid-actions.toml:2, 15]: action "not-a-table" must be a TOML table or array
+# [invalid-actions.toml:2, 15]: action "not-a-table" must be a TOML table, array, or string
 #    2 | not-a-table = 1
 #      |               ^
 # [invalid-actions.toml:3, 9]: action "empty" must contain exactly one action

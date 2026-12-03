@@ -15,7 +15,7 @@ type actionArg struct {
 	path  string
 }
 
-type sendKeyToken struct {
+type keyToken struct {
 	name string
 	path string
 }
@@ -37,6 +37,7 @@ type visitState uint8
 const (
 	maxReferencedActionSteps = 4096
 	maxConfigReferenceCost   = 65536
+	keysActionName           = "keys"
 )
 
 const (
@@ -83,13 +84,13 @@ func (p *validator) parseRawAction(entry any, actionPath, name string, layers ma
 	case []any:
 		return p.parseMultiAction(entry, actionPath, name, layers)
 	case string:
-		act, ok := p.parseNoArgumentAction(entry, actionPath)
+		act, ok := p.parseStringAction(entry, actionPath)
 		if !ok {
 			return rawAction{invalid: true}
 		}
 		return rawAction{steps: []rawActionStep{{action: act}}}
 	default:
-		p.reportValuef(actionPath, "action %q must be a TOML table or array", name)
+		p.reportValuef(actionPath, "action %q must be a TOML table, array, or string", name)
 		return rawAction{invalid: true}
 	}
 }
@@ -122,27 +123,29 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 				steps = append(steps, rawActionStep{ref: refName, refPath: elemPath})
 				continue
 			}
-			act, ok := lookupNoArgumentAction(elem)
+			act, ok := p.parseStringAction(elem, elemPath)
 			if !ok {
-				p.reportContentf(elemPath, "action reference in %q must start with @", name)
 				invalid = true
-			} else {
-				steps = append(steps, rawActionStep{action: act})
+				continue
 			}
+			steps = append(steps, rawActionStep{action: act})
 		default:
-			p.reportf(elemPath, "action %q element at position %d must be a TOML table or action reference", name, index)
+			p.reportf(elemPath, "action %q element at position %d must be a TOML table or string", name, index)
 			invalid = true
 		}
 	}
 	return rawAction{multi: true, steps: steps, invalid: invalid}
 }
 
-func (p *validator) parseNoArgumentAction(name, path string) (config.Action, bool) {
-	action, ok := lookupNoArgumentAction(name)
-	if !ok {
-		p.reportContentf(path, "unsupported no-argument action %q", name)
+func (p *validator) parseStringAction(entry, path string) (config.Action, bool) {
+	if action, ok := lookupNoArgumentAction(entry); ok {
+		return action, true
 	}
-	return action, ok
+	resolved, ok := p.parseActionKeys([]actionArg{{value: entry, path: path}}, path, keysActionName, "key")
+	if !ok {
+		return config.Action{}, false
+	}
+	return config.Action{Kind: config.KeysAction, Keys: resolved}, true
 }
 
 func lookupNoArgumentAction(name string) (config.Action, bool) {
@@ -173,8 +176,14 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.NoopAction}, true
+	case keysActionName:
+		resolved, ok := p.parseActionKeys(args, kindPath, keysActionName, "key")
+		if !ok {
+			return config.Action{}, false
+		}
+		return config.Action{Kind: config.KeysAction, Keys: resolved}, true
 	case "send-keys":
-		resolved, ok := p.parseSendKeys(args, kindPath)
+		resolved, ok := p.parseActionKeys(args, kindPath, "send-keys", "send-keys key")
 		if !ok {
 			return config.Action{}, false
 		}
@@ -284,8 +293,8 @@ func actionSteps(action config.Action) []config.Action {
 	return []config.Action{action}
 }
 
-func (p *validator) parseSendKeys(args []actionArg, path string) ([]keys.Key, bool) {
-	tokens, ok := p.sendKeyTokens(args, path)
+func (p *validator) parseActionKeys(args []actionArg, path, actionName, keyLabel string) ([]keys.Key, bool) {
+	tokens, ok := p.actionKeyTokens(args, path, actionName)
 	if !ok {
 		return nil, false
 	}
@@ -293,7 +302,7 @@ func (p *validator) parseSendKeys(args []actionArg, path string) ([]keys.Key, bo
 	for index, token := range tokens {
 		key, ok := keys.Lookup(token.name)
 		if !ok {
-			p.reportContentf(token.path, "unsupported send-keys key %q", token.name)
+			p.reportContentf(token.path, "unsupported %s %q", keyLabel, token.name)
 			return nil, false
 		}
 		resolved[index] = key
@@ -301,20 +310,16 @@ func (p *validator) parseSendKeys(args []actionArg, path string) ([]keys.Key, bo
 	return resolved, true
 }
 
-func (p *validator) sendKeyTokens(args []actionArg, path string) ([]sendKeyToken, bool) {
+func (p *validator) actionKeyTokens(args []actionArg, path, actionName string) ([]keyToken, bool) {
 	if len(args) == 0 {
-		p.reportValuef(path, "send-keys must contain at least one key")
+		p.reportValuef(path, "%s must contain at least one key", actionName)
 		return nil, false
 	}
 	values := make([]string, len(args))
 	for index, arg := range args {
 		value, ok := arg.value.(string)
 		if !ok {
-			if arg.path == path {
-				p.reportValuef(path, "send-keys argument at position %d must be a string", index)
-			} else {
-				p.reportValuef(arg.path, "send-keys argument at position %d must be a string", index)
-			}
+			p.reportValuef(arg.path, "%s argument at position %d must be a string", actionName, index)
 			return nil, false
 		}
 		values[index] = value
@@ -322,18 +327,18 @@ func (p *validator) sendKeyTokens(args []actionArg, path string) ([]sendKeyToken
 	if len(args) == 1 {
 		names := strings.Fields(values[0])
 		if len(names) == 0 {
-			p.reportValuef(args[0].path, "send-keys must contain at least one key")
+			p.reportValuef(args[0].path, "%s must contain at least one key", actionName)
 			return nil, false
 		}
-		tokens := make([]sendKeyToken, len(names))
+		tokens := make([]keyToken, len(names))
 		for index, name := range names {
-			tokens[index] = sendKeyToken{name: name, path: args[0].path}
+			tokens[index] = keyToken{name: name, path: args[0].path}
 		}
 		return tokens, true
 	}
-	tokens := make([]sendKeyToken, len(args))
+	tokens := make([]keyToken, len(args))
 	for index, value := range values {
-		tokens[index] = sendKeyToken{name: value, path: args[index].path}
+		tokens[index] = keyToken{name: value, path: args[index].path}
 	}
 	return tokens, true
 }
