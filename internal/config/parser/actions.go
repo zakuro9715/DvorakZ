@@ -24,6 +24,8 @@ type rawAction struct {
 
 type visitState uint8
 
+const maxReferencedActionSteps = 4096
+
 const (
 	visitUnvisited visitState = iota
 	visitVisiting
@@ -148,47 +150,58 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		state[name] = visitVisiting
 		valid := !raw.invalid
 		flat := make([]config.Action, 0, len(raw.steps))
+		remaining := maxReferencedActionSteps
 		for _, step := range raw.steps {
 			if step.ref == "" {
 				flat = append(flat, step.action)
 				continue
 			}
+			var sub []config.Action
 			if _, inLocal := rawActions[step.ref]; inLocal {
 				if state[step.ref] == visitVisiting {
 					p.reportContentf(step.refPath, "circular action reference %q", step.ref)
 					valid = false
 					continue
 				}
-				sub, ok := resolve(step.ref)
+				var ok bool
+				sub, ok = resolve(step.ref)
 				if !ok {
 					valid = false
 					continue
 				}
-				flat = append(flat, sub...)
+			} else if globalAct, inGlobal := global[step.ref]; inGlobal {
+				sub = actionSteps(globalAct)
+			} else {
+				p.reportContentf(step.refPath, "undefined action %q", step.ref)
+				valid = false
 				continue
 			}
-			if globalAct, inGlobal := global[step.ref]; inGlobal {
-				flat = append(flat, actionSteps(globalAct)...)
-				continue
+			remaining -= len(sub)
+			if remaining < 0 {
+				p.reportContentf(step.refPath, "action %q exceeds the limit of %d referenced steps", name, maxReferencedActionSteps)
+				state[name] = visitVisited
+				return nil, false
 			}
-			p.reportContentf(step.refPath, "undefined action %q", step.ref)
-			valid = false
+			flat = append(flat, sub...)
 		}
 		state[name] = visitVisited
 		if !valid {
 			return nil, false
 		}
-		if raw.multi {
-			actions[name] = config.Action{Kind: config.MultiAction, Actions: flat}
-		} else {
-			actions[name] = flat[0]
-		}
+		actions[name] = resolvedAction(raw.multi, flat)
 		return flat, true
 	}
 	for _, name := range slices.Sorted(maps.Keys(rawActions)) {
 		resolve(name)
 	}
 	return actions
+}
+
+func resolvedAction(multi bool, steps []config.Action) config.Action {
+	if multi {
+		return config.Action{Kind: config.MultiAction, Actions: steps}
+	}
+	return steps[0]
 }
 
 func actionSteps(action config.Action) []config.Action {

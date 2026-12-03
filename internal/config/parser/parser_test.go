@@ -1233,6 +1233,43 @@ def = ["z"]
 	assertMulti(loaded.Layers["base"].Actions, "local-combo", []config.Action{sendA, sendY, sendB, noop, toAlt})
 }
 
+func TestParseMultiActionReferenceBudget(t *testing.T) {
+	data := `
+[meta]
+default = "&base"
+
+[global.actions]
+leaf = { send-keys = "a" }
+full = [
+` + strings.Repeat(`"@leaf",`, maxReferencedActionSteps) + `
+]
+
+[global.remaps]
+x = "@full"
+
+[base]
+`
+	loaded, err := Parse([]byte(data))
+	if err != nil {
+		t.Fatalf("Parse() at the reference limit: %v", err)
+	}
+	if got := len(loaded.GlobalActions["full"].Actions); got != maxReferencedActionSteps {
+		t.Errorf("expanded steps = %d, want %d", got, maxReferencedActionSteps)
+	}
+
+	_, err = Parse([]byte(data + `
+[base.actions]
+overflow = ["@full", "@leaf"]
+`))
+	issues, ok := validationIssues(err)
+	if !ok || len(issues) != 1 {
+		t.Fatalf("Parse() error = %v, want one reference limit error", err)
+	}
+	if got := issues[0]; got.Field() != "base.actions.overflow[1]" || !strings.Contains(got.Error(), "referenced steps") {
+		t.Errorf("validation error = %q at %q, want reference limit error at the second reference", got.Error(), got.Field())
+	}
+}
+
 func TestParseRejectsInvalidMultiAction(t *testing.T) {
 	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n"
 	tests := []struct {
