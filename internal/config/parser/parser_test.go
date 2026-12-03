@@ -39,7 +39,6 @@ remaps = [{ caps = "ctrl" }]
 def = ["a", "b"]
 
 [base]
-def = "#src"
 
 [base.remaps]
 x = "z"
@@ -436,7 +435,6 @@ default = "&qwerty"
 def = ["a", "b"]
 
 [qwerty]
-def = "#src"
 `))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
@@ -453,7 +451,6 @@ default = "&qwerty"
 def = ["invalid"]
 
 [qwerty]
-def = "#src"
 `))
 	issues, ok := validationIssues(err)
 	if !ok {
@@ -594,7 +591,6 @@ default = "&base"
 [src]
 def = ["a", "b"]
 [base]
-def = "#src"
 [other]
 def = ["invalid"]
 `))
@@ -904,7 +900,6 @@ to-alt-arr-ref = { layer-switch = ["&alt"] }
 def = ["a"]
 
 [base]
-def = "#src"
 
 [base.actions]
 self-switch = { layer-switch = "&base" }
@@ -946,7 +941,7 @@ def = ["c"]
 }
 
 func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
-	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n"
+	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n"
 	tests := []struct {
 		name string
 		data string
@@ -1120,26 +1115,9 @@ h = "left"
 }
 
 func TestParseRejectsLayerDefinitionWithoutSource(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-	}{
-		{
-			name: "explicit definition",
-			data: "[meta]\ndefault = '&base'\n[base]\ndef = ['a']\n",
-		},
-		{
-			name: "source reference",
-			data: "[meta]\ndefault = '&base'\n[base]\ndef = '#src'\n",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, "layer definition requires [src]") {
-				t.Fatalf("Parse() error = %v, want missing [src] error", err)
-			}
-		})
+	_, err := Parse([]byte("[meta]\ndefault = '&base'\n[base]\ndef = ['a']\n"))
+	if err == nil || !hasErrorMessage(err, "layer definition requires [src]") {
+		t.Fatalf("Parse() error = %v, want missing [src] error", err)
 	}
 }
 
@@ -1188,7 +1166,6 @@ layer-switch = "&alt"
 def = ["a"]
 
 [base]
-def = "#src"
 
 [base.actions]
 shared = { send-keys = "y" }
@@ -1271,7 +1248,7 @@ overflow = ["@full", "@leaf"]
 }
 
 func TestParseRejectsInvalidMultiAction(t *testing.T) {
-	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n"
+	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n"
 	tests := []struct {
 		name   string
 		data   string
@@ -1359,7 +1336,6 @@ default = "&base"
 def = ["a"]
 
 [base]
-def = "#src"
 
 [alt]
 def = ["b"]
@@ -1401,7 +1377,6 @@ default = "&base"
 def = ["a"]
 
 [base]
-def = "#src"
 
 [global.actions]
 explicit = { noop = [] }
@@ -1452,8 +1427,8 @@ func TestParseShorthandDiagnosticLocations(t *testing.T) {
 		},
 		{
 			name:   "layer-switch shorthand inline table highlights table value",
-			data:   "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n[global.actions]\nsw = { layer-switch = {} }\n",
-			line:   8,
+			data:   "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n[global.actions]\nsw = { layer-switch = {} }\n",
+			line:   7,
 			column: 23,
 			length: 2,
 		},
@@ -1495,5 +1470,17 @@ unused = [` + strings.Repeat(`"@long",`, 9) + `]
 	}
 	if got := issues[0]; got.Field() != "base.actions.unused[8]" || !strings.Contains(got.Error(), "configuration limit") {
 		t.Errorf("validation error = %q at %q, want configuration limit error at the ninth local reference", got.Error(), got.Field())
+	}
+}
+
+func TestParseRejectsSourceReference(t *testing.T) {
+	for _, definition := range []string{"#src", " #src "} {
+		t.Run(definition, func(t *testing.T) {
+			data := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '" + definition + "'\n"
+			_, err := Parse([]byte(data))
+			if err == nil || !hasErrorMessage(err, "base.def must contain at least one key") {
+				t.Fatalf("Parse() error = %v, want empty definition error", err)
+			}
+		})
 	}
 }

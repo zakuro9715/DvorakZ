@@ -169,17 +169,9 @@ func (p *validator) source(raw map[string]any) []keys.Key {
 	return source
 }
 
-func isInheritedDefinition(value any) bool {
-	if value == nil {
-		return true
-	}
-	spelling, ok := value.(string)
-	return ok && strings.TrimSpace(spelling) == "#src"
-}
-
 func (p *validator) layerDefinition(value any, path string, scope config.ActionScope, source []keys.Key) config.Bindings {
 	bindings := make(config.Bindings)
-	if isInheritedDefinition(value) {
+	if value == nil {
 		for _, key := range source {
 			bindings[key] = config.Binding{Kind: config.RemapKey, Destination: key}
 		}

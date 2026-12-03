@@ -1,4 +1,4 @@
-# A whitespace-padded source reference preserves the layout before remaps.
+# An omitted definition inherits the source layout before remaps.
 [meta]
 default = "&layer"
 
@@ -6,7 +6,6 @@ default = "&layer"
 def = ["a", "b"]
 
 [layer]
-def = " #src "
 remaps = { b = "x" }
 
 # Input:

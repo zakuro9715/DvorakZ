@@ -16,7 +16,6 @@ to-symbols = { layer-switch = ["&symbols.layer"] }
 def = ["a", "b", "c"]
 
 [base]
-def = "#src"
 
 [dvorak]
 def = ["x", "y", "z"]

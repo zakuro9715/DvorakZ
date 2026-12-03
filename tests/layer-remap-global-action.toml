@@ -15,7 +15,6 @@ def = "@emit"
 emit = { send-keys = "y" }
 
 [second]
-def = "#src"
 remaps = { a = "@emit" }
 
 # Input:

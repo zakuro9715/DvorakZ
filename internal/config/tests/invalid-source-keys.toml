@@ -3,7 +3,6 @@ default = '&base'
 [src]
 def = ['a', 'A', 'unknown']
 [base]
-def = '#src'
 # Output:
 # [invalid-source-keys.toml:4, 13]: duplicate source layer key "A"
 #    4 | def = ['a', 'A', 'unknown']

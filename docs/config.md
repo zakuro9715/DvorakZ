@@ -77,7 +77,7 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-You can omit `[src]` when every layer omits `def`. Use `remaps` to define mappings directly. An explicit `def`, including `def = '#src'`, requires `[src]`.
+You can omit `[src]` when every layer omits `def`. Use `remaps` to define mappings directly.
 
 ```toml
 [meta]
