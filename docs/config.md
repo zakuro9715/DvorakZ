@@ -135,7 +135,7 @@ ab = { send-keys = 'ab' }
 disable-key = 'noop'
 # multi
 abc-efg = [ { send-keys = ['abc'] }, { send-keys = ['efg'] } ]
-disable-and-send = [ 'noop', { send-keys = ['abc'] } ]
+disable-and-send = [ 'noop', { send-keys = ['a', 'b', 'c'] } ]
 # delay
 abc-100ms-efg = [ { send-keys = ['abc'] }, { delay = [100] }, { send-keys = ['efg'] } ]
 # delay shorthand
