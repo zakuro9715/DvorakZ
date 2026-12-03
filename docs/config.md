@@ -48,8 +48,7 @@ def=[
 ]
 
 [qwerty]
-# use source layout.
-def='#src'
+# No remaps, just inherit from `src`.
 
 [dvorak]
 # define layer by string literal. separator is `|`, space or comma.
@@ -61,6 +60,32 @@ _|a|o|e|u|i|d|h|t|n|s|-|`|_
 _|;|q|j|k|x|b|m|w|v|z|_
 _, _, _, _, _, _, _,
 '''
+```
+
+## `def` and `remaps`
+
+Layer can be defined in `[layer]` table. Layer can be referred by `&layer-name`
+
+### def
+
+`def` is remap definition for `src` def.
+
+```
+[src]
+def = '1 2 3'
+[layer]
+def = 'a b c'
+```
+
+If `def` is not defined, it will be inherited from `src` layer.
+
+### remaps
+
+`remaps` is another way to define remaps. It's simple key-value table. Key is source key, value is target key or action.
+
+```
+[layer]
+remaps = { a = 'b', c = 'd' }
 ```
 
 ## Actions
