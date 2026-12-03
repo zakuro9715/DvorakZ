@@ -3,17 +3,14 @@ default = '&base'
 [src]
 def = 'a b'
 [base]
-def = '#src'
 [other]
-def = '#src'
 remaps = false
 [another]
-def = '#src'
 remaps = [true, {a = 'b'}]
 # Output:
-# [invalid-remap-shapes.toml:9, 10]: [other].remaps must be a TOML table or table array
-#    9 | remaps = false
+# [invalid-remap-shapes.toml:7, 10]: [other].remaps must be a TOML table or table array
+#    7 | remaps = false
 #      |          ^^^^^
-# [invalid-remap-shapes.toml:12, 11]: another.remaps[0] must be a TOML table
-#   12 | remaps = [true, {a = 'b'}]
+# [invalid-remap-shapes.toml:9, 11]: another.remaps[0] must be a TOML table
+#    9 | remaps = [true, {a = 'b'}]
 #      |           ^^^^
