@@ -1,0 +1,12 @@
+[meta]
+default = '&base'
+
+[base.remaps]
+a = 'b'
+
+# Input:
+# # Remap a and pass through the unmapped c without a source layer.
+# a c
+
+# Output:
+# b c
