@@ -1,0 +1,36 @@
+# Omitting def inherits [src].def and still runs global and layer remaps in order.
+[meta]
+default = "&plain"
+
+[global.actions]
+to-plain = { layer-switch = "&plain" }
+to-custom = { layer-switch = "&custom" }
+to-remapped = { layer-switch = "&remapped" }
+
+[global.remaps]
+1 = "@to-plain"
+2 = "@to-custom"
+3 = "@to-remapped"
+d = "a"
+
+[src]
+def = ["a", "b", "c"]
+
+# No def and no remaps: inherits src keys as identity.
+[plain]
+
+# Custom def remaps a/b/c to x/y/z.
+[custom]
+def = ["x", "y", "z"]
+
+# Omitted def inherits src before applying layer remaps (including global d -> a -> q).
+[remapped]
+
+[remapped.remaps]
+a = "q"
+
+# Input:
+# a b d 2 a b d 3 a b d 1 a b
+
+# Output:
+# a b a x y x q b q a b

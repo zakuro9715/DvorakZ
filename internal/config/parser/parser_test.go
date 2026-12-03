@@ -379,14 +379,13 @@ extra = true
 	if !ok {
 		t.Fatalf("Parse() error type = %T, want *DiagnosticReport", err)
 	}
-	if len(issues) != 4 {
-		t.Fatalf("field error count = %d, want 4: %v", len(issues), issues)
+	if len(issues) != 3 {
+		t.Fatalf("field error count = %d, want 3: %v", len(issues), issues)
 	}
 	for _, want := range []string{
 		`unsupported source layer key "invalid"`,
 		`unsupported layer key "also-invalid"`,
 		`unsupported [other] field "extra"`,
-		`[other].def is required`,
 	} {
 		found := false
 		for _, diagnostic := range issues {
@@ -802,9 +801,9 @@ func TestParseRejectsInvalidDefinitionValues(t *testing.T) {
 			want: "src.def[1] must be a string",
 		},
 		{
-			name: "missing layer definition",
-			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n",
-			want: "[base].def is required",
+			name: "missing source definition",
+			data: "[meta]\ndefault = '&base'\n[src]\n[base]\n",
+			want: "[src].def is required",
 		},
 	}
 	for _, test := range tests {
@@ -1051,5 +1050,110 @@ func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
 				t.Fatalf("Parse() error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestParseLayerOmitsDefinitionWithSource(t *testing.T) {
+	t.Run("default layer inherits source without remaps", func(t *testing.T) {
+		loaded, err := Parse([]byte(`
+[meta]
+default = "&qwerty"
+
+[src]
+def = ["a", "b"]
+
+[qwerty]
+`))
+		if err != nil {
+			t.Fatalf("Parse() error = %v", err)
+		}
+		assertDestination(t, loaded.Layers["qwerty"].Definition, "a", "a")
+		assertDestination(t, loaded.Layers["qwerty"].Definition, "b", "b")
+	})
+
+	t.Run("layer inherits source alongside remaps", func(t *testing.T) {
+		loaded, err := Parse([]byte(`
+[meta]
+default = "&qwerty"
+
+[src]
+def = ["a", "b"]
+
+[qwerty.remaps]
+b = "x"
+`))
+		if err != nil {
+			t.Fatalf("Parse() error = %v", err)
+		}
+		assertDestination(t, loaded.Layers["qwerty"].Definition, "a", "a")
+		assertDestination(t, loaded.Layers["qwerty"].Definition, "b", "b")
+		assertDestination(t, loaded.Layers["qwerty"].Remaps, "b", "x")
+	})
+}
+
+func TestParseLayersOmitDefinitionAndSource(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&qwerty"
+
+[global.actions]
+to-nav = { layer-switch = "&nav" }
+
+[global.remaps]
+1 = "@to-nav"
+
+[qwerty]
+
+[nav.remaps]
+h = "left"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if len(loaded.Layers["qwerty"].Definition) != 0 {
+		t.Errorf("qwerty.Definition = %#v, want empty", loaded.Layers["qwerty"].Definition)
+	}
+	if len(loaded.Layers["nav"].Definition) != 0 {
+		t.Errorf("nav.Definition = %#v, want empty", loaded.Layers["nav"].Definition)
+	}
+	assertDestination(t, loaded.Layers["nav"].Remaps, "h", "left")
+}
+
+func TestParseRejectsLayerDefinitionWithoutSource(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+	}{
+		{
+			name: "explicit definition",
+			data: "[meta]\ndefault = '&base'\n[base]\ndef = ['a']\n",
+		},
+		{
+			name: "source reference",
+			data: "[meta]\ndefault = '&base'\n[base]\ndef = '#src'\n",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, "layer definition requires [src]") {
+				t.Fatalf("Parse() error = %v, want missing [src] error", err)
+			}
+		})
+	}
+}
+
+func TestParseRejectsOmittedDefinitionWithoutMappings(t *testing.T) {
+	_, err := Parse([]byte("[meta]\ndefault = '&base'\n[base]\n"))
+	issues, ok := validationIssues(err)
+	if !ok || len(issues) != 1 {
+		t.Fatalf("Parse() error = %v, want single validation error", err)
+	}
+	got := issues[0]
+	if got.Error() != "config must define at least one mapping" {
+		t.Errorf("error = %q, want empty-mapping error", got.Error())
+	}
+	if got.Field() != "base" || got.Location().Line != 3 || got.Location().Column != 2 {
+		t.Errorf("location = field %q at %#v, want field %q at 3:2", got.Field(), got.Location(), "base")
 	}
 }
