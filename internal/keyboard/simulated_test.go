@@ -312,3 +312,103 @@ to-second = { layer-switch = "second" }
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestMultiActionSendFailureAbortsSubsequentSteps(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+emit-and-switch = [ { send-keys = "x" }, { layer-switch = "second" } ]
+[global.remaps]
+1 = "@emit-and-switch"
+`)
+	wantErr := errors.New("send event")
+	out := &recordingOutput{err: wantErr, failAt: 1}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+
+	// A send failure in an earlier step aborts the multi-action before the trailing layer-switch commits.
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.PassThrough || !errors.Is(err, wantErr) { // 1
+		t.Fatalf("Handle(1 down) = (%t, %v), want (false, %v)", handled, err, wantErr)
+	}
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.PassThrough || err != nil { // 1
+		t.Fatalf("Handle(1 up) = (%t, %v), want (false, nil)", handled, err)
+	}
+	out.err = nil
+	out.events = nil
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("Handle(a) = (%t, %v)", handled, err)
+		}
+	}
+	want := []keyboard.Event{{Code: keyboard.Code{Key: b}}, {Code: keyboard.Code{Key: b}, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionTapAndSyncPressed(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "&first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+switch-and-emit = [ { layer-switch = "second" }, { send-keys = "x" } ]
+[global.remaps]
+1 = "@switch-and-emit"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, c, x, one := key(keys.A), key(keys.B), key(keys.C), key(keys.X), key(keys.Digit1)
+
+	// Recovering a held multi-action does not switch layers or emit keys; repeating emits send-keys without switching layers.
+	if err := k.SyncPressed([]keyboard.InputKey{{Code: keyboard.Code{Key: one}, Key: one}}); err != nil { // 1
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(keyboard.InputEvent{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Repeat}); handled != keyboard.Consume || err != nil { // 1
+		t.Fatalf("repeat after recovery = (%t, %v)", handled, err)
+	}
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1
+		t.Fatalf("release after recovery = (%t, %v)", handled, err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a before tap = (%t, %v)", handled, err)
+		}
+	}
+
+	// A Tap event runs both the layer-switch and send-keys steps in order.
+	if handled, err := k.Handle(keyboard.InputEvent{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Tap}); handled != keyboard.Consume || err != nil { // 1
+		t.Fatalf("tap = (%t, %v)", handled, err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+			t.Fatalf("a after tap = (%t, %v)", handled, err)
+		}
+	}
+
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: x}},
+		{Code: keyboard.Code{Key: x}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: b}},
+		{Code: keyboard.Code{Key: b}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: x}},
+		{Code: keyboard.Code{Key: x}, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: c}},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

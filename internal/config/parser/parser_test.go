@@ -738,9 +738,9 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
-			name: "action is not a table",
+			name: "action is not a table or array",
 			body: `bad = "invalid"`,
-			want: `action "bad" must contain exactly one action`,
+			want: `action "bad" must be a TOML table or array`,
 		},
 		{
 			name: "multiple actions",
@@ -1155,5 +1155,160 @@ func TestParseRejectsOmittedDefinitionWithoutMappings(t *testing.T) {
 	}
 	if got.Field() != "base" || got.Location().Line != 3 || got.Location().Column != 2 {
 		t.Errorf("location = field %q at %#v, want field %q at 3:2", got.Field(), got.Location(), "base")
+	}
+}
+
+func TestParseMultiAction(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "&base"
+
+[global.actions]
+forward-ref = ["@first", "@second"]
+first = { send-keys = "a" }
+second = [ { send-keys = "b" }, { noop = [] } ]
+diamond = ["@branch-a", "@branch-b"]
+branch-a = ["@leaf"]
+branch-b = ["@leaf"]
+leaf = { send-keys = "c" }
+shared = { send-keys = "x" }
+
+[[global.actions.array-multi]]
+send-keys = "ctrl c"
+
+[[global.actions.array-multi]]
+layer-switch = "&alt"
+
+[global.remaps]
+1 = "@forward-ref"
+2 = "@diamond"
+3 = "@array-multi"
+
+[src]
+def = ["a"]
+
+[base]
+def = "#src"
+
+[base.actions]
+shared = { send-keys = "y" }
+local-combo = ["@first", "@shared", "@second", { layer-switch = "alt" }]
+
+[base.remaps]
+4 = "@local-combo"
+
+[alt]
+def = ["z"]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	assertMulti := func(actions config.Actions, name string, want []config.Action) {
+		t.Helper()
+		got, ok := actions[name]
+		if !ok || got.Kind != config.MultiAction || len(got.Actions) != len(want) {
+			t.Fatalf("action %q = %#v, want MultiAction with %d steps", name, got, len(want))
+		}
+		for i := range want {
+			if got.Actions[i].Kind != want[i].Kind ||
+				got.Actions[i].Layer != want[i].Layer ||
+				!slices.Equal(got.Actions[i].Keys, want[i].Keys) {
+				t.Errorf("action %q step %d = %#v, want %#v", name, i, got.Actions[i], want[i])
+			}
+		}
+	}
+
+	sendA := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("a")}}
+	sendB := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("b")}}
+	sendC := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("c")}}
+	sendY := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("y")}}
+	sendCtrlC := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("ctrl"), key("c")}}
+	noop := config.Action{Kind: config.NoopAction}
+	toAlt := config.Action{Kind: config.LayerSwitchAction, Layer: "alt"}
+
+	assertMulti(loaded.GlobalActions, "forward-ref", []config.Action{sendA, sendB, noop})
+	assertMulti(loaded.GlobalActions, "diamond", []config.Action{sendC, sendC})
+	assertMulti(loaded.GlobalActions, "array-multi", []config.Action{sendCtrlC, toAlt})
+	assertMulti(loaded.Layers["base"].Actions, "local-combo", []config.Action{sendA, sendY, sendB, noop, toAlt})
+}
+
+func TestParseRejectsInvalidMultiAction(t *testing.T) {
+	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '#src'\n"
+	tests := []struct {
+		name   string
+		data   string
+		want   []string
+		forbid []string
+	}{
+		{
+			name: "empty array",
+			data: "[global.actions]\ncombo = []\n",
+			want: []string{`action "combo" must contain at least one action`},
+		},
+		{
+			name: "invalid element types",
+			data: "[global.actions]\ncombo = [1, true, []]\n",
+			want: []string{
+				`action "combo" element at position 0 must be a TOML table or action reference`,
+				`action "combo" element at position 1 must be a TOML table or action reference`,
+				`action "combo" element at position 2 must be a TOML table or action reference`,
+			},
+		},
+		{
+			name: "missing at prefix and empty ref",
+			data: "[global.actions]\ncombo = ['copy', '@']\n",
+			want: []string{
+				`action reference in "combo" must start with @`,
+				`undefined action ""`,
+			},
+		},
+		{
+			name: "undefined reference and sibling error both reported",
+			data: "[global.actions]\ncombo = [{ send-keys = [] }, '@missing']\n",
+			want: []string{
+				"send-keys must contain at least one key",
+				`undefined action "missing"`,
+			},
+		},
+		{
+			name: "self cycle",
+			data: "[global.actions]\na = ['@a']\n",
+			want: []string{`circular action reference "a"`},
+		},
+		{
+			name: "indirect cycle into mutual cycle",
+			data: "[global.actions]\na = ['@b']\nb = ['@c']\nc = ['@b']\n",
+			want: []string{`circular action reference "b"`},
+		},
+		{
+			name: "layer local self cycle shadows global",
+			data: base + "[global.actions]\nemit = { send-keys = 'a' }\n[base.actions]\nemit = ['@emit']\n",
+			want: []string{`circular action reference "emit"`},
+		},
+		{
+			name:   "invalid local action referenced by another local action does not fall back to global or report undefined",
+			data:   base + "[global.actions]\nshared = { send-keys = 'a' }\n[base.actions]\nshared = { send-keys = [] }\ncombo = ['@shared']\n",
+			want:   []string{"send-keys must contain at least one key"},
+			forbid: []string{`undefined action "shared"`},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil {
+				t.Fatalf("Parse() error = nil, want %v", test.want)
+			}
+			for _, want := range test.want {
+				if !hasErrorMessage(err, want) {
+					t.Errorf("Parse() error = %v, want %q", err, want)
+				}
+			}
+			for _, forbid := range test.forbid {
+				if hasErrorMessage(err, forbid) {
+					t.Errorf("Parse() error = %v, must not contain %q", err, forbid)
+				}
+			}
+		})
 	}
 }

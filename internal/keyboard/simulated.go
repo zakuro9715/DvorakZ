@@ -60,7 +60,7 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 			return false, nil
 		}
 		if p.action {
-			err := k.sendSequence(p.sequence)
+			err := k.runAction(p.steps, true)
 			if err != nil {
 				delete(k.pressed, event.Code)
 			}
@@ -71,9 +71,9 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		}
 		return true, k.output.Send(Event{p.destination, Repeat})
 	case Tap:
-		p := k.preparePress(event.InputKey, true)
+		p := k.preparePress(event.InputKey)
 		if p.action {
-			err := k.sendSequence(p.sequence)
+			err := k.runAction(p.steps, false)
 			return Disposition(err == nil || k.mode == Forward), err
 		}
 		emit := p.mapped || k.mode == Forward
@@ -93,13 +93,13 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 	if p := k.pressed[input.Code]; p != nil {
 		return !p.passthrough, nil
 	}
-	p := k.preparePress(input, !recovery)
+	p := k.preparePress(input)
 	k.pressed[input.Code] = p
 	if p.action {
 		if recovery {
 			return true, nil
 		}
-		if err := k.sendSequence(p.sequence); err != nil {
+		if err := k.runAction(p.steps, false); err != nil {
 			delete(k.pressed, input.Code)
 			return (k.mode == Forward), err
 		}

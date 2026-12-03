@@ -18,7 +18,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	definedLayers := layerNames(raw)
 	if value, ok := raw["global"]; ok {
 		if table := p.table(value, "global", "actions", "remaps"); table != nil {
-			loaded.GlobalActions = p.parseActions(table["actions"], "global.actions", definedLayers)
+			loaded.GlobalActions = p.parseActions(table["actions"], "global.actions", definedLayers, nil)
 			loaded.Global = p.remaps(table["remaps"], "global.remaps", config.ActionScope{Global: loaded.GlobalActions})
 		}
 	}
@@ -39,7 +39,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 		path := joinPath("", name)
 		if table := p.table(raw[name], path, "def", "actions", "remaps"); table != nil {
-			actions := p.parseActions(table["actions"], path+".actions", definedLayers)
+			actions := p.parseActions(table["actions"], path+".actions", definedLayers, loaded.GlobalActions)
 			scope := config.ActionScope{Local: actions, Global: loaded.GlobalActions}
 			loaded.Layers[name] = config.Layer{
 				Actions:    actions,

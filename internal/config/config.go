@@ -40,6 +40,7 @@ const (
 	NoopAction
 	SendKeysAction
 	LayerSwitchAction
+	MultiAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.
@@ -51,9 +52,10 @@ type Binding struct {
 
 // Action describes a named keyboard operation.
 type Action struct {
-	Kind  ActionKind
-	Keys  []keys.Key
-	Layer string
+	Kind    ActionKind
+	Keys    []keys.Key
+	Layer   string
+	Actions []Action
 }
 
 // Actions associates names with definitions in one configuration scope.

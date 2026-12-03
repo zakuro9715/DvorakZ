@@ -120,10 +120,15 @@ abc-10ms-efg = [ { send-keys = ['abc'] }, 10, { send-keys = ['efg'] } ]
 
 #### Multi
 
-Call multiple actions in one action with array.
+Call multiple actions in one action with an array.
+Each element can be an inline action table or an `@action-name` reference to another action in scope.
 
-```
-abcefg = [ send-keys = 'a b c'], send-keys = 'e f g' ]
+See [examples/multi.toml](../examples/multi.toml).
+
+```toml
+[main.actions]
+ab = [{ send-keys = "a" }, { send-keys = "b" }]
+abcd = ["@ab", { send-keys = "c d" }]
 ```
 
 #### Interval
