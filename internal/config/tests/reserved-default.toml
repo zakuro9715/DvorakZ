@@ -1,9 +1,9 @@
 [meta]
-default = '&src'
+default = 'src'
 [src]
 def = 'a b'
 [base]
 # Output:
 # [reserved-default.toml:2, 12]: [meta].default references undefined layer "src"
-#    2 | default = '&src'
-#      |            ^^^^
+#    2 | default = 'src'
+#      |            ^^^

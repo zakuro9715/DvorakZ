@@ -269,7 +269,7 @@ a = "b"`)
 func TestLayerSwitchTapAndSyncPressed(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["a"]
 [first]
@@ -325,7 +325,7 @@ to-second = { layer-switch = "second" }
 func TestLayerSwitchForwardMode(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["a"]
 [first]
@@ -361,7 +361,7 @@ to-second = { layer-switch = "second" }
 func TestMultiActionSendFailureAbortsSubsequentSteps(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["a"]
 [first]
@@ -401,7 +401,7 @@ emit-and-switch = [ { send-keys = "x" }, { layer-switch = "second" } ]
 func TestMultiActionTapAndSyncPressed(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["a"]
 [first]
@@ -557,7 +557,7 @@ x = "@abc"
 func TestMultiActionWithKeysActionTapSyncPressedAndRepeatError(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["a"]
 [first]
@@ -628,7 +628,7 @@ combo = ["ctrl", { send-keys = "x" }, { layer-switch = "second" }]
 func TestTapDoesNotCommitLayerBeforeCleanup(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["a"]
 [first]

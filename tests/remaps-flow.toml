@@ -3,7 +3,7 @@
 remaps = { "a" = "b", "1" = "a" }
 
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = ["a", "b", "c"]

@@ -1,11 +1,11 @@
 # Switch across multiple layers using all syntax forms and a quoted layer name.
 [meta]
-default = "&base"
+default = "base"
 
 [global.actions]
 to-base = { layer-switch = "base" }
-to-dvorak = { layer-switch = "&dvorak" }
-to-symbols = { layer-switch = ["&symbols.layer"] }
+to-dvorak = { layer-switch = "dvorak" }
+to-symbols = { layer-switch = ["symbols.layer"] }
 
 [global.remaps]
 1 = "@to-base"

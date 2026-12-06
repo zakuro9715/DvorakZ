@@ -6,7 +6,7 @@ remaps = { a = "@block" }
 block = { noop = [] }
 
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = "a b"

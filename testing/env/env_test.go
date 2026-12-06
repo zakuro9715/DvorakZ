@@ -139,7 +139,7 @@ func TestEnvironmentAppliesDefinitionsInOrder(t *testing.T) {
 remaps = { a = "b" }
 
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = ["a", "b", "c"]

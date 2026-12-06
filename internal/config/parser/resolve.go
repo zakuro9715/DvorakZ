@@ -105,10 +105,9 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 	if meta == nil {
 		return ""
 	}
-	spelling, _ := meta["default"].(string)
-	name, ok := strings.CutPrefix(spelling, "&")
-	if !ok || name == "" {
-		p.reportContentf("meta.default", "[meta].default must be a string layer reference with &")
+	name, _ := meta["default"].(string)
+	if name == "" {
+		p.reportContentf("meta.default", "[meta].default must be a non-empty string layer name")
 		return ""
 	}
 	if _, exists := layers[name]; !exists {

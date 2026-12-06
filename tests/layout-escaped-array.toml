@@ -1,6 +1,6 @@
 # Array definitions can exchange punctuation keys.
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = ["{,}", "{;}", "'", '\']

@@ -2,7 +2,7 @@
 # @action composition with local shadowing, one-shot layer macros,
 # sequential layer switches, and noop steps.
 [meta]
-default = "&base"
+default = "base"
 
 [global.actions]
 ctrl-c = { send-keys = ["ctrl", "c"] }
@@ -24,7 +24,7 @@ def = ["m", "n"]
 
 [base.actions]
 shared = { send-keys = "w" }
-go-second = [ "@shared", { layer-switch = "&second" } ]
+go-second = [ "@shared", { layer-switch = "second" } ]
 
 [base.remaps]
 4 = "@go-second"

@@ -10,7 +10,6 @@ DvorakZ is configured by toml file.
 - configure DvorakZ on the `[meta]` table
 - There are some special string.
 - String literals with prefixes have special meanings.
-    - `&layer-name` is reference to other layer.
     - `#keyword` is pre-defined [keyword](#Keyword).
 
 ## Example
@@ -24,9 +23,8 @@ DvorakZ is configured by toml file.
 # To avoid key duplication, Don't write `src='src'`, just omit it.
 # src='mysource'
 
-# define default layer. it's startup layer.
-# it can be referred as `#default`.
-default="&qwerty"
+# Select the startup layer by its table name.
+default="qwerty"
 
 # define layer order. This is used for `#next` and `#prev` keyword.
 #order=['qwerty', 'dvorak']
@@ -81,7 +79,7 @@ You can omit `[src]` when every layer omits `def`. Use `remaps` to define mappin
 
 ```toml
 [meta]
-default = '&base'
+default = 'base'
 
 [base.remaps]
 a = 'b'
@@ -151,7 +149,7 @@ When an action takes a single non-array argument, `{ action = arg }` is shorthan
 ```toml
 [global.actions]
 send-abc = { send-keys = 'a b c' }
-to-dvorak = { layer-switch = '&dvorak' }
+to-dvorak = { layer-switch = 'dvorak' }
 ```
 
 #### No-argument shorthand
@@ -279,12 +277,12 @@ keep-and-send = ['_', { send-keys = 'a b c' }]
 
 #### layer-switch
 
-Switch to another layer.
+Switch to another layer by its table name.
 
 ```toml
-switch-to-layer1 = { layer-switch = ['&layer1'] }
-switch-to-layer2 = { layer-switch = ['layer2'] } # & is optional
-switch-to-layer3 = { layer-switch = '&layer3' }  # single argument shorthand
+switch-to-layer1 = { layer-switch = ['layer1'] }
+switch-to-layer2 = { layer-switch = ['layer2'] }
+switch-to-layer3 = { layer-switch = 'layer3' }  # single argument shorthand
 ```
 
 #### toggle-layer

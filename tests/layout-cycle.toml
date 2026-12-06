@@ -1,6 +1,6 @@
 # An array layout rotates three keys and preserves D.
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = ["a", "b", "c"]

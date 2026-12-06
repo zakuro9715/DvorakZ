@@ -1,7 +1,7 @@
 # Multi-actions can include keys actions via inline strings, tables, and @references,
 # holding their keys until release while repeating in order without re-switching layers.
 [meta]
-default = "&first"
+default = "first"
 
 [global.actions]
 ab = "a b"

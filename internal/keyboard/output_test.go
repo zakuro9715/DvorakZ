@@ -155,7 +155,7 @@ x = "@abc"
 func TestMultiActionKeysActionRollbackOnSendFailure(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["q"]
 [first]
@@ -207,7 +207,7 @@ combo = ["a b", { send-keys = "c" }, { layer-switch = "second" }]
 func TestMultiActionCommitsLastLayerSwitch(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&first"
+default = "first"
 [src]
 def = ["q"]
 [first]

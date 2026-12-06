@@ -1,10 +1,10 @@
 # Omitting [src] and def allows remaps-only layers and empty passthrough layers.
 [meta]
-default = "&qwerty"
+default = "qwerty"
 
 [global.actions]
-to-qwerty = { layer-switch = "&qwerty" }
-to-nav = { layer-switch = "&nav" }
+to-qwerty = { layer-switch = "qwerty" }
+to-nav = { layer-switch = "nav" }
 
 [global.remaps]
 1 = "@to-qwerty"

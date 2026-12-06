@@ -1,6 +1,6 @@
 # Later remap tables override X and preserve independent entries.
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = "a"

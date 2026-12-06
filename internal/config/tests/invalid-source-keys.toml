@@ -1,5 +1,5 @@
 [meta]
-default = '&base'
+default = 'base'
 [src]
 def = ['a', 'A', 'unknown']
 [base]

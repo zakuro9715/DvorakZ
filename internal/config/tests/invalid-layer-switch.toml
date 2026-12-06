@@ -1,5 +1,5 @@
 [meta]
-default = '&base'
+default = 'base'
 
 [src]
 def = ['a']
@@ -14,7 +14,7 @@ bad-elem = { layer-switch = [1] }
 empty-str = { layer-switch = '' }
 amp-only = { layer-switch = '&' }
 undef-str = { layer-switch = 'missing' }
-undef-arr = { layer-switch = ['&missing'] }
+undef-arr = { layer-switch = ['&base'] }
 reserved = { layer-switch = 'src' }
 at-prefix = { layer-switch = '@base' }
 
@@ -34,15 +34,15 @@ at-prefix = { layer-switch = '@base' }
 # [invalid-layer-switch.toml:14, 30]: layer-switch must specify a layer name
 #   14 | empty-str = { layer-switch = '' }
 #      |                              ^^
-# [invalid-layer-switch.toml:15, 30]: layer-switch must specify a layer name
+# [invalid-layer-switch.toml:15, 30]: layer-switch references undefined layer "&"
 #   15 | amp-only = { layer-switch = '&' }
 #      |                              ^
 # [invalid-layer-switch.toml:16, 31]: layer-switch references undefined layer "missing"
 #   16 | undef-str = { layer-switch = 'missing' }
 #      |                               ^^^^^^^
-# [invalid-layer-switch.toml:17, 31]: layer-switch references undefined layer "missing"
-#   17 | undef-arr = { layer-switch = ['&missing'] }
-#      |                               ^^^^^^^^^^
+# [invalid-layer-switch.toml:17, 31]: layer-switch references undefined layer "&base"
+#   17 | undef-arr = { layer-switch = ['&base'] }
+#      |                               ^^^^^^^
 # [invalid-layer-switch.toml:18, 30]: layer-switch references undefined layer "src"
 #   18 | reserved = { layer-switch = 'src' }
 #      |                              ^^^
