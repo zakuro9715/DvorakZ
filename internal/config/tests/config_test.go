@@ -2,10 +2,12 @@ package configtests
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -30,17 +32,56 @@ func TestConfigErrors(t *testing.T) {
 			}
 			want = strings.ReplaceAll(want, "["+path+":", "["+configPath+":")
 
-			err := cli.Run(context.Background(), []string{"dvorakz", "--config", configPath}, func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
-				t.Fatal("runner called for invalid configuration")
-				return nil
-			})
-			if err == nil {
-				t.Fatal("CLI accepted an invalid configuration")
-			}
-			if got := cli.FormatError(err, false); got != want {
-				t.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", want, got)
-			}
+			assertConfigError(t, configPath, want)
 		})
+	}
+}
+
+func TestIncludeConfigErrors(t *testing.T) {
+	paths, err := filepath.Glob("includes/*/config.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) == 0 {
+		t.Fatal("no include error fixtures found")
+	}
+	for _, path := range paths {
+		t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
+			_, want := readFixture(t, path)
+			assertConfigError(t, path, filepath.FromSlash(want))
+		})
+	}
+}
+
+func TestMissingIncludeConfigError(t *testing.T) {
+	input, want := readFixture(t, "includes/missing.toml")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	missing := filepath.Join(dir, "missing.toml")
+	_, err := filepath.EvalSymlinks(missing)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected a missing fixture file, got %v", err)
+	}
+	// Filesystem details vary by platform and temporary directory.
+	want = strings.NewReplacer("<config>", path, "<include>", strconv.Quote(missing), "<filesystem error>", err.Error()).Replace(want)
+	assertConfigError(t, path, want)
+}
+
+func assertConfigError(t *testing.T, path, want string) {
+	t.Helper()
+	err := cli.Run(context.Background(), []string{"dvorakz", "--config", path}, func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
+		t.Fatal("runner called for invalid configuration")
+		return nil
+	})
+	if err == nil {
+		t.Fatal("CLI accepted an invalid configuration")
+	}
+	if got := cli.FormatError(err, false); got != want {
+		t.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", want, got)
 	}
 }
 

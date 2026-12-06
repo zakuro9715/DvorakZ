@@ -1,0 +1,6 @@
+include = "child.toml"
+
+# Output:
+# [includes/syntax/child.toml:2, 5]: unexpected character U+005D ']' at start of value
+#    2 | a = ]
+#      |     ^

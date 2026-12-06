@@ -1,0 +1,6 @@
+include = [
+  "src-def-123.toml",
+  "meta-default-main.toml",
+  "main-def-abc.toml",
+  "global-actions.toml",
+]

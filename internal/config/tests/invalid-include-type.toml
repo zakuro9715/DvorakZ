@@ -1,0 +1,6 @@
+include = true
+
+# Output:
+# [invalid-include-type.toml:1, 11]: include must be a string or an array of strings
+#    1 | include = true
+#      |           ^^^^
