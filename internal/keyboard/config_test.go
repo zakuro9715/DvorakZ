@@ -20,7 +20,7 @@ emit={send-keys="b"}`)
 	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
 	a, b, c := key(keys.A), key(keys.B), key(keys.C)
 	// Mutating the source config only takes effect after an explicit reload.
-	cfg.GlobalActions["emit"].Keys[0] = c
+	cfg.Global.Actions["emit"].Keys[0] = c
 	press := func(up bool) {
 		t.Helper()
 		event := inputEvent(a, up)
@@ -66,9 +66,11 @@ func TestActionBindingDisposition(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := config.Config{
-				DefaultLayer:  "base",
-				Global:        config.Bindings{a: {Kind: config.RemapKey, Destination: b}},
-				GlobalActions: test.actions,
+				DefaultLayer: "base",
+				Global: config.Layer{
+					Remaps:  config.Bindings{a: {Kind: config.RemapKey, Destination: b}},
+					Actions: test.actions,
+				},
 				Layers: map[string]config.Layer{
 					"base": {
 						Definition: config.Bindings{b: {Kind: config.ActionReference, ActionName: "stop"}},
@@ -254,11 +256,9 @@ func TestLayerSwitchMissingLayerPassesThrough(t *testing.T) {
 	for _, target := range []string{"", "missing"} {
 		cfg := config.Config{
 			DefaultLayer: "base",
-			Global: config.Bindings{
-				one: {Kind: config.ActionReference, ActionName: "sw"},
-			},
-			GlobalActions: config.Actions{
-				"sw": {Kind: config.LayerSwitchAction, Layer: target},
+			Global: config.Layer{
+				Remaps:  config.Bindings{one: {Kind: config.ActionReference, ActionName: "sw"}},
+				Actions: config.Actions{"sw": {Kind: config.LayerSwitchAction, Layer: target}},
 			},
 			Layers: map[string]config.Layer{
 				"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: key(keys.B)}}},
@@ -502,7 +502,7 @@ combo = [ { send-keys = "b" }, { send-keys = "c" } ]`)
 	a, b, c, d := key(keys.A), key(keys.B), key(keys.C), key(keys.D)
 
 	// Mutating nested multi-action slices must not affect the active snapshot until ReplaceConfig is called.
-	cfg.GlobalActions["combo"].Actions[0].Keys[0] = d
+	cfg.Global.Actions["combo"].Actions[0].Keys[0] = d
 	for _, up := range []bool{false, true} {
 		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
 			t.Fatalf("handle before reload = (%t, %v)", handled, err)
@@ -596,9 +596,11 @@ func TestProgrammaticInvalidMultiActionPassesThrough(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := config.Config{
-				DefaultLayer:  "base",
-				Global:        config.Bindings{one: {Kind: config.ActionReference, ActionName: "bad"}},
-				GlobalActions: config.Actions{"bad": test.action},
+				DefaultLayer: "base",
+				Global: config.Layer{
+					Remaps:  config.Bindings{one: {Kind: config.ActionReference, ActionName: "bad"}},
+					Actions: config.Actions{"bad": test.action},
+				},
 				Layers: map[string]config.Layer{
 					"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}}},
 				},
@@ -702,7 +704,7 @@ combo = "a b"
 	one, a, b, c := key(keys.Digit1), key(keys.A), key(keys.B), key(keys.C)
 
 	// Mutating cfg before ReplaceConfig must not affect the installed snapshot, and held presses keep their old keys.
-	cfg.GlobalActions["combo"].Keys[1] = c
+	cfg.Global.Actions["combo"].Keys[1] = c
 	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil {
 		t.Fatalf("press before reload = (%t, %v)", handled, err)
 	}
@@ -760,15 +762,17 @@ combo-bad = ["c", "d"]
 
 	// Programmatic empty KeysAction (standalone and inside MultiAction) also passes through.
 	emptyCfg := config.Config{
-		Global: config.Bindings{
-			key(keys.Digit1): {Kind: config.ActionReference, ActionName: "empty"},
-			key(keys.Digit2): {Kind: config.ActionReference, ActionName: "empty-multi"},
-		},
-		GlobalActions: config.Actions{
-			"empty": {Kind: config.KeysAction},
-			"empty-multi": {
-				Kind:    config.MultiAction,
-				Actions: []config.Action{{Kind: config.KeysAction}},
+		Global: config.Layer{
+			Remaps: config.Bindings{
+				key(keys.Digit1): {Kind: config.ActionReference, ActionName: "empty"},
+				key(keys.Digit2): {Kind: config.ActionReference, ActionName: "empty-multi"},
+			},
+			Actions: config.Actions{
+				"empty": {Kind: config.KeysAction},
+				"empty-multi": {
+					Kind:    config.MultiAction,
+					Actions: []config.Action{{Kind: config.KeysAction}},
+				},
 			},
 		},
 	}

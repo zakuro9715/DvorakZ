@@ -43,11 +43,14 @@ func cloneActions(actions config.Actions) config.Actions {
 
 // ReplaceConfig installs a snapshot for subsequent key presses.
 func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
-	globalScope := config.ActionScope{Global: cloneActions(cfg.GlobalActions)}
-	globalStage := stage{maps.Clone(cfg.Global), globalScope}
+	globalScope := config.ActionScope{Global: cloneActions(cfg.Global.Actions)}
+	globalStages := []stage{
+		{bindings: maps.Clone(cfg.Global.Definition), actions: globalScope},
+		{bindings: maps.Clone(cfg.Global.Remaps), actions: globalScope},
+	}
 	s := snapshot{
 		defaultLayer: cfg.DefaultLayer,
-		global:       []stage{globalStage},
+		global:       globalStages,
 		layers:       make(map[string][]stage, len(cfg.Layers)),
 	}
 	for name, layer := range cfg.Layers {
@@ -55,11 +58,11 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 			Local:  cloneActions(layer.Actions),
 			Global: globalScope.Global,
 		}
-		s.layers[name] = []stage{
-			globalStage,
-			{maps.Clone(layer.Definition), scope},
-			{maps.Clone(layer.Remaps), scope},
-		}
+		s.layers[name] = append(
+			slices.Clone(globalStages),
+			stage{bindings: maps.Clone(layer.Definition), actions: scope},
+			stage{bindings: maps.Clone(layer.Remaps), actions: scope},
+		)
 	}
 	k.mu.Lock()
 	k.config = &s
