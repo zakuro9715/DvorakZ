@@ -1,0 +1,14 @@
+[src]
+def = 'a b c'
+
+[global]
+def = 'b @emit _'
+
+[global.actions]
+emit = { send-keys = 'x' }
+
+# Input:
+# a b c
+
+# Output:
+# b x c

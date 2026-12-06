@@ -5,13 +5,12 @@ import "github.com/zakuro9715/DvorakZ/internal/keys"
 
 // Config contains the bindings and named actions for every configured layer.
 type Config struct {
-	DefaultLayer  string
-	Global        Bindings
-	GlobalActions Actions
-	Layers        map[string]Layer
+	DefaultLayer string
+	Global       Layer
+	Layers       map[string]Layer
 }
 
-// Layer contains the definition and remap stages for a named layer.
+// Layer contains a definition, remaps, and named actions.
 type Layer struct {
 	Actions    Actions
 	Definition Bindings

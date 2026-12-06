@@ -1,29 +1,31 @@
-# The global remap sends A to B before the default layer maps B through F to X.
-[global]
-remaps = { "a" = "b", "1" = "a" }
-
+# Key 2 passes through all four stages: 2 -> a -> b -> f -> x.
 [meta]
 default = "layer"
 
 [src]
-def = ["a", "b", "c"]
+def = ["a", "b", "c", "2"]
+
+[global]
+def = ["_", "_", "_", "a"]
+remaps = { "a" = "b", "1" = "a" }
 
 [layer]
-def = ["e", "f", "f"]
+def = ["e", "f", "f", "_"]
 remaps = { f = "x" }
 
+# 2 -> a (global def)
 # a -> b (global remap)
 # b -> f (layer def)
 # f -> x (layer remap)
 #
 # 1 -> a (global remap)
-# a -> e (layer def
+# a -> e (layer def)
 #
 # c -> f (layer def)
 # f -> x (layer remap)
 
 # Input:
-# a 1 c
+# 2 a 1 c
 
 # Output:
-# x e x
+# x x e x

@@ -16,42 +16,41 @@ import (
 func (p *validator) resolve(raw map[string]any) config.Config {
 	loaded := config.Config{Layers: make(map[string]config.Layer)}
 	definedLayers := layerNames(raw)
+	var source []keys.Key
+	if raw["src"] != nil || hasDefinition(raw) {
+		source = p.source(raw)
+	}
+
+	var globalDef any
 	if value, ok := raw["global"]; ok {
-		if table := p.table(value, "global", "actions", "remaps"); table != nil {
-			loaded.GlobalActions = p.parseActions(table["actions"], "global.actions", definedLayers, nil)
-			loaded.Global = p.remaps(table["remaps"], "global.remaps", config.ActionScope{Global: loaded.GlobalActions})
+		if table := p.table(value, "global", "def", "actions", "remaps"); table != nil {
+			globalDef = table["def"]
+			loaded.Global = p.parseLayer(table, "global", source, definedLayers, nil)
 		}
 	}
-	if len(raw) == 0 || (len(raw) == 1 && raw["global"] != nil) {
-		if len(loaded.Global) == 0 && len(p.issues) == 0 {
+	globalMappings := len(loaded.Global.Definition) + len(loaded.Global.Remaps)
+	globalOnly := len(raw) == 1 && raw["global"] != nil
+	globalWithSource := len(raw) == 2 && globalDef != nil && raw["src"] != nil
+	if len(raw) == 0 || globalOnly || globalWithSource {
+		if globalMappings == 0 && len(p.issues) == 0 {
 			p.reportf("", "config must define at least one mapping")
 		}
 		return loaded
 	}
 
-	var source []keys.Key
-	if raw["src"] != nil || hasLayerDefinition(raw) {
-		source = p.source(raw)
-	}
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		if isReservedSection(name) {
 			continue
 		}
 		path := joinPath("", name)
 		if table := p.table(raw[name], path, "def", "actions", "remaps"); table != nil {
-			actions := p.parseActions(table["actions"], path+".actions", definedLayers, loaded.GlobalActions)
-			scope := config.ActionScope{Local: actions, Global: loaded.GlobalActions}
-			loaded.Layers[name] = config.Layer{
-				Actions:    actions,
-				Definition: p.layerDefinition(table["def"], path+".def", scope, source),
-				Remaps:     p.remaps(table["remaps"], path+".remaps", scope),
-			}
+			loaded.Layers[name] = p.parseLayer(table, path, source, definedLayers, loaded.Global.Actions)
 		}
 	}
 
 	loaded.DefaultLayer = p.defaultLayer(raw["meta"], loaded.Layers)
 	layer := loaded.Layers[loaded.DefaultLayer]
-	if len(p.issues) == 0 && len(loaded.Global)+len(layer.Definition)+len(layer.Remaps) == 0 {
+	if len(p.issues) == 0 && globalMappings+len(layer.Definition)+len(layer.Remaps) == 0 {
 		defaultPath := joinPath("", loaded.DefaultLayer)
 		if table, ok := raw[loaded.DefaultLayer].(map[string]any); ok && table["def"] != nil {
 			p.reportValuef(defaultPath+".def", "config must define at least one mapping")
@@ -60,6 +59,26 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 	}
 	return loaded
+}
+
+func (p *validator) parseLayer(
+	table map[string]any,
+	path string,
+	source []keys.Key,
+	definedLayers map[string]bool,
+	globalActions config.Actions,
+) config.Layer {
+	actions := p.parseActions(table["actions"], path+".actions", definedLayers, globalActions)
+	scope := config.ActionScope{Local: actions, Global: globalActions}
+	var definition config.Bindings
+	if path != "global" || table["def"] != nil {
+		definition = p.layerDefinition(table["def"], path+".def", scope, source)
+	}
+	return config.Layer{
+		Actions:    actions,
+		Definition: definition,
+		Remaps:     p.remaps(table["remaps"], path+".remaps", scope),
+	}
 }
 
 func isReservedSection(name string) bool {
@@ -71,9 +90,9 @@ func isReservedSection(name string) bool {
 	}
 }
 
-func hasLayerDefinition(raw map[string]any) bool {
+func hasDefinition(raw map[string]any) bool {
 	for name, value := range raw {
-		if isReservedSection(name) {
+		if name == "meta" || name == "src" {
 			continue
 		}
 		if table, ok := value.(map[string]any); ok && table["def"] != nil {

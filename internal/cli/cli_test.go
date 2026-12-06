@@ -28,8 +28,8 @@ func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {
 		if debug != os.Stderr {
 			t.Error("debug = false, want true")
 		}
-		if got := len(cfg.Global); got != 1 {
-			t.Errorf("len(cfg.Global) = %d, want 1", got)
+		if got := len(cfg.Global.Remaps); got != 1 {
+			t.Errorf("len(cfg.Global.Remaps) = %d, want 1", got)
 		}
 		cancel()
 		select {
@@ -123,7 +123,7 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		case cfg := <-updates:
 			a, _ := keys.Lookup("a")
 			want, _ := keys.Lookup(name)
-			if cfg.Global[a].Destination != want {
+			if cfg.Global.Remaps[a].Destination != want {
 				t.Fatalf("unexpected configuration: %v", cfg)
 			}
 		case <-time.After(time.Second):
