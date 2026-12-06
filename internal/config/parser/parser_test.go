@@ -1649,7 +1649,7 @@ func TestParseRejectsSourceReference(t *testing.T) {
 func TestParsePassthroughAction(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [global.actions]
 table-pass = { passthrough = [] }

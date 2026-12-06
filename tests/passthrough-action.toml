@@ -1,6 +1,6 @@
 # Verify all passthrough syntax forms across taps, repeats, and held modifier chords.
 [meta]
-default="&layer1"
+default="layer1"
 
 [global.actions]
 table-pass = { passthrough = [] }

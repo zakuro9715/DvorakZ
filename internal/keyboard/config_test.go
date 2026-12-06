@@ -802,7 +802,7 @@ func TestMultiActionPassthroughOrder(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [global.remaps]
 a = "b"
 [src]

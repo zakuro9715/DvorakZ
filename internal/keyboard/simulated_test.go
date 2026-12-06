@@ -676,7 +676,7 @@ combo = ["ctrl", { layer-switch = "second" }]
 
 const passthroughTestConfig = `
 [meta]
-default = "&layer"
+default = "layer"
 [global.actions]
 pass = "passthrough"
 [global.remaps]
