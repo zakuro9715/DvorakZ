@@ -349,7 +349,7 @@ func (p *validator) parseLayerSwitch(args []actionArg, path string, layers map[s
 		return "", false
 	}
 	arg := args[0]
-	spelling, ok := arg.value.(string)
+	name, ok := arg.value.(string)
 	if !ok {
 		if arg.path == path {
 			p.reportValuef(path, "layer-switch argument must be a string")
@@ -358,7 +358,6 @@ func (p *validator) parseLayerSwitch(args []actionArg, path string, layers map[s
 		}
 		return "", false
 	}
-	name := strings.TrimPrefix(spelling, "&")
 	if name == "" {
 		p.reportContentf(arg.path, "layer-switch must specify a layer name")
 		return "", false

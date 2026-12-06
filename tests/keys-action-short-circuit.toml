@@ -8,7 +8,7 @@ global-bc = "b c"
 2 = "@global-bc"
 
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = "a b c"

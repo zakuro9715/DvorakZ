@@ -3,7 +3,7 @@
 emit = { send-keys = "x" }
 
 [meta]
-default = "&second"
+default = "second"
 
 [src]
 def = "a"

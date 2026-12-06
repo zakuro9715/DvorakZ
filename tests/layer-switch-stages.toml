@@ -1,10 +1,10 @@
 # Verify layer-switch triggers from global.remaps, layer.def, and layer.remaps,
 # including stage short-circuiting and local action shadowing.
 [meta]
-default = "&first"
+default = "first"
 
 [global.actions]
-switch = { layer-switch = "&third" }
+switch = { layer-switch = "third" }
 to-second = { layer-switch = "second" }
 
 [global.remaps]
@@ -20,7 +20,7 @@ remaps = { a = "z" }
 
 [first.actions]
 # Local action shadows global @switch to go to second instead of third.
-switch = { layer-switch = "&second" }
+switch = { layer-switch = "second" }
 
 [second]
 def = ["x", "y", "z"]

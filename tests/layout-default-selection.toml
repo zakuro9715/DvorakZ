@@ -1,6 +1,6 @@
 # The quoted default layer takes precedence over another valid layout.
 [meta]
-default = "&base.layout"
+default = "base.layout"
 
 [src]
 def = "a b"

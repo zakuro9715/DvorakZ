@@ -30,7 +30,7 @@ remaps = [
 func TestParseResolvesConfigurationStructure(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [global]
 remaps = [{ caps = "ctrl" }]
@@ -91,7 +91,7 @@ func TestParseKeepsBindingStagesSeparate(t *testing.T) {
 a = "d"
 
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a", "b", "c"]
@@ -115,7 +115,7 @@ remaps = [
 func TestParseLayerRemapsUseLayerActions(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -138,7 +138,7 @@ disable = { noop = [] }
 func TestParseNonDefaultLayerRemapsAreValidated(t *testing.T) {
 	_, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -232,7 +232,7 @@ func TestParseRejectsInvalidSendKeysAction(t *testing.T) {
 func TestParseLayerNoopActionReference(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -252,7 +252,7 @@ disable = { noop = [] }
 func TestParseLayerSendKeysActionReference(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -363,7 +363,7 @@ func TestParseCollectsAllRemapErrorsWithPositions(t *testing.T) {
 func TestParseCollectsIndependentLayerErrors(t *testing.T) {
 	_, err := Parse([]byte(`
 [meta]
-default = "&default"
+default = "default"
 
 [src]
 def = ["invalid"]
@@ -402,7 +402,7 @@ extra = true
 func TestParseStaticDefaultLayer(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&swap"
+default = "swap"
 
 [global]
 remaps = [{ a = "c" }]
@@ -429,7 +429,7 @@ b | _ , a
 func TestParseStaticDefaultLayerCanReuseSource(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&qwerty"
+default = "qwerty"
 
 [src]
 def = ["a", "b"]
@@ -445,7 +445,7 @@ def = ["a", "b"]
 func TestParseStaticDefaultLayerReportsInvalidSourceOnce(t *testing.T) {
 	_, err := Parse([]byte(`
 [meta]
-default = "&qwerty"
+default = "qwerty"
 
 [src]
 def = ["invalid"]
@@ -471,7 +471,7 @@ def = ["invalid"]
 func TestParseBraceEscapedKeyDefinitions(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&symbols"
+default = "symbols"
 
 [global]
 remaps = [{ "{,}" = "{.}" }]
@@ -493,7 +493,7 @@ def = "{,}|{'}"
 func TestParseRejectsMalformedBraceEscapes(t *testing.T) {
 	for _, definition := range []string{"{,", "}", "{}", "{a{}}"} {
 		t.Run(definition, func(t *testing.T) {
-			_, err := Parse([]byte("[meta]\ndefault = '&layer'\n[src]\ndef = ['a']\n[layer]\ndef = '" + definition + "'\n"))
+			_, err := Parse([]byte("[meta]\ndefault = 'layer'\n[src]\ndef = ['a']\n[layer]\ndef = '" + definition + "'\n"))
 			if err == nil {
 				t.Fatalf("Parse() error = %v, want brace error", err)
 			}
@@ -514,17 +514,27 @@ func TestParseRejectsInvalidStaticLayer(t *testing.T) {
 		},
 		{
 			name: "undefined default layer",
-			data: "[meta]\ndefault = '&missing'\n[src]\ndef = ['a']\n",
+			data: "[meta]\ndefault = 'missing'\n[src]\ndef = ['a']\n",
 			want: `undefined layer "missing"`,
 		},
 		{
+			name: "ampersand does not select a different default layer",
+			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n",
+			want: `undefined layer "&base"`,
+		},
+		{
+			name: "empty default layer name",
+			data: "[meta]\ndefault = ''\n[src]\ndef = ['a']\n[base]\n",
+			want: "[meta].default must be a non-empty string layer name",
+		},
+		{
 			name: "mismatched definitions",
-			data: "[meta]\ndefault = '&layer'\n[src]\ndef = ['a']\n[layer]\ndef = ['a', 'b']\n",
+			data: "[meta]\ndefault = 'layer'\n[src]\ndef = ['a']\n[layer]\ndef = ['a', 'b']\n",
 			want: "different lengths",
 		},
 		{
 			name: "invalid destination key",
-			data: "[meta]\ndefault = '&layer'\n[src]\ndef = ['a']\n[layer]\ndef = ['invalid']\n",
+			data: "[meta]\ndefault = 'layer'\n[src]\ndef = ['a']\n[layer]\ndef = ['invalid']\n",
 			want: `unsupported layer key "invalid"`,
 		},
 	}
@@ -587,7 +597,7 @@ func assertSequence(t *testing.T, binding config.Action, names ...string) {
 func TestParseValidatesNonDefaultDefinitions(t *testing.T) {
 	_, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a", "b"]
 [base]
@@ -604,7 +614,7 @@ def = ["invalid"]
 func TestParseRejectsReservedDefaultAndDuplicateKeys(t *testing.T) {
 	_, err := Parse([]byte(`
 [meta]
-default = "&global"
+default = "global"
 [src]
 def = ["a", "A"]
 [global.remaps]
@@ -689,7 +699,7 @@ func TestParseRetainsActionScopes(t *testing.T) {
 emit = { send-keys = "a" }
 shared = { noop = [] }
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = "x y"
 [base]
@@ -783,22 +793,22 @@ func TestParseRejectsInvalidDefinitionValues(t *testing.T) {
 	}{
 		{
 			name: "empty source definition",
-			data: "[meta]\ndefault = '&base'\n[src]\ndef = []\n[base]\ndef = ['a']\n",
+			data: "[meta]\ndefault = 'base'\n[src]\ndef = []\n[base]\ndef = ['a']\n",
 			want: "src.def must contain at least one key",
 		},
 		{
 			name: "non-string source definition",
-			data: "[meta]\ndefault = '&base'\n[src]\ndef = 1\n[base]\ndef = ['a']\n",
+			data: "[meta]\ndefault = 'base'\n[src]\ndef = 1\n[base]\ndef = ['a']\n",
 			want: "src.def must be a string or string array",
 		},
 		{
 			name: "non-string array item",
-			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a', 1]\n[base]\ndef = ['a', 'b']\n",
+			data: "[meta]\ndefault = 'base'\n[src]\ndef = ['a', 1]\n[base]\ndef = ['a', 'b']\n",
 			want: "src.def[1] must be a string",
 		},
 		{
 			name: "missing source definition",
-			data: "[meta]\ndefault = '&base'\n[src]\n[base]\n",
+			data: "[meta]\ndefault = 'base'\n[src]\n[base]\n",
 			want: "[src].def is required",
 		},
 	}
@@ -861,7 +871,7 @@ func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
 
 func TestParseResolvesEscapedDefinitionKey(t *testing.T) {
 	loaded, err := Parse([]byte(`[meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -882,19 +892,19 @@ func TestValidationErrorWithoutIssuesHasDefaultSummary(t *testing.T) {
 func TestParseLayerSwitchAction(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "&alt"
 
 [global.actions]
 to-base = { layer-switch = "base" }
-to-alt-ref = { layer-switch = "&alt" }
+to-ampersand-layer = { layer-switch = "&alt" }
 to-quoted-arr = { layer-switch = ["my.layer"] }
-to-alt-arr-ref = { layer-switch = ["&alt"] }
+to-alt-arr = { layer-switch = ["alt"] }
 
 [global.remaps]
 1 = "@to-base"
-2 = "@to-alt-ref"
+2 = "@to-ampersand-layer"
 3 = "@to-quoted-arr"
-4 = "@to-alt-arr-ref"
+4 = "@to-alt-arr"
 
 [src]
 def = ["a"]
@@ -902,7 +912,7 @@ def = ["a"]
 [base]
 
 [base.actions]
-self-switch = { layer-switch = "&base" }
+self-switch = { layer-switch = "base" }
 to-alt = { layer-switch = "alt" }
 
 [base.remaps]
@@ -920,9 +930,15 @@ to-base = { layer-switch = ["base"] }
 
 ["my.layer"]
 def = ["c"]
+
+["&alt"]
+def = ["d"]
 `))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
+	}
+	if loaded.DefaultLayer != "&alt" {
+		t.Errorf("default layer = %q, want %q", loaded.DefaultLayer, "&alt")
 	}
 	assertLayerSwitch := func(actions config.Actions, name, wantLayer string) {
 		t.Helper()
@@ -932,16 +948,16 @@ def = ["c"]
 		}
 	}
 	assertLayerSwitch(loaded.GlobalActions, "to-base", "base")
-	assertLayerSwitch(loaded.GlobalActions, "to-alt-ref", "alt")
+	assertLayerSwitch(loaded.GlobalActions, "to-ampersand-layer", "&alt")
 	assertLayerSwitch(loaded.GlobalActions, "to-quoted-arr", "my.layer")
-	assertLayerSwitch(loaded.GlobalActions, "to-alt-arr-ref", "alt")
+	assertLayerSwitch(loaded.GlobalActions, "to-alt-arr", "alt")
 	assertLayerSwitch(loaded.Layers["base"].Actions, "self-switch", "base")
 	assertLayerSwitch(loaded.Layers["base"].Actions, "to-alt", "alt")
 	assertLayerSwitch(loaded.Layers["alt"].Actions, "to-base", "base")
 }
 
 func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
-	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n"
+	base := "[meta]\ndefault = 'base'\n[src]\ndef = ['a']\n[base]\n"
 	tests := []struct {
 		name string
 		data string
@@ -985,7 +1001,7 @@ func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
 		{
 			name: "ampersand only string",
 			data: base + "[global.actions]\nsw = { layer-switch = '&' }\n",
-			want: "layer-switch must specify a layer name",
+			want: `layer-switch references undefined layer "&"`,
 		},
 		{
 			name: "empty string in array",
@@ -993,9 +1009,9 @@ func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
 			want: "layer-switch must specify a layer name",
 		},
 		{
-			name: "ampersand only in array",
-			data: base + "[global.actions]\nsw = { layer-switch = ['&'] }\n",
-			want: "layer-switch must specify a layer name",
+			name: "ampersand does not select a different layer",
+			data: base + "[global.actions]\nsw = { layer-switch = ['&base'] }\n",
+			want: `layer-switch references undefined layer "&base"`,
 		},
 		{
 			name: "undefined layer",
@@ -1034,7 +1050,7 @@ func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
 		},
 		{
 			name: "layer action referencing undefined layer",
-			data: base + "[base.actions]\nsw = { layer-switch = ['&missing'] }\n",
+			data: base + "[base.actions]\nsw = { layer-switch = ['missing'] }\n",
 			want: `layer-switch references undefined layer "missing"`,
 		},
 	}
@@ -1052,7 +1068,7 @@ func TestParseLayerOmitsDefinitionWithSource(t *testing.T) {
 	t.Run("default layer inherits source without remaps", func(t *testing.T) {
 		loaded, err := Parse([]byte(`
 [meta]
-default = "&qwerty"
+default = "qwerty"
 
 [src]
 def = ["a", "b"]
@@ -1069,7 +1085,7 @@ def = ["a", "b"]
 	t.Run("layer inherits source alongside remaps", func(t *testing.T) {
 		loaded, err := Parse([]byte(`
 [meta]
-default = "&qwerty"
+default = "qwerty"
 
 [src]
 def = ["a", "b"]
@@ -1089,10 +1105,10 @@ b = "x"
 func TestParseLayersOmitDefinitionAndSource(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&qwerty"
+default = "qwerty"
 
 [global.actions]
-to-nav = { layer-switch = "&nav" }
+to-nav = { layer-switch = "nav" }
 
 [global.remaps]
 1 = "@to-nav"
@@ -1115,14 +1131,14 @@ h = "left"
 }
 
 func TestParseRejectsLayerDefinitionWithoutSource(t *testing.T) {
-	_, err := Parse([]byte("[meta]\ndefault = '&base'\n[base]\ndef = ['a']\n"))
+	_, err := Parse([]byte("[meta]\ndefault = 'base'\n[base]\ndef = ['a']\n"))
 	if err == nil || !hasErrorMessage(err, "layer definition requires [src]") {
 		t.Fatalf("Parse() error = %v, want missing [src] error", err)
 	}
 }
 
 func TestParseRejectsOmittedDefinitionWithoutMappings(t *testing.T) {
-	_, err := Parse([]byte("[meta]\ndefault = '&base'\n[base]\n"))
+	_, err := Parse([]byte("[meta]\ndefault = 'base'\n[base]\n"))
 	issues, ok := validationIssues(err)
 	if !ok || len(issues) != 1 {
 		t.Fatalf("Parse() error = %v, want single validation error", err)
@@ -1139,7 +1155,7 @@ func TestParseRejectsOmittedDefinitionWithoutMappings(t *testing.T) {
 func TestParseMultiAction(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [global.actions]
 forward-ref = ["@first", "@second"]
@@ -1155,7 +1171,7 @@ shared = { send-keys = "x" }
 send-keys = "ctrl c"
 
 [[global.actions.array-multi]]
-layer-switch = "&alt"
+layer-switch = "alt"
 
 [global.remaps]
 1 = "@forward-ref"
@@ -1213,7 +1229,7 @@ def = ["z"]
 func TestParseMultiActionReferenceBudget(t *testing.T) {
 	data := `
 [meta]
-default = "&base"
+default = "base"
 
 [global.actions]
 leaf = { send-keys = "a" }
@@ -1248,7 +1264,7 @@ overflow = ["@full", "@leaf"]
 }
 
 func TestParseRejectsInvalidMultiAction(t *testing.T) {
-	base := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n"
+	base := "[meta]\ndefault = 'base'\n[src]\ndef = ['a']\n[base]\n"
 	tests := []struct {
 		name   string
 		data   string
@@ -1330,7 +1346,7 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 func TestParseSingleArgumentShorthandEquivalence(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -1347,8 +1363,6 @@ send-seq-short = { send-keys = "ctrl c" }
 send-seq-arr = { send-keys = ["ctrl c"] }
 switch-short = { layer-switch = "base" }
 switch-arr = { layer-switch = ["base"] }
-switch-amp-short = { layer-switch = "&alt" }
-switch-amp-arr = { layer-switch = ["&alt"] }
 `))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
@@ -1357,7 +1371,6 @@ switch-amp-arr = { layer-switch = ["&alt"] }
 		{"send-single-short", "send-single-arr"},
 		{"send-seq-short", "send-seq-arr"},
 		{"switch-short", "switch-arr"},
-		{"switch-amp-short", "switch-amp-arr"},
 	}
 	for _, pair := range pairs {
 		shortAction := loaded.GlobalActions[pair[0]]
@@ -1371,7 +1384,7 @@ switch-amp-arr = { layer-switch = ["&alt"] }
 func TestParseNoArgumentShorthand(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -1413,7 +1426,7 @@ unknown = "not-an-action"
 func TestParseKeysAction(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
-default = "&base"
+default = "base"
 
 [src]
 def = ["a"]
@@ -1550,7 +1563,7 @@ func TestParseShorthandDiagnosticLocations(t *testing.T) {
 		},
 		{
 			name:   "layer-switch shorthand inline table highlights table value",
-			data:   "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n[global.actions]\nsw = { layer-switch = {} }\n",
+			data:   "[meta]\ndefault = 'base'\n[src]\ndef = ['a']\n[base]\n[global.actions]\nsw = { layer-switch = {} }\n",
 			line:   7,
 			column: 23,
 			length: 2,
@@ -1574,7 +1587,7 @@ func TestParseShorthandDiagnosticLocations(t *testing.T) {
 func TestParseMultiActionConfigBudgetCountsKeysAcrossScopes(t *testing.T) {
 	data := `
 [meta]
-default = "&base"
+default = "base"
 
 [global.actions]
 long = { send-keys = "` + strings.Repeat("a ", 4095) + `" }
@@ -1599,7 +1612,7 @@ unused = [` + strings.Repeat(`"@long",`, 9) + `]
 func TestParseRejectsSourceReference(t *testing.T) {
 	for _, definition := range []string{"#src", " #src "} {
 		t.Run(definition, func(t *testing.T) {
-			data := "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\ndef = '" + definition + "'\n"
+			data := "[meta]\ndefault = 'base'\n[src]\ndef = ['a']\n[base]\ndef = '" + definition + "'\n"
 			_, err := Parse([]byte(data))
 			if err == nil || !hasErrorMessage(err, "base.def must contain at least one key") {
 				t.Fatalf("Parse() error = %v, want empty definition error", err)

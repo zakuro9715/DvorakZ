@@ -1,9 +1,9 @@
 [meta]
-default = 'base'
+default = 123
 [src]
 def = 'a b'
 [base]
 # Output:
-# [invalid-default.toml:2, 12]: [meta].default must be a string layer reference with &
-#    2 | default = 'base'
-#      |            ^^^^
+# [invalid-default.toml:2, 11]: [meta].default must be a non-empty string layer name
+#    2 | default = 123
+#      |           ^^^

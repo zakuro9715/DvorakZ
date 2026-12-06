@@ -1,6 +1,6 @@
 # Multiline definitions accept mixed separators, comments, and a literal comma.
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = """

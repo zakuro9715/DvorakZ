@@ -80,7 +80,7 @@ func (out *restrictedOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
 
 func TestUnsupportedDestinationsPassThrough(t *testing.T) {
 	cfg := parseConfig(t, `[meta]
-default = "&base"
+default = "base"
 [src]
 def = "a"
 [base]
@@ -108,7 +108,7 @@ emit = { send-keys = "c d" }`)
 func TestLayerSwitchReload(t *testing.T) {
 	initial := `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -128,7 +128,7 @@ to-other = { layer-switch = "other" }
 			name: "preserves active layer when still present",
 			reload: `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -141,7 +141,7 @@ def = ["d"]
 			name: "falls back to new default when active layer is removed",
 			reload: `
 [meta]
-default = "&fresh"
+default = "fresh"
 [src]
 def = ["a"]
 [fresh]
@@ -212,7 +212,7 @@ func TestReloadAppliesChangedDefaultLayer(t *testing.T) {
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -241,7 +241,7 @@ to-temp = { layer-switch = "temp" }
 	pressA()
 	k.ReplaceConfig(parseConfig(t, `
 [meta]
-default = "&other"
+default = "other"
 [src]
 def = ["a"]
 [base]
@@ -265,7 +265,7 @@ to-temp = { layer-switch = "temp" }
 	}
 	k.ReplaceConfig(parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -278,7 +278,7 @@ def = ["c"]
 	// Changing default after fallback must still take effect because activeLayer was cleared.
 	k.ReplaceConfig(parseConfig(t, `
 [meta]
-default = "&other"
+default = "other"
 [src]
 def = ["a"]
 [base]
@@ -306,7 +306,7 @@ def = ["c"]
 func TestReloadInvalidatesRemovedLayerImmediately(t *testing.T) {
 	initial := `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -330,7 +330,7 @@ to-other = { layer-switch = "other" }
 	}
 	k.ReplaceConfig(parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -356,7 +356,7 @@ func TestLayerSwitchConcurrentReload(t *testing.T) {
 	configs := []config.Config{
 		parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -370,7 +370,7 @@ to-other = { layer-switch = "other" }
 `),
 		parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -378,7 +378,7 @@ def = ["b"]
 `),
 		parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -465,7 +465,7 @@ combo = [ { send-keys = "b" }, { send-keys = "c" } ]`)
 func TestMultiActionUnsupportedDestinationDoesNotSwitchLayer(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]
@@ -568,7 +568,7 @@ func (out *reloadOnResolveOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
 func TestMultiActionAbortsLayerSwitch(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
-default = "&base"
+default = "base"
 [src]
 def = ["a"]
 [base]

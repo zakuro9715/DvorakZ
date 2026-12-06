@@ -4,7 +4,7 @@ b = "x"
 c = "y"
 
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = "a"

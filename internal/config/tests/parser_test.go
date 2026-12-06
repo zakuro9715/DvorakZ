@@ -10,7 +10,7 @@ import (
 )
 
 func TestParseCRLFDefinition(t *testing.T) {
-	input := "[meta]\r\ndefault = '&base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
+	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
 	_, err := parser.Parse([]byte(input))
 	field, ok := errors.AsType[*parser.FieldError](err)
 	if !ok {

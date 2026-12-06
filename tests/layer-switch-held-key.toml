@@ -1,7 +1,7 @@
 # Switching layers while another key is held preserves the held key's release destination,
 # subsequent presses use the new layer, and releasing the switch key keeps the new layer.
 [meta]
-default = "&first"
+default = "first"
 
 [global.actions]
 to-second = { layer-switch = "second" }

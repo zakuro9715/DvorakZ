@@ -6,7 +6,7 @@ remaps = { a = "@emit" }
 emit = { send-keys = "x" }
 
 [meta]
-default = "&layer"
+default = "layer"
 
 [src]
 def = "b"

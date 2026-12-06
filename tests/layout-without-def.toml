@@ -1,11 +1,11 @@
 # Omitting def inherits [src].def and still runs global and layer remaps in order.
 [meta]
-default = "&plain"
+default = "plain"
 
 [global.actions]
-to-plain = { layer-switch = "&plain" }
-to-custom = { layer-switch = "&custom" }
-to-remapped = { layer-switch = "&remapped" }
+to-plain = { layer-switch = "plain" }
+to-custom = { layer-switch = "custom" }
+to-remapped = { layer-switch = "remapped" }
 
 [global.remaps]
 1 = "@to-plain"

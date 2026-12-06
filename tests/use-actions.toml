@@ -1,5 +1,5 @@
 [meta]
-default = "&layer"
+default = "layer"
 
 [global]
 remaps = { "1" = "@a2" }

@@ -1,5 +1,5 @@
 [meta]
-default = '&base'
+default = 'base'
 
 [base.remaps]
 a = 'b'

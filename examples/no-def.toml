@@ -1,5 +1,5 @@
 [meta]
-default = "&default"
+default = "default"
 
 [default]
 remaps = { 'caps' = 'ctrl' }
