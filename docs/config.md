@@ -60,13 +60,70 @@ _, _, _, _, _, _, _,
 '''
 ```
 
+## Resolve Flow.
+
+### Remaps
+
+Each remap stage uses the key produced by the previous stage.
+
+1. Global `def`
+2. Global `remaps`
+3. Layer `def`
+4. Layer `remaps`
+
+```toml
+[src]
+def = '1 2 3'
+[global]
+def = 'a _ _'
+remaps = { a = '2' }
+[layer]
+def = 'x y z'
+remaps = { y = '0' }
+```
+
+When this config, `1` will be mappend to `0`.
+
+- `1` -> `a` by global `def`.
+- `a` -> `2` by global `remaps`.
+- `2` -> `y` by layer `def`.
+- `y` -> `0` by layer `remaps`.
+
+See also [tests/remaps-flow.toml](../tests/remaps-flow.toml).
+
+### Actions
+
+In Global config, Only global actions can be used.
+
+In Layer config, actions are searched in the following order.
+
+1. Current layer actions
+2. Global actions
+
+If layer action and global action have same name, layer action is used. Non-current layer actions are not searched.
+
+```
+[global]
+remaps = { 0 = '@act' }
+[layer1]
+remaps = { a = '@act' }
+[global.actions]
+act = { send-keys = '1' }
+[layer1.actios]
+act = { send-keys = 'b' }
+```
+
+on Layer1, `0` sends `1` by global config. `1` sends `b` by layer1 config.
+
+See also [tests/actions-lookuptoml](../tests/actions-lookup.toml).
+
 ## src
 
 Define source layer.
 
 ### def
 
-`def` is source definition for layer's `def`.
+`[src].def` defines the input keys for global and layer `def`.
 
 ```
 [src]
@@ -75,7 +132,7 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-You can omit `[src]` when every layer omits `def`. Use `remaps` to define mappings directly.
+You can omit `[src]` when both `[global]` and all layers omit `def`. Use `remaps` to define mappings directly.
 
 ```toml
 [meta]
@@ -84,6 +141,14 @@ default = 'base'
 [base.remaps]
 a = 'b'
 ```
+
+## Global
+
+`[global]` is layer-independent mechanism. It has same config as a layer: `def` `remaps` `actions` and others. It works layer-independently so affects all layers.
+
+See [Layers](#layers) for config.
+
+See [Resolve Flow](#resolve-flow) for details of how global config works.
 
 ## Layers
 
@@ -100,8 +165,7 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-If `def` is not defined, it will be inherited from `src` layer.
-If no layer defines `def`, the `[src]` table can also be omitted.
+If `def` is not defined, `def` stage will be skipped.
 
 ### remaps
 
