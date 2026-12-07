@@ -2,8 +2,13 @@ package behavior
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -16,13 +21,13 @@ func TestRun(t *testing.T) {
 	fixtures := fstest.MapFS{
 		"remap.toml": &fstest.MapFile{Data: []byte(`
 [global]
-remaps = { a = "b" }
+remaps = { a = "c" }
 
 # Input:
 # a
 
 # Output:
-# b
+# c
 `)},
 		"nested/ignored.toml": &fstest.MapFile{Data: []byte{}},
 	}
@@ -30,6 +35,80 @@ remaps = { a = "b" }
 	if err := Run(t, fixtures); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestMutateEvents(t *testing.T) {
+	for _, input := range []string{"# comment only", "a # comment", "a:down", "9"} {
+		t.Run(input, func(t *testing.T) {
+			got := mutateEvents(input, rand.New(rand.NewPCG(1, 2)))
+			require.Regexp(t, "^[a-z0-9]$", got)
+			require.NotEqual(t, strings.Fields(input)[0], got)
+			require.Equal(t, got, mutateEvents(input, rand.New(rand.NewPCG(1, 2))))
+		})
+	}
+}
+
+func TestRunMutationRetriesMatchingOutput(t *testing.T) {
+	attempts := 0
+	runMutation(t, "sample.toml", "[global]\nremaps = { b = \"a\" }", func() (string, string) {
+		attempts++
+		if attempts == 1 {
+			return "b", "a"
+		}
+		return "c", "a"
+	})
+	require.Equal(t, 2, attempts)
+}
+
+func TestRunMutationRejectsMatchingOutput(t *testing.T) {
+	const child = "DVORAKZ_TEST_MATCHING_MUTATION"
+	if os.Getenv(child) == "1" {
+		runMutation(t, "sample.toml", "[global]\nremaps = { b = \"a\" }", func() (string, string) {
+			return "b", "a"
+		})
+		return
+	}
+
+	require.Contains(t, runFailingTest(t, child), "all 5 mutations matched expected output")
+}
+
+func TestRunSkipsMutationsAfterFixtureMismatch(t *testing.T) {
+	const child = "DVORAKZ_TEST_FIXTURE_MISMATCH"
+	if os.Getenv(child) == "1" {
+		fixtures := fstest.MapFS{
+			"mismatch.toml": &fstest.MapFile{Data: []byte(`
+[global]
+remaps = { a = "b" }
+
+# Input:
+# a
+
+# Output:
+# c
+`)},
+		}
+		require.NoError(t, Run(t, fixtures))
+		return
+	}
+
+	output := runFailingTest(t, child)
+	require.Contains(t, output, "output events mismatch")
+	require.NotContains(t, output, "/mutate-")
+}
+
+func runFailingTest(t *testing.T, child string) string {
+	t.Helper()
+	args := []string{"-test.run=^" + t.Name() + "$", "-test.v"}
+	// Let go test collect the child process's counters with its own.
+	if dir := flag.Lookup("test.gocoverdir"); dir != nil && dir.Value.String() != "" {
+		args = append(args, "-test.gocoverdir="+dir.Value.String())
+	}
+	command := exec.CommandContext(t.Context(), os.Args[0], args...)
+	command.Env = append(os.Environ(), child+"=1")
+	output, err := command.CombinedOutput()
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr)
+	return string(output)
 }
 
 func TestRunFixtureReportsConfigDiagnostics(t *testing.T) {

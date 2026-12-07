@@ -8,16 +8,23 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"strings"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/testing/env"
 )
 
+const (
+	mutationAttempts = 5
+	alphabet         = "abcdefghijklmnopqrstuvwxyz0123456789"
+)
+
 // Run discovers TOML fixtures in fixtures and runs each fixture as a subtest.
 //
 // Fixtures must contain an "# Input:" marker followed by an "# Output:"
 // marker. Non-empty lines in either section must start with "# ".
+// Passing fixtures must detect a mismatch within five mutations each of the input and output.
 func Run(t *testing.T, fixtures fs.FS) error {
 	t.Helper()
 
@@ -50,6 +57,20 @@ func Run(t *testing.T, fixtures fs.FS) error {
 
 		t.Run(path, func(t *testing.T) {
 			runFixture(env.New(t), path, configText, input, output)
+			if t.Failed() {
+				return
+			}
+			random := rand.New(rand.NewPCG(1, 2))
+			t.Run("mutate-input", func(t *testing.T) {
+				runMutation(t, path, configText, func() (string, string) {
+					return mutateEvents(input, random), output
+				})
+			})
+			t.Run("mutate-output", func(t *testing.T) {
+				runMutation(t, path, configText, func() (string, string) {
+					return input, mutateEvents(output, random)
+				})
+			})
 		})
 	}
 	return nil
@@ -57,6 +78,49 @@ func Run(t *testing.T, fixtures fs.FS) error {
 
 func runFixture(environment *env.Environment, path, configText, input, output string) {
 	environment.ConfigSource(path, configText).Test(input, output)
+}
+
+func runMutation(t *testing.T, path, configText string, mutate func() (input, output string)) {
+	t.Helper()
+	var input, output string
+	for range mutationAttempts {
+		input, output = mutate()
+		recorder := &mismatchRecorder{T: t}
+		runFixture(env.New(recorder), path, configText, input, output)
+		if recorder.mismatch {
+			return
+		}
+	}
+	t.Errorf("all %d mutations matched expected output (last input %q, expected output %q)", mutationAttempts, input, output)
+}
+
+// Environment reports output mismatches with Errorf and setup failures with Fatalf.
+type mismatchRecorder struct {
+	*testing.T
+	mismatch bool
+}
+
+func (recorder *mismatchRecorder) Errorf(string, ...any) {
+	recorder.mismatch = true
+}
+
+func mutateEvents(events string, random *rand.Rand) string {
+	var tokens []string
+	for line := range strings.SplitSeq(events, "\n") {
+		content, _, _ := strings.Cut(line, "#")
+		tokens = append(tokens, strings.Fields(content)...)
+	}
+
+	if len(tokens) == 0 {
+		return string(alphabet[random.IntN(len(alphabet))])
+	}
+	index := random.IntN(len(tokens))
+	choices := alphabet
+	if len(tokens[index]) == 1 {
+		choices = strings.Replace(alphabet, tokens[index], "", 1)
+	}
+	tokens[index] = string(choices[random.IntN(len(choices))])
+	return strings.Join(tokens, " ")
 }
 
 func parseFixture(text string) (config, input, output string, err error) {
