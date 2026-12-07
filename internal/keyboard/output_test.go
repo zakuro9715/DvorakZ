@@ -756,3 +756,41 @@ sequence = { send-keys = "a" }
 		t.Errorf("new gesture output = %v, want %v", out.events[6:], want)
 	}
 }
+
+func TestCleanupFallbackRespectsSharedOutputOwnership(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+x = "@sequence"
+[global.actions]
+sequence = { send-keys = "a" }
+`)
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure, 4: failure, 6: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	x, b := key(keys.X), key(keys.B)
+	handle := func(event keyboard.InputEvent, want keyboard.Disposition, wantErr error) {
+		t.Helper()
+		if got, err := k.Handle(event); got != want || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, %v)", event, got, err, want, wantErr)
+		}
+	}
+	handle(inputEvent(x, false), keyboard.PassThrough, failure)
+	handle(inputEvent(x, true), keyboard.PassThrough, failure)
+	k.ReplaceConfig(parseConfig(t, "[global.remaps]\nb = 'x'"))
+	handle(inputEvent(b, false), keyboard.Consume, nil)
+	handle(inputEvent(x, false), keyboard.Consume, failure)
+	handle(inputEvent(x, true), keyboard.Consume, nil)
+
+	a, shared := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: x}
+	if k.IsOutputHeld(a) || !k.IsOutputHeld(shared) {
+		t.Fatal("cleanup should release A while B still owns X")
+	}
+	handle(inputEvent(b, true), keyboard.Consume, nil)
+	want := []keyboard.Event{
+		{Code: a, Kind: keyboard.Release},
+		{Code: shared, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[6:], want) || k.IsOutputHeld(shared) {
+		t.Errorf("final events = %v, want %v and no held X", out.events[6:], want)
+	}
+}

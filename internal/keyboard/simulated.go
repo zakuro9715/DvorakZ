@@ -146,7 +146,9 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 	previous := k.pressed[input.Code]
 	if err := k.retryReleases(input.Code); err != nil {
 		if k.mode == Intercept && previous == nil {
-			k.pressed[input.Code] = &keyPress{passthrough: true}
+			p := &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
+			consumed, pressErr := k.pressDestinations(p)
+			return consumed, errors.Join(err, pressErr)
 		}
 		return k.mode == Forward || (previous != nil && !previous.passthrough), err
 	}
@@ -166,11 +168,15 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 		}
 		p = &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
 	}
-	k.pressed[input.Code] = p
+	return k.pressDestinations(p)
+}
+
+func (k *SimulatedKeyboard) pressDestinations(p *keyPress) (bool, error) {
+	k.pressed[p.trigger] = p
 	emit := p.mapped || (k.mode == Forward)
 	p.passthrough = !emit && !k.IsOutputHeld(p.destinations[0])
 	if err := k.acquireDestinations(p, emit); err != nil {
-		delete(k.pressed, input.Code)
+		delete(k.pressed, p.trigger)
 		return (k.mode == Forward), err
 	}
 	return !p.passthrough, nil
