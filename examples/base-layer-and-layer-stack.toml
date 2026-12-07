@@ -1,0 +1,56 @@
+# Verify stacked layer-toggle behavior: LIFO release, out-of-order release,
+# multiple keys toggling the same layer, and layer-switch updating the base layer underneath.
+[meta]
+default = "base"
+
+[global.actions]
+toggle-layer1 = { layer-toggle = "layer1" }
+toggle-layer2 = { layer-toggle = "layer2" }
+toggle-layer3 = { layer-toggle = "layer3" }
+switch-layer2 = { layer-switch = "layer2" }
+
+[global.remaps]
+ctrl = "@toggle-layer1"
+alt = "@toggle-layer2"
+shift = "@toggle-layer3"
+z = "@switch-layer2"
+
+[src]
+def = "0 1 2"
+
+[base]
+
+[layer1]
+def = "a b c"
+
+[layer2]
+def = "e f g"
+
+[layer3]
+def = "h i j"
+
+# Input:
+# 0 1 2
+# ctrl:down   # layer stack: layer1
+# 0 1 2
+# alt:down    # layer stack: layer1 layer2
+# 0 1 2
+# shift:down  # layer stack: layer1 layer2 layer3
+# 0 1 2
+# z           # base layer: layer2
+# alt:up      # layer stack: layer1 layer3
+# 0 1 2
+# shift:up    # layer stack: layer1
+# 0 1 2
+# ctrl:up
+
+# 0 1 2
+
+# Output:
+# 0 1 2 # layer stack:
+# a b c # layer stack: layer1
+# e f g # layer stack: layer1 layer2
+# h i j # layer stack: layer1 layer2 layer3
+# h i j # layer stack: layer1 layer3
+# a b c # layer stack: layer1
+# e f g # base layer: layer2
