@@ -708,3 +708,51 @@ combo = ["ctrl", { send-keys = "a" }, { layer-toggle = "overlay" }]
 	handle(inputEvent(b, true), nil)
 	handle(release, nil)
 }
+
+func TestPressForwardedDuringCleanupStaysPassthrough(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+x = "@sequence"
+[global.actions]
+sequence = { send-keys = "a" }
+`)
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure, 4: failure, 5: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	x := key(keys.X)
+	down, up := inputEvent(x, false), inputEvent(x, true)
+	handle := func(event keyboard.InputEvent, want keyboard.Disposition, wantErr error) {
+		t.Helper()
+		if got, err := k.Handle(event); got != want || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, %v)", event, got, err, want, wantErr)
+		}
+	}
+	handle(down, keyboard.PassThrough, failure)
+	handle(up, keyboard.PassThrough, failure)
+	handle(down, keyboard.PassThrough, failure)
+
+	// Match the Windows hook's classification of a down while X is still held.
+	repeat := down
+	if k.IsPressed(down.Code) {
+		repeat.Kind = keyboard.Repeat
+	}
+	handle(repeat, keyboard.PassThrough, nil)
+	handle(up, keyboard.PassThrough, nil)
+	a := keyboard.Code{Key: key(keys.A)}
+	if len(out.events) != 6 || out.events[5] != (keyboard.Event{Code: a, Kind: keyboard.Release}) {
+		t.Fatalf("events = %v, want only the pending key-up retried", out.events)
+	}
+	if k.IsPressed(down.Code) || k.IsOutputHeld(a) {
+		t.Fatal("key-up should clear the passthrough gesture and leave no held output")
+	}
+
+	handle(down, keyboard.Consume, nil)
+	handle(up, keyboard.Consume, nil)
+	want := []keyboard.Event{
+		{Code: a, Kind: keyboard.Press},
+		{Code: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[6:], want) {
+		t.Errorf("new gesture output = %v, want %v", out.events[6:], want)
+	}
+}
