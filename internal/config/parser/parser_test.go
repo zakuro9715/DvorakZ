@@ -488,12 +488,12 @@ func TestParseRejectsInvalidStaticLayer(t *testing.T) {
 		{
 			name: "multiple layers without meta",
 			data: "[base]\n[other]\n",
-			want: "requires [meta]",
+			want: "[meta].default is required when multiple layers are defined",
 		},
 		{
 			name: "multiple layers without default",
 			data: "[meta]\n[base]\n[other]\n",
-			want: "[meta].default is required",
+			want: "[meta].default is required when multiple layers are defined",
 		},
 		{
 			name: "undefined default layer",

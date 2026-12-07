@@ -119,11 +119,7 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 	rawName, exists := meta["default"]
 	if !exists {
 		if len(layers) > 1 {
-			if meta == nil {
-				p.reportf("meta", "layer configuration requires [meta]")
-			} else {
-				p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
-			}
+			p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
 			return ""
 		}
 		for name := range layers {
