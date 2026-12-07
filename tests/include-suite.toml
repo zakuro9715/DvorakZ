@@ -1,4 +1,4 @@
-include = "includes/all.toml"
+include = "includes/suite.toml"
 
 # Input:
 # 1 2 3
