@@ -1917,7 +1917,7 @@ S-h = "bspc"`)
 			if handled, err := k.Handle(event); handled != keyboard.PassThrough || err != nil || len(out.events) != 0 {
 				t.Fatalf("modifier down = (%t, %v), output = %v, want native modifier down", handled, err, out.events)
 			}
-			for _, event := range []keyboard.InputEvent{inputEvent(trigger, false), inputEvent(trigger, true), inputEvent(modifier, true)} {
+			for _, event := range []keyboard.InputEvent{inputEvent(trigger, false), inputEvent(trigger, true)} {
 				if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
 					t.Fatalf("Handle(%v) = (%t, %v), want Consume and nil", event, handled, err)
 				}
@@ -1927,9 +1927,13 @@ S-h = "bspc"`)
 				{Code: keyboard.Code{Key: modifier}, Kind: keyboard.Release},
 				{Code: output, Kind: keyboard.Press},
 				{Code: output, Kind: keyboard.Release},
+				{Code: keyboard.Code{Key: modifier}, Kind: keyboard.Press},
 			}
 			if !slices.Equal(out.events, want) {
 				t.Fatalf("events = %v, want %v", out.events, want)
+			}
+			if handled, err := k.Handle(inputEvent(modifier, true)); handled != keyboard.PassThrough || err != nil {
+				t.Fatalf("modifier release = (%t, %v), want PassThrough and nil", handled, err)
 			}
 		})
 	}
@@ -1960,6 +1964,50 @@ C-1 = "b"`)
 		{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Press},
 		{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Release},
 		{Code: keyboard.Code{Key: ctrl}, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Fatalf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestPhysicalModifierRestoresAfterLastSuppression(t *testing.T) {
+	out := new(recordingOutput)
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"
+C-2 = "c"`)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, one, two := key(keys.LeftCtrl), key(keys.Digit1), key(keys.Digit2)
+	handle := func(event keyboard.InputEvent) {
+		t.Helper()
+		if _, err := k.Handle(event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	event := inputEvent(ctrl, false)
+	event.ImmediateModifier = true
+	handle(event)
+	handle(inputEvent(one, false))
+	handle(inputEvent(two, false))
+	handle(inputEvent(one, true))
+	if len(out.events) != 4 {
+		t.Fatalf("events while 2 still suppresses Ctrl = %v, want no Ctrl restoration", out.events)
+	}
+	handle(inputEvent(two, true))
+	tap := inputEvent(one, false)
+	tap.Kind = keyboard.Tap
+	handle(tap)
+	ctrlCode, bCode, cCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.C)}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: cCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: cCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Press},
 	}
 	if !slices.Equal(out.events, want) {
 		t.Fatalf("events = %v, want %v", out.events, want)

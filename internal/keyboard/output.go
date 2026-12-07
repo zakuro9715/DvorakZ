@@ -140,13 +140,26 @@ func (k *SimulatedKeyboard) hasOutputOwner(code Code) bool {
 }
 
 func (k *SimulatedKeyboard) flushDeferred(exclude []Code, includeSuppressed bool) error {
+	return k.flushDeferredWhere(func(code Code) bool {
+		return (includeSuppressed || k.suppressed[code] == 0) && !slices.Contains(exclude, code)
+	})
+}
+
+func (k *SimulatedKeyboard) restoreImmediateModifiers() error {
+	return k.flushDeferredWhere(func(code Code) bool {
+		p := k.pressed[code]
+		return p != nil && !p.released && p.immediateModifier && k.suppressed[code] == 0
+	})
+}
+
+func (k *SimulatedKeyboard) flushDeferredWhere(eligible func(Code) bool) error {
 	if len(k.deferredOrder) == 0 {
 		return nil
 	}
 	remaining := k.deferredOrder[:0]
 	var result error
 	for _, code := range k.deferredOrder {
-		if result != nil || !k.deferred[code] || !k.hasOutputOwner(code) || (!includeSuppressed && k.suppressed[code] > 0) || slices.Contains(exclude, code) {
+		if result != nil || !k.deferred[code] || !k.hasOutputOwner(code) || !eligible(code) {
 			if k.deferred[code] && k.hasOutputOwner(code) {
 				remaining = append(remaining, code)
 			}

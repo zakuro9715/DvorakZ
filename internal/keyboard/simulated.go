@@ -90,10 +90,10 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	case Release:
 		cleanupErr := k.retryReleases(event.Code)
 		handled, err := k.release(event.Code, false)
-		if cleanupErr != nil {
-			err = errors.Join(cleanupErr, err)
+		if err == nil {
+			err = k.restoreImmediateModifiers()
 		}
-		return Disposition(handled), err
+		return Disposition(handled), errors.Join(cleanupErr, err)
 	case Repeat:
 		return k.repeat(event.Code)
 	case Tap:
@@ -101,6 +101,9 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 			return Disposition(k.mode == Forward), err
 		}
 		handled, err := k.tap(event.InputKey)
+		if err == nil {
+			err = k.restoreImmediateModifiers()
+		}
 		return handled || Disposition(blocksInput(k.pendingReleases[event.Code])), err
 	default:
 		return false, nil

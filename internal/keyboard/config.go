@@ -143,25 +143,26 @@ type actionStep struct {
 }
 
 type keyPress struct {
-	forward          []Code
-	forwardStarted   bool
-	recovered        bool
-	deferrable       bool
-	deferred         bool
-	trigger          Code
-	destinations     []Code
-	held             []heldKey
-	suppress         []Code
-	suppressed       []suppressedKey
-	action           bool
-	mapped           bool
-	passthrough      bool
-	released         bool
-	toggled          bool
-	releaseFailed    bool
-	steps            []actionStep
-	snapshot         *snapshot
-	destinationChord bool
+	immediateModifier bool
+	forward           []Code
+	forwardStarted    bool
+	recovered         bool
+	deferrable        bool
+	deferred          bool
+	trigger           Code
+	destinations      []Code
+	held              []heldKey
+	suppress          []Code
+	suppressed        []suppressedKey
+	action            bool
+	mapped            bool
+	passthrough       bool
+	released          bool
+	toggled           bool
+	releaseFailed     bool
+	steps             []actionStep
+	snapshot          *snapshot
+	destinationChord  bool
 }
 
 type resolvedBinding struct {
@@ -494,7 +495,7 @@ func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, s *snapshot, actio
 }
 
 func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
-	fallback := &keyPress{destinations: []Code{input.Code}}
+	fallback := &keyPress{destinations: []Code{input.Code}, immediateModifier: input.ImmediateModifier}
 	if input.Key == (keys.Key{}) {
 		return fallback
 	}
