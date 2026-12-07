@@ -72,7 +72,7 @@ func (k *SimulatedKeyboard) IsOutputHeld(code Code) bool { return k.held[code] >
 func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	switch event.Kind {
 	case Press, Repeat, Tap:
-		if err := k.retryModifierReleases(event.Code); err != nil {
+		if _, err := k.retryModifierReleases(&event.Code); err != nil {
 			if event.Kind == Press {
 				k.consumeFailedPress(event.Code)
 			}
@@ -100,6 +100,9 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		if err := k.retryReleases(event.Code); err != nil {
 			return Disposition(k.mode == Forward), err
 		}
+		if err := k.finishFailedRelease(event.Code); err != nil {
+			return Consume, err
+		}
 		handled, err := k.tap(event.InputKey)
 		if err == nil {
 			err = k.restoreImmediateModifiers()
@@ -116,17 +119,37 @@ func (k *SimulatedKeyboard) consumeFailedPress(code Code) {
 	}
 }
 
-func (k *SimulatedKeyboard) retryModifierReleases(current Code) error {
-	result := k.retryPendingModifierReleases()
+// PreparePointerInput retries stale modifier releases before a pointer gesture.
+// The backend should consume the current gesture if cleanup was attempted.
+func (k *SimulatedKeyboard) PreparePointerInput() (bool, error) {
+	return k.retryModifierReleases(nil)
+}
+
+func (k *SimulatedKeyboard) retryModifierReleases(current *Code) (bool, error) {
+	attempted, result := k.retryPendingModifierReleases()
 	for trigger, p := range k.pressed {
-		if trigger != current && p.released && p.releaseFailed && slices.ContainsFunc(p.held, func(key heldKey) bool {
+		if (current == nil || trigger != *current) && p.released && p.releaseFailed && slices.ContainsFunc(p.held, func(key heldKey) bool {
 			return keys.ModifierForKey(key.code.Key) != 0
 		}) {
+			attempted = true
 			_, err := k.release(trigger, false)
 			result = errors.Join(result, err)
 		}
 	}
-	return result
+	if attempted && result == nil {
+		result = k.restoreImmediateModifiers()
+	}
+	return attempted, result
+}
+
+func (k *SimulatedKeyboard) finishFailedRelease(code Code) error {
+	if p := k.pressed[code]; p != nil && p.releaseFailed {
+		if _, err := k.release(code, false); err != nil {
+			return err
+		}
+		return k.restoreImmediateModifiers()
+	}
+	return nil
 }
 
 func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
@@ -299,8 +322,8 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 		if !previous.releaseFailed {
 			return !previous.passthrough, nil
 		}
-		if consumed, err := k.release(input.Code, false); err != nil {
-			return consumed, err
+		if err := k.finishFailedRelease(input.Code); err != nil {
+			return true, err
 		}
 	}
 	p := k.preparePress(input)

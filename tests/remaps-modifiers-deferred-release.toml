@@ -6,4 +6,4 @@ C-h = "bspc"
 # a:down h a:up a
 
 # Output:
-# ctrl:down x:down ctrl:up bspc x:up C-x
+# ctrl:down x:down ctrl:up bspc ctrl:down x:up ctrl:up ctrl:down x ctrl:up

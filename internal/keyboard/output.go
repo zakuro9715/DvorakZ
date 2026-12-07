@@ -148,7 +148,21 @@ func (k *SimulatedKeyboard) flushDeferred(exclude []Code, includeSuppressed bool
 func (k *SimulatedKeyboard) restoreImmediateModifiers() error {
 	return k.flushDeferredWhere(func(code Code) bool {
 		p := k.pressed[code]
-		return p != nil && !p.released && p.immediateModifier && k.suppressed[code] == 0
+		if k.suppressed[code] != 0 {
+			return false
+		}
+		if p != nil && !p.released && p.immediateModifier {
+			return true
+		}
+		if keys.ModifierForKey(code.Key) == 0 {
+			return false
+		}
+		for _, owner := range k.pressed {
+			if !owner.released && owner.mapped && len(owner.held) > 1 && slices.ContainsFunc(owner.held, func(key heldKey) bool { return key.code == code }) {
+				return true
+			}
+		}
+		return false
 	})
 }
 
@@ -326,14 +340,16 @@ func (k *SimulatedKeyboard) rollbackHeld(p *keyPress, emit bool) error {
 	return result
 }
 
-func (k *SimulatedKeyboard) retryPendingModifierReleases() error {
+func (k *SimulatedKeyboard) retryPendingModifierReleases() (bool, error) {
+	var attempted bool
 	var result error
 	for trigger, pending := range k.pendingReleases {
 		if blocksInput(pending) {
+			attempted = true
 			result = errors.Join(result, k.retryReleases(trigger))
 		}
 	}
-	return result
+	return attempted, result
 }
 
 func blocksInput(pending []heldKey) bool {

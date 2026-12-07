@@ -2013,3 +2013,79 @@ C-2 = "c"`)
 		t.Fatalf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestModifierReleaseRetryRestoresPhysicalControl(t *testing.T) {
+	failure := errors.New("B release failed")
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "M-b"
+z = "@idle"
+
+[global.actions]
+idle = "noop"`)
+	for _, pointer := range []bool{false, true} {
+		out := &rollbackOutput{failures: map[int]error{4: failure}}
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		ctrl, one := key(keys.LeftCtrl), key(keys.Digit1)
+		down := inputEvent(ctrl, false)
+		down.ImmediateModifier = true
+		if _, err := k.Handle(down); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Handle(inputEvent(one, false)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Handle(inputEvent(one, true)); !errors.Is(err, failure) {
+			t.Fatalf("release = %v, want %v", err, failure)
+		}
+		if pointer {
+			if attempted, err := k.PreparePointerInput(); !attempted || err != nil {
+				t.Fatalf("pointer cleanup = (%t, %v), want successful cleanup", attempted, err)
+			}
+			if attempted, err := k.PreparePointerInput(); attempted || err != nil {
+				t.Fatalf("next pointer cleanup = (%t, %v), want no cleanup", attempted, err)
+			}
+		} else if _, err := k.Handle(inputEvent(key(keys.Z), false)); err != nil {
+			t.Fatal(err)
+		}
+		want := []keyboard.Event{
+			{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Release},
+			{Code: keyboard.Code{Key: key(keys.LeftAlt)}, Kind: keyboard.Release},
+			{Code: keyboard.Code{Key: ctrl}, Kind: keyboard.Press},
+		}
+		if !slices.Equal(out.events[4:], want) {
+			t.Fatalf("pointer=%t: events after failure = %v, want %v", pointer, out.events[4:], want)
+		}
+	}
+}
+
+func TestTapRetriesFailedReleaseForSameTrigger(t *testing.T) {
+	failure := errors.New("X release failed")
+	out := &rollbackOutput{failures: map[int]error{3: failure}}
+	cfg := parseConfig(t, `[global.remaps]
+a = "C-x"`)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	a := key(keys.A)
+	if _, err := k.Handle(inputEvent(a, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(a, true)); !errors.Is(err, failure) {
+		t.Fatalf("release = %v, want %v", err, failure)
+	}
+	tap := inputEvent(a, false)
+	tap.Kind = keyboard.Tap
+	if _, err := k.Handle(tap); err != nil {
+		t.Fatal(err)
+	}
+	ctrl, x := keyboard.Code{Key: key(keys.LeftCtrl)}, keyboard.Code{Key: key(keys.X)}
+	want := []keyboard.Event{
+		{Code: x, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Press},
+		{Code: x, Kind: keyboard.Press},
+		{Code: x, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[3:], want) {
+		t.Fatalf("events after failure = %v, want %v", out.events[3:], want)
+	}
+}

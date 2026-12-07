@@ -103,7 +103,7 @@ func testRunScenario(t *testing.T, scenario string) {
 		defer cancel()
 	}
 
-	var callback uintptr
+	callbacks := make(map[uintptr]uintptr)
 	peeks, installs, reads, uninstalls := 0, 0, 0, 0
 	quit := make(chan uintptr, 1)
 	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
@@ -113,18 +113,18 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 	stubProcedure(t, &procSetWindowsHookExW, func(kind, address, module, thread uintptr) uintptr {
 		installs++
-		if kind != whKeyboardLL || address == 0 || module != 0 || thread != 0 || (ctx.Done() != nil && peeks != 1) {
+		if !validHookRegistration(kind, address, module, thread) || (ctx.Done() != nil && peeks != 1) {
 			t.Error("unexpected hook registration arguments or missing message queue")
 		}
-		callback = address
+		callbacks[kind] = address
 		if scenario == "install failure" {
 			return 0
 		}
-		return hookID
+		return hookID + kind - whKeyboardLL
 	})
 	stubProcedure(t, &procUnhookWindowsHookEx, func(handle uintptr) uintptr {
 		uninstalls++
-		if handle != hookID {
+		if handle != hookID && handle != hookID+1 {
 			t.Errorf("uninstalled handle %d, want %d", handle, hookID)
 		}
 		return 1
@@ -157,7 +157,7 @@ func testRunScenario(t *testing.T, scenario string) {
 			return 0xffffffff
 		}
 		if scenario == "preclosed stop with events" && reads == 1 {
-			driveHookEvents(t, callback, events)
+			driveHookEvents(t, callbacks[whKeyboardLL], events)
 			return 1
 		}
 		if scenario == "preclosed stop with events" {
@@ -171,10 +171,10 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 
 	err := Run(ctx, cfg, nil, debug)
-	wantReads, wantUninstalls, wantError := 1, 1, ""
+	wantReads, wantInstalls, wantUninstalls, wantError := 1, 2, 2, ""
 	switch scenario {
 	case "install failure":
-		wantReads, wantUninstalls, wantError = 0, 0, "install low-level keyboard hook"
+		wantReads, wantInstalls, wantUninstalls, wantError = 0, 1, 0, "install low-level keyboard hook"
 	case "read failure":
 		wantError = "read Windows message"
 	case "preclosed stop with events":
@@ -184,9 +184,13 @@ func testRunScenario(t *testing.T, scenario string) {
 	if (err == nil) != (wantError == "") || (err != nil && !strings.Contains(err.Error(), wantError)) {
 		t.Errorf("Run returned %v, want error %q", err, wantError)
 	}
-	if installs != 1 || reads != wantReads || uninstalls != wantUninstalls {
-		t.Errorf("got %d installs, %d reads and %d uninstalls, want 1, %d and %d", installs, reads, uninstalls, wantReads, wantUninstalls)
+	if installs != wantInstalls || reads != wantReads || uninstalls != wantUninstalls {
+		t.Errorf("got %d installs, %d reads and %d uninstalls, want %d, %d and %d", installs, reads, uninstalls, wantInstalls, wantReads, wantUninstalls)
 	}
+}
+
+func validHookRegistration(kind, address, module, thread uintptr) bool {
+	return (kind == whKeyboardLL || kind == whMouseLL) && address != 0 && module == 0 && thread == 0
 }
 
 type hookEvents struct {
@@ -262,5 +266,33 @@ func checkHookEvents(t *testing.T, events *hookEvents, log string) {
 		if !strings.Contains(log, line) {
 			t.Errorf("missing %q in log:\n%s", line, log)
 		}
+	}
+}
+
+func TestPointerRecoveryConsumesOnlyAffectedGestures(t *testing.T) {
+	var pointer pointerRecovery
+	retries := 0
+	recoverModifiers := func() bool {
+		retries++
+		return retries <= 2
+	}
+	for _, step := range []struct {
+		message uintptr
+		data    uint32
+		consume bool
+	}{
+		{wmXButtonDown, 1 << 16, true},
+		{wmXButtonUp, 2 << 16, false},
+		{wmMouseWheel, 0, true},
+		{wmXButtonUp, 1 << 16, true},
+		{wmLeftButtonDown, 0, false},
+		{wmLeftButtonUp, 0, false},
+	} {
+		if got := pointer.consume(step.message, step.data, recoverModifiers); got != step.consume {
+			t.Errorf("message %#x, data %#x: consume = %t, want %t", step.message, step.data, got, step.consume)
+		}
+	}
+	if retries != 3 {
+		t.Errorf("attempts = %d, want 3", retries)
 	}
 }
