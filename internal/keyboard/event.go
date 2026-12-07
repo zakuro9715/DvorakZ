@@ -23,6 +23,8 @@ type Code struct {
 type InputKey struct {
 	Code Code
 	Key  keys.Key
+	// ImmediateModifier keeps an unmapped modifier visible to non-keyboard input.
+	ImmediateModifier bool
 }
 
 // InputEvent describes a physical key transition.

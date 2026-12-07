@@ -1,0 +1,12 @@
+[global.remaps]
+M-1 = "@copy"
+C-M-h = "bspc"
+
+[global.actions]
+copy = ["ctrl x", "noop"]
+
+# Input:
+# alt:down 1:down h 1:down 1:up alt:up
+
+# Output:
+# ctrl:down x:down ctrl:up bspc ctrl:down ctrl:down x ctrl:up

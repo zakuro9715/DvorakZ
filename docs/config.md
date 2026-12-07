@@ -270,11 +270,36 @@ If `def` is not defined, `def` stage will be skipped.
 
 `remaps` is another way to define remaps. It's simple key-value table. Key is source key, value is target key or action.
 
-```
+```toml
 [layer]
 remaps = { a = 'b', c = 'd' }
 ```
 
+#### With modifiers
+
+`remaps` supports modifier chords on both source and destination keys (case-insensitive, separated by `-` or `+`).
+
+```toml
+[main.actions]
+switch-layer1 = { layer-switch = 'layer1' }
+switch-layer2 = { layer-switch = 'layer2' }
+
+[main.remaps]
+C-1 = "@switch-layer1"
+"ctrl+2" = "@switch-layer2"
+M-c = "C-c"
+```
+
+See also [examples/remaps-with-modifiers.toml](../examples/remaps-with-modifiers.toml).
+
+Supported modifier names and prefixes:
+
+| Modifier | Side-independent | Left only | Right only |
+| --- | --- | --- | --- |
+| Ctrl | `C`, `ctrl` | `LC`, `lctl`, `lctrl`, `leftctrl` | `RC`, `rctl`, `rctrl`, `rightctrl` |
+| Shift | `S`, `shift` | `LS`, `lsft`, `lshift`, `leftshift` | `RS`, `rsft`, `rshift`, `rightshift` |
+| Alt | `A`, `M`, `alt` | `LA`, `LM`, `lalt`, `leftalt` | `RA`, `RM`, `ralt`, `rightalt` |
+| Win / Super | `W`, `win`, `windows`, `super`, `met`, `meta` | `LW`, `lwin`, `lmet`, `leftwin`, `lsuper` | `RW`, `rwin`, `rmet`, `rightwin`, `rsuper` |
 
 ### Base layer and layer stack
 

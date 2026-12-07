@@ -1,0 +1,14 @@
+[global.remaps]
+C-1 = "b"
+C-2 = "c"
+a = "y"
+
+# Input:
+# ctrl:down 1:down x 1:down x 2 1:up ctrl:up
+# ctrl:down 1:down x ctrl:up 1:up
+# ctrl:down 1:down a 1:up ctrl:up
+
+# Output:
+# b:down ctrl:down x ctrl:up b:down ctrl:down x ctrl:up c b:up
+# b:down ctrl:down x ctrl:up b:up
+# b:down ctrl:down y b:up ctrl:up

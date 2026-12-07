@@ -1,0 +1,76 @@
+[src]
+def = "a"
+
+[base]
+def = "C-a"
+
+[base.remaps]
+C-1 = "a"
+"ctrl+1" = "b"
+C-S-a = "c"
+"S-C-a" = "d"
+A-2 = "e"
+M-2 = "f"
+Super-3 = "g"
+W-3 = "h"
+C-C-4 = "i"
+"ctrl+lctrl+5" = "j"
+C-ctrl = "k"
+"C-" = "l"
+"ctrl+" = "m"
+C-unknown = "n"
+"foo+1" = "o"
+a = "C-"
+b = "C-C-x"
+c = "C-unknown"
+"{C-1}" = "p"
+
+# Output:
+# [invalid-remap-modifiers.toml:5, 8]: unsupported layer key "C-a"
+#    5 | def = "C-a"
+#      |        ^^^
+# [invalid-remap-modifiers.toml:9, 1]: duplicate remap source key "ctrl+1"
+#    9 | "ctrl+1" = "b"
+#      | ^^^^^^^^
+# [invalid-remap-modifiers.toml:11, 1]: duplicate remap source key "S-C-a"
+#   11 | "S-C-a" = "d"
+#      | ^^^^^^^
+# [invalid-remap-modifiers.toml:13, 1]: duplicate remap source key "M-2"
+#   13 | M-2 = "f"
+#      | ^^^
+# [invalid-remap-modifiers.toml:15, 1]: duplicate remap source key "W-3"
+#   15 | W-3 = "h"
+#      | ^^^
+# [invalid-remap-modifiers.toml:16, 1]: invalid remap source key "C-C-4": duplicate modifier "C"
+#   16 | C-C-4 = "i"
+#      | ^^^^^
+# [invalid-remap-modifiers.toml:17, 1]: invalid remap source key "ctrl+lctrl+5": duplicate modifier "lctrl"
+#   17 | "ctrl+lctrl+5" = "j"
+#      | ^^^^^^^^^^^^^^
+# [invalid-remap-modifiers.toml:18, 1]: invalid remap source key "C-ctrl": duplicate modifier "ctrl"
+#   18 | C-ctrl = "k"
+#      | ^^^^^^
+# [invalid-remap-modifiers.toml:19, 1]: invalid remap source key "C-": missing key after modifier
+#   19 | "C-" = "l"
+#      | ^^^^
+# [invalid-remap-modifiers.toml:20, 1]: invalid remap source key "ctrl+": missing key after modifier
+#   20 | "ctrl+" = "m"
+#      | ^^^^^^^
+# [invalid-remap-modifiers.toml:21, 1]: unsupported remap source key "C-unknown"
+#   21 | C-unknown = "n"
+#      | ^^^^^^^^^
+# [invalid-remap-modifiers.toml:22, 1]: unsupported remap source key "foo+1"
+#   22 | "foo+1" = "o"
+#      | ^^^^^^^
+# [invalid-remap-modifiers.toml:23, 6]: invalid remap destination key "C-": missing key after modifier
+#   23 | a = "C-"
+#      |      ^^
+# [invalid-remap-modifiers.toml:24, 6]: invalid remap destination key "C-C-x": duplicate modifier "C"
+#   24 | b = "C-C-x"
+#      |      ^^^^^
+# [invalid-remap-modifiers.toml:25, 6]: unsupported remap destination key "C-unknown"
+#   25 | c = "C-unknown"
+#      |      ^^^^^^^^^
+# [invalid-remap-modifiers.toml:26, 1]: unsupported remap source key "C-1"
+#   26 | "{C-1}" = "p"
+#      | ^^^^^^^

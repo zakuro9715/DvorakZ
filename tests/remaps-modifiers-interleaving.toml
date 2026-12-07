@@ -1,0 +1,27 @@
+# Interleaved releases, rolling combos, repeats, remapped modifiers, and modifier re-press while suppressed.
+[global.remaps]
+caps = "ctrl"
+C-h = "bspc"
+C-j = "ret"
+
+# Input:
+# ctrl:down h:down ctrl:up h:up
+# ctrl:down h:down j:down h:up j:up ctrl:up
+# ctrl:down h:down h:down h:up ctrl:up
+# caps:down h caps:up
+# ctrl:down h:down ctrl:up ctrl:down h:up ctrl:up
+# ctrl
+# caps
+# ctrl:down c h ctrl:up
+# ctrl:down h c ctrl:up
+
+# Output:
+# bspc
+# bspc:down enter:down bspc:up enter:up
+# bspc:down bspc:down bspc:up
+# bspc
+# bspc ctrl
+# ctrl
+# ctrl
+# C-c bspc
+# bspc C-c

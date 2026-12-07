@@ -44,6 +44,36 @@ emit={send-keys="b"}`)
 	}
 }
 
+func TestProgrammaticRemapDestinationMatchesNextStage(t *testing.T) {
+	cfg := parseConfig(t, `[meta]
+default = "base"
+[global.remaps]
+a = "b"
+[base.remaps]
+C-b = "c"`)
+	destination, err := keys.ParseChord("C-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, c := key(keys.A), key(keys.C)
+	cfg.Global.Remaps[keys.Chord{Key: a}] = config.Binding{Kind: config.RemapKey, Destination: destination}
+
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); err != nil || !handled {
+			t.Fatalf("Handle(A, up=%t) = %v, %v", up, handled, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Press},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
 func TestActionBindingDisposition(t *testing.T) {
 	t.Parallel()
 
@@ -68,13 +98,13 @@ func TestActionBindingDisposition(t *testing.T) {
 			cfg := config.Config{
 				DefaultLayer: "base",
 				Global: config.Layer{
-					Remaps:  config.Bindings{a: {Kind: config.RemapKey, Destination: b}},
+					Remaps:  config.Bindings{{Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: b}}},
 					Actions: test.actions,
 				},
 				Layers: map[string]config.Layer{
 					"base": {
-						Definition: config.Bindings{b: {Kind: config.ActionReference, ActionName: "stop"}},
-						Remaps:     config.Bindings{b: {Kind: config.RemapKey, Destination: c}},
+						Definition: config.Bindings{{Key: b}: {Kind: config.ActionReference, ActionName: "stop"}},
+						Remaps:     config.Bindings{{Key: b}: {Kind: config.RemapKey, Destination: keys.Chord{Key: c}}},
 					},
 				},
 			}
@@ -253,11 +283,11 @@ func TestLayerSwitchMissingLayerPassesThrough(t *testing.T) {
 		cfg := config.Config{
 			DefaultLayer: "base",
 			Global: config.Layer{
-				Remaps:  config.Bindings{one: {Kind: config.ActionReference, ActionName: "sw"}},
+				Remaps:  config.Bindings{{Key: one}: {Kind: config.ActionReference, ActionName: "sw"}},
 				Actions: config.Actions{"sw": {Kind: config.LayerSwitchAction, Layer: target}},
 			},
 			Layers: map[string]config.Layer{
-				"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: key(keys.B)}}},
+				"base": {Definition: config.Bindings{{Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: key(keys.B)}}}},
 			},
 		}
 		out := new(recordingOutput)
@@ -590,11 +620,11 @@ func TestProgrammaticInvalidMultiActionPassesThrough(t *testing.T) {
 			cfg := config.Config{
 				DefaultLayer: "base",
 				Global: config.Layer{
-					Remaps:  config.Bindings{one: {Kind: config.ActionReference, ActionName: "bad"}},
+					Remaps:  config.Bindings{{Key: one}: {Kind: config.ActionReference, ActionName: "bad"}},
 					Actions: config.Actions{"bad": test.action},
 				},
 				Layers: map[string]config.Layer{
-					"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}}},
+					"base": {Definition: config.Bindings{{Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: b}}}},
 				},
 			}
 			out := new(recordingOutput)
@@ -756,8 +786,8 @@ combo-bad = ["c", "d"]
 	emptyCfg := config.Config{
 		Global: config.Layer{
 			Remaps: config.Bindings{
-				key(keys.Digit1): {Kind: config.ActionReference, ActionName: "empty"},
-				key(keys.Digit2): {Kind: config.ActionReference, ActionName: "empty-multi"},
+				{Key: key(keys.Digit1)}: {Kind: config.ActionReference, ActionName: "empty"},
+				{Key: key(keys.Digit2)}: {Kind: config.ActionReference, ActionName: "empty-multi"},
 			},
 			Actions: config.Actions{
 				"empty": {Kind: config.KeysAction},
@@ -1105,11 +1135,11 @@ func TestLayerToggleMissingLayerPassesThrough(t *testing.T) {
 		cfg := config.Config{
 			DefaultLayer: "base",
 			Global: config.Layer{
-				Remaps:  config.Bindings{one: {Kind: config.ActionReference, ActionName: "tg"}},
+				Remaps:  config.Bindings{{Key: one}: {Kind: config.ActionReference, ActionName: "tg"}},
 				Actions: config.Actions{"tg": action},
 			},
 			Layers: map[string]config.Layer{
-				"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}}},
+				"base": {Definition: config.Bindings{{Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: b}}}},
 			},
 		}
 		out := new(recordingOutput)
@@ -1307,8 +1337,8 @@ func TestInvalidCompoundPassthroughPassesThrough(t *testing.T) {
 				out.unavailable = keys.Key{}
 			}
 			cfg := config.Config{Global: config.Layer{
-				Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}},
-				Remaps:     config.Bindings{b: {Kind: config.ActionReference, ActionName: "combo"}},
+				Definition: config.Bindings{{Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: b}}},
+				Remaps:     config.Bindings{{Key: b}: {Kind: config.ActionReference, ActionName: "combo"}},
 				Actions:    config.Actions{"combo": {Kind: config.MultiAction, Actions: steps}},
 			}}
 			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
@@ -1322,4 +1352,361 @@ func TestInvalidCompoundPassthroughPassesThrough(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestModifiedUnsupportedDestinationPassesThroughWithoutSuppressing(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+emit = { send-keys = "c d" }
+[global.remaps]
+C-1 = "S-d"
+C-2 = "@emit"
+1 = "S-a"
+`)
+	// First verify C-1 and C-2 with unavailable D flush deferred Ctrl and pass through.
+	out := &restrictedOutput{unavailable: key(keys.D)}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl := key(keys.LeftCtrl)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	if handled, err := k.Handle(inputEvent(ctrl, false)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("ctrl down = (%t, %v)", handled, err)
+	}
+	for _, sc := range []uint16{keys.Digit1, keys.Digit2} {
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(key(sc), up)); handled != keyboard.PassThrough || err != nil {
+				t.Fatalf("Handle(%d, up=%t) = (%t, %v), want PassThrough", sc, up, handled, err)
+			}
+		}
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("ctrl up = (%t, %v)", handled, err)
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+
+	// Verify 1 = "S-a" when Shift is unavailable also passes through.
+	outShift := &restrictedOutput{unavailable: key(keys.LeftShift)}
+	kShift := keyboard.NewSimulatedKeyboard(cfg, outShift, keyboard.Intercept)
+	for _, up := range []bool{false, true} {
+		if handled, err := kShift.Handle(inputEvent(key(keys.Digit1), up)); handled != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(1 with unavailable shift) = (%t, %v), want PassThrough", handled, err)
+		}
+	}
+}
+
+func TestModifiedRemapReloadWhileHeld(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+C-h = "bspc"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, h, bspc := key(keys.LeftCtrl), key(keys.H), key(keys.Backspace)
+	bspcCode := keyboard.Code{Key: bspc}
+
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(inputEvent(h, false)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("h down = (%t, %v)", handled, err)
+	}
+	k.ReplaceConfig(parseConfig(t, `
+[global.remaps]
+C-h = "del"
+`))
+	if handled, err := k.Handle(inputEvent(h, true)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("h up = (%t, %v)", handled, err)
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+	want := []keyboard.Event{
+		{Code: bspcCode, Kind: keyboard.Press},
+		{Code: bspcCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestModifiedMultiActionStaleSnapshotRestoresModifier(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+switch-and-emit = [{ layer-switch = "other" }, { send-keys = "d" }]
+[global.remaps]
+C-1 = "@switch-and-emit"
+`)
+	ctrl, one, x := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X)
+	ctrlCode := keyboard.Code{Key: ctrl}
+
+	t.Run("deferred modifier rolls back consumed state", func(t *testing.T) {
+		out := new(reloadOnResolveOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		out.reload = func() {
+			k.ReplaceConfig(config.Config{DefaultLayer: "base", Layers: map[string]config.Layer{"base": cfg.Layers["base"]}})
+		}
+		if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := k.Handle(inputEvent(one, false)); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough and nil", got, err)
+		}
+		if got, err := k.Handle(inputEvent(one, true)); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(1 up) = (%t, %v), want PassThrough and nil", got, err)
+		}
+		if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+			t.Fatal(err)
+		}
+		want := []keyboard.Event{
+			{Code: ctrlCode, Kind: keyboard.Press},
+			{Code: ctrlCode, Kind: keyboard.Release},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+
+	t.Run("flushed modifier restores press on abort", func(t *testing.T) {
+		out := new(reloadOnResolveOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+			t.Fatal(err)
+		}
+		// Flush ctrl to OS via an unmapped key before triggering the stale action.
+		for _, up := range []bool{false, true} {
+			if _, err := k.Handle(inputEvent(x, up)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out.reload = func() {
+			k.ReplaceConfig(config.Config{DefaultLayer: "base", Layers: map[string]config.Layer{"base": cfg.Layers["base"]}})
+		}
+		if got, err := k.Handle(inputEvent(one, false)); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough and nil", got, err)
+		}
+		if got, err := k.Handle(inputEvent(one, true)); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(1 up) = (%t, %v), want PassThrough and nil", got, err)
+		}
+		if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+			t.Fatal(err)
+		}
+		want := []keyboard.Event{
+			{Code: ctrlCode, Kind: keyboard.Press},
+			{Code: ctrlCode, Kind: keyboard.Release},
+			{Code: ctrlCode, Kind: keyboard.Press},
+			{Code: ctrlCode, Kind: keyboard.Release},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+}
+
+func TestActionBoundPhysicalModifiersMatchModifiedRemaps(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = "5"
+[base]
+[layer1]
+def = "a"
+[layer2]
+def = "x"
+[global.actions]
+no = "noop"
+tg = { layer-toggle = "layer2" }
+sw = { layer-switch = "layer1" }
+[global.remaps]
+ctrl = "@tg"
+alt = "@no"
+shift = "q"
+C-1 = "@sw"
+M-2 = "b"
+S-3 = "c"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, alt, shift := key(keys.LeftCtrl), key(keys.LeftAlt), key(keys.LeftShift)
+	one, two, three, five := key(keys.Digit1), key(keys.Digit2), key(keys.Digit3), key(keys.Digit5)
+	aCode, bCode, xCode, qCode := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.X)}, keyboard.Code{Key: key(keys.Q)}
+
+	// ctrl bound to layer-toggle toggles layer2 (5 -> x) and triggers C-1 (@sw -> layer1).
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(five, up)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Handle(inputEvent(one, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(five, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// alt bound to noop still triggers M-2 -> b without emitting alt.
+	if _, err := k.Handle(inputEvent(alt, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(two, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := k.Handle(inputEvent(alt, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	// shift remapped to non-modifier key q does NOT trigger S-3 -> c; 3 passes through.
+	if _, err := k.Handle(inputEvent(shift, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(three, up)); handled != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(3, up=%t) = (%t, %v), want PassThrough and nil", up, handled, err)
+		}
+	}
+	if _, err := k.Handle(inputEvent(shift, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []keyboard.Event{
+		{Code: xCode, Kind: keyboard.Press},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: aCode, Kind: keyboard.Press},
+		{Code: aCode, Kind: keyboard.Release},
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: qCode, Kind: keyboard.Press},
+		{Code: qCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiStageDestModsWithActions(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "main"
+
+[global.actions]
+pair = "x y"
+shift-x = "shift x"
+ctrl-x = "ctrl x"
+seq = { send-keys = "z" }
+no = "noop"
+
+[global.remaps]
+1 = "S-a"
+2 = "S-b"
+3 = "C-c"
+4 = "S-d"
+C-5 = "@ctrl-x"
+
+[main.remaps]
+a = "@pair"
+b = "@shift-x"
+c = "@seq"
+d = "@no"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl := key(keys.LeftCtrl)
+	one, two, three, four, five := key(keys.Digit1), key(keys.Digit2), key(keys.Digit3), key(keys.Digit4), key(keys.Digit5)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	shiftCode := keyboard.Code{Key: key(keys.LeftShift)}
+	xCode, yCode, zCode := keyboard.Code{Key: key(keys.X)}, keyboard.Code{Key: key(keys.Y)}, keyboard.Code{Key: key(keys.Z)}
+
+	for _, sc := range []keys.Key{one, two, three, four} {
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(sc, up)); handled != keyboard.Consume || err != nil {
+				t.Fatalf("Handle(%v, up=%t) = (%t, %v)", sc, up, handled, err)
+			}
+		}
+	}
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(five, up)); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(5, up=%t) = (%t, %v)", up, handled, err)
+		}
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []keyboard.Event{
+		// 1 -> S-a -> @pair ("x y"): shift held around x y
+		{Code: shiftCode},
+		{Code: xCode},
+		{Code: yCode},
+		{Code: yCode, Kind: keyboard.Release},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: shiftCode, Kind: keyboard.Release},
+		// 2 -> S-b -> @shift-x ("shift x"): deduplicated shift
+		{Code: shiftCode},
+		{Code: xCode},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: shiftCode, Kind: keyboard.Release},
+		// 3 -> C-c -> @seq ({ send-keys = "z" }): stepHoldKeys prepends ctrl
+		{Code: ctrlCode},
+		{Code: zCode},
+		{Code: zCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		// 4 -> S-d -> @no: no events emitted
+		// C-5 -> @ctrl-x ("ctrl x"): ctrl preserved without suppress/release flicker
+		{Code: ctrlCode},
+		{Code: xCode},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+
+	t.Run("unavailable destMods on action passes through", func(t *testing.T) {
+		badCfg := parseConfig(t, `
+[meta]
+default = "main"
+[global.actions]
+seq = { send-keys = "z" }
+[global.remaps]
+1 = "S-a"
+[main.remaps]
+a = "@seq"
+`)
+		badOut := &restrictedOutput{unavailable: key(keys.LeftShift)}
+		bk := keyboard.NewSimulatedKeyboard(badCfg, badOut, keyboard.Intercept)
+		for _, up := range []bool{false, true} {
+			if handled, err := bk.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil {
+				t.Fatalf("Handle(1, up=%t) = (%t, %v), want PassThrough", up, handled, err)
+			}
+		}
+		if len(badOut.events) != 0 {
+			t.Errorf("events = %v, want none", badOut.events)
+		}
+	})
 }

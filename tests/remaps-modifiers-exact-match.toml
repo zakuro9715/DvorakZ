@@ -1,0 +1,17 @@
+# Modifier matching is exact across modifier families and falls back to plain bindings.
+[global.remaps]
+1 = "x"
+C-1 = "a"
+C-S-1 = "b"
+
+# Input:
+# 1
+# C-1
+# C-S-1
+# C-M-1
+
+# Output:
+# x
+# a
+# b
+# C-M-x
