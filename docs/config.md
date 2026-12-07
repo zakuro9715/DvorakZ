@@ -190,6 +190,22 @@ on Layer1, `0` sends `1` by global config. `1` sends `b` by layer1 config.
 
 See also [tests/actions-lookuptoml](../tests/actions-lookup.toml).
 
+## meta
+
+`[meta]` is a special table for DvorakZ itself.
+
+### Default
+
+`default` is the default layer name.
+
+```
+[meta]
+default = "default-layer"
+```
+
+You can omit `default` if you define zero or one layer.
+If you define only one layer and omit `default`, that layer becomes the default.
+
 ## src
 
 Define source layer.
