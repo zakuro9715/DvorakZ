@@ -1664,3 +1664,46 @@ C-1 = "b"`)
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestModifierRollbackFailureDefersRestoration(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	sendErr := errors.New("destination press failed")
+	restoreErr := errors.New("modifier restore failed")
+	for _, nextKey := range []bool{true, false} {
+		name := "release ends pending restoration"
+		if nextKey {
+			name = "next input restores modifier"
+		}
+		t.Run(name, func(t *testing.T) {
+			out := &rollbackOutput{failures: map[int]error{2: sendErr, 3: restoreErr}}
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, ""), out, keyboard.Intercept)
+			ctrl, one, x := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X)
+			if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+				t.Fatal(err)
+			}
+			k.ReplaceConfig(cfg)
+			if _, err := k.Handle(inputEvent(one, false)); !errors.Is(err, sendErr) || !errors.Is(err, restoreErr) {
+				t.Fatalf("remap error = %v, want both send errors", err)
+			}
+			ctrlCode := keyboard.Code{Key: ctrl}
+			want := []keyboard.Event{
+				{Code: ctrlCode, Kind: keyboard.Release},
+				{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Press},
+				{Code: ctrlCode, Kind: keyboard.Press},
+			}
+			if nextKey {
+				if _, err := k.Handle(inputEvent(x, false)); err != nil {
+					t.Fatal(err)
+				}
+				want = append(want, keyboard.Event{Code: ctrlCode, Kind: keyboard.Press})
+			}
+			if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(out.events, want) || k.IsOutputHeld(ctrlCode) {
+				t.Fatalf("events = %v, want %v and no remaining Ctrl hold", out.events, want)
+			}
+		})
+	}
+}

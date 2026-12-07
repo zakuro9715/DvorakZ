@@ -209,12 +209,12 @@ func (k *SimulatedKeyboard) rollbackSuppressed(p *keyPress) error {
 			if k.suppressed[entry.code] == 0 {
 				delete(k.suppressed, entry.code)
 			}
-			k.consumed[entry.code] = entry.prevConsumed
 			if err := k.output.Send(Event{entry.code, Press}); err != nil {
 				result = errors.Join(result, err)
 				continue
 			}
 			k.emitted[entry.code] = true
+			k.consumed[entry.code] = entry.prevConsumed
 			if !entry.prevDeferred {
 				k.clearDeferred(entry.code)
 			}
@@ -226,7 +226,6 @@ func (k *SimulatedKeyboard) rollbackSuppressed(p *keyPress) error {
 		}
 		delete(k.suppressed, entry.code)
 		if !entry.prevDeferred {
-			k.clearDeferred(entry.code)
 			if k.held[entry.code] > 0 && k.overrideHeld[entry.code] == 0 {
 				if err := k.output.Send(Event{entry.code, Press}); err != nil {
 					result = errors.Join(result, err)
@@ -234,6 +233,7 @@ func (k *SimulatedKeyboard) rollbackSuppressed(p *keyPress) error {
 				}
 				k.emitted[entry.code] = true
 			}
+			k.clearDeferred(entry.code)
 		} else if k.deferred[entry.code] {
 			k.consumed[entry.code] = entry.prevConsumed
 		}
