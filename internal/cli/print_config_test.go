@@ -1,0 +1,145 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/config/parser"
+)
+
+func TestPrintConfig(t *testing.T) {
+	dir := t.TempDir()
+	configToml := `
+  include = 'middle.toml'
+  [global.remaps]
+  a = 'c'
+`
+	middleToml := `
+  include = 'base.toml'
+`
+	baseToml := `
+    [base]
+[global.remaps]
+a = 'b'
+    `
+
+	files := map[string]string{
+		"config.toml": configToml,
+		"middle.toml": middleToml,
+		"base.toml":   baseToml,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, "config.toml")
+	var output strings.Builder
+	command := newCommand(func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
+		t.Fatal("print-config started the remapper")
+		return nil
+	})
+	command.Writer = &output
+	if err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config", "--debug"}); err != nil {
+		t.Fatal(err)
+	}
+	const want = `[base]
+[global]
+[global.remaps]
+a = 'c'
+
+[meta]
+default = 'base'
+`
+	if got := output.String(); got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+	t.Run("redirected output", func(t *testing.T) {
+		t.Setenv("TERM", "xterm")
+		t.Setenv("NO_COLOR", "")
+		file, err := os.Create(filepath.Join(t.TempDir(), "output.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(printConfig(file, path), file.Close()); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(data); got != want {
+			t.Fatalf("redirected output = %q, want %q", got, want)
+		}
+	})
+	output.Reset()
+	if err := printHighlightedConfig(&output, path); err != nil {
+		t.Fatal(err)
+	}
+	colored := output.String()
+	ansi := regexp.MustCompile("\x1b\\[[0-9;]*m")
+	if !ansi.MatchString(colored) {
+		t.Fatalf("expected ANSI colors in %q", colored)
+	}
+	if got := ansi.ReplaceAllString(colored, ""); got != want {
+		t.Fatalf("highlighted TOML = %q, want %q", got, want)
+	}
+}
+
+func TestPrintConfigInvalid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[global]\nunknown = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	command := newCommand(nil)
+	command.Writer = &output
+	err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config"})
+	if _, ok := errors.AsType[*parser.ValidationError](err); !ok {
+		t.Fatalf("expected validation error, got %v", err)
+	}
+	if output.Len() != 0 || !strings.Contains(FormatError(err, false), path+":2, 1") {
+		t.Fatalf("stdout = %q, diagnostic = %q", output.String(), FormatError(err, false))
+	}
+}
+
+func TestPrintHighlightedConfigInvalid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[global]\nunknown = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var output strings.Builder
+	err := printHighlightedConfig(&output, path)
+	if _, ok := errors.AsType[*parser.ValidationError](err); !ok {
+		t.Fatalf("error = %v, want validation error", err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("output = %q, want empty output", output.String())
+	}
+}
+
+func TestPrintHighlightedConfigWriteError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("[base]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.Create(filepath.Join(dir, "output.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := printHighlightedConfig(output, path); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("error = %v, want %v", err, os.ErrClosed)
+	}
+}

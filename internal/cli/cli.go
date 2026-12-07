@@ -26,7 +26,11 @@ type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.C
 
 // Run parses command-line arguments and runs the remapper.
 func Run(ctx context.Context, args []string, runner Runner) error {
-	command := &urfavecli.Command{
+	return newCommand(runner).Run(ctx, args)
+}
+
+func newCommand(runner Runner) *urfavecli.Command {
+	return &urfavecli.Command{
 		Name:  "dvorakz",
 		Usage: "remap keyboard keys",
 		Flags: []urfavecli.Flag{
@@ -38,15 +42,19 @@ func Run(ctx context.Context, args []string, runner Runner) error {
 				Name:  "debug",
 				Usage: "write remapping diagnostics to standard error",
 			},
+			&urfavecli.BoolFlag{
+				Name:  "print-config",
+				Usage: "print the resolved TOML configuration and exit",
+			},
 		},
 		Action: func(ctx context.Context, command *urfavecli.Command) error {
-			return run(ctx, command.String("config"), command.Bool("debug"), runner)
+			return run(ctx, command, runner)
 		},
 	}
-	return command.Run(ctx, args)
 }
 
-func run(ctx context.Context, configPath string, debug bool, runner Runner) error {
+func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
+	configPath := command.String("config")
 	displayPath := ""
 	if configPath == "" {
 		displayPath = "config.toml"
@@ -59,13 +67,16 @@ func run(ctx context.Context, configPath string, debug bool, runner Runner) erro
 	if err != nil {
 		return err
 	}
+	if command.Bool("print-config") {
+		return withDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
+	}
 	loaded, err := loadConfig(configPath, displayPath)
 	if err != nil {
 		return err
 	}
 	updates := make(chan config.Config)
 	var log io.Writer
-	if debug {
+	if command.Bool("debug") {
 		log = os.Stderr
 		if _, err := fmt.Fprintf(log, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
 			return fmt.Errorf("write debug log: %w", err)

@@ -60,6 +60,14 @@ _, _, _, _, _, _, _,
 '''
 ```
 
+## Print the resolved configuration
+
+Run `dvorakz --print-config`
+
+Terminal output uses syntax highlighting. Pipes and redirects receive plain
+TOML. Set `NO_COLOR=1` to disable highlighting in a terminal. Highlighting is
+also disabled when `TERM=dumb`.
+
 ## Include
 
 Include other files by `include` key. It can be a string or an array of strings.
