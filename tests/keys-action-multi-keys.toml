@@ -15,6 +15,6 @@ caps = "@hyper"
 
 # Output:
 # a:down b:down c:down c:up b:up a:up
-# ctrl:down c:down c:up ctrl:up
-# ctrl:down shift:down x shift:up ctrl:up
-# ctrl:down c:down c:up ctrl:up
+# C-c
+# C-S-x
+# C-c
