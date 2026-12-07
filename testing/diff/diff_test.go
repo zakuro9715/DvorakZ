@@ -82,3 +82,85 @@ func TestFormatterDisableColor(t *testing.T) {
 		t.Errorf("got = %q", got)
 	}
 }
+
+func TestFormatterPreservesExpectedLineBreaks(t *testing.T) {
+	formatter := NewFormatter().DisableColor()
+	for _, test := range []struct {
+		name, expected, actual, want, got string
+	}{
+		{
+			name: "blank lines and insertion",
+			expected: `
+a
+
+b
+`,
+			actual: "a x b",
+			want: `
+a
+
+b
+`,
+			got: `
+a x
+
+b
+`,
+		},
+		{
+			name: "deleted line",
+			expected: `a
+x
+b`,
+			actual: "a b",
+			want: `a
+x
+b`,
+			got: `a
+
+b`,
+		},
+		{
+			name: "no expected tokens",
+			expected: " " + `
+
+`,
+			actual: "a b",
+			want: `
+
+`,
+			got: "a b",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			want, got := formatter.Format(test.expected, test.actual)
+			if want != test.want || got != test.got {
+				t.Errorf("Format() = (%q, %q), want (%q, %q)", want, got, test.want, test.got)
+			}
+		})
+	}
+}
+
+func TestFormatUnifiedPreservesBlankLines(t *testing.T) {
+	formatter := NewFormatter().DisableColor()
+	got := formatter.FormatUnified(`a
+
+x
+b`, `a
+b`)
+	want := `  a
+
+- x
++` + " " + `
+  b`
+	if got != want {
+		t.Errorf("FormatUnified() = %q, want %q", got, want)
+	}
+
+	got = formatter.FormatUnified(`
+
+`, "a")
+	if got != "- \n+ a\n\n" {
+		t.Errorf("FormatUnified() = %q, want an added token followed by blank lines", got)
+	}
+}

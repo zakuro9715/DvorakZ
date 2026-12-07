@@ -173,9 +173,21 @@ func TestEnvironmentTestReportsMismatch(t *testing.T) {
 		Config(`[global]
 remaps = { a = "b" }
 `).
-		Test("a", "c")
+		Test(`e
+a
+d
+a`, `e
+c # expected remap
+d
+f`)
 
-	want := "output events mismatch:\n- c\n+ b"
+	want := `output events mismatch:
+  e
+- c
++ b
+  d
+- f
++ b`
 	if got != want {
 		t.Errorf("error = %q, want %q", got, want)
 	}

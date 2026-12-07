@@ -157,15 +157,11 @@ func (environment *Environment) Expect(text string) {
 func (environment *Environment) expect(text string) *Environment {
 	want, _ := parseEvents(environment.t, text)
 	if !reflect.DeepEqual(environment.output.events, want) {
-		wantText, gotText := environment.formatter.Format(
+		difference := environment.formatter.FormatUnified(
 			stripComments(text),
 			formatEvents(environment.output.events, environment.inputEvents, environment.inputTokens),
 		)
-		environment.t.Errorf(
-			"output events mismatch:\n- %s\n+ %s",
-			wantText,
-			gotText,
-		)
+		environment.t.Errorf("output events mismatch:\n%s", difference)
 	}
 
 	return environment
