@@ -380,8 +380,8 @@ func TestMappedReleaseFailureIsConsumedAndCanBeRetried(t *testing.T) {
 		t.Fatalf("release = (%t, %v), want consumed with %v", handled, err, releaseErr)
 	}
 	b := keyboard.Code{Key: key(keys.B)}
-	if !k.IsPressed(press.Code) || !k.IsOutputHeld(b) {
-		t.Fatal("failed release did not retain the pressed input and held output")
+	if k.IsPressed(press.Code) || !k.IsOutputHeld(b) {
+		t.Fatal("failed release should retain only the held output")
 	}
 	if handled, err := k.Handle(release); handled != keyboard.Consume || err != nil {
 		t.Fatalf("release retry = (%t, %v), want consumed without error", handled, err)
@@ -441,7 +441,7 @@ chord = "a b"`)
 	}
 }
 
-func TestRepeatAfterPartialRelease(t *testing.T) {
+func TestRepeatAfterPartialReleaseDoesNotEmit(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		action string
@@ -475,8 +475,6 @@ func TestRepeatAfterPartialRelease(t *testing.T) {
 				{Code: a},
 				{Code: b},
 				{Code: b, Kind: keyboard.Release},
-				{Code: a, Kind: keyboard.Repeat},
-				{Code: b, Kind: keyboard.Repeat},
 				{Code: b, Kind: keyboard.Release},
 				{Code: a, Kind: keyboard.Release},
 			}
@@ -527,7 +525,7 @@ hold-second = { layer-toggle = "second" }
 	}
 }
 
-func TestLayerToggleReleaseFailureRemovesToggleBeforeRetry(t *testing.T) {
+func TestLayerToggleReleaseFailureAllowsFreshPress(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
 default = "first"
@@ -547,7 +545,7 @@ combo = ["ctrl", { layer-toggle = "second" }]
 	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
 	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
 	ctrlCode := keyboard.Code{Key: key(keys.LeftCtrl)}
-	bCode := keyboard.Code{Key: b}
+	bCode, cCode := keyboard.Code{Key: b}, keyboard.Code{Key: key(keys.C)}
 
 	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil { // 1 down
 		t.Fatalf("press = (%t, %v)", handled, err)
@@ -563,16 +561,29 @@ combo = ["ctrl", { layer-toggle = "second" }]
 			t.Fatalf("a before retry = (%t, %v)", handled, err)
 		}
 	}
-	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1 up retry succeeds
-		t.Fatalf("retry release = (%t, %v)", handled, err)
+	// Match the Windows hook's classification of the next physical down.
+	next := inputEvent(one, false)
+	if k.IsPressed(next.Code) {
+		next.Kind = keyboard.Repeat
 	}
-	if k.IsOutputHeld(ctrlCode) {
-		t.Fatal("retry should release ctrl")
+	stale := next
+	stale.Kind = keyboard.Repeat
+	if handled, err := k.Handle(stale); handled != keyboard.Consume || err != nil {
+		t.Fatalf("stale repeat = (%t, %v), want Consume and nil", handled, err)
+	}
+	if handled, err := k.Handle(next); handled != keyboard.Consume || err != nil {
+		t.Fatalf("fresh press = (%t, %v)", handled, err)
 	}
 	for _, up := range []bool{false, true} {
-		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> B
-			t.Fatalf("a after retry = (%t, %v)", handled, err)
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> C
+			t.Fatalf("a after fresh press = (%t, %v)", handled, err)
 		}
+	}
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1 up
+		t.Fatalf("fresh release = (%t, %v)", handled, err)
+	}
+	if k.IsOutputHeld(ctrlCode) {
+		t.Fatal("fresh release should release ctrl")
 	}
 	want := []keyboard.Event{
 		{Code: ctrlCode},
@@ -580,8 +591,10 @@ combo = ["ctrl", { layer-toggle = "second" }]
 		{Code: bCode},
 		{Code: bCode, Kind: keyboard.Release},
 		{Code: ctrlCode, Kind: keyboard.Release},
-		{Code: bCode},
-		{Code: bCode, Kind: keyboard.Release},
+		{Code: ctrlCode},
+		{Code: cCode},
+		{Code: cCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
 	}
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)

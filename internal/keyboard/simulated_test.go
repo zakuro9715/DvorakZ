@@ -145,10 +145,10 @@ a = "b"`)
 		t.Fatal(err)
 	}
 
-	// A failed release keeps the original press until the next snapshot succeeds.
+	// A failed release keeps output ownership until the next snapshot succeeds.
 	out.failAt = 3
-	if err := k.SyncPressed(nil); !errors.Is(err, failure) || !k.IsPressed(input.Code) {
-		t.Fatalf("failed release did not retain the press: %v", err)
+	if err := k.SyncPressed(nil); !errors.Is(err, failure) || k.IsPressed(input.Code) {
+		t.Fatalf("failed release reported the input as pressed or returned the wrong error: %v", err)
 	}
 	if err := k.SyncPressed(nil); err != nil || k.IsPressed(input.Code) {
 		t.Fatalf("release retry retained the press: %v", err)
@@ -532,8 +532,8 @@ x = "@abc"
 		t.Fatal("recovered multi-key keys action is not pressed/remapped")
 	}
 
-	// Failed release on B retains X with [A, B] still held; retrying releases B and A without re-releasing C.
-	if err := k.SyncPressed(nil); !errors.Is(err, failure) || !k.IsPressed(x.Code) {
+	// Failed release on B leaves [A, B] held. Retrying releases B and A without re-releasing C.
+	if err := k.SyncPressed(nil); !errors.Is(err, failure) || k.IsPressed(x.Code) {
 		t.Fatalf("failed release = %v, pressed = %t", err, k.IsPressed(x.Code))
 	}
 	if err := k.SyncPressed(nil); err != nil || k.IsPressed(x.Code) {

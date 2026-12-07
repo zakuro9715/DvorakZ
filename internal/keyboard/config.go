@@ -120,6 +120,7 @@ type keyPress struct {
 	action         bool
 	mapped         bool
 	passthrough    bool
+	released       bool
 	toggled        bool
 	releaseFailed  bool
 	steps          []actionStep

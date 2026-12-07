@@ -38,7 +38,10 @@ func NewSimulatedKeyboard(cfg config.Config, output Output, mode Mode) *Simulate
 }
 
 // IsPressed reports whether a physical key is down.
-func (k *SimulatedKeyboard) IsPressed(code Code) bool { _, ok := k.pressed[code]; return ok }
+func (k *SimulatedKeyboard) IsPressed(code Code) bool {
+	p := k.pressed[code]
+	return p != nil && !p.released
+}
 
 // IsRemapped reports whether a physical key's original event is replaced.
 func (k *SimulatedKeyboard) IsRemapped(code Code) bool {
@@ -81,6 +84,9 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	}
 	if p == nil {
 		return false, nil
+	}
+	if p.released {
+		return Disposition(!p.passthrough), nil
 	}
 	if !p.action {
 		if p.passthrough {
@@ -196,6 +202,7 @@ func (k *SimulatedKeyboard) release(code Code) (bool, error) {
 	if p == nil {
 		return (k.mode == Forward), nil
 	}
+	p.released = true
 	if p.action {
 		if p.toggled {
 			k.deactivateToggle(code)
