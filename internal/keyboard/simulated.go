@@ -110,7 +110,7 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 			return Consume, nil
 		}
 		for _, dst := range p.held {
-			if err := k.output.Send(Event{dst.code, Repeat}); err != nil {
+			if err := k.repeatHeld(dst); err != nil {
 				return Consume, err
 			}
 		}
@@ -366,7 +366,9 @@ func (k *SimulatedKeyboard) releaseDeferredModifier(trigger Code, p *keyPress, s
 
 func (k *SimulatedKeyboard) releaseUnflushedModifier(trigger, code Code, syncing bool) error {
 	wasConsumed := k.consumed[code]
-	k.clearDeferred(code)
+	if k.overrideHeld[code] == 0 || k.emitted[code] {
+		k.clearDeferred(code)
+	}
 	delete(k.pressed, trigger)
 	if wasConsumed || syncing || k.suppressed[code] > 0 || k.overrideHeld[code] > 0 {
 		return nil

@@ -216,6 +216,12 @@ func (k *SimulatedKeyboard) heldModifiers() (keys.Modifiers, [8]Code) {
 			codes[idx] = code
 		}
 	}
+	for code := range k.overrideHeld {
+		if bit, idx := keys.ModifierBitIndex(code.Key); idx >= 0 {
+			mods |= bit
+			codes[idx] = code
+		}
+	}
 	for trigger, p := range k.pressed {
 		if p.released || !p.action || len(p.held) > 0 {
 			continue
@@ -355,7 +361,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 		case stepLayerSwitch, stepLayerToggle:
 		case stepPassthrough:
 			if len(held) > 0 {
-				if err := k.output.Send(Event{held[0].code, Repeat}); err != nil {
+				if err := k.repeatHeld(held[0]); err != nil {
 					return err
 				}
 				held = held[1:]
@@ -366,7 +372,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 			}
 			count := min(len(held), len(step.keys))
 			for _, hk := range held[:count] {
-				if err := k.output.Send(Event{hk.code, Repeat}); err != nil {
+				if err := k.repeatHeld(hk); err != nil {
 					return err
 				}
 			}
