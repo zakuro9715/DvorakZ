@@ -1,0 +1,8 @@
+include = [
+  7,
+]
+
+# Output:
+# [invalid-include-element.toml:2, 3]: include path must be a non-empty string
+#    2 |   7,
+#      |   ^

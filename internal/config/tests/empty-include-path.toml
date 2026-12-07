@@ -1,0 +1,6 @@
+include = ""
+
+# Output:
+# [empty-include-path.toml:1, 11]: include path must be a non-empty string
+#    1 | include = ""
+#      |           ^^

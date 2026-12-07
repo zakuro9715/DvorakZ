@@ -12,6 +12,7 @@ import (
 )
 
 type sourcePosition struct {
+	source  *configSource
 	line    int
 	column  int
 	length  int
@@ -72,11 +73,17 @@ func recordNodePositions(parser *unstable.Parser, expression *unstable.Node, tab
 }
 
 func recordKeyValuePositions(parser *unstable.Parser, expression *unstable.Node, parent string, key unstable.Iterator, positions sourcePositions) int {
-	path := appendPath(parent, keyPath(expression))
+	path := parent
 	position := nodePosition(parser, key.Node())
 	for !key.IsLast() {
+		node := key.Node()
+		path = joinPath(path, string(node.Data))
+		if _, exists := positions[path]; !exists {
+			positions[path] = nodePosition(parser, node)
+		}
 		key.Next()
 	}
+	path = joinPath(path, string(key.Node().Data))
 	raw := key.Node().Raw
 	data := parser.Data()
 	start := len(data) - len(bytes.TrimLeft(data[raw.Offset+raw.Length:], " =\t"))
@@ -147,14 +154,6 @@ func skipContainerTrivia(data []byte, offset int) int {
 		}
 	}
 	return offset
-}
-
-func keyPath(node *unstable.Node) string {
-	var parts []string
-	for key := node.Key(); key.Next(); {
-		parts = append(parts, pathSegment(string(key.Node().Data)))
-	}
-	return strings.Join(parts, ".")
 }
 
 func nodePosition(parser *unstable.Parser, node *unstable.Node) sourcePosition {
@@ -239,8 +238,12 @@ func (p *validator) reportContentf(path, format string, args ...any) {
 }
 
 func (p *validator) addFieldError(path string, position sourcePosition, message string) {
+	source := position.source
+	if source == nil {
+		source = p.rootSource
+	}
 	p.issues = append(p.issues, &FieldError{
-		at:      Location{Path: p.path, Line: position.line, Column: position.column, Length: position.length, Text: lineText(p.lines, position.line)},
+		at:      Location{Path: source.path, Line: position.line, Column: position.column, Length: position.length, Text: lineText(source.lines, position.line)},
 		field:   path,
 		message: message,
 	})

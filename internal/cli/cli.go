@@ -2,7 +2,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"time"
@@ -59,11 +59,7 @@ func run(ctx context.Context, configPath string, debug bool, runner Runner) erro
 	if err != nil {
 		return err
 	}
-	data, err := readConfig(configPath)
-	if err != nil {
-		return err
-	}
-	loaded, err := parseConfig(configPath, displayPath, data)
+	loaded, err := loadConfig(configPath, displayPath)
 	if err != nil {
 		return err
 	}
@@ -81,7 +77,7 @@ func run(ctx context.Context, configPath string, debug bool, runner Runner) erro
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, data, updates, ticker.C, log)
+		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
@@ -89,7 +85,7 @@ func run(ctx context.Context, configPath string, debug bool, runner Runner) erro
 	return runner(ctx, loaded, updates, log)
 }
 
-func watchConfig(ctx context.Context, path, displayPath string, previous []byte, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
+func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
 	lastFailure := ""
 	for {
 		select {
@@ -97,27 +93,21 @@ func watchConfig(ctx context.Context, path, displayPath string, previous []byte,
 			return
 		case <-ticks:
 		}
-		data, err := readConfig(path)
+		cfg, err := loadConfig(path, displayPath)
 		if err != nil {
 			reportReloadFailure(path, err, &lastFailure)
 			continue
 		}
-		if bytes.Equal(previous, data) {
-			lastFailure = ""
+		lastFailure = ""
+		if reflect.DeepEqual(previous, cfg) {
 			continue
 		}
-		previous = data
-		cfg, err := parseConfig(path, displayPath, data)
-		if err != nil {
-			reportReloadFailure(path, err, &lastFailure)
-			continue
-		}
+		previous = cfg
 		select {
 		case <-ctx.Done():
 			return
 		case updates <- cfg:
 		}
-		lastFailure = ""
 		if log != nil {
 			if _, err := fmt.Fprintf(log, "dvorakz: debug: reloaded config from %s\n", path); err != nil {
 				fmt.Fprintln(os.Stderr, "dvorakz: debug:", err)
@@ -128,31 +118,28 @@ func watchConfig(ctx context.Context, path, displayPath string, previous []byte,
 }
 
 func reportReloadFailure(path string, err error, lastFailure *string) {
-	if msg := err.Error(); msg != *lastFailure {
-		fmt.Fprintln(os.Stderr, formatReloadError(path, err, colorOutput(os.Stderr)))
+	if msg := formatReloadError(path, err, colorOutput(os.Stderr)); msg != *lastFailure {
+		fmt.Fprintln(os.Stderr, msg)
 		*lastFailure = msg
 	}
 }
 
-func readConfig(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read config %q: %w", path, err)
-	}
-	return data, nil
+func loadConfig(path, displayPath string) (config.Config, error) {
+	loaded, err := parser.LoadFile(path)
+	return loaded, withDisplayPath(err, path, displayPath)
 }
 
-func parseConfig(path, displayPath string, data []byte) (config.Config, error) {
-	loaded, err := parser.ParseFile(path, data)
+func withDisplayPath(err error, path, displayPath string) error {
 	if err != nil && displayPath != "" {
-		return loaded, &configDisplayError{error: err, path: displayPath}
+		return &configDisplayError{error: err, path: path, displayPath: displayPath}
 	}
-	return loaded, err
+	return err
 }
 
 type configDisplayError struct {
 	error
-	path string
+	path        string
+	displayPath string
 }
 
 func (e *configDisplayError) Unwrap() error { return e.error }
@@ -188,8 +175,8 @@ func formatLocatedErrors(err error, color bool) (string, bool) {
 			continue
 		}
 		at := located.Location()
-		if hasDisplay {
-			at.Path = display.path
+		if hasDisplay && at.Path == display.path {
+			at.Path = display.displayPath
 		}
 		if output.Len() > 0 {
 			output.WriteString("\n")

@@ -1,0 +1,9 @@
+include = "includes/all.toml"
+
+# Input:
+# 1 2 3
+# x
+
+# Output:
+# a b c
+# a b c

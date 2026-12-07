@@ -5,8 +5,6 @@ import (
 	"os"
 	"sort"
 
-	"github.com/pelletier/go-toml/v2"
-
 	"github.com/zakuro9715/DvorakZ/internal/config"
 )
 
@@ -26,19 +24,22 @@ func Parse(data []byte) (config.Config, error) {
 
 // ParseFile validates configuration bytes and attaches path to diagnostics.
 func ParseFile(path string, data []byte) (config.Config, error) {
-	var raw map[string]any
-	if err := toml.Unmarshal(data, &raw); err != nil {
-		return config.Config{}, syntaxError(data, path, err)
-	}
-	positions, err := collectSourcePositions(data)
+	document, err := loadDocument(path, data, &includeTraversal{active: make(map[string]bool)})
 	if err != nil {
-		return config.Config{}, fmt.Errorf("index config: %w", err)
+		return config.Config{}, err
 	}
-	p := validator{positions: positions, path: path, lines: splitSourceLines(data)}
+	p := validator{positions: document.positions, rootSource: document.source}
+	return p.validate(document.raw)
+}
+
+func (p *validator) validate(raw map[string]any) (config.Config, error) {
 	loaded := p.resolve(raw)
 	if len(p.issues) != 0 {
 		sort.SliceStable(p.issues, func(i, j int) bool {
 			left, right := p.issues[i].at, p.issues[j].at
+			if left.Path != right.Path {
+				return left.Path < right.Path
+			}
 			if left.Line != right.Line {
 				return left.Line < right.Line
 			}
@@ -55,8 +56,7 @@ func ParseFile(path string, data []byte) (config.Config, error) {
 
 type validator struct {
 	positions     sourcePositions
-	path          string
-	lines         []string
+	rootSource    *configSource
 	issues        []*FieldError
 	referenceCost int
 }

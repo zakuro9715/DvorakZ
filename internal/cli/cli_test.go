@@ -50,7 +50,8 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := parseConfig(configPath, "config.toml", []byte("[global]\nunknown = true\n"))
+	_, err := parser.ParseFile(configPath, []byte("[global]\nunknown = true\n"))
+	err = withDisplayPath(err, configPath, "config.toml")
 	validation, ok := errors.AsType[*parser.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -92,7 +93,17 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 
 func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	initial := []byte("[global.remaps]\na='a'")
+	included := filepath.Join(filepath.Dir(path), "base.toml")
+	if err := os.WriteFile(path, []byte(`include = "base.toml"`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(included, []byte("[global.remaps]\na='a'"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initial, err := loadConfig(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	ticks := make(chan time.Time)
 	updates := make(chan config.Config, 2)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -102,10 +113,10 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 	stamp := time.Now().Add(-time.Hour)
 	write := func(destination string) {
 		t.Helper()
-		if err := os.WriteFile(path, fmt.Appendf(nil, "[global.remaps]\na='%s'", destination), 0o600); err != nil {
+		if err := os.WriteFile(included, fmt.Appendf(nil, "[global.remaps]\na='%s'", destination), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chtimes(path, stamp, stamp); err != nil {
+		if err := os.Chtimes(included, stamp, stamp); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -152,7 +163,7 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 
 func TestFormatErrorPreservesReadErrorAndPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.toml")
-	_, err := readConfig(path)
+	_, err := loadConfig(path, "")
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("loadConfig() = %v, want missing file error", err)
 	}
@@ -166,7 +177,8 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := parseConfig(path, "config.toml", []byte("[global]\nremaps = ]\n"))
+	_, err := parser.ParseFile(path, []byte("[global]\nremaps = ]\n"))
+	err = withDisplayPath(err, path, "config.toml")
 	syntax, ok := errors.AsType[*parser.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)

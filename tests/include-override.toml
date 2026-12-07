@@ -1,0 +1,17 @@
+include = "includes/global-actions.toml"
+
+# global-actions.toml
+#
+# [global]
+# remaps = { "x" = "@abc" }
+# [global.actions]
+# abc = { send-keys = "a b c" }
+
+[global]
+remaps = { "x" = "y", "y" = "@abc" }
+
+# Input:
+# x y
+
+# Output:
+# y a b c

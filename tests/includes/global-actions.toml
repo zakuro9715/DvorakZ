@@ -1,0 +1,4 @@
+[global]
+remaps = { "x" = "@abc" }
+[global.actions]
+abc = { send-keys = "a b c" }

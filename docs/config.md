@@ -60,6 +60,79 @@ _, _, _, _, _, _, _,
 '''
 ```
 
+## Include
+
+Include other files by `include` key. It can be a string or an array of strings.
+
+```toml
+include = "base.toml"
+# or
+include = [
+    "base1.toml",
+    "base2.toml",
+]
+```
+
+Declare `include` at the top level. Relative paths are resolved from the
+directory of the file that declares them. Absolute paths and nested includes
+are supported.
+
+Files are merged in the listed order, followed by the file that declares
+`include`. Tables merge recursively. When values conflict, the later value
+wins. Arrays are replaced as a whole.
+
+Includes must refer to regular files. Each configuration load can read up to
+256 includes, counting repeated references. Configuration diagnostics can show
+source lines from included files. Use include declarations and files you trust.
+
+To publish several configuration files as one update, prepare the new includes
+under new paths, then atomically replace the root file that references them.
+
+### Example
+
+```toml
+# base1.toml
+[meta]
+default = "base"
+[src]
+def = "1 2 3"
+[base]
+def = "a b c"
+```
+
+```toml
+# base2.toml
+[base.remaps]
+a = "b"
+```
+
+```toml
+# config.toml
+include = ["base1.toml", "base2.toml"]
+[base.remaps]
+x = "y"
+```
+
+will be:
+
+```toml
+[meta]
+default = 'base'
+[src]
+def = '1 2 3'
+[base]
+def = 'a b c'
+[base.remaps]
+a = "b"
+x = "y"
+```
+
+See also
+
+- [tests/include-single.toml](../tests/include-single.toml)
+- [tests/include-multi.toml](../tests/include-multi.toml).
+- [tests/include-override.toml](../tests/include-override.toml).
+
 ## Resolve Flow.
 
 ### Remaps
