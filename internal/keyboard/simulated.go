@@ -109,9 +109,6 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 		if p.passthrough {
 			return false, nil
 		}
-		if p.deferred && (k.deferred[p.held[0].code] || k.suppressed[p.held[0].code] > 0) {
-			return Consume, nil
-		}
 		for _, dst := range p.held {
 			if err := k.repeatHeld(dst); err != nil {
 				return Consume, err

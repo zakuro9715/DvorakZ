@@ -328,7 +328,10 @@ func (k *SimulatedKeyboard) retryReleases(trigger Code) error {
 }
 
 func (k *SimulatedKeyboard) repeatHeld(key heldKey) error {
-	if key.override && !k.emitted[key.code] {
+	if !k.emitted[key.code] && (key.override || k.suppressed[key.code] > 0) {
+		return nil
+	}
+	if !key.override && k.deferred[key.code] {
 		return nil
 	}
 	return k.output.Send(Event{key.code, Repeat})
