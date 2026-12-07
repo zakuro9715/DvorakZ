@@ -60,6 +60,10 @@ _, _, _, _, _, _, _,
 '''
 ```
 
+## Print the resolved configuration
+
+Run `dvorakz --print-config`
+
 ## Include
 
 Include other files by `include` key. It can be a string or an array of strings.
