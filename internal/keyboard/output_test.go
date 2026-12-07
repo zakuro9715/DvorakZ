@@ -930,8 +930,8 @@ func TestDeferredTapReleaseFailureRetriesCleanly(t *testing.T) {
 	ctrlCode := keyboard.Code{Key: ctrl}
 	cfg := parseConfig(t, `[global.remaps]
 C-1 = "b"`)
-	out := &rollbackOutput{failures: map[int]error{2: failure}}
-	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
 	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
 		t.Fatal(err)
 	}
@@ -941,8 +941,18 @@ C-1 = "b"`)
 	if !k.IsOutputHeld(ctrlCode) {
 		t.Fatal("ctrl must remain held until pending release retry succeeds")
 	}
-	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.PassThrough || err != nil {
-		t.Fatalf("Handle(ctrl up) retry = (%t, %v), want PassThrough and nil", handled, err)
+	x, y := key(keys.X), key(keys.Y)
+	if handled, err := k.Handle(inputEvent(x, false)); handled != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("Handle(x down) = (%t, %v), want Consume with %v", handled, err, failure)
+	}
+	if !k.IsOutputHeld(ctrlCode) {
+		t.Fatal("ctrl must remain held after failed retry")
+	}
+	if handled, err := k.Handle(inputEvent(y, false)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(y down) = (%t, %v), want Consume and nil", handled, err)
+	}
+	if handled, err := k.Handle(inputEvent(x, true)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(x up) = (%t, %v), want Consume and nil", handled, err)
 	}
 	if k.IsOutputHeld(ctrlCode) {
 		t.Fatal("ctrl remained held after retry")
@@ -951,6 +961,8 @@ C-1 = "b"`)
 		{Code: ctrlCode, Kind: keyboard.Press},
 		{Code: ctrlCode, Kind: keyboard.Release},
 		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: y}, Kind: keyboard.Press},
 	}
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)

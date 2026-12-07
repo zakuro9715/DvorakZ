@@ -309,6 +309,16 @@ func (k *SimulatedKeyboard) rollbackHeld(p *keyPress, emit bool) error {
 	return result
 }
 
+func (k *SimulatedKeyboard) retryModifierTapReleases() error {
+	var result error
+	for trigger, pending := range k.pendingReleases {
+		if slices.ContainsFunc(pending, func(key heldKey) bool { return key.modifierTap }) {
+			result = errors.Join(result, k.retryReleases(trigger))
+		}
+	}
+	return result
+}
+
 func (k *SimulatedKeyboard) retryReleases(trigger Code) error {
 	pending := k.pendingReleases[trigger]
 	failed := pending[:0]

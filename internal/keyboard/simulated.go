@@ -8,8 +8,9 @@ import (
 )
 
 type heldKey struct {
-	code     Code
-	override bool
+	code        Code
+	override    bool
+	modifierTap bool
 }
 
 // SimulatedKeyboard owns input and output state. Serialize event operations;
@@ -68,6 +69,15 @@ func (k *SimulatedKeyboard) IsOutputHeld(code Code) bool { return k.held[code] >
 
 // Handle processes a physical event and reports whether the original is consumed.
 func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
+	switch event.Kind {
+	case Press, Repeat, Tap:
+		if err := k.retryModifierTapReleases(); err != nil {
+			if event.Kind == Press && k.pressed[event.Code] == nil {
+				k.pressed[event.Code] = &keyPress{trigger: event.Code, mapped: true}
+			}
+			return Consume, err
+		}
+	}
 	switch event.Kind {
 	case Press:
 		handled, err := k.press(event.InputKey, false)
@@ -394,7 +404,7 @@ func (k *SimulatedKeyboard) releaseUnflushedModifier(trigger, code Code, syncing
 	k.emitted[code] = true
 	if err := k.output.Send(Event{code, Release}); err != nil {
 		k.held[code] = 1
-		k.pendingReleases[trigger] = append(k.pendingReleases[trigger], heldKey{code: code})
+		k.pendingReleases[trigger] = append(k.pendingReleases[trigger], heldKey{code: code, modifierTap: true})
 		return err
 	}
 	delete(k.emitted, code)
