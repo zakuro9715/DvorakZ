@@ -111,8 +111,38 @@ func (formatter *Formatter) DisableColor() *Formatter {
 	return formatter
 }
 
-// Format returns aligned expected and actual diff lines.
+// Format returns aligned diff lines using the expected text's line breaks.
 func (formatter *Formatter) Format(want, got string) (string, string) {
+	wantLines, gotLines := formatter.formatLines(want, got)
+	return formatter.wantColor.Sprint(strings.Join(wantLines, "\n")),
+		formatter.gotColor.Sprint(strings.Join(gotLines, "\n"))
+}
+
+// FormatUnified displays common lines once and prefixes differing lines.
+func (formatter *Formatter) FormatUnified(want, got string) string {
+	wantLines, gotLines := formatter.formatLines(want, got)
+	var lines []string
+	for index := range max(len(wantLines), len(gotLines)) {
+		var expected, actual string
+		if index < len(wantLines) {
+			expected = wantLines[index]
+		}
+		if index < len(gotLines) {
+			actual = gotLines[index]
+		}
+		if expected == actual {
+			if expected != "" {
+				expected = "  " + expected
+			}
+			lines = append(lines, expected)
+			continue
+		}
+		lines = append(lines, "- "+formatter.wantColor.Sprint(expected), "+ "+formatter.gotColor.Sprint(actual))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (formatter *Formatter) formatLines(want, got string) ([]string, []string) {
 	columns := Tokens(want, got)
 	if formatter.enabled {
 		formatter.wantColor.EnableColor()
@@ -123,8 +153,40 @@ func (formatter *Formatter) Format(want, got string) (string, string) {
 		formatter.gotColor.DisableColor()
 		formatter.backgroundColor.DisableColor()
 	}
-	return formatter.wantColor.Sprint(render(columns, true, formatter.backgroundColor)),
-		formatter.gotColor.Sprint(render(columns, false, formatter.backgroundColor))
+	wantLines := strings.Split(want, "\n")
+	gotLines := make([]string, len(wantLines))
+	lastLine := len(wantLines) - 1
+	for lastLine > 0 && strings.TrimSpace(wantLines[lastLine]) == "" {
+		lastLine--
+	}
+	if strings.TrimSpace(wantLines[lastLine]) == "" {
+		return gotLines, []string{render(columns, false, formatter.backgroundColor)}
+	}
+
+	for index, line := range wantLines {
+		count := len(strings.Fields(line))
+		wantLines[index] = ""
+		if count == 0 {
+			continue
+		}
+		end := len(columns)
+		if index < lastLine {
+			for columnIndex, column := range columns {
+				if column.Want == "" {
+					continue
+				}
+				if count == 0 {
+					end = columnIndex
+					break
+				}
+				count--
+			}
+		}
+		wantLines[index] = render(columns[:end], true, formatter.backgroundColor)
+		gotLines[index] = render(columns[:end], false, formatter.backgroundColor)
+		columns = columns[end:]
+	}
+	return wantLines, gotLines
 }
 
 func render(columns []Column, want bool, backgroundColor *fatihcolor.Color) string {
