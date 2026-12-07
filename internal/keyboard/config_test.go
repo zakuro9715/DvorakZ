@@ -1195,3 +1195,139 @@ toggle-and-emit = [{ layer-toggle = "other" }, { send-keys = "d" }]
 		})
 	}
 }
+
+func TestLayerToggleRepeatPriority(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["x"]
+[second]
+def = ["y"]
+[third]
+def = ["z"]
+[global.actions]
+hold-second = { layer-toggle = "second" }
+hold-third = { layer-toggle = "third" }
+[global.remaps]
+1 = "@hold-second"
+2 = "@hold-third"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	one, two, a := key(keys.Digit1), key(keys.Digit2), key(keys.A)
+	repeat := inputEvent(one, false)
+	repeat.Kind = keyboard.Repeat
+
+	for _, event := range []keyboard.InputEvent{
+		inputEvent(one, false), inputEvent(two, false),
+		repeat, repeat,
+		inputEvent(a, false), inputEvent(a, true),
+		inputEvent(one, true),
+		inputEvent(a, false), inputEvent(a, true),
+		inputEvent(two, true),
+		inputEvent(a, false), inputEvent(a, true),
+	} {
+		if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume and nil", event, handled, err)
+		}
+	}
+
+	y, z, x := keyboard.Code{Key: key(keys.Y)}, keyboard.Code{Key: key(keys.Z)}, keyboard.Code{Key: key(keys.X)}
+	want := []keyboard.Event{
+		{Code: y, Kind: keyboard.Press},
+		{Code: y, Kind: keyboard.Release},
+		{Code: z, Kind: keyboard.Press},
+		{Code: z, Kind: keyboard.Release},
+		{Code: x, Kind: keyboard.Press},
+		{Code: x, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestSingleKeyActionRemapsPressAndRelease(t *testing.T) {
+	a, b := key(keys.A), key(keys.B)
+	cfg := parseConfig(t, `
+[global.remaps]
+a = "@one"
+[global.actions]
+one = { keys = "b" }
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(a, up=%t) = (%t, %v), want Consume and nil", up, handled, err)
+		}
+	}
+	code := keyboard.Code{Key: b}
+	want := []keyboard.Event{
+		{Code: code, Kind: keyboard.Press},
+		{Code: code, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestCompoundActionPressFailureRollsBack(t *testing.T) {
+	failure := errors.New("second press failed")
+	for _, action := range []string{`["b", "_"]`, `["b", "c"]`} {
+		t.Run(action, func(t *testing.T) {
+			cfg := parseConfig(t, `
+[global.remaps]
+a = "@combo"
+[global.actions]
+combo = `+action)
+			out := &rollbackOutput{failures: map[int]error{2: failure}}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			event := inputEvent(key(keys.A), false)
+			if handled, err := k.Handle(event); handled != keyboard.PassThrough || !errors.Is(err, failure) {
+				t.Fatalf("Handle(a) = (%t, %v), want PassThrough and %v", handled, err, failure)
+			}
+			b := keyboard.Code{Key: key(keys.B)}
+			if len(out.events) != 3 || out.events[2] != (keyboard.Event{Code: b, Kind: keyboard.Release}) {
+				t.Errorf("events = %v, want the third event to release b", out.events)
+			}
+			if k.IsPressed(event.Code) || k.IsOutputHeld(b) {
+				t.Error("failed action left a press or output held")
+			}
+		})
+	}
+}
+
+func TestInvalidCompoundPassthroughPassesThrough(t *testing.T) {
+	for _, duplicate := range []bool{false, true} {
+		name := "unavailable remapped key"
+		if duplicate {
+			name = "duplicate passthrough"
+		}
+		t.Run(name, func(t *testing.T) {
+			a, b := key(keys.A), key(keys.B)
+			steps := []config.Action{{Kind: config.PassthroughAction}}
+			out := &restrictedOutput{unavailable: b}
+			if duplicate {
+				steps = append(steps, steps[0])
+				out.unavailable = keys.Key{}
+			}
+			cfg := config.Config{Global: config.Layer{
+				Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}},
+				Remaps:     config.Bindings{b: {Kind: config.ActionReference, ActionName: "combo"}},
+				Actions:    config.Actions{"combo": {Kind: config.MultiAction, Actions: steps}},
+			}}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			for _, up := range []bool{false, true} {
+				if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.PassThrough || err != nil {
+					t.Fatalf("Handle(a, up=%t) = (%t, %v), want PassThrough and nil", up, handled, err)
+				}
+			}
+			if len(out.events) != 0 {
+				t.Errorf("events = %v, want none", out.events)
+			}
+		})
+	}
+}
