@@ -227,6 +227,8 @@ See [Resolve Flow](#resolve-flow) for details of how global config works.
 
 Layer can be defined in `[layer-name]` table.
 
+If you don't need layer, you can omit it. If you don't define any layer, only global config is used.
+
 ### def
 
 `def` is remap definition for `src` def.
