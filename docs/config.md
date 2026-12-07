@@ -301,13 +301,6 @@ Supported modifier names and prefixes:
 | Alt | `A`, `M`, `alt` | `LA`, `LM`, `lalt`, `leftalt` | `RA`, `RM`, `ralt`, `rightalt` |
 | Win / Super | `W`, `win`, `windows`, `super`, `met`, `meta` | `LW`, `lwin`, `lmet`, `leftwin`, `lsuper` | `RW`, `rwin`, `rmet`, `rightwin`, `rsuper` |
 
-- **Exact modifier matching**: Source chords match only when the exact set of modifier families is held. For example, `C-1` matches `Ctrl+1` but not `Ctrl+Shift+1` (which falls back to any plain `1` binding).
-- **Side-specific precedence**: Side-specific bindings such as `LC-1` or `lctrl+1` take precedence over generic `C-1` when that side is held. On the destination side, generic modifiers emit the left modifier key (`LeftCtrl`, `LeftShift`, `LeftAlt`, `LeftWin`).
-- **Logical modifier state**: Active modifiers reflect remapped keys as well as physical modifier keys (for example, `caps = "ctrl"` allows `C-h` to trigger when `caps` is held). Physical modifier keys bound to non-holding actions (such as `layer-toggle` or `noop`) are also recognized as active modifiers for modified `remaps`.
-- **Suppression and consumption**: Modifiers used in modified `remaps` are deferred until matched or needed by a non-matching key. When a modified remap triggers (including `layer-switch`, `layer-toggle`, and `noop`), matched modifiers not required by the output are consumed and suppressed without emitting stray modifier presses; standalone `passthrough` (`_`) leaves held modifiers untouched. If the modifier is tapped alone or followed by an unmapped key, it is emitted normally.
-- **Literals**: Wrap a key name in braces (such as `"{C-1}"`) to treat it as a literal key name without modifier parsing. Note that `def` accepts single keys, `_`, and `@action` references only.
-
-
 ### Base layer and layer stack
 
 Layers are organized into a **base layer** and a **layer stack**.
