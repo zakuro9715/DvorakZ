@@ -1,7 +1,4 @@
 # Key 2 passes through all four stages: 2 -> a -> b -> f -> x.
-[meta]
-default = "layer"
-
 [src]
 def = ["a", "b", "c", "2"]
 

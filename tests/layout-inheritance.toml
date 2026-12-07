@@ -1,7 +1,4 @@
 # An omitted definition inherits the source layout before remaps.
-[meta]
-default = "layer"
-
 [src]
 def = ["a", "b"]
 

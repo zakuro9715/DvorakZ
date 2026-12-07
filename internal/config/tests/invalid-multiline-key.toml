@@ -1,5 +1,3 @@
-[meta]
-default = 'base'
 [src]
 def = 'a b'
 [base]
@@ -10,6 +8,6 @@ def = """
 """
 
 # Output:
-# [invalid-multiline-key.toml:9, 5]: unsupported layer key "invalid-key"
-#    9 |     \u0069nvalid-key
+# [invalid-multiline-key.toml:7, 5]: unsupported layer key "invalid-key"
+#    7 |     \u0069nvalid-key
 #      |     ^^^^^^^^^^^^^^^^

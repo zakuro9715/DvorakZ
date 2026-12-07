@@ -1,8 +1,5 @@
 # Verify passthrough short-circuits subsequent stages while preserving earlier remaps,
 # contrasts with layer.def placeholders, and supports local action shadowing.
-[meta]
-default = "layer"
-
 [global.actions]
 pass = "passthrough"
 policy = { noop = [] }

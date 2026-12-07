@@ -1,5 +1,3 @@
-[meta]
-default="layer1"
 [src]
 def = "x y z"
 [global]

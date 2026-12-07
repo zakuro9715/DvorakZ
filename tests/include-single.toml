@@ -1,8 +1,5 @@
 include = "includes/src-def-123.toml"
 
-[meta]
-default="main"
-
 [main]
 def = "a b c"
 
