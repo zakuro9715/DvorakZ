@@ -245,7 +245,7 @@ Call multiple actions in one action with an array.
 Each element can be an inline action table, an `@action-name` reference to another action in scope, a no-argument action name, or a shorthand string for a `keys` action.
 A multi-action can expand up to 4,096 steps from references. Repeated references count each time they appear.
 Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
-Layer switches in a multi-action take effect after all key output succeeds.
+Layer switches and toggles in a multi-action take effect after all key output succeeds.
 
 See [examples/multi.toml](../examples/multi.toml).
 
@@ -349,24 +349,13 @@ switch-to-layer2 = { layer-switch = ['layer2'] }
 switch-to-layer3 = { layer-switch = 'layer3' }  # single argument shorthand
 ```
 
-#### toggle-layer
+#### layer-toggle
 
-toggle layer while pressing key. It is useful with `passthrough` action.
+Push a layer by its table name to the [layer stack](#base-layer-and-layer-stack) while the trigger key is held.
 
-```
-toggle-layer2 = [ { toggle-layer = ['layer2'] }, '_' ]
-```
 
-```
-[src]
-def = '1 2 3'
-[global]
-actions = { toggle-layer2 = [ { toggle-layer = ['layer2'] }, '_' ] }
-remaps = { ctrl = '@toggle-layer2' }
-[layer1]
-def = '@src'
-[layer2]
-def = 'a b c'
+```toml
+toggle-layer = { layer-toggle = "layer" } # toggle layer while the trigger key is held
 ```
 
-In this example, `ctrl+1` on layer1 will be `ctrl+a`
+See also [examples/layer-toggle.toml](../examples/layer-toggle.toml).

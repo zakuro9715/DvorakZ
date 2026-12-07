@@ -1,0 +1,30 @@
+# Layer Toggle Example
+# ctrl: toggle to xyz layer
+# shift: toggle to xyz layer with pass-through
+
+[meta]
+default = "base"
+
+[global.actions]
+toggle-xyz = { layer-toggle = "xyz" }
+key-with-xyz = [{ layer-toggle = "xyz" }, "_"]
+
+[global.remaps]
+ctrl = "@toggle-xyz"
+shift = "@key-with-xyz"
+
+[src]
+def = "a b c"
+
+[base]
+
+[xyz]
+def = "x y z"
+
+# Input:
+# ctrl:down a b c ctrl:up
+# shift:down a b c shift:up
+
+# Output:
+# x y z
+# shift:down x y z shift:up
