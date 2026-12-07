@@ -91,13 +91,13 @@ remaps = { "1" = 2 }
 
 ## HTML Coverage
 
-```
-make test.cov
-make open-cov
+```sh
+task test.cov
+open coverage/index.html
 ```
 
 ## E2E Test
 
 ```sh
-go test -tags=e2e ./e2e/...
+task test.e2e
 ```
