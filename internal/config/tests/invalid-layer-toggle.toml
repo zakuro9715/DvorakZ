@@ -1,0 +1,55 @@
+[meta]
+default = 'base'
+
+[src]
+def = ['a']
+
+[base]
+
+[global.actions]
+bad-type = { layer-toggle = true }
+empty-arr = { layer-toggle = [] }
+multi-arr = { layer-toggle = ['base', 'base'] }
+bad-elem = { layer-toggle = [1] }
+empty-str = { layer-toggle = '' }
+amp-only = { layer-toggle = '&' }
+undef-str = { layer-toggle = 'missing' }
+undef-arr = { layer-toggle = ['&base'] }
+reserved = { layer-toggle = 'src' }
+at-prefix = { layer-toggle = '@base' }
+in-multi = [{ layer-toggle = 'missing' }]
+
+# Output:
+# [invalid-layer-toggle.toml:10, 29]: layer-toggle argument must be a string
+#   10 | bad-type = { layer-toggle = true }
+#      |                             ^^^^
+# [invalid-layer-toggle.toml:11, 30]: layer-toggle must contain exactly one layer
+#   11 | empty-arr = { layer-toggle = [] }
+#      |                              ^^
+# [invalid-layer-toggle.toml:12, 30]: layer-toggle must contain exactly one layer
+#   12 | multi-arr = { layer-toggle = ['base', 'base'] }
+#      |                              ^^^^^^^^^^^^^^^^
+# [invalid-layer-toggle.toml:13, 30]: layer-toggle argument must be a string
+#   13 | bad-elem = { layer-toggle = [1] }
+#      |                              ^
+# [invalid-layer-toggle.toml:14, 30]: layer-toggle must specify a layer name
+#   14 | empty-str = { layer-toggle = '' }
+#      |                              ^^
+# [invalid-layer-toggle.toml:15, 30]: layer-toggle references undefined layer "&"
+#   15 | amp-only = { layer-toggle = '&' }
+#      |                              ^
+# [invalid-layer-toggle.toml:16, 31]: layer-toggle references undefined layer "missing"
+#   16 | undef-str = { layer-toggle = 'missing' }
+#      |                               ^^^^^^^
+# [invalid-layer-toggle.toml:17, 31]: layer-toggle references undefined layer "&base"
+#   17 | undef-arr = { layer-toggle = ['&base'] }
+#      |                               ^^^^^^^
+# [invalid-layer-toggle.toml:18, 30]: layer-toggle references undefined layer "src"
+#   18 | reserved = { layer-toggle = 'src' }
+#      |                              ^^^
+# [invalid-layer-toggle.toml:19, 31]: layer-toggle references undefined layer "@base"
+#   19 | at-prefix = { layer-toggle = '@base' }
+#      |                               ^^^^^
+# [invalid-layer-toggle.toml:20, 31]: layer-toggle references undefined layer "missing"
+#   20 | in-multi = [{ layer-toggle = 'missing' }]
+#      |                               ^^^^^^^

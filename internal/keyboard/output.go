@@ -8,6 +8,10 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 	clear(k.pressed)
 	clear(k.pendingReleases)
 	clear(k.held)
+	k.mu.Lock()
+	clear(k.toggledLayers)
+	k.toggledLayers = k.toggledLayers[:0]
+	k.mu.Unlock()
 	for code := range k.emitted {
 		if err := k.output.Send(Event{code, Release}); err != nil {
 			result = errors.Join(result, err)

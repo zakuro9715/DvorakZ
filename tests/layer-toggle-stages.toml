@@ -1,0 +1,41 @@
+# Verify layer-toggle triggers from global.def, global.remaps, layer.def, and layer.remaps,
+# including stage short-circuiting and local action shadowing.
+[meta]
+default = "first"
+
+[src]
+def = ["a", "b", "c", "g"]
+
+[global]
+def = ["_", "_", "_", "@to-third"]
+
+[global.actions]
+toggle = { layer-toggle = "third" }
+to-second = { layer-toggle = "second" }
+to-third = { layer-toggle = "third" }
+
+[global.remaps]
+1 = "@to-second"
+
+[first]
+# Pressing "a" triggers local @toggle in layer.def, short-circuiting first.remaps.
+# Pressing "c" maps to "e" in layer.def, then triggers @to-third in first.remaps.
+def = ["@toggle", "d", "e", "_"]
+remaps = { a = "z", e = "@to-third" }
+
+[first.actions]
+# Local action shadows global @toggle to toggle second instead of third.
+toggle = { layer-toggle = "second" }
+
+[second]
+def = ["x", "y", "z", "_"]
+remaps = { 1 = "q", g = "w" }
+
+[third]
+def = ["m", "n", "o", "_"]
+
+# Input:
+# b a:down b a:up c:down b c:up g:down b g:up 1:down b 1:up b
+
+# Output:
+# d y n n y d

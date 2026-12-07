@@ -1,0 +1,24 @@
+# Keys held across layer-toggle press or release keep their press-time release destination.
+[meta]
+default = "first"
+
+[global.actions]
+hold-second = { layer-toggle = "second" }
+
+[global.remaps]
+1 = "@hold-second"
+
+[src]
+def = ["a", "b"]
+
+[first]
+def = ["x", "y"]
+
+[second]
+def = ["m", "n"]
+
+# Input:
+# a:down 1:down a:up a:down 1:up a:up a
+
+# Output:
+# x:down x:up m:down m:up x

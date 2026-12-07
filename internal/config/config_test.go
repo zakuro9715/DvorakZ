@@ -10,7 +10,14 @@ import (
 func TestActionScopeLookup(t *testing.T) {
 	local := Action{Kind: SendKeysAction, Keys: []keys.Key{{ScanCode: 1}}}
 	global := Action{Kind: NoopAction}
-	multi := Action{Kind: MultiAction, Actions: []Action{local, {Kind: LayerSwitchAction, Layer: "base"}}}
+	multi := Action{
+		Kind: MultiAction,
+		Actions: []Action{
+			local,
+			{Kind: LayerSwitchAction, Layer: "base"},
+			{Kind: LayerToggleAction, Layer: "alt"},
+		},
+	}
 	scope := ActionScope{
 		Local:  Actions{"local": local, "shared": local, "multi": multi},
 		Global: Actions{"global": global, "shared": global},

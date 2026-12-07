@@ -13,6 +13,7 @@ type SimulatedKeyboard struct {
 	mu              sync.Mutex
 	config          *snapshot
 	activeLayer     string
+	toggledLayers   []toggledLayer
 	output          Output
 	mode            Mode
 	pressed         map[Code]*keyPress
@@ -94,14 +95,17 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	}
 
 	err := k.repeatActionSteps(p)
+	if err == nil && p.toggled {
+		k.prioritizeToggle(code)
+	}
 	if err != nil && p.forwardStarted {
 		p.steps = nil
 		return Consume, errors.Join(err, k.releaseHeld(p, true))
 	}
-	if err != nil && len(p.held) == 0 {
+	if err != nil && len(p.held) == 0 && !p.toggled {
 		delete(k.pressed, code)
 	}
-	return Disposition(err == nil || len(p.held) > 0 || k.mode == Forward), err
+	return Disposition(err == nil || len(p.held) > 0 || p.toggled || k.mode == Forward), err
 }
 
 func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
@@ -197,6 +201,9 @@ func (k *SimulatedKeyboard) release(code Code) (bool, error) {
 			return true, err
 		}
 		delete(k.pressed, code)
+		if p.toggled {
+			k.deactivateToggle(code)
+		}
 		return true, nil
 	}
 	emit := p.mapped || (k.mode == Forward)

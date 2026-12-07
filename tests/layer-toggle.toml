@@ -1,0 +1,36 @@
+[meta]
+default = "base"
+
+[global.actions]
+hold-xyz = { layer-toggle = "xyz" }
+hold-symbols = { layer-toggle = ["symbols"] }
+
+[global.remaps]
+1 = "@hold-xyz"
+2 = "@hold-symbols"
+
+[src]
+def = ["a", "b", "c"]
+
+[base]
+
+[xyz]
+def = ["x", "y", "z"]
+remaps = { 2 = "q" }
+
+[symbols]
+def = [",", ".", "/"]
+
+# Input:
+# a
+# 1:down a b c 1:up
+# a
+# 2:down a b c 2:up
+# a
+
+# Output:
+# a
+# x y z
+# a
+# , . /
+# a

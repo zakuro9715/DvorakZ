@@ -1,0 +1,38 @@
+# Repeating a held layer-toggle key is consumed and gives its layer priority.
+[meta]
+default = "first"
+
+[global.actions]
+hold-second = { layer-toggle = "second" }
+hold-third = { layer-toggle = "third" }
+
+[global.remaps]
+1 = "@hold-second"
+2 = "@hold-third"
+
+[src]
+def = ["a"]
+
+[first]
+def = ["x"]
+
+[second]
+def = ["y"]
+
+[third]
+def = ["z"]
+
+# Input:
+# a
+# 1:down a 1:down a
+# 2:down a
+# 1:down a
+# 2:up a 1:up a
+
+# Output:
+# x
+# y y
+# z
+# y
+# y
+# x

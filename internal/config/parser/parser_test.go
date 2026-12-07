@@ -1730,3 +1730,167 @@ d = "@layer-table-alias"
 		t.Errorf("base.remaps[c] = %#v, want @layer-short", got)
 	}
 }
+
+func TestParseLayerToggleAction(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+hold-base = { layer-toggle = "base" }
+hold-alt-arr = { layer-toggle = ["alt"] }
+hold-quoted = { layer-toggle = ["my.layer"] }
+hold-and-pass = [{ layer-toggle = "alt" }, "_"]
+
+[global.remaps]
+1 = "@hold-base"
+2 = "@hold-alt-arr"
+3 = "@hold-quoted"
+4 = "@hold-and-pass"
+
+[src]
+def = ["a"]
+
+[base]
+
+[base.actions]
+self-toggle = { layer-toggle = "base" }
+hold-alt = { layer-toggle = "alt" }
+
+[base.remaps]
+5 = "@self-toggle"
+6 = "@hold-alt"
+
+[alt]
+def = ["b"]
+
+[alt.actions]
+hold-base = { layer-toggle = ["base"] }
+
+[alt.remaps]
+1 = "@hold-base"
+
+["my.layer"]
+def = ["c"]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	assertLayerToggle := func(actions config.Actions, name, wantLayer string) {
+		t.Helper()
+		action, ok := actions[name]
+		if !ok || action.Kind != config.LayerToggleAction || action.Layer != wantLayer {
+			t.Errorf("action %q = %#v, want layer-toggle %q", name, action, wantLayer)
+		}
+	}
+	assertLayerToggle(loaded.Global.Actions, "hold-base", "base")
+	assertLayerToggle(loaded.Global.Actions, "hold-alt-arr", "alt")
+	assertLayerToggle(loaded.Global.Actions, "hold-quoted", "my.layer")
+	assertLayerToggle(loaded.Layers["base"].Actions, "self-toggle", "base")
+	assertLayerToggle(loaded.Layers["base"].Actions, "hold-alt", "alt")
+	assertLayerToggle(loaded.Layers["alt"].Actions, "hold-base", "base")
+
+	combo := loaded.Global.Actions["hold-and-pass"]
+	wantCombo := []config.Action{
+		{Kind: config.LayerToggleAction, Layer: "alt"},
+		{Kind: config.PassthroughAction},
+	}
+	if combo.Kind != config.MultiAction || !slices.EqualFunc(combo.Actions, wantCombo, func(a, b config.Action) bool {
+		return a.Kind == b.Kind && a.Layer == b.Layer
+	}) {
+		t.Errorf("hold-and-pass = %#v, want %#v", combo, wantCombo)
+	}
+}
+
+func TestParseRejectsInvalidLayerToggleAction(t *testing.T) {
+	base := "[meta]\ndefault = 'base'\n[src]\ndef = ['a']\n[base]\n"
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "non-string non-array boolean",
+			data: base + "[global.actions]\ntg = { layer-toggle = true }\n",
+			want: "layer-toggle argument must be a string",
+		},
+		{
+			name: "non-string non-array number",
+			data: base + "[global.actions]\ntg = { layer-toggle = 1 }\n",
+			want: "layer-toggle argument must be a string",
+		},
+		{
+			name: "non-string non-array table",
+			data: base + "[global.actions]\ntg = { layer-toggle = {} }\n",
+			want: "layer-toggle argument must be a string",
+		},
+		{
+			name: "empty array",
+			data: base + "[global.actions]\ntg = { layer-toggle = [] }\n",
+			want: "layer-toggle must contain exactly one layer",
+		},
+		{
+			name: "multiple layers in array",
+			data: base + "[global.actions]\ntg = { layer-toggle = ['base', 'alt'] }\n",
+			want: "layer-toggle must contain exactly one layer",
+		},
+		{
+			name: "non-string array element",
+			data: base + "[global.actions]\ntg = { layer-toggle = [1] }\n",
+			want: "layer-toggle argument must be a string",
+		},
+		{
+			name: "empty string",
+			data: base + "[global.actions]\ntg = { layer-toggle = '' }\n",
+			want: "layer-toggle must specify a layer name",
+		},
+		{
+			name: "empty string in array",
+			data: base + "[global.actions]\ntg = { layer-toggle = [''] }\n",
+			want: "layer-toggle must specify a layer name",
+		},
+		{
+			name: "ampersand only string",
+			data: base + "[global.actions]\ntg = { layer-toggle = '&' }\n",
+			want: `layer-toggle references undefined layer "&"`,
+		},
+		{
+			name: "ampersand prefix is rejected as undefined",
+			data: base + "[global.actions]\ntg = { layer-toggle = '&base' }\n",
+			want: `layer-toggle references undefined layer "&base"`,
+		},
+		{
+			name: "undefined layer",
+			data: base + "[global.actions]\ntg = { layer-toggle = 'missing' }\n",
+			want: `layer-toggle references undefined layer "missing"`,
+		},
+		{
+			name: "at-sign prefix is rejected as undefined",
+			data: base + "[global.actions]\ntg = { layer-toggle = '@base' }\n",
+			want: `layer-toggle references undefined layer "@base"`,
+		},
+		{
+			name: "reserved src",
+			data: base + "[global.actions]\ntg = { layer-toggle = 'src' }\n",
+			want: `layer-toggle references undefined layer "src"`,
+		},
+		{
+			name: "reserved global",
+			data: base + "[global.actions]\ntg = { layer-toggle = 'global' }\n",
+			want: `layer-toggle references undefined layer "global"`,
+		},
+		{
+			name: "reserved meta",
+			data: base + "[global.actions]\ntg = { layer-toggle = 'meta' }\n",
+			want: `layer-toggle references undefined layer "meta"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}

@@ -890,3 +890,308 @@ a = "@combo"
 		t.Errorf("A was not released: %v", out.events)
 	}
 }
+
+func TestLayerToggleReload(t *testing.T) {
+	initial := `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+hold-other = { layer-toggle = "other" }
+[global.remaps]
+1 = "@hold-other"
+`
+	a, one := key(keys.A), key(keys.Digit1)
+	bCode, dCode := keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.D)}
+
+	tests := []struct {
+		name      string
+		reloads   []string
+		wantWhile keyboard.Code
+		wantAfter keyboard.Code
+	}{
+		{
+			name: "preserves toggled layer while held when still present",
+			reloads: []string{`
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["d"]
+`},
+			wantWhile: dCode,
+			wantAfter: bCode,
+		},
+		{
+			name: "invalidates removed toggled layer immediately even if restored before release",
+			reloads: []string{
+				`
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+`,
+				initial,
+			},
+			wantWhile: bCode,
+			wantAfter: bCode,
+		},
+		{
+			name: "falls back to new default when toggled layer is removed",
+			reloads: []string{`
+[meta]
+default = "fresh"
+[src]
+def = ["a"]
+[fresh]
+def = ["d"]
+`},
+			wantWhile: dCode,
+			wantAfter: dCode,
+		},
+		{
+			name: "falls back to global bindings when all layers are removed",
+			reloads: []string{`
+[global.remaps]
+a = "d"
+`},
+			wantWhile: dCode,
+			wantAfter: dCode,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out, keyboard.Intercept)
+			tapA := func(label string) {
+				t.Helper()
+				for _, up := range []bool{false, true} {
+					if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A
+						t.Fatalf("a %s = (%t, %v)", label, handled, err)
+					}
+				}
+			}
+
+			if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil { // 1 down
+				t.Fatalf("toggle press = (%t, %v)", handled, err)
+			}
+			for _, reload := range test.reloads {
+				k.ReplaceConfig(parseConfig(t, reload))
+			}
+			tapA("while held")
+			if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1 up
+				t.Fatalf("toggle release = (%t, %v)", handled, err)
+			}
+			tapA("after release")
+			want := []keyboard.Event{
+				{Code: test.wantWhile},
+				{Code: test.wantWhile, Kind: keyboard.Release},
+				{Code: test.wantAfter},
+				{Code: test.wantAfter, Kind: keyboard.Release},
+			}
+			if !slices.Equal(out.events, want) {
+				t.Errorf("events = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
+
+func TestLayerToggleConcurrentReload(t *testing.T) {
+	configs := []config.Config{
+		parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+hold-other = { layer-toggle = "other" }
+to-other = { layer-switch = "other" }
+[global.remaps]
+1 = "@hold-other"
+2 = "@to-other"
+`),
+		parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+`),
+		parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+`),
+	}
+
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(configs[0], out, keyboard.Intercept)
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				k.ReplaceConfig(configs[i%len(configs)])
+			}
+		}
+	})
+
+	a, one, two := key(keys.A), key(keys.Digit1), key(keys.Digit2)
+	for range 200 {
+		for _, event := range []keyboard.InputEvent{
+			inputEvent(one, false), // 1 down
+			inputEvent(two, false), // 2 down
+			inputEvent(two, true),  // 2 up
+			inputEvent(a, false),   // A down
+			inputEvent(a, true),    // A up
+			inputEvent(one, true),  // 1 up
+			{Code: keyboard.Code{Key: one}, Key: one, Kind: keyboard.Tap},
+		} {
+			if _, err := k.Handle(event); err != nil {
+				close(stop)
+				wg.Wait()
+				t.Fatalf("Handle(%v) error = %v", event, err)
+			}
+		}
+	}
+	close(stop)
+	wg.Wait()
+}
+
+func TestLayerToggleMissingLayerPassesThrough(t *testing.T) {
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	tests := []struct {
+		name   string
+		action config.Action
+	}{
+		{
+			name:   "empty layer",
+			action: config.Action{Kind: config.LayerToggleAction},
+		},
+		{
+			name:   "missing layer",
+			action: config.Action{Kind: config.LayerToggleAction, Layer: "missing"},
+		},
+		{
+			name: "missing layer in multi-action",
+			action: config.Action{
+				Kind: config.MultiAction,
+				Actions: []config.Action{
+					{Kind: config.SendKeysAction, Keys: []keys.Key{b}},
+					{Kind: config.LayerToggleAction, Layer: "missing"},
+				},
+			},
+		},
+	}
+	assertPassthrough := func(t *testing.T, action config.Action) {
+		t.Helper()
+		cfg := config.Config{
+			DefaultLayer: "base",
+			Global: config.Layer{
+				Remaps:  config.Bindings{one: {Kind: config.ActionReference, ActionName: "tg"}},
+				Actions: config.Actions{"tg": action},
+			},
+			Layers: map[string]config.Layer{
+				"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}}},
+			},
+		}
+		out := new(recordingOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil { // 1
+				t.Fatalf("Handle(1) = (%t, %v), want passthrough", handled, err)
+			}
+		}
+		if len(out.events) != 0 {
+			t.Errorf("events = %v, want none", out.events)
+		}
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			assertPassthrough(t, test.action)
+		})
+	}
+}
+
+func TestMultiActionAbortsLayerToggle(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = ["b"]
+[other]
+def = ["c"]
+[global.actions]
+toggle-and-emit = [{ layer-toggle = "other" }, { send-keys = "d" }]
+[global.remaps]
+1 = "@toggle-and-emit"
+`)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	failure := errors.New("send failed")
+	for _, test := range []struct {
+		name string
+		err  error
+	}{
+		{name: "send fails", err: failure},
+		{name: "reload removes target"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := new(reloadOnResolveOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			wantSends := 0
+			if test.err != nil {
+				out.err, out.failAt = test.err, 1
+				wantSends = 1
+			} else {
+				out.reload = func() {
+					k.ReplaceConfig(config.Config{DefaultLayer: "base", Layers: map[string]config.Layer{"base": cfg.Layers["base"]}})
+				}
+			}
+
+			if got, err := k.Handle(inputEvent(one, false)); got != keyboard.PassThrough || !errors.Is(err, test.err) { // 1 down
+				t.Fatalf("Handle(1 down) = (%t, %v), want passthrough with %v", got, err, test.err)
+			}
+			// While 1 is not active, pressing A still uses "base" (a -> b).
+			out.err, out.failAt = nil, 0
+			if got, err := k.Handle(inputEvent(a, false)); got != keyboard.Consume || err != nil { // A down
+				t.Fatalf("Handle(A down) = (%t, %v), want consume", got, err)
+			}
+			if got, err := k.Handle(inputEvent(a, true)); got != keyboard.Consume || err != nil { // A up
+				t.Fatalf("Handle(A up) = (%t, %v), want consume", got, err)
+			}
+			if got, err := k.Handle(inputEvent(one, true)); got != keyboard.PassThrough || err != nil { // 1 up
+				t.Fatalf("Handle(1 up) = (%t, %v), want passthrough", got, err)
+			}
+			if want := (keyboard.Event{Code: keyboard.Code{Key: b}}); len(out.events) <= wantSends || out.events[wantSends] != want {
+				t.Errorf("events = %v, want %v at index %d", out.events, want, wantSends)
+			}
+		})
+	}
+}
