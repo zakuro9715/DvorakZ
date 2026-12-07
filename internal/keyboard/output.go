@@ -3,6 +3,8 @@ package keyboard
 import (
 	"errors"
 	"slices"
+
+	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
 type suppressedKey struct {
@@ -338,6 +340,13 @@ func (k *SimulatedKeyboard) retryReleases(trigger Code) error {
 }
 
 func (k *SimulatedKeyboard) repeatHeld(key heldKey) error {
+	if key.override && !k.emitted[key.code] && keys.ModifierForKey(key.code.Key) != 0 {
+		if err := k.output.Send(Event{key.code, Press}); err != nil {
+			return err
+		}
+		k.emitted[key.code] = true
+		return nil
+	}
 	if !k.emitted[key.code] && (key.override || k.suppressed[key.code] > 0) {
 		return nil
 	}

@@ -479,11 +479,7 @@ func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, s *snapshot, actio
 	if !ok {
 		return fallback
 	}
-	if len(suppress) > 0 {
-		suppress = slices.DeleteFunc(suppress, func(code Code) bool {
-			return slices.Contains(codes, code)
-		})
-	}
+	suppress = excludeDestinations(suppress, codes)
 	if len(codes) == 1 && codes[0] == input.Code && len(suppress) == 0 {
 		return fallback
 	}
@@ -555,9 +551,7 @@ func (k *SimulatedKeyboard) prepareRemapPress(
 		if !ok {
 			return fallback
 		}
-		suppress = slices.DeleteFunc(suppress, func(suppressed Code) bool {
-			return suppressed == code
-		})
+		suppress = excludeDestinations(suppress, []Code{code})
 		if code == input.Code && len(suppress) == 0 {
 			return fallback
 		}
@@ -573,7 +567,7 @@ func (k *SimulatedKeyboard) prepareRemapPress(
 	if !ok {
 		return fallback
 	}
-	return &keyPress{mapped: true, destinations: codes, suppress: suppress}
+	return &keyPress{mapped: true, destinations: codes, suppress: excludeDestinations(suppress, codes)}
 }
 
 func (k *SimulatedKeyboard) prepareCompoundPress(input InputKey, current keys.Key, s *snapshot, steps []actionStep) *keyPress {
@@ -644,4 +638,10 @@ func (k *SimulatedKeyboard) prepareActionSteps(s *snapshot, action config.Action
 	default:
 		return nil, false
 	}
+}
+
+func excludeDestinations(suppress, destinations []Code) []Code {
+	return slices.DeleteFunc(suppress, func(code Code) bool {
+		return slices.Contains(destinations, code)
+	})
 }

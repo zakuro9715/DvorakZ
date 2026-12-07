@@ -566,10 +566,8 @@ combo = ["ctrl", { layer-toggle = "second" }]
 	if k.IsPressed(next.Code) {
 		next.Kind = keyboard.Repeat
 	}
-	stale := next
-	stale.Kind = keyboard.Repeat
-	if handled, err := k.Handle(stale); handled != keyboard.Consume || err != nil {
-		t.Fatalf("stale repeat = (%t, %v), want Consume and nil", handled, err)
+	if k.IsOutputHeld(ctrlCode) {
+		t.Fatal("unrelated input should have retried the Ctrl release")
 	}
 	if handled, err := k.Handle(next); handled != keyboard.Consume || err != nil {
 		t.Fatalf("fresh press = (%t, %v)", handled, err)
@@ -588,9 +586,9 @@ combo = ["ctrl", { layer-toggle = "second" }]
 	want := []keyboard.Event{
 		{Code: ctrlCode},
 		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
 		{Code: bCode},
 		{Code: bCode, Kind: keyboard.Release},
-		{Code: ctrlCode, Kind: keyboard.Release},
 		{Code: ctrlCode},
 		{Code: cCode},
 		{Code: cCode, Kind: keyboard.Release},
@@ -991,11 +989,11 @@ C-1 = "b"`)
 	if !k.IsOutputHeld(ctrlCode) {
 		t.Fatal("ctrl must remain held after release failure")
 	}
-	if handled, err := k.Handle(inputEvent(ctrl, false)); handled != keyboard.Consume || err != nil {
-		t.Fatalf("Handle(ctrl down) = (%t, %v), want Consume and nil", handled, err)
+	if handled, err := k.Handle(inputEvent(key(keys.Y), false)); handled != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(y down) = (%t, %v), want PassThrough and nil", handled, err)
 	}
-	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || err != nil {
-		t.Fatalf("Handle(ctrl up) = (%t, %v), want Consume and nil", handled, err)
+	if k.IsOutputHeld(ctrlCode) || out.events[len(out.events)-1] != (keyboard.Event{Code: ctrlCode, Kind: keyboard.Release}) {
+		t.Fatalf("expected Ctrl-up before forwarding Y, got %v", out.events)
 	}
 }
 
@@ -1717,5 +1715,35 @@ C-1 = "b"`)
 				t.Fatalf("events = %v, want %v and no remaining Ctrl hold", out.events, want)
 			}
 		})
+	}
+}
+
+func TestReleaseModifierRestoredAfterConfigReload(t *testing.T) {
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, ""), out, keyboard.Intercept)
+	ctrl, one, x := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X)
+	handle := func(key keys.Key, up bool, want keyboard.Disposition) {
+		t.Helper()
+		if handled, err := k.Handle(inputEvent(key, up)); handled != want || err != nil {
+			t.Fatalf("Handle(%v, up=%t) = (%t, %v), want %t", key, up, handled, err, want)
+		}
+	}
+	handle(ctrl, false, keyboard.PassThrough)
+	k.ReplaceConfig(parseConfig(t, `[global.remaps]
+C-1 = "b"`))
+	handle(one, false, keyboard.Consume)
+	handle(x, false, keyboard.PassThrough)
+	handle(x, true, keyboard.PassThrough)
+	handle(ctrl, true, keyboard.Consume)
+
+	ctrlCode := keyboard.Code{Key: ctrl}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) || k.IsOutputHeld(ctrlCode) {
+		t.Fatalf("events = %v, want %v and no remaining Ctrl hold", out.events, want)
 	}
 }

@@ -1,0 +1,18 @@
+[global.remaps]
+C-h = "@combo"
+C-j = "M-ctrl"
+C-1 = "b"
+a = "C-x"
+
+[global.actions]
+combo = ["ctrl x", "noop"]
+
+# Input:
+# ctrl:down h:down h:down h:up ctrl:up
+# ctrl:down j:down j:down j:up ctrl:up
+# ctrl:down 1:down a:down 1:down a:down a:up 1:up ctrl:up
+
+# Output:
+# ctrl:down x:down ctrl:down x:down x:up ctrl:up
+# ctrl:down alt:down alt:down ctrl:down alt:up ctrl:up
+# b:down ctrl:down x:down ctrl:up b:down ctrl:down x:down x:up ctrl:up b:up

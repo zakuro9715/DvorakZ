@@ -9,4 +9,4 @@ C-j = "b"
 
 # Output:
 # bspc:down ctrl:down x:down ctrl:up b bspc:up ctrl:down c x:up ctrl:up
-# bspc:down ctrl:down x:down ctrl:up b:down x:down x:up b:up bspc:up c
+# bspc:down ctrl:down x:down ctrl:up b:down ctrl:down x ctrl:up b:up bspc:up c

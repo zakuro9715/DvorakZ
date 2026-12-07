@@ -2,9 +2,11 @@ package keyboard
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
 type heldKey struct {
@@ -71,7 +73,7 @@ func (k *SimulatedKeyboard) IsOutputHeld(code Code) bool { return k.held[code] >
 func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	switch event.Kind {
 	case Press, Repeat, Tap:
-		if err := k.retryModifierTapReleases(); err != nil {
+		if err := k.retryModifierReleases(event.Code); err != nil {
 			if event.Kind == Press && k.pressed[event.Code] == nil {
 				k.pressed[event.Code] = &keyPress{trigger: event.Code, mapped: true}
 			}
@@ -99,6 +101,17 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	default:
 		return false, nil
 	}
+}
+
+func (k *SimulatedKeyboard) retryModifierReleases(current Code) error {
+	result := k.retryModifierTapReleases()
+	for trigger, p := range k.pressed {
+		if trigger != current && p.released && p.releaseFailed && len(p.held) > 0 && keys.ModifierForKey(p.held[len(p.held)-1].code.Key) != 0 {
+			_, err := k.release(trigger, false)
+			result = errors.Join(result, err)
+		}
+	}
+	return result
 }
 
 func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
@@ -154,11 +167,35 @@ func (k *SimulatedKeyboard) prepareRepeatModifiers(p *keyPress) error {
 		return nil
 	}
 	repeat := keyPress{suppress: p.suppress}
+	if p.action {
+		// Earlier action steps can still need suppression on the initial press.
+		repeat.suppress = slices.DeleteFunc(slices.Clone(p.suppress), func(code Code) bool {
+			return slices.ContainsFunc(p.held, func(key heldKey) bool { return key.code == code })
+		})
+	}
 	if err := k.suppressModifiers(&repeat); err != nil {
 		return err
 	}
 	k.releaseSuppressed(&repeat)
 	return nil
+}
+
+func (k *SimulatedKeyboard) flushDestinationModifiers(p *keyPress) error {
+	if !p.mapped {
+		return k.flushDeferred(p.suppress, true)
+	}
+	if len(p.destinations) != 1 || len(p.suppress) != 0 {
+		return k.flushDeferred(p.suppress, false)
+	}
+	var excluded []Code
+	for _, held := range k.pressed {
+		if held.action && !stepsEmitKeys(held.steps) {
+			for _, entry := range held.suppressed {
+				excluded = append(excluded, entry.code)
+			}
+		}
+	}
+	return k.flushDeferred(excluded, true)
 }
 
 func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
@@ -181,7 +218,7 @@ func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
 	if err := k.suppressModifiers(p); err != nil {
 		return Disposition(k.mode == Forward), err
 	}
-	if err := k.flushDeferred(p.suppress, !p.mapped); err != nil {
+	if err := k.flushDestinationModifiers(p); err != nil {
 		return Disposition(k.mode == Forward), errors.Join(err, k.rollbackSuppressed(p))
 	}
 	if err := k.acquireDestinations(p, true, len(p.destinations) > 1); err != nil {
@@ -278,7 +315,7 @@ func (k *SimulatedKeyboard) pressDestinations(p *keyPress, recovery bool) (bool,
 	if err := k.suppressModifiers(p); err != nil {
 		return (k.mode == Forward), err
 	}
-	if err := k.flushDeferred(p.suppress, !p.mapped); err != nil {
+	if err := k.flushDestinationModifiers(p); err != nil {
 		return (k.mode == Forward), errors.Join(err, k.rollbackSuppressed(p))
 	}
 	k.pressed[p.trigger] = p
@@ -355,7 +392,12 @@ func (k *SimulatedKeyboard) release(code Code, syncing bool) (bool, error) {
 		return true, nil
 	}
 	emit := p.mapped || (k.mode == Forward)
-	consumed := emit || (len(p.held) == 1 && (k.held[p.held[0].code] > 1 || k.suppressed[p.held[0].code] > 0))
+	consumed := emit
+	if len(p.held) == 1 {
+		dst := p.held[0].code
+		consumed = emit || k.held[dst] > 1 || k.suppressed[dst] > 0 || k.deferred[dst] || k.overrideHeld[dst] > 0
+		emit = emit || (consumed && k.emitted[dst])
+	}
 	if err := k.releaseHeld(p, emit); err != nil {
 		return consumed, err
 	}
