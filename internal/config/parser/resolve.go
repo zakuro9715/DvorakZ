@@ -26,7 +26,6 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 			loaded.Global = p.parseLayer(table, "global", source, definedLayers, nil)
 		}
 	}
-	globalMappings := len(loaded.Global.Definition) + len(loaded.Global.Remaps)
 
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		if isReservedSection(name) {
@@ -39,18 +38,6 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	}
 
 	loaded.DefaultLayer = p.defaultLayer(raw["meta"], loaded.Layers)
-	layer := loaded.Layers[loaded.DefaultLayer]
-	if len(p.issues) == 0 && globalMappings+len(layer.Definition)+len(layer.Remaps) == 0 {
-		var defaultPath string
-		if len(loaded.Layers) != 0 {
-			defaultPath = joinPath("", loaded.DefaultLayer)
-		}
-		if table, ok := raw[loaded.DefaultLayer].(map[string]any); ok && table["def"] != nil {
-			p.reportValuef(defaultPath+".def", "config must define at least one mapping")
-		} else {
-			p.reportf(defaultPath, "config must define at least one mapping")
-		}
-	}
 	return loaded
 }
 

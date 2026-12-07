@@ -1,9 +1,0 @@
-include = "child.toml"
-
-[meta]
-default = "base"
-
-# Output:
-# [includes/implicit-table/child.toml:1, 1]: config must define at least one mapping
-#    1 | base.actions.noop = "noop"
-#      | ^^^^

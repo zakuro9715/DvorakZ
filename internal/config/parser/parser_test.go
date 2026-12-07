@@ -481,11 +481,6 @@ func TestParseRejectsInvalidStaticLayer(t *testing.T) {
 		want string
 	}{
 		{
-			name: "missing mappings with only source",
-			data: "[src]\ndef = ['a']\n",
-			want: "config must define at least one mapping",
-		},
-		{
 			name: "multiple layers without meta",
 			data: "[base]\n[other]\n",
 			want: "[meta].default is required when multiple layers are defined",
@@ -504,6 +499,11 @@ func TestParseRejectsInvalidStaticLayer(t *testing.T) {
 			name: "ampersand does not select a different default layer",
 			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n",
 			want: `undefined layer "&base"`,
+		},
+		{
+			name: "non-string default layer name",
+			data: "[meta]\ndefault = 1\n[base]\n",
+			want: "[meta].default must be a non-empty string layer name",
 		},
 		{
 			name: "empty default layer name",
@@ -1177,18 +1177,34 @@ func TestParseRejectsDefinitionWithoutSource(t *testing.T) {
 	}
 }
 
-func TestParseRejectsOmittedDefinitionWithoutMappings(t *testing.T) {
-	_, err := Parse([]byte("[base]\n"))
-	issues, ok := validationIssues(err)
-	if !ok || len(issues) != 1 {
-		t.Fatalf("Parse() error = %v, want single validation error", err)
+func TestParseAllowsConfigWithoutMappings(t *testing.T) {
+	tests := []struct {
+		name         string
+		data         string
+		defaultLayer string
+	}{
+		{name: "empty config"},
+		{name: "source only", data: "[src]\ndef = ['a']\n"},
+		{name: "empty layer", data: "[base]\n", defaultLayer: "base"},
+		{name: "placeholder definition", data: "[src]\ndef = 'a'\n[base]\ndef = '_'\n", defaultLayer: "base"},
 	}
-	got := issues[0]
-	if got.Error() != "config must define at least one mapping" {
-		t.Errorf("error = %q, want empty-mapping error", got.Error())
-	}
-	if got.Field() != "base" || got.Location().Line != 1 || got.Location().Column != 2 {
-		t.Errorf("location = field %q at %#v, want field %q at 1:2", got.Field(), got.Location(), "base")
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			loaded, err := Parse([]byte(test.data))
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			if loaded.DefaultLayer != test.defaultLayer {
+				t.Errorf("default layer = %q, want %q", loaded.DefaultLayer, test.defaultLayer)
+			}
+			layer, exists := loaded.Layers[test.defaultLayer]
+			if test.defaultLayer != "" && !exists {
+				t.Fatalf("missing layer %q", test.defaultLayer)
+			}
+			if len(layer.Definition) != 0 || len(layer.Remaps) != 0 {
+				t.Errorf("layer = %#v, want no mappings", layer)
+			}
+		})
 	}
 }
 
@@ -1898,15 +1914,4 @@ func TestParseInfersDefaultLayer(t *testing.T) {
 		t.Errorf("default layer = %q, want base", loaded.DefaultLayer)
 	}
 	assertDestination(t, loaded.Layers["base"].Remaps, "a", "b")
-}
-
-func TestParseRejectsDefaultDefinitionWithoutMappings(t *testing.T) {
-	_, err := Parse([]byte("[src]\ndef = 'a'\n[base]\ndef = '_'\n"))
-	issues, ok := validationIssues(err)
-	if !ok || len(issues) != 1 {
-		t.Fatalf("Parse() error = %v, want one validation error", err)
-	}
-	if got := issues[0]; got.Field() != "base.def" || got.Error() != "config must define at least one mapping" {
-		t.Errorf("diagnostic = %q at %q, want missing mappings at base.def", got.Error(), got.Field())
-	}
 }

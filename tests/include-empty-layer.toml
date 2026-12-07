@@ -1,0 +1,7 @@
+include = "includes/implicit-empty-layer.toml"
+
+# Input:
+# a b c
+
+# Output:
+# a b c

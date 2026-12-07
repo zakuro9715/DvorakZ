@@ -1,5 +1,0 @@
-[base]
-# Output:
-# [omitted-def-without-mappings.toml:1, 2]: config must define at least one mapping
-#    1 | [base]
-#      |  ^^^^

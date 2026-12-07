@@ -1,0 +1,10 @@
+[src]
+def = 'a b'
+[base]
+def = '_ _'
+
+# Input:
+# a b c
+
+# Output:
+# a b c
