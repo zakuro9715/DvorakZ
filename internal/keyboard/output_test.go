@@ -1896,29 +1896,42 @@ emit = { send-keys = "ctrl" }`)
 	}
 }
 
-func TestPhysicalControlPassesThroughUntilChordSuppressesIt(t *testing.T) {
-	out := new(recordingOutput)
+func TestPhysicalModifierPassesThroughUntilChordSuppressesIt(t *testing.T) {
 	cfg := parseConfig(t, `[global.remaps]
-C-1 = "b"`)
-	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
-	ctrl, one := key(keys.LeftCtrl), key(keys.Digit1)
-	event := inputEvent(ctrl, false)
-	event.ImmediateModifier = true
-	if handled, err := k.Handle(event); handled != keyboard.PassThrough || err != nil || len(out.events) != 0 {
-		t.Fatalf("Ctrl down = (%t, %v), output = %v, want native Ctrl down", handled, err, out.events)
-	}
-	for _, event := range []keyboard.InputEvent{inputEvent(one, false), inputEvent(one, true), inputEvent(ctrl, true)} {
-		if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
-			t.Fatalf("Handle(%v) = (%t, %v), want Consume and nil", event, handled, err)
-		}
-	}
-	want := []keyboard.Event{
-		{Code: keyboard.Code{Key: ctrl}, Kind: keyboard.Release},
-		{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Press},
-		{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Release},
-	}
-	if !slices.Equal(out.events, want) {
-		t.Fatalf("events = %v, want %v", out.events, want)
+C-1 = "b"
+S-h = "bspc"`)
+	for _, tc := range []struct {
+		name                      string
+		modifier, trigger, output uint16
+	}{
+		{"Ctrl", keys.LeftCtrl, keys.Digit1, keys.B},
+		{"left Shift", keys.LeftShift, keys.H, keys.Backspace},
+		{"right Shift", keys.RightShift, keys.H, keys.Backspace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			modifier, trigger := key(tc.modifier), key(tc.trigger)
+			event := inputEvent(modifier, false)
+			event.ImmediateModifier = true
+			if handled, err := k.Handle(event); handled != keyboard.PassThrough || err != nil || len(out.events) != 0 {
+				t.Fatalf("modifier down = (%t, %v), output = %v, want native modifier down", handled, err, out.events)
+			}
+			for _, event := range []keyboard.InputEvent{inputEvent(trigger, false), inputEvent(trigger, true), inputEvent(modifier, true)} {
+				if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
+					t.Fatalf("Handle(%v) = (%t, %v), want Consume and nil", event, handled, err)
+				}
+			}
+			output := keyboard.Code{Key: key(tc.output)}
+			want := []keyboard.Event{
+				{Code: keyboard.Code{Key: modifier}, Kind: keyboard.Release},
+				{Code: output, Kind: keyboard.Press},
+				{Code: output, Kind: keyboard.Release},
+			}
+			if !slices.Equal(out.events, want) {
+				t.Fatalf("events = %v, want %v", out.events, want)
+			}
+		})
 	}
 }
 

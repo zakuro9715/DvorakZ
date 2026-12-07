@@ -138,10 +138,18 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 
 	arrow := keys.Key{ScanCode: keys.ArrowRight, Extended: true}
-	cfg := config.Config{Global: config.Layer{Remaps: config.Bindings{
-		{Key: arrow}:                  {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.B}}},
+	cfg := config.Config{DefaultLayer: "base", Global: config.Layer{Remaps: config.Bindings{
+		{Key: arrow}:                      {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.B}}},
 		{Key: keys.Key{ScanCode: keys.C}}: {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.D}}},
 	}}}
+	cfg.Layers = map[string]config.Layer{
+		"base": {},
+		"inactive": {Remaps: config.Bindings{
+			{Key: keys.Key{ScanCode: keys.H}, Modifiers: keys.ModAnyShift}: {
+				Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.B}},
+			},
+		}},
+	}
 	events := stubHookEvents(t)
 	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
 		reads++
@@ -229,6 +237,10 @@ func driveHookEvents(t *testing.T, callback uintptr, events *hookEvents) {
 		{0xffffffff, wmKeyDown, keyboardHook{}, forwardResult},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.C, ExtraInfo: injectionMarker}, forwardResult},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.A}, forwardResult},
+		{0, wmKeyDown, keyboardHook{ScanCode: keys.LeftShift}, forwardResult},
+		{0, wmKeyUp, keyboardHook{ScanCode: keys.LeftShift, Flags: 0x80}, forwardResult},
+		{0, wmKeyDown, keyboardHook{ScanCode: keys.RightShift}, forwardResult},
+		{0, wmKeyUp, keyboardHook{ScanCode: keys.RightShift, Flags: 0x80}, forwardResult},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.ArrowRight, Flags: 0x01}, 1},
 		{0, wmKeyUp, keyboardHook{ScanCode: keys.ArrowRight, Flags: 0x81}, 1},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.C}, forwardResult},
@@ -243,8 +255,8 @@ func driveHookEvents(t *testing.T, callback uintptr, events *hookEvents) {
 
 func checkHookEvents(t *testing.T, events *hookEvents, log string) {
 	t.Helper()
-	if events.sends != 3 || events.forwards != 4 {
-		t.Errorf("got %d sends and %d forwards, want 3 and 4", events.sends, events.forwards)
+	if events.sends != 3 || events.forwards != 8 {
+		t.Errorf("got %d sends and %d forwards, want 3 and 8", events.sends, events.forwards)
 	}
 	for _, line := range []string{"keyboard hook installed", "remap sc=0x4D (down)", "remap sc=0x4D (up)", "SendInput failed", "keyboard hook stopped"} {
 		if !strings.Contains(log, line) {
