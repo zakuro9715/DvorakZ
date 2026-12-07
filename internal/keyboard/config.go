@@ -541,7 +541,13 @@ func (k *SimulatedKeyboard) prepareRemapPress(
 ) *keyPress {
 	if resolved.destMods == 0 {
 		code, ok := k.output.Resolve(resolved.key)
-		if !ok || (code == input.Code && len(suppress) == 0) {
+		if !ok {
+			return fallback
+		}
+		suppress = slices.DeleteFunc(suppress, func(suppressed Code) bool {
+			return suppressed == code
+		})
+		if code == input.Code && len(suppress) == 0 {
 			return fallback
 		}
 		return &keyPress{

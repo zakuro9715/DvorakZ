@@ -1,0 +1,10 @@
+[global.remaps]
+C-h = "ctrl"
+
+# Input:
+# C-h
+# ctrl:down h:down ctrl:up a h:up
+
+# Output:
+# ctrl
+# ctrl:down a ctrl:up

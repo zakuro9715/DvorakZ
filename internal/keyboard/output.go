@@ -87,22 +87,25 @@ func (k *SimulatedKeyboard) acquireKey(code Code, emit, allowOverride bool) (hel
 }
 
 func (k *SimulatedKeyboard) releaseKey(h heldKey, emit bool) error {
-	if h.override {
-		if k.overrideHeld[h.code] > 1 {
-			k.overrideHeld[h.code]--
-			return nil
-		}
-		delete(k.overrideHeld, h.code)
-		if emit {
-			if err := k.output.Send(Event{h.code, Release}); err != nil {
-				k.overrideHeld[h.code] = 1
-				return err
-			}
-		}
-		delete(k.emitted, h.code)
+	if !h.override {
+		return k.releaseOutput(h.code, emit)
+	}
+	if k.overrideHeld[h.code] > 1 {
+		k.overrideHeld[h.code]--
 		return nil
 	}
-	return k.releaseOutput(h.code, emit)
+	delete(k.overrideHeld, h.code)
+	if k.held[h.code] > 0 && k.suppressed[h.code] == 0 && !k.deferred[h.code] {
+		return nil
+	}
+	if emit {
+		if err := k.output.Send(Event{h.code, Release}); err != nil {
+			k.overrideHeld[h.code] = 1
+			return err
+		}
+	}
+	delete(k.emitted, h.code)
+	return nil
 }
 
 func (k *SimulatedKeyboard) markDeferred(code Code) {
