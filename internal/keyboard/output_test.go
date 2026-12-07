@@ -642,3 +642,69 @@ combo = ["ctrl", { layer-toggle = "second" }]
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestFreshPressWaitsForPendingSequenceAndHeldOutput(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = "b"
+[base]
+def = "c"
+[overlay]
+def = "d"
+[global.remaps]
+x = "@combo"
+[global.actions]
+combo = ["ctrl", { send-keys = "a" }, { layer-toggle = "overlay" }]
+`)
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{
+		6: failure, 7: failure, // Sequence key-up and its immediate retry.
+		8: failure, 9: failure, // Physical key-up retries the sequence and held output.
+		10: failure, // The first fresh press still cannot release the sequence.
+	}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	x := key(keys.X)
+	press, release := inputEvent(x, false), inputEvent(x, true)
+	repeat := press
+	repeat.Kind = keyboard.Repeat
+	handle := func(event keyboard.InputEvent, want error) {
+		t.Helper()
+		if handled, err := k.Handle(event); handled != keyboard.Consume || !errors.Is(err, want) {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume with %v", event, handled, err, want)
+		}
+	}
+	handle(press, nil)
+	handle(repeat, failure)
+	handle(release, failure)
+	if k.IsPressed(press.Code) {
+		t.Fatal("the Windows hook would classify the next key-down as Repeat")
+	}
+
+	handle(press, failure)
+	a, ctrl := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.LeftCtrl)}
+	if !k.IsOutputHeld(a) || !k.IsOutputHeld(ctrl) {
+		t.Fatal("failed cleanup should retain both outputs for retry")
+	}
+	handle(press, nil)
+	want := []keyboard.Event{
+		{Code: a, Kind: keyboard.Release},
+		{Code: a, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Press},
+		{Code: a, Kind: keyboard.Press},
+		{Code: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[9:], want) {
+		t.Fatalf("events from fresh presses = %v, want %v", out.events[9:], want)
+	}
+
+	b := key(keys.B)
+	handle(inputEvent(b, false), nil)
+	if got := out.events[len(out.events)-1]; got != (keyboard.Event{Code: keyboard.Code{Key: key(keys.D)}, Kind: keyboard.Press}) {
+		t.Errorf("fresh binding did not activate the overlay: %v", got)
+	}
+	handle(inputEvent(b, true), nil)
+	handle(release, nil)
+}

@@ -143,7 +143,11 @@ func (k *SimulatedKeyboard) finishActionTap(code Code, p *keyPress, err error) (
 }
 
 func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
-	if previous := k.pressed[input.Code]; previous != nil {
+	previous := k.pressed[input.Code]
+	if err := k.retryReleases(input.Code); err != nil {
+		return k.mode == Forward || (previous != nil && !previous.passthrough), err
+	}
+	if previous != nil {
 		if !previous.releaseFailed {
 			return !previous.passthrough, nil
 		}
