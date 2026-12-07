@@ -1575,3 +1575,108 @@ S-3 = "c"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestMultiStageDestModsWithActions(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "main"
+
+[global.actions]
+pair = "x y"
+shift-x = "shift x"
+ctrl-x = "ctrl x"
+seq = { send-keys = "z" }
+no = "noop"
+
+[global.remaps]
+1 = "S-a"
+2 = "S-b"
+3 = "C-c"
+4 = "S-d"
+C-5 = "@ctrl-x"
+
+[main.remaps]
+a = "@pair"
+b = "@shift-x"
+c = "@seq"
+d = "@no"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl := key(keys.LeftCtrl)
+	one, two, three, four, five := key(keys.Digit1), key(keys.Digit2), key(keys.Digit3), key(keys.Digit4), key(keys.Digit5)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	shiftCode := keyboard.Code{Key: key(keys.LeftShift)}
+	xCode, yCode, zCode := keyboard.Code{Key: key(keys.X)}, keyboard.Code{Key: key(keys.Y)}, keyboard.Code{Key: key(keys.Z)}
+
+	for _, sc := range []keys.Key{one, two, three, four} {
+		for _, up := range []bool{false, true} {
+			if handled, err := k.Handle(inputEvent(sc, up)); handled != keyboard.Consume || err != nil {
+				t.Fatalf("Handle(%v, up=%t) = (%t, %v)", sc, up, handled, err)
+			}
+		}
+	}
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(five, up)); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(5, up=%t) = (%t, %v)", up, handled, err)
+		}
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []keyboard.Event{
+		// 1 -> S-a -> @pair ("x y"): shift held around x y
+		{Code: shiftCode},
+		{Code: xCode},
+		{Code: yCode},
+		{Code: yCode, Kind: keyboard.Release},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: shiftCode, Kind: keyboard.Release},
+		// 2 -> S-b -> @shift-x ("shift x"): deduplicated shift
+		{Code: shiftCode},
+		{Code: xCode},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: shiftCode, Kind: keyboard.Release},
+		// 3 -> C-c -> @seq ({ send-keys = "z" }): stepHoldKeys prepends ctrl
+		{Code: ctrlCode},
+		{Code: zCode},
+		{Code: zCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		// 4 -> S-d -> @no: no events emitted
+		// C-5 -> @ctrl-x ("ctrl x"): ctrl preserved without suppress/release flicker
+		{Code: ctrlCode},
+		{Code: xCode},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+
+	t.Run("unavailable destMods on action passes through", func(t *testing.T) {
+		badCfg := parseConfig(t, `
+[meta]
+default = "main"
+[global.actions]
+seq = { send-keys = "z" }
+[global.remaps]
+1 = "S-a"
+[main.remaps]
+a = "@seq"
+`)
+		badOut := &restrictedOutput{unavailable: key(keys.LeftShift)}
+		bk := keyboard.NewSimulatedKeyboard(badCfg, badOut, keyboard.Intercept)
+		for _, up := range []bool{false, true} {
+			if handled, err := bk.Handle(inputEvent(one, up)); handled != keyboard.PassThrough || err != nil {
+				t.Fatalf("Handle(1, up=%t) = (%t, %v), want PassThrough", up, handled, err)
+			}
+		}
+		if len(badOut.events) != 0 {
+			t.Errorf("events = %v, want none", badOut.events)
+		}
+	})
+}

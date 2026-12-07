@@ -1966,3 +1966,70 @@ C-S-a = "C-c"
 		t.Errorf("remaps[C-S-a] = %#v, want LeftCtrl+c", got)
 	}
 }
+
+func TestParseRejectsInvalidModifierRemaps(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "escaped unsupported remap source",
+			body: `"{bogus}" = "a"`,
+			want: `unsupported remap source key "bogus"`,
+		},
+		{
+			name: "missing key in remap source",
+			body: `"C-" = "a"`,
+			want: `invalid remap source key "C-": missing key after modifier`,
+		},
+		{
+			name: "duplicate modifier in remap source",
+			body: `"C-C-1" = "a"`,
+			want: `invalid remap source key "C-C-1": duplicate modifier`,
+		},
+		{
+			name: "unsupported remap destination chord",
+			body: `a = "C-bogus"`,
+			want: `unsupported remap destination key "C-bogus"`,
+		},
+		{
+			name: "missing key in remap destination",
+			body: `a = "C-"`,
+			want: `invalid remap destination key "C-": missing key after modifier`,
+		},
+		{
+			name: "duplicate modifier in remap destination",
+			body: `b = "C-C-x"`,
+			want: `invalid remap destination key "C-C-x": duplicate modifier`,
+		},
+		{
+			name: "escaped unsupported remap destination",
+			body: `a = "{C-1}"`,
+			want: `unsupported remap destination key "C-1"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte("[global.remaps]\n" + tc.body + "\n"))
+			if err == nil || !hasErrorMessage(err, tc.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseModifierRemapArrayTableOverride(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[[global.remaps]]
+C-1 = "a"
+x = "{-}"
+[[global.remaps]]
+"ctrl+1" = "b"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	assertDestination(t, loaded.Global.Remaps, "C-1", "b")
+	assertDestination(t, loaded.Global.Remaps, "x", "-")
+}

@@ -105,6 +105,7 @@ func TestParseChordErrors(t *testing.T) {
 		{expr: "", wantErr: ErrUnsupportedKey},
 		{expr: "unknown", wantErr: ErrUnsupportedKey},
 		{expr: "foo+a", wantErr: ErrUnsupportedKey},
+		{expr: "enter-a", wantErr: ErrUnsupportedKey},
 		{expr: "C-unknown", wantErr: ErrUnsupportedKey},
 		{expr: "-a", wantErr: ErrUnsupportedKey},
 		{expr: "+a", wantErr: ErrUnsupportedKey},
@@ -138,6 +139,9 @@ func TestModifiersHelpers(t *testing.T) {
 	}
 	if mod, idx := ModifierBitIndex(Key{ScanCode: RightAlt, Extended: true}); mod != ModRightAlt || idx != 5 {
 		t.Errorf("ModifierBitIndex(RightAlt) = (%v, %d), want (ModRightAlt, 5)", mod, idx)
+	}
+	if got := anyModifier(0); got != 0 {
+		t.Errorf("anyModifier(0) = %v, want 0", got)
 	}
 	if got := ModifierKeyAt(0); got != (Key{ScanCode: LeftCtrl}) {
 		t.Errorf("ModifierKeyAt(0) = %#v, want LeftCtrl", got)
