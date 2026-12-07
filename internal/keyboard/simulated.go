@@ -350,7 +350,7 @@ func (k *SimulatedKeyboard) releaseDeferredModifier(trigger Code, p *keyPress, s
 	if k.deferred[code] {
 		return true, k.releaseUnflushedModifier(trigger, code, syncing)
 	}
-	if k.suppressed[code] == 0 {
+	if k.suppressed[code] == 0 && k.overrideHeld[code] == 0 {
 		if err := k.output.Send(Event{code, Release}); err != nil {
 			k.held[code] = 1
 			p.releaseFailed = true

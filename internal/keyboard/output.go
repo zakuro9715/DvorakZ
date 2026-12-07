@@ -64,7 +64,7 @@ func (k *SimulatedKeyboard) releaseOutput(code Code, emit bool) error {
 		if k.overrideHeld[code] == 0 || k.emitted[code] {
 			k.clearDeferred(code)
 		}
-	} else if emit && k.suppressed[code] == 0 {
+	} else if emit && k.suppressed[code] == 0 && k.overrideHeld[code] == 0 {
 		if err := k.output.Send(Event{code, Release}); err != nil {
 			k.held[code] = 1
 			return err
