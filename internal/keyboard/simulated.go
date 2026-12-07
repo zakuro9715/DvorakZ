@@ -91,7 +91,7 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		cleanupErr := k.retryReleases(event.Code)
 		handled, err := k.release(event.Code, false)
 		if err == nil {
-			err = k.restoreImmediateModifiers()
+			_, err = k.restoreImmediateModifiers()
 		}
 		return Disposition(handled), errors.Join(cleanupErr, err)
 	case Repeat:
@@ -105,7 +105,7 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		}
 		handled, err := k.tap(event.InputKey)
 		if err == nil {
-			err = k.restoreImmediateModifiers()
+			_, err = k.restoreImmediateModifiers()
 		}
 		return handled || Disposition(blocksInput(k.pendingReleases[event.Code])), err
 	default:
@@ -119,7 +119,7 @@ func (k *SimulatedKeyboard) consumeFailedPress(code Code) {
 	}
 }
 
-// PreparePointerInput retries stale modifier releases before a pointer gesture.
+// PreparePointerInput retries pending modifier transitions before a pointer gesture.
 // The backend should consume the current gesture if cleanup was attempted.
 func (k *SimulatedKeyboard) PreparePointerInput() (bool, error) {
 	return k.retryModifierReleases(nil)
@@ -136,8 +136,9 @@ func (k *SimulatedKeyboard) retryModifierReleases(current *Code) (bool, error) {
 			result = errors.Join(result, err)
 		}
 	}
-	if attempted && result == nil {
-		result = k.restoreImmediateModifiers()
+	if result == nil {
+		restored, err := k.restoreImmediateModifiers()
+		return attempted || restored, err
 	}
 	return attempted, result
 }
@@ -147,7 +148,8 @@ func (k *SimulatedKeyboard) finishFailedRelease(code Code) error {
 		if _, err := k.release(code, false); err != nil {
 			return err
 		}
-		return k.restoreImmediateModifiers()
+		_, err := k.restoreImmediateModifiers()
+		return err
 	}
 	return nil
 }

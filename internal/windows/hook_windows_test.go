@@ -296,3 +296,23 @@ func TestPointerRecoveryConsumesOnlyAffectedGestures(t *testing.T) {
 		t.Errorf("attempts = %d, want 3", retries)
 	}
 }
+
+func TestPointerRecoveryPreservesForwardedButtonRelease(t *testing.T) {
+	var pointer pointerRecovery
+	pending := false
+	recoverModifiers := func() bool { return pending }
+	if pointer.consume(wmLeftButtonDown, 0, recoverModifiers) {
+		t.Fatal("initial button down must pass through")
+	}
+	pending = true
+	if !pointer.consume(wmLeftButtonDown, 0, recoverModifiers) {
+		t.Fatal("repeated button down must be consumed during cleanup")
+	}
+	if pointer.consume(wmLeftButtonUp, 0, recoverModifiers) {
+		t.Fatal("button up must reach the application that received the initial down")
+	}
+	if !pointer.consume(wmLeftButtonDown, 0, recoverModifiers) ||
+		!pointer.consume(wmLeftButtonUp, 0, recoverModifiers) {
+		t.Fatal("both events of a subsequent blocked click must be consumed")
+	}
+}

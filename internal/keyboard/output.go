@@ -140,12 +140,13 @@ func (k *SimulatedKeyboard) hasOutputOwner(code Code) bool {
 }
 
 func (k *SimulatedKeyboard) flushDeferred(exclude []Code, includeSuppressed bool) error {
-	return k.flushDeferredWhere(func(code Code) bool {
+	_, err := k.flushDeferredWhere(func(code Code) bool {
 		return (includeSuppressed || k.suppressed[code] == 0) && !slices.Contains(exclude, code)
 	})
+	return err
 }
 
-func (k *SimulatedKeyboard) restoreImmediateModifiers() error {
+func (k *SimulatedKeyboard) restoreImmediateModifiers() (bool, error) {
 	return k.flushDeferredWhere(func(code Code) bool {
 		p := k.pressed[code]
 		if k.suppressed[code] != 0 {
@@ -166,11 +167,12 @@ func (k *SimulatedKeyboard) restoreImmediateModifiers() error {
 	})
 }
 
-func (k *SimulatedKeyboard) flushDeferredWhere(eligible func(Code) bool) error {
+func (k *SimulatedKeyboard) flushDeferredWhere(eligible func(Code) bool) (bool, error) {
 	if len(k.deferredOrder) == 0 {
-		return nil
+		return false, nil
 	}
 	remaining := k.deferredOrder[:0]
+	var attempted bool
 	var result error
 	for _, code := range k.deferredOrder {
 		if result != nil || !k.deferred[code] || !k.hasOutputOwner(code) || !eligible(code) {
@@ -180,6 +182,7 @@ func (k *SimulatedKeyboard) flushDeferredWhere(eligible func(Code) bool) error {
 			continue
 		}
 		if !k.emitted[code] {
+			attempted = true
 			if err := k.output.Send(Event{code, Press}); err != nil {
 				result = err
 				remaining = append(remaining, code)
@@ -191,7 +194,7 @@ func (k *SimulatedKeyboard) flushDeferredWhere(eligible func(Code) bool) error {
 		delete(k.consumed, code)
 	}
 	k.deferredOrder = remaining
-	return result
+	return attempted, result
 }
 
 func (k *SimulatedKeyboard) suppressModifiers(p *keyPress) error {

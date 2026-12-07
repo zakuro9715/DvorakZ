@@ -2089,3 +2089,47 @@ a = "C-x"`)
 		t.Fatalf("events after failure = %v, want %v", out.events[3:], want)
 	}
 }
+
+func TestPointerRetriesFailedModifierRestoration(t *testing.T) {
+	failure := errors.New("send failed")
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "M-b"`)
+	for _, tc := range []struct {
+		name       string
+		failedCall map[int]error
+		release    bool
+	}{
+		{"after a successful release", map[int]error{6: failure}, false},
+		{"after retrying a release", map[int]error{4: failure, 7: failure}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := &rollbackOutput{failures: tc.failedCall}
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+			ctrl, one := key(keys.LeftCtrl), key(keys.Digit1)
+			down := inputEvent(ctrl, false)
+			down.ImmediateModifier = true
+			for _, event := range []keyboard.InputEvent{down, inputEvent(one, false)} {
+				if _, err := k.Handle(event); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := k.Handle(inputEvent(one, true)); !errors.Is(err, failure) {
+				t.Fatalf("release = %v, want %v", err, failure)
+			}
+			if tc.release {
+				if attempted, err := k.PreparePointerInput(); !attempted || !errors.Is(err, failure) {
+					t.Fatalf("first pointer cleanup = (%t, %v), want failed restoration", attempted, err)
+				}
+			}
+			if attempted, err := k.PreparePointerInput(); !attempted || err != nil {
+				t.Fatalf("pointer restore retry = (%t, %v), want successful restoration", attempted, err)
+			}
+			if want := (keyboard.Event{Code: keyboard.Code{Key: ctrl}, Kind: keyboard.Press}); out.events[len(out.events)-1] != want {
+				t.Fatalf("events = %v, want final Ctrl down", out.events)
+			}
+			if attempted, err := k.PreparePointerInput(); attempted || err != nil {
+				t.Fatalf("next pointer cleanup = (%t, %v), want no cleanup", attempted, err)
+			}
+		})
+	}
+}

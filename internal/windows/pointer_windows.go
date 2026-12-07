@@ -34,8 +34,16 @@ type mouseHook struct {
 	ExtraInfo uintptr
 }
 
+type buttonDelivery uint8
+
+const (
+	buttonIdle buttonDelivery = iota
+	buttonBlocked
+	buttonForwarded
+)
+
 type pointerRecovery struct {
-	blocked [5]bool
+	buttons [5]buttonDelivery
 }
 
 func (p *pointerRecovery) consume(message uintptr, data uint32, recoverModifiers func() bool) bool {
@@ -61,11 +69,17 @@ func (p *pointerRecovery) consume(message uintptr, data uint32, recoverModifiers
 
 func (p *pointerRecovery) button(index int, down bool, recoverModifiers func() bool) bool {
 	if down {
-		p.blocked[index] = recoverModifiers()
-		return p.blocked[index]
+		if !recoverModifiers() {
+			p.buttons[index] = buttonForwarded
+			return false
+		}
+		if p.buttons[index] != buttonForwarded {
+			p.buttons[index] = buttonBlocked
+		}
+		return true
 	}
-	blocked := p.blocked[index]
-	p.blocked[index] = false
+	blocked := p.buttons[index] == buttonBlocked
+	p.buttons[index] = buttonIdle
 	return blocked
 }
 
