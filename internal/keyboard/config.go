@@ -11,14 +11,42 @@ import (
 )
 
 type stage struct {
-	bindings config.Bindings
-	actions  config.ActionScope
+	bindings    config.Bindings
+	actions     config.ActionScope
+	hasModified bool
+}
+
+func newStage(bindings config.Bindings, actions config.ActionScope) stage {
+	cloned := maps.Clone(bindings)
+	hasModified := false
+	for chord := range cloned {
+		if chord.Modifiers != 0 {
+			hasModified = true
+			break
+		}
+	}
+	return stage{bindings: cloned, actions: actions, hasModified: hasModified}
 }
 
 type snapshot struct {
-	defaultLayer string
-	global       []stage
-	layers       map[string][]stage
+	defaultLayer  string
+	usedModifiers keys.Modifiers
+	global        []stage
+	layers        map[string][]stage
+}
+
+func stageUsedModifiers(stages []stage) keys.Modifiers {
+	var used keys.Modifiers
+	for _, s := range stages {
+		for chord := range s.bindings {
+			used |= chord.Modifiers.Expand()
+		}
+	}
+	return used
+}
+
+func (s *snapshot) usesModifierKey(key keys.Key) bool {
+	return s.usedModifiers&keys.ModifierForKey(key) != 0
 }
 
 func cloneAction(action config.Action) config.Action {
@@ -45,9 +73,10 @@ func cloneActions(actions config.Actions) config.Actions {
 func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	globalScope := config.ActionScope{Global: cloneActions(cfg.Global.Actions)}
 	globalStages := []stage{
-		{bindings: maps.Clone(cfg.Global.Definition), actions: globalScope},
-		{bindings: maps.Clone(cfg.Global.Remaps), actions: globalScope},
+		newStage(cfg.Global.Definition, globalScope),
+		newStage(cfg.Global.Remaps, globalScope),
 	}
+	used := stageUsedModifiers(globalStages)
 	s := snapshot{
 		defaultLayer: cfg.DefaultLayer,
 		global:       globalStages,
@@ -58,12 +87,15 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 			Local:  cloneActions(layer.Actions),
 			Global: globalScope.Global,
 		}
-		s.layers[name] = append(
+		stages := append(
 			slices.Clone(globalStages),
-			stage{bindings: maps.Clone(layer.Definition), actions: scope},
-			stage{bindings: maps.Clone(layer.Remaps), actions: scope},
+			newStage(layer.Definition, scope),
+			newStage(layer.Remaps, scope),
 		)
+		used |= stageUsedModifiers(stages[len(globalStages):])
+		s.layers[name] = stages
 	}
+	s.usedModifiers = used
 	k.mu.Lock()
 	k.config = &s
 	if k.activeLayer != "" {
@@ -114,9 +146,13 @@ type keyPress struct {
 	forward        []Code
 	forwardStarted bool
 	recovered      bool
+	deferrable     bool
+	deferred       bool
 	trigger        Code
 	destinations   []Code
-	held           []Code
+	held           []heldKey
+	suppress       []Code
+	suppressed     []suppressedKey
 	action         bool
 	mapped         bool
 	passthrough    bool
@@ -128,10 +164,12 @@ type keyPress struct {
 }
 
 type resolvedBinding struct {
-	key       keys.Key
-	matched   bool
-	action    config.Action
-	hasAction bool
+	key          keys.Key
+	destMods     keys.Modifiers
+	suppressMods keys.Modifiers
+	matched      bool
+	action       config.Action
+	hasAction    bool
 }
 
 func (k *SimulatedKeyboard) effectiveLayer() string {
@@ -166,33 +204,100 @@ func (k *SimulatedKeyboard) prioritizeToggle(trigger Code) {
 	}
 }
 
-func (k *SimulatedKeyboard) resolveBinding(key keys.Key) (*snapshot, resolvedBinding) {
+func (k *SimulatedKeyboard) heldModifiers() (keys.Modifiers, [8]Code) {
+	var mods keys.Modifiers
+	var codes [8]Code
+	for code, count := range k.held {
+		if count <= 0 {
+			continue
+		}
+		if bit, idx := keys.ModifierBitIndex(code.Key); idx >= 0 {
+			mods |= bit
+			codes[idx] = code
+		}
+	}
+	for trigger, p := range k.pressed {
+		if p.released || !p.action || len(p.held) > 0 {
+			continue
+		}
+		if bit, idx := keys.ModifierBitIndex(trigger.Key); idx >= 0 {
+			mods |= bit
+		}
+	}
+	return mods, codes
+}
+
+func lookupStageBinding(s stage, mods keys.Modifiers, key keys.Key) (config.Binding, bool, bool) {
+	if mods != 0 && s.hasModified {
+		var buf [16]keys.Modifiers
+		for _, candidate := range mods.AppendMatchCandidates(buf[:0]) {
+			if binding, ok := s.bindings[keys.Chord{Modifiers: candidate, Key: key}]; ok {
+				return binding, true, true
+			}
+		}
+	}
+	if binding, ok := s.bindings[keys.Chord{Key: key}]; ok {
+		return binding, false, true
+	}
+	return config.Binding{}, false, false
+}
+
+func (k *SimulatedKeyboard) resolveBinding(key keys.Key, initialHeld keys.Modifiers) (*snapshot, resolvedBinding) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	s := k.config
-	current := key
+	currentKey := key
+	currentMods := initialHeld
+	var destMods keys.Modifiers
 	matched := false
 	for _, stage := range s.stages(k.effectiveLayer()) {
-		binding, ok := stage.bindings[current]
+		binding, matchedMods, ok := lookupStageBinding(stage, currentMods, currentKey)
 		if !ok {
 			continue
 		}
+		matched = true
 		switch binding.Kind {
 		case config.RemapKey:
-			current = binding.Destination
-			matched = true
+			currentKey = binding.Destination.Key
+			if matchedMods {
+				currentMods = binding.Destination.Modifiers
+				destMods = binding.Destination.Modifiers
+			} else {
+				currentMods |= binding.Destination.Modifiers
+				destMods |= binding.Destination.Modifiers
+			}
 		case config.ActionReference:
 			action, ok := stage.actions.Lookup(binding.ActionName)
 			if !ok {
 				return s, resolvedBinding{}
 			}
 			if action.Kind == config.PassthroughAction {
-				return s, resolvedBinding{key: current, matched: matched}
+				return s, resolvedBinding{
+					key:          currentKey,
+					destMods:     destMods,
+					suppressMods: initialHeld &^ currentMods,
+					matched:      matched,
+				}
 			}
-			return s, resolvedBinding{key: current, action: action, hasAction: true}
+			if matchedMods {
+				currentMods = 0
+				destMods = 0
+			}
+			return s, resolvedBinding{
+				key:          currentKey,
+				destMods:     destMods,
+				suppressMods: initialHeld &^ currentMods,
+				action:       action,
+				hasAction:    true,
+			}
 		}
 	}
-	return s, resolvedBinding{key: current, matched: matched}
+	return s, resolvedBinding{
+		key:          currentKey,
+		destMods:     destMods,
+		suppressMods: initialHeld &^ currentMods,
+		matched:      matched,
+	}
 }
 
 func (s *snapshot) hasLayer(layer string) bool {
@@ -213,13 +318,13 @@ func (k *SimulatedKeyboard) pressActionSteps(p *keyPress, tap bool) error {
 			}
 			if tap {
 				last := len(p.held) - 1
-				if err := k.releaseOutput(p.held[last], true); err != nil {
+				if err := k.releaseKey(p.held[last], true); err != nil {
 					return errors.Join(err, k.rollbackHeld(p, true))
 				}
 				p.held = p.held[:last]
 			}
 		case stepHoldKeys:
-			if err := k.acquireCodes(p, step.keys, true); err != nil {
+			if err := k.acquireCodes(p, step.keys, true, true); err != nil {
 				return err
 			}
 		case stepSendKeys:
@@ -232,10 +337,11 @@ func (k *SimulatedKeyboard) pressActionSteps(p *keyPress, tap bool) error {
 }
 
 func (k *SimulatedKeyboard) acquireForward(p *keyPress) error {
-	if err := k.acquire(p.forward[0], true); err != nil {
+	hk, err := k.acquireKey(p.forward[0], true, true)
+	if err != nil {
 		return err
 	}
-	p.held = append(p.held, p.forward[0])
+	p.held = append(p.held, hk)
 	p.forwardStarted = true
 	return nil
 }
@@ -248,7 +354,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 		case stepLayerSwitch, stepLayerToggle:
 		case stepPassthrough:
 			if len(held) > 0 {
-				if err := k.output.Send(Event{held[0], Repeat}); err != nil {
+				if err := k.output.Send(Event{held[0].code, Repeat}); err != nil {
 					return err
 				}
 				held = held[1:]
@@ -258,8 +364,8 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 				continue
 			}
 			count := min(len(held), len(step.keys))
-			for _, code := range held[:count] {
-				if err := k.output.Send(Event{code, Repeat}); err != nil {
+			for _, hk := range held[:count] {
+				if err := k.output.Send(Event{hk.code, Repeat}); err != nil {
 					return err
 				}
 			}
@@ -324,21 +430,58 @@ func (k *SimulatedKeyboard) resolveKeys(src []keys.Key) ([]Code, bool) {
 	return codes, true
 }
 
-func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, action config.Action, fallback *keyPress) *keyPress {
+func suppressCodesFor(suppressMods keys.Modifiers, heldCodes [8]Code) []Code {
+	if suppressMods == 0 {
+		return nil
+	}
+	var codes []Code
+	for i := range 8 {
+		if bit, _ := keys.ModifierBitIndex(keys.ModifierKeyAt(i)); suppressMods&bit != 0 && heldCodes[i] != (Code{}) {
+			codes = append(codes, heldCodes[i])
+		}
+	}
+	return codes
+}
+
+func stepsEmitKeys(steps []actionStep) bool {
+	for _, step := range steps {
+		switch step.kind {
+		case stepHoldKeys, stepSendKeys, stepPassthrough:
+			return true
+		case stepLayerSwitch, stepLayerToggle:
+		}
+	}
+	return false
+}
+
+func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, action config.Action, destMods keys.Modifiers, suppress []Code, fallback *keyPress) *keyPress {
 	if len(action.Keys) == 0 {
 		return fallback
 	}
-	if len(action.Keys) == 1 {
-		if code, ok := k.output.Resolve(action.Keys[0]); ok && code != input.Code {
-			return &keyPress{mapped: true, destinations: []Code{code}}
+	var combined []keys.Key
+	if destMods != 0 {
+		for _, modKey := range destMods.Keys() {
+			if !slices.Contains(action.Keys, modKey) {
+				combined = append(combined, modKey)
+			}
 		}
-		return fallback
+		combined = append(combined, action.Keys...)
+	} else {
+		combined = action.Keys
 	}
-	codes, ok := k.resolveKeys(action.Keys)
+	codes, ok := k.resolveKeys(combined)
 	if !ok {
 		return fallback
 	}
-	return &keyPress{mapped: true, destinations: codes}
+	if len(suppress) > 0 {
+		suppress = slices.DeleteFunc(suppress, func(code Code) bool {
+			return slices.Contains(codes, code)
+		})
+	}
+	if len(codes) == 1 && codes[0] == input.Code && len(suppress) == 0 {
+		return fallback
+	}
+	return &keyPress{mapped: true, destinations: codes, suppress: suppress}
 }
 
 func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
@@ -346,26 +489,74 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 	if input.Key == (keys.Key{}) {
 		return fallback
 	}
-	s, resolved := k.resolveBinding(input.Key)
+	heldMods, heldCodes := k.heldModifiers()
+	s, resolved := k.resolveBinding(input.Key, heldMods)
+	fallback.deferrable = s.usesModifierKey(input.Key)
+	suppress := suppressCodesFor(resolved.suppressMods, heldCodes)
 	if resolved.hasAction {
-		if resolved.action.Kind == config.KeysAction {
-			return k.prepareKeysAction(input, resolved.action, fallback)
-		}
-		steps, ok := k.prepareActionSteps(s, resolved.action, nil)
+		return k.prepareActionPress(input, s, resolved, suppress, fallback)
+	}
+	if resolved.matched {
+		return k.prepareRemapPress(input, s, resolved, suppress, fallback)
+	}
+	return fallback
+}
+
+func (k *SimulatedKeyboard) prepareActionPress(
+	input InputKey,
+	s *snapshot,
+	resolved resolvedBinding,
+	suppress []Code,
+	fallback *keyPress,
+) *keyPress {
+	if resolved.action.Kind == config.KeysAction {
+		return k.prepareKeysAction(input, resolved.action, resolved.destMods, suppress, fallback)
+	}
+	steps, ok := k.prepareActionSteps(s, resolved.action, nil)
+	if !ok {
+		return fallback
+	}
+	emits := stepsEmitKeys(steps)
+	if emits && resolved.destMods != 0 {
+		modCodes, ok := k.resolveKeys(resolved.destMods.Keys())
 		if !ok {
 			return fallback
 		}
-		if p := k.prepareCompoundPress(input, resolved.key, s, steps); p != nil {
-			return p
-		}
+		steps = slices.Insert(steps, 0, actionStep{kind: stepHoldKeys, keys: modCodes})
+	}
+	p := k.prepareCompoundPress(input, resolved.key, s, steps)
+	if p == nil {
 		return fallback
 	}
-	if resolved.matched {
-		if code, ok := k.output.Resolve(resolved.key); ok && code != input.Code {
-			return &keyPress{mapped: true, destinations: []Code{code}}
+	p.suppress = suppress
+	return p
+}
+
+func (k *SimulatedKeyboard) prepareRemapPress(
+	input InputKey,
+	s *snapshot,
+	resolved resolvedBinding,
+	suppress []Code,
+	fallback *keyPress,
+) *keyPress {
+	if resolved.destMods == 0 {
+		code, ok := k.output.Resolve(resolved.key)
+		if !ok || (code == input.Code && len(suppress) == 0) {
+			return fallback
+		}
+		return &keyPress{
+			mapped:       true,
+			deferrable:   len(suppress) == 0 && s.usesModifierKey(resolved.key),
+			destinations: []Code{code},
+			suppress:     suppress,
 		}
 	}
-	return fallback
+	destKeys := append(resolved.destMods.Keys(), resolved.key)
+	codes, ok := k.resolveKeys(destKeys)
+	if !ok {
+		return fallback
+	}
+	return &keyPress{mapped: true, destinations: codes, suppress: suppress}
 }
 
 func (k *SimulatedKeyboard) prepareCompoundPress(input InputKey, current keys.Key, s *snapshot, steps []actionStep) *keyPress {

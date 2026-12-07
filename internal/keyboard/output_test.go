@@ -794,3 +794,455 @@ sequence = { send-keys = "a" }
 		t.Errorf("final events = %v, want %v and no held X", out.events[6:], want)
 	}
 }
+
+func TestSecondModifierSuppressionFailureRollsBack(t *testing.T) {
+	failure := errors.New("send failed")
+	ctrl, shift, one, x := key(keys.LeftCtrl), key(keys.LeftShift), key(keys.Digit1), key(keys.X)
+	ctrlCode, shiftCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: shift}
+	cfg := parseConfig(t, `[global.remaps]
+C-S-1 = "b"`)
+	// Events: 1=ctrl:down (flush), 2=shift:down (flush), 3=ctrl:up, 4=shift:up (fails) -> rollback 5=ctrl:down.
+	out := &rollbackOutput{failures: map[int]error{4: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(shift, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(x, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.PassThrough || !errors.Is(err, failure) {
+		t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough with %v", handled, err, failure)
+	}
+	if k.IsPressed(keyboard.Code{Key: one}) {
+		t.Fatal("failed combo left trigger pressed")
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: shiftCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: shiftCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestDestinationPressFailureRollsBackSuppressedModifier(t *testing.T) {
+	failure := errors.New("send failed")
+	ctrl, one, b := key(keys.LeftCtrl), key(keys.Digit1), key(keys.B)
+	ctrlCode, bCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: b}
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := &rollbackOutput{failures: map[int]error{1: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.PassThrough || !errors.Is(err, failure) {
+		t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough with %v", handled, err, failure)
+	}
+	if k.IsPressed(keyboard.Code{Key: one}) || k.IsOutputHeld(bCode) {
+		t.Fatal("failed destination left pressed or held state")
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+	want := []keyboard.Event{
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestActionSendFailureRollsBackFlushedModifier(t *testing.T) {
+	failure := errors.New("send failed")
+	ctrl, one, b, x := key(keys.LeftCtrl), key(keys.Digit1), key(keys.B), key(keys.X)
+	ctrlCode, bCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: b}
+	cfg := parseConfig(t, `[global.actions]
+emit = { send-keys = "b" }
+[global.remaps]
+C-1 = "@emit"`)
+	out := &rollbackOutput{failures: map[int]error{3: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(x, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.PassThrough || !errors.Is(err, failure) {
+		t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough with %v", handled, err, failure)
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestModifierRollbackFailureDoesNotDeadlock(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	sendErr := errors.New("send failed")
+	restoreErr := errors.New("restore failed")
+	out := &rollbackOutput{failures: map[int]error{3: sendErr, 4: restoreErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, one, x, b := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X), key(keys.B)
+	ctrlCode, bCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: b}
+
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(x, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.PassThrough || !errors.Is(err, restoreErr) {
+		t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough with %v", handled, err, restoreErr)
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(ctrl up) = (%t, %v), want Consume and nil", handled, err)
+	}
+	if k.IsOutputHeld(ctrlCode) || k.IsOutputHeld(bCode) {
+		t.Fatal("ctrl or b remained held")
+	}
+}
+
+func TestDeferredTapReleaseFailureRetriesCleanly(t *testing.T) {
+	failure := errors.New("send failed")
+	ctrl := key(keys.LeftCtrl)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := &rollbackOutput{failures: map[int]error{2: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("Handle(ctrl up) = (%t, %v), want Consume with %v", handled, err, failure)
+	}
+	if !k.IsOutputHeld(ctrlCode) {
+		t.Fatal("ctrl must remain held until pending release retry succeeds")
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl up) retry = (%t, %v), want PassThrough and nil", handled, err)
+	}
+	if k.IsOutputHeld(ctrlCode) {
+		t.Fatal("ctrl remained held after retry")
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestFlushedModifierReleaseFailureRetriesCleanly(t *testing.T) {
+	failure := errors.New("send failed")
+	ctrl := key(keys.LeftCtrl)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := &rollbackOutput{failures: map[int]error{2: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, up := range []bool{false, true} {
+		if _, err := k.Handle(inputEvent(key(keys.X), up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("Handle(ctrl up) = (%t, %v), want Consume with %v", handled, err, failure)
+	}
+	if !k.IsOutputHeld(ctrlCode) {
+		t.Fatal("ctrl must remain held after release failure")
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, false)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v), want Consume and nil", handled, err)
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(ctrl up) = (%t, %v), want Consume and nil", handled, err)
+	}
+}
+
+func TestDeferredModifierRepeatDoesNotEmit(t *testing.T) {
+	ctrl := key(keys.LeftCtrl)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	rep := inputEvent(ctrl, false)
+	rep.Kind = keyboard.Repeat
+	if handled, err := k.Handle(rep); handled != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(ctrl repeat) = (%t, %v), want Consume and nil", handled, err)
+	}
+	if len(out.events) != 0 {
+		t.Errorf("events = %v, want none while deferred", out.events)
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestModifiedTapWithHeldModifier(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+emit = { send-keys = "c" }
+[global.remaps]
+caps = "ctrl"
+C-1 = "b"
+C-2 = "@emit"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, caps, one, two := key(keys.LeftCtrl), key(keys.CapsLock), key(keys.Digit1), key(keys.Digit2)
+	bCode, cCode := keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.C)}
+
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, kTarget := range []keys.Key{one, two} {
+		tap := inputEvent(kTarget, false)
+		tap.Kind = keyboard.Tap
+		if handled, err := k.Handle(tap); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Tap(%v) = (%t, %v)", kTarget, handled, err)
+		}
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold caps (-> ctrl), suppress via 1:down, release caps early, then tap ctrl while suppressed.
+	if _, err := k.Handle(inputEvent(caps, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(one, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(caps, true)); err != nil {
+		t.Fatal(err)
+	}
+	ctrlTap := inputEvent(ctrl, false)
+	ctrlTap.Kind = keyboard.Tap
+	if handled, err := k.Handle(ctrlTap); handled != keyboard.Consume || err != nil {
+		t.Fatalf("ctrl tap while suppressed = (%t, %v)", handled, err)
+	}
+	if _, err := k.Handle(inputEvent(one, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []keyboard.Event{
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: cCode, Kind: keyboard.Press},
+		{Code: cCode, Kind: keyboard.Release},
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestModifiedRemapForwardModeAndEarlyRelease(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	ctrl, one, b := key(keys.LeftCtrl), key(keys.Digit1), key(keys.B)
+	bCode := keyboard.Code{Key: b}
+
+	for _, ev := range []keyboard.InputEvent{
+		inputEvent(ctrl, false),
+		inputEvent(one, false),
+		inputEvent(ctrl, true),
+		inputEvent(one, true),
+	} {
+		if handled, err := k.Handle(ev); handled != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, handled, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestReleaseAllWithDeferredAndFlushedModifiers(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	ctrl, one, x := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X)
+	ctrlCode, bCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: key(keys.B)}
+
+	t.Run("deferred modifier is cleared without emitting release", func(t *testing.T) {
+		out := new(recordingOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Handle(inputEvent(one, false)); err != nil {
+			t.Fatal(err)
+		}
+		if err := k.ReleaseAll(); err != nil {
+			t.Fatal(err)
+		}
+		want := []keyboard.Event{
+			{Code: bCode, Kind: keyboard.Press},
+			{Code: bCode, Kind: keyboard.Release},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+
+	t.Run("flushed modifier is released by ReleaseAll", func(t *testing.T) {
+		out := new(recordingOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+			t.Fatal(err)
+		}
+		for _, up := range []bool{false, true} {
+			if _, err := k.Handle(inputEvent(x, up)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := k.ReleaseAll(); err != nil {
+			t.Fatal(err)
+		}
+		want := []keyboard.Event{
+			{Code: ctrlCode, Kind: keyboard.Press},
+			{Code: ctrlCode, Kind: keyboard.Release},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+}
+
+func TestSyncPressedWithSuppressedModifiers(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, one := key(keys.LeftCtrl), key(keys.Digit1)
+	ctrlCode, bCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: key(keys.B)}
+
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(one, false)); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SyncPressed([]keyboard.InputKey{{Code: ctrlCode, Key: ctrl}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SyncPressed(nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []keyboard.Event{
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestOverrideHeldOnSuppressedModifier(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.actions]
+seq = { send-keys = "ctrl c" }
+hold-copy = "ctrl c"
+[global.remaps]
+C-1 = "b"
+C-2 = "@seq"
+C-3 = "@hold-copy"
+a = "C-x"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	ctrl, one, two, a := key(keys.LeftCtrl), key(keys.Digit1), key(keys.Digit2), key(keys.A)
+	ctrlCode := keyboard.Code{Key: ctrl}
+	bCode, cCode, xCode := keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: key(keys.C)}, keyboard.Code{Key: key(keys.X)}
+
+	// Hold Ctrl+1 (Ctrl is now suppressed while 1->b is held), then press a (which remaps to C-x while Ctrl is suppressed).
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(one, false)); err != nil {
+		t.Fatal(err)
+	}
+	// Pressing a while Ctrl is held and suppressed triggers plain a = "C-x" via overrideHeld.
+	if _, err := k.Handle(inputEvent(a, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(a, true)); err != nil {
+		t.Fatal(err)
+	}
+	// Release 1 -> restores Ctrl.
+	if _, err := k.Handle(inputEvent(one, true)); err != nil {
+		t.Fatal(err)
+	}
+	// Press C-2 -> send-keys "ctrl c" while C-2 suppressed Ctrl -> uses overrideHeld.
+	if _, err := k.Handle(inputEvent(two, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(two, true)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(ctrl, true)); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []keyboard.Event{
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: xCode, Kind: keyboard.Press},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: cCode, Kind: keyboard.Press},
+		{Code: cCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

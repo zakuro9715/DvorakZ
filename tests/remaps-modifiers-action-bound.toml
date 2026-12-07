@@ -1,0 +1,47 @@
+# Action-bound physical modifiers recognized by modified remaps:
+# - Physical modifier bound to layer-toggle / noop / send-keys (p.action && len(p.held) == 0)
+#   still counts as an active held modifier for matching modified remaps.
+# - Physical modifier remapped to a non-modifier key (shift = "q") emits that key
+#   and does NOT act as a held modifier.
+# - Specific-side action-bound modifier (rctl = "@emit-z") matches side-specific RC-4.
+
+[meta]
+default = "layer1"
+
+[global.actions]
+tg2 = { layer-toggle = "layer2" }
+sw1 = { layer-switch = "layer1" }
+no = "noop"
+emit-z = { send-keys = "z" }
+
+[global.remaps]
+ctrl = "@tg2"
+alt = "@no"
+shift = "q"
+rctl = "@emit-z"
+C-1 = "@sw1"
+M-2 = "d"
+S-3 = "e"
+RC-4 = "f"
+
+[layer1.remaps]
+5 = "a"
+6 = "b"
+
+[layer2.remaps]
+5 = "x"
+6 = "y"
+
+# Input:
+# ctrl:down 5 6 ctrl:up
+# C-1 5 6
+# M-2 alt
+# S-3
+# rctl:down 4 rctl:up
+
+# Output:
+# x y
+# a b
+# d
+# q:down 3 q:up
+# z f

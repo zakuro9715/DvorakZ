@@ -1,0 +1,29 @@
+# Destination chords emit canonical modifier order, avoid flicker on shared modifiers, and suppress/restore as needed.
+[global.remaps]
+a = "C-c"
+b = "ctrl+shift+v"
+c = "RC-x"
+C-1 = "C-2"
+C-3 = "S-a"
+C-4 = "4"
+d = "C-d"
+
+# Input:
+# a
+# b
+# c
+# C-1
+# ctrl:down 1:down ctrl:up 1:up
+# C-3
+# C-4
+# d
+
+# Output:
+# C-c
+# C-S-v
+# rctl:down x rctl:up
+# C-2
+# C-2
+# S-a
+# 4
+# C-d
