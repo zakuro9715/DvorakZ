@@ -169,18 +169,18 @@ emit = { send-keys = "ctrl" }`)
 	firstErr := errors.New("first snapshot release failed")
 	secondErr := errors.New("second snapshot release failed")
 	out := &rollbackOutput{failures: map[int]error{
-		2: pendingErr, 3: pendingErr, 7: pendingErr, 8: firstErr, 9: secondErr,
+		5: pendingErr, 6: pendingErr, 7: pendingErr, 8: firstErr, 9: secondErr,
 	}}
 	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
-	if _, err := k.Handle(inputEvent(key(keys.X), false)); !errors.Is(err, pendingErr) {
-		t.Fatalf("initial action error = %v, want %v", err, pendingErr)
-	}
 	pressed := []uint16{keys.A, keys.B, keys.C}
 	for _, scanCode := range pressed {
 		event := inputEvent(key(scanCode), false)
 		if _, err := k.Handle(event); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if _, err := k.Handle(inputEvent(key(keys.X), false)); !errors.Is(err, pendingErr) {
+		t.Fatalf("initial action error = %v, want %v", err, pendingErr)
 	}
 	next := inputEvent(key(keys.D), false).InputKey
 	snapshot := []keyboard.InputKey{next}

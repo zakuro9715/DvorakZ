@@ -10,9 +10,8 @@ import (
 )
 
 type heldKey struct {
-	code             Code
-	override         bool
-	retryBeforeInput bool
+	code     Code
+	override bool
 }
 
 // SimulatedKeyboard owns input and output state. Serialize event operations;
@@ -469,7 +468,7 @@ func (k *SimulatedKeyboard) releaseUnflushedModifier(trigger, code Code, syncing
 	k.emitted[code] = true
 	if err := k.output.Send(Event{code, Release}); err != nil {
 		k.held[code] = 1
-		k.pendingReleases[trigger] = append(k.pendingReleases[trigger], heldKey{code: code, retryBeforeInput: true})
+		k.pendingReleases[trigger] = append(k.pendingReleases[trigger], heldKey{code: code})
 		return err
 	}
 	delete(k.emitted, code)

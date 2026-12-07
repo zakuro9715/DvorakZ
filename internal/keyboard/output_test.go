@@ -1865,3 +1865,33 @@ a = "C-x"`)
 		}
 	}
 }
+
+func TestFailedSendKeysModifierReleaseBlocksInputUntilCleanup(t *testing.T) {
+	failure := errors.New("Ctrl release failed")
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure, 4: failure}}
+	cfg := parseConfig(t, `[global.remaps]
+a = "@emit"
+[global.actions]
+emit = { send-keys = "ctrl" }`)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, y, z := key(keys.A), key(keys.Y), key(keys.Z)
+	for _, code := range []keys.Key{a, y} {
+		if handled, err := k.Handle(inputEvent(code, false)); handled != keyboard.Consume || !errors.Is(err, failure) {
+			t.Fatalf("key %v = (%t, %v), want Consume with %v", code, handled, err, failure)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(z, false)); handled != keyboard.PassThrough || err != nil {
+		t.Fatalf("Z press = (%t, %v), want PassThrough and nil", handled, err)
+	}
+	repeat := inputEvent(y, false)
+	repeat.Kind = keyboard.Repeat
+	for _, event := range []keyboard.InputEvent{repeat, inputEvent(y, true), inputEvent(a, true)} {
+		if handled, err := k.Handle(event); handled != keyboard.Consume || err != nil {
+			t.Fatalf("event %v = (%t, %v), want Consume and nil", event, handled, err)
+		}
+	}
+	ctrlCode := keyboard.Code{Key: key(keys.LeftCtrl)}
+	if k.IsOutputHeld(ctrlCode) || len(out.events) != 5 || out.events[4] != (keyboard.Event{Code: ctrlCode, Kind: keyboard.Release}) {
+		t.Fatalf("events = %v, want four Ctrl-up attempts and no remaining Ctrl hold", out.events)
+	}
+}
