@@ -61,6 +61,24 @@ default = 'base'
 	if got := output.String(); got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
 	}
+	t.Run("redirected output", func(t *testing.T) {
+		t.Setenv("TERM", "xterm")
+		t.Setenv("NO_COLOR", "")
+		file, err := os.Create(filepath.Join(t.TempDir(), "output.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(printConfig(file, path), file.Close()); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(file.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(data); got != want {
+			t.Fatalf("redirected output = %q, want %q", got, want)
+		}
+	})
 	output.Reset()
 	if err := printHighlightedConfig(&output, path); err != nil {
 		t.Fatal(err)
@@ -89,5 +107,39 @@ func TestPrintConfigInvalid(t *testing.T) {
 	}
 	if output.Len() != 0 || !strings.Contains(FormatError(err, false), path+":2, 1") {
 		t.Fatalf("stdout = %q, diagnostic = %q", output.String(), FormatError(err, false))
+	}
+}
+
+func TestPrintHighlightedConfigInvalid(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[global]\nunknown = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var output strings.Builder
+	err := printHighlightedConfig(&output, path)
+	if _, ok := errors.AsType[*parser.ValidationError](err); !ok {
+		t.Fatalf("error = %v, want validation error", err)
+	}
+	if output.Len() != 0 {
+		t.Fatalf("output = %q, want empty output", output.String())
+	}
+}
+
+func TestPrintHighlightedConfigWriteError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("[base]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.Create(filepath.Join(dir, "output.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := printHighlightedConfig(output, path); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("error = %v, want %v", err, os.ErrClosed)
 	}
 }
