@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: '3'
+
+tasks:
+  default:
+    - task: test
+  build:
+    - go build ./cmd/dvorakz
+  update:
+    - go get -u ./...
+    - go mod tidy
+  lint:
+    - golangci-lint run
+  test:
+    - go test ./... -cover
+  test.e2e:
+    - go test -tags=e2e ./... -cover
+  test.cov:
+    - go test ./... --coverprofile=coverage.out
+    - go run ./cmd/tools/gocov2lcov coverage.out lcov.info
+    - genhtml -q lcov.info --o coverage
+  pkgsite:
+    - watchexec -r -e go -- go tool pkgsite

@@ -35,5 +35,5 @@ run `golintci-lint run` to check code style.
 
 ## Check list
 
-- Run `make lint`
-- Run `make test.cov`
+- Run `task lint`
+- Run `task test` and check coverage.

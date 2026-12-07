@@ -30,23 +30,28 @@ events:
 
 ## Development
 
-- [golangci-lint](https://golangci-lint.run/docs/welcome/install/local/)
-- lcov (optional)
+- [task](https://taskfile.dev/#/installation):
+- [golangci-lint](https://golangci-lint.run/docs/welcome/install/local/):
+- lcov (optional, for generate lcov html report)
+- [watchexec](https://github.com/watchexec/watchexec) (optional, for pkgsite task)
 
-```
-make prepare
-```
-
-### pkgsite
+### Setup
 
 ```sh
-make pkgsite
+# Install task and golangci-lint. See Makefile
+make
 ```
+### Tasks
 
-```sh
-# require watchexec
-make pkgsite.watch
-```
+Default task is `test`
+
+- test: Run test
+- test.cov: Run test and generate lcov html report
+- pkgsite: Run pkgsite server with watch (require `watchexec`)
+- update: Update go packages
+- lint: Run golangci-lint
+
+See [Taskfile.yml](./Taskfile.yml)
 
 ## Features
 
