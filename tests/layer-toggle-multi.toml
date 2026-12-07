@@ -1,0 +1,30 @@
+[meta]
+default = "base"
+
+[global.actions]
+xyz = [{ layer-toggle = "xyz" }, "_"]
+
+[global.remaps]
+1 = "@xyz"
+
+[src]
+def = ["1", "2", "3", "a", "b", "c"]
+
+[base]
+
+[xyz]
+def = ["a", "b", "c", "x", "y", "z"]
+
+# Input:
+# a
+# 1 a b c
+# a
+# 1:down a b c 1:up
+# a
+
+# Output:
+# a
+# 1 a b c
+# a
+# 1:down x y z 1:up
+# a

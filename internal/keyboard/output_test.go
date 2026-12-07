@@ -380,8 +380,8 @@ func TestMappedReleaseFailureIsConsumedAndCanBeRetried(t *testing.T) {
 		t.Fatalf("release = (%t, %v), want consumed with %v", handled, err, releaseErr)
 	}
 	b := keyboard.Code{Key: key(keys.B)}
-	if !k.IsPressed(press.Code) || !k.IsOutputHeld(b) {
-		t.Fatal("failed release did not retain the pressed input and held output")
+	if k.IsPressed(press.Code) || !k.IsOutputHeld(b) {
+		t.Fatal("failed release should retain only the held output")
 	}
 	if handled, err := k.Handle(release); handled != keyboard.Consume || err != nil {
 		t.Fatalf("release retry = (%t, %v), want consumed without error", handled, err)
@@ -441,7 +441,7 @@ chord = "a b"`)
 	}
 }
 
-func TestRepeatAfterPartialRelease(t *testing.T) {
+func TestRepeatAfterPartialReleaseDoesNotEmit(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		action string
@@ -475,8 +475,6 @@ func TestRepeatAfterPartialRelease(t *testing.T) {
 				{Code: a},
 				{Code: b},
 				{Code: b, Kind: keyboard.Release},
-				{Code: a, Kind: keyboard.Repeat},
-				{Code: b, Kind: keyboard.Repeat},
 				{Code: b, Kind: keyboard.Release},
 				{Code: a, Kind: keyboard.Release},
 			}
@@ -487,5 +485,312 @@ func TestRepeatAfterPartialRelease(t *testing.T) {
 				t.Errorf("events = %v, want %v", out.events, want)
 			}
 		})
+	}
+}
+
+func TestReleaseAllClearsToggledLayers(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+hold-second = { layer-toggle = "second" }
+[global.remaps]
+1 = "@hold-second"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil { // 1 down
+		t.Fatalf("press = (%t, %v)", handled, err)
+	}
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatalf("ReleaseAll() error = %v", err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> B
+			t.Fatalf("Handle(A) = (%t, %v)", handled, err)
+		}
+	}
+	bCode := keyboard.Code{Key: b}
+	want := []keyboard.Event{{Code: bCode}, {Code: bCode, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestLayerToggleReleaseFailureAllowsFreshPress(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+combo = ["ctrl", { layer-toggle = "second" }]
+[global.remaps]
+1 = "@combo"
+`)
+	releaseErr := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{2: releaseErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
+	ctrlCode := keyboard.Code{Key: key(keys.LeftCtrl)}
+	bCode, cCode := keyboard.Code{Key: b}, keyboard.Code{Key: key(keys.C)}
+
+	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil { // 1 down
+		t.Fatalf("press = (%t, %v)", handled, err)
+	}
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || !errors.Is(err, releaseErr) { // 1 up fails
+		t.Fatalf("first release = (%t, %v), want Consume with %v", handled, err, releaseErr)
+	}
+	if !k.IsOutputHeld(ctrlCode) {
+		t.Fatal("ctrl release should remain pending")
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> B
+			t.Fatalf("a before retry = (%t, %v)", handled, err)
+		}
+	}
+	// Match the Windows hook's classification of the next physical down.
+	next := inputEvent(one, false)
+	if k.IsPressed(next.Code) {
+		next.Kind = keyboard.Repeat
+	}
+	stale := next
+	stale.Kind = keyboard.Repeat
+	if handled, err := k.Handle(stale); handled != keyboard.Consume || err != nil {
+		t.Fatalf("stale repeat = (%t, %v), want Consume and nil", handled, err)
+	}
+	if handled, err := k.Handle(next); handled != keyboard.Consume || err != nil {
+		t.Fatalf("fresh press = (%t, %v)", handled, err)
+	}
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> C
+			t.Fatalf("a after fresh press = (%t, %v)", handled, err)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1 up
+		t.Fatalf("fresh release = (%t, %v)", handled, err)
+	}
+	if k.IsOutputHeld(ctrlCode) {
+		t.Fatal("fresh release should release ctrl")
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: bCode},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: ctrlCode},
+		{Code: cCode},
+		{Code: cCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestTapCleanupFailureDoesNotLeakLayerToggle(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "first"
+[src]
+def = ["a"]
+[first]
+def = ["b"]
+[second]
+def = ["c"]
+[global.actions]
+combo = ["ctrl", { layer-toggle = "second" }]
+[global.remaps]
+1 = "@combo"
+`)
+	failure := errors.New("release failed")
+	out := &recordingOutput{err: failure, failAt: 2}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	one := inputEvent(key(keys.Digit1), false)
+	one.Kind = keyboard.Tap
+
+	if handled, err := k.Handle(one); handled != keyboard.PassThrough || !errors.Is(err, failure) {
+		t.Fatalf("tap = (%t, %v), want passthrough with %v", handled, err, failure)
+	}
+	out.err, out.failAt = nil, 0
+	if handled, err := k.Handle(inputEvent(one.Key, true)); handled != keyboard.PassThrough || err != nil {
+		t.Fatalf("cleanup = (%t, %v), want passthrough", handled, err)
+	}
+	out.events = nil
+	a := key(keys.A)
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> B
+			t.Fatalf("a after failed tap = (%t, %v)", handled, err)
+		}
+	}
+	bCode := keyboard.Code{Key: key(keys.B)}
+	want := []keyboard.Event{{Code: bCode}, {Code: bCode, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestFreshPressWaitsForPendingSequenceAndHeldOutput(t *testing.T) {
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = "b"
+[base]
+def = "c"
+[overlay]
+def = "d"
+[global.remaps]
+x = "@combo"
+[global.actions]
+combo = ["ctrl", { send-keys = "a" }, { layer-toggle = "overlay" }]
+`)
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{
+		6: failure, 7: failure, // Sequence key-up and its immediate retry.
+		8: failure, 9: failure, // Physical key-up retries the sequence and held output.
+		10: failure, // The first fresh press still cannot release the sequence.
+	}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	x := key(keys.X)
+	press, release := inputEvent(x, false), inputEvent(x, true)
+	repeat := press
+	repeat.Kind = keyboard.Repeat
+	handle := func(event keyboard.InputEvent, want error) {
+		t.Helper()
+		if handled, err := k.Handle(event); handled != keyboard.Consume || !errors.Is(err, want) {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume with %v", event, handled, err, want)
+		}
+	}
+	handle(press, nil)
+	handle(repeat, failure)
+	handle(release, failure)
+	if k.IsPressed(press.Code) {
+		t.Fatal("the Windows hook would classify the next key-down as Repeat")
+	}
+
+	handle(press, failure)
+	a, ctrl := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: key(keys.LeftCtrl)}
+	if !k.IsOutputHeld(a) || !k.IsOutputHeld(ctrl) {
+		t.Fatal("failed cleanup should retain both outputs for retry")
+	}
+	handle(press, nil)
+	want := []keyboard.Event{
+		{Code: a, Kind: keyboard.Release},
+		{Code: a, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Release},
+		{Code: ctrl, Kind: keyboard.Press},
+		{Code: a, Kind: keyboard.Press},
+		{Code: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[9:], want) {
+		t.Fatalf("events from fresh presses = %v, want %v", out.events[9:], want)
+	}
+
+	b := key(keys.B)
+	handle(inputEvent(b, false), nil)
+	if got := out.events[len(out.events)-1]; got != (keyboard.Event{Code: keyboard.Code{Key: key(keys.D)}, Kind: keyboard.Press}) {
+		t.Errorf("fresh binding did not activate the overlay: %v", got)
+	}
+	handle(inputEvent(b, true), nil)
+	handle(release, nil)
+}
+
+func TestPressForwardedDuringCleanupStaysPassthrough(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+x = "@sequence"
+[global.actions]
+sequence = { send-keys = "a" }
+`)
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure, 4: failure, 5: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	x := key(keys.X)
+	down, up := inputEvent(x, false), inputEvent(x, true)
+	handle := func(event keyboard.InputEvent, want keyboard.Disposition, wantErr error) {
+		t.Helper()
+		if got, err := k.Handle(event); got != want || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, %v)", event, got, err, want, wantErr)
+		}
+	}
+	handle(down, keyboard.PassThrough, failure)
+	handle(up, keyboard.PassThrough, failure)
+	handle(down, keyboard.PassThrough, failure)
+
+	// Match the Windows hook's classification of a down while X is still held.
+	repeat := down
+	if k.IsPressed(down.Code) {
+		repeat.Kind = keyboard.Repeat
+	}
+	handle(repeat, keyboard.PassThrough, nil)
+	handle(up, keyboard.PassThrough, nil)
+	a := keyboard.Code{Key: key(keys.A)}
+	if len(out.events) != 6 || out.events[5] != (keyboard.Event{Code: a, Kind: keyboard.Release}) {
+		t.Fatalf("events = %v, want only the pending key-up retried", out.events)
+	}
+	if k.IsPressed(down.Code) || k.IsOutputHeld(a) {
+		t.Fatal("key-up should clear the passthrough gesture and leave no held output")
+	}
+
+	handle(down, keyboard.Consume, nil)
+	handle(up, keyboard.Consume, nil)
+	want := []keyboard.Event{
+		{Code: a, Kind: keyboard.Press},
+		{Code: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[6:], want) {
+		t.Errorf("new gesture output = %v, want %v", out.events[6:], want)
+	}
+}
+
+func TestCleanupFallbackRespectsSharedOutputOwnership(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+x = "@sequence"
+[global.actions]
+sequence = { send-keys = "a" }
+`)
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure, 4: failure, 6: failure}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	x, b := key(keys.X), key(keys.B)
+	handle := func(event keyboard.InputEvent, want keyboard.Disposition, wantErr error) {
+		t.Helper()
+		if got, err := k.Handle(event); got != want || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, %v)", event, got, err, want, wantErr)
+		}
+	}
+	handle(inputEvent(x, false), keyboard.PassThrough, failure)
+	handle(inputEvent(x, true), keyboard.PassThrough, failure)
+	k.ReplaceConfig(parseConfig(t, "[global.remaps]\nb = 'x'"))
+	handle(inputEvent(b, false), keyboard.Consume, nil)
+	handle(inputEvent(x, false), keyboard.Consume, failure)
+	handle(inputEvent(x, true), keyboard.Consume, nil)
+
+	a, shared := keyboard.Code{Key: key(keys.A)}, keyboard.Code{Key: x}
+	if k.IsOutputHeld(a) || !k.IsOutputHeld(shared) {
+		t.Fatal("cleanup should release A while B still owns X")
+	}
+	handle(inputEvent(b, true), keyboard.Consume, nil)
+	want := []keyboard.Event{
+		{Code: a, Kind: keyboard.Release},
+		{Code: shared, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[6:], want) || k.IsOutputHeld(shared) {
+		t.Errorf("final events = %v, want %v and no held X", out.events[6:], want)
 	}
 }

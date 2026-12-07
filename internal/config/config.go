@@ -40,6 +40,7 @@ const (
 	KeysAction
 	SendKeysAction
 	LayerSwitchAction
+	LayerToggleAction
 	MultiAction
 	PassthroughAction
 )

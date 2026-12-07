@@ -71,6 +71,10 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 			k.activeLayer = ""
 		}
 	}
+	k.toggledLayers = slices.DeleteFunc(k.toggledLayers, func(tl toggledLayer) bool {
+		_, ok := s.layers[tl.layer]
+		return !ok
+	})
 	k.mu.Unlock()
 }
 
@@ -84,6 +88,11 @@ func (s *snapshot) stages(activeLayer string) []stage {
 	return s.global
 }
 
+type toggledLayer struct {
+	trigger Code
+	layer   string
+}
+
 type stepKind uint8
 
 const (
@@ -92,6 +101,7 @@ const (
 	stepPassthrough
 	stepSendKeys
 	stepLayerSwitch
+	stepLayerToggle
 )
 
 type actionStep struct {
@@ -110,6 +120,8 @@ type keyPress struct {
 	action         bool
 	mapped         bool
 	passthrough    bool
+	released       bool
+	toggled        bool
 	releaseFailed  bool
 	steps          []actionStep
 	snapshot       *snapshot
@@ -122,13 +134,45 @@ type resolvedBinding struct {
 	hasAction bool
 }
 
+func (k *SimulatedKeyboard) effectiveLayer() string {
+	if n := len(k.toggledLayers); n > 0 {
+		return k.toggledLayers[n-1].layer
+	}
+	return k.activeLayer
+}
+
+func (k *SimulatedKeyboard) deactivateToggleLocked(trigger Code) {
+	k.toggledLayers = slices.DeleteFunc(k.toggledLayers, func(tl toggledLayer) bool {
+		return tl.trigger == trigger
+	})
+}
+
+func (k *SimulatedKeyboard) deactivateToggle(trigger Code) {
+	k.mu.Lock()
+	k.deactivateToggleLocked(trigger)
+	k.mu.Unlock()
+}
+
+func (k *SimulatedKeyboard) prioritizeToggle(trigger Code) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	last := len(k.toggledLayers) - 1
+	for i, toggle := range k.toggledLayers {
+		if toggle.trigger == trigger && i < last {
+			copy(k.toggledLayers[i:], k.toggledLayers[i+1:])
+			k.toggledLayers[last] = toggle
+			return
+		}
+	}
+}
+
 func (k *SimulatedKeyboard) resolveBinding(key keys.Key) (*snapshot, resolvedBinding) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	s := k.config
 	current := key
 	matched := false
-	for _, stage := range s.stages(k.activeLayer) {
+	for _, stage := range s.stages(k.effectiveLayer()) {
 		binding, ok := stage.bindings[current]
 		if !ok {
 			continue
@@ -162,7 +206,7 @@ func (s *snapshot) hasLayer(layer string) bool {
 func (k *SimulatedKeyboard) pressActionSteps(p *keyPress, tap bool) error {
 	for _, step := range p.steps {
 		switch step.kind {
-		case stepLayerSwitch:
+		case stepLayerSwitch, stepLayerToggle:
 		case stepPassthrough:
 			if err := k.acquireForward(p); err != nil {
 				return errors.Join(err, k.rollbackHeld(p, true))
@@ -201,7 +245,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 	held := p.held
 	for _, step := range p.steps {
 		switch step.kind {
-		case stepLayerSwitch:
+		case stepLayerSwitch, stepLayerToggle:
 		case stepPassthrough:
 			if len(held) > 0 {
 				if err := k.output.Send(Event{held[0], Repeat}); err != nil {
@@ -229,9 +273,9 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 	return nil
 }
 
-func (p *keyPress) lastLayerSwitch() string {
+func (p *keyPress) lastStepLayer(kind stepKind) string {
 	for _, step := range slices.Backward(p.steps) {
-		if step.kind == stepLayerSwitch {
+		if step.kind == kind {
 			return step.layer
 		}
 	}
@@ -239,8 +283,9 @@ func (p *keyPress) lastLayerSwitch() string {
 }
 
 func (k *SimulatedKeyboard) runAction(p *keyPress, tap bool) (bool, error) {
-	layer := p.lastLayerSwitch()
-	if layer != "" {
+	switchLayer := p.lastStepLayer(stepLayerSwitch)
+	toggleLayer := p.lastStepLayer(stepLayerToggle)
+	if switchLayer != "" || toggleLayer != "" {
 		// Keep the selected snapshot installed through output, tap cleanup, and commit.
 		k.mu.Lock()
 		defer k.mu.Unlock()
@@ -256,8 +301,13 @@ func (k *SimulatedKeyboard) runAction(p *keyPress, tap bool) (bool, error) {
 			return true, err
 		}
 	}
-	if layer != "" {
-		k.activeLayer = layer
+	if switchLayer != "" {
+		k.activeLayer = switchLayer
+	}
+	if !tap && toggleLayer != "" {
+		k.deactivateToggleLocked(p.trigger)
+		k.toggledLayers = append(k.toggledLayers, toggledLayer{trigger: p.trigger, layer: toggleLayer})
+		p.toggled = true
 	}
 	return true, nil
 }
@@ -360,6 +410,11 @@ func (k *SimulatedKeyboard) prepareActionSteps(s *snapshot, action config.Action
 			return nil, false
 		}
 		return append(dst, actionStep{kind: stepLayerSwitch, layer: action.Layer}), true
+	case config.LayerToggleAction:
+		if !s.hasLayer(action.Layer) {
+			return nil, false
+		}
+		return append(dst, actionStep{kind: stepLayerToggle, layer: action.Layer}), true
 	case config.SendKeysAction:
 		sequence, ok := k.resolveKeys(action.Keys)
 		if !ok {

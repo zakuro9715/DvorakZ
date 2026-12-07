@@ -1,0 +1,48 @@
+# Verify stacked layer-toggle behavior: LIFO release, out-of-order release,
+# multiple keys toggling the same layer, and layer-switch updating the base layer underneath.
+[meta]
+default = "first"
+
+[global.actions]
+hold-second = { layer-toggle = "second" }
+hold-third = { layer-toggle = "third" }
+to-fourth = { layer-switch = "fourth" }
+to-first = { layer-switch = "first" }
+
+[global.remaps]
+1 = "@hold-second"
+2 = "@hold-second"
+3 = "@hold-third"
+4 = "@to-fourth"
+5 = "@to-first"
+
+[src]
+def = ["a"]
+
+[first]
+def = ["x"]
+
+[second]
+def = ["y"]
+
+[third]
+def = ["z"]
+
+[fourth]
+def = ["w"]
+
+# Input:
+# a
+# 1:down a 3:down a 3:up a 1:up a
+# 1:down a 3:down a 1:up a 3:up a
+# 1:down 2:down a 1:up a 2:up a
+# 1:down a 4 a 1:up a 5 a
+# 1:down a 3:down a 1:down a 1:up a 3:up a
+
+# Output:
+# x
+# y z y x
+# y z z x
+# y y x
+# y y w x
+# y z y z x

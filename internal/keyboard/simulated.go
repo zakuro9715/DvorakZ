@@ -13,6 +13,7 @@ type SimulatedKeyboard struct {
 	mu              sync.Mutex
 	config          *snapshot
 	activeLayer     string
+	toggledLayers   []toggledLayer
 	output          Output
 	mode            Mode
 	pressed         map[Code]*keyPress
@@ -37,7 +38,10 @@ func NewSimulatedKeyboard(cfg config.Config, output Output, mode Mode) *Simulate
 }
 
 // IsPressed reports whether a physical key is down.
-func (k *SimulatedKeyboard) IsPressed(code Code) bool { _, ok := k.pressed[code]; return ok }
+func (k *SimulatedKeyboard) IsPressed(code Code) bool {
+	p := k.pressed[code]
+	return p != nil && !p.released
+}
 
 // IsRemapped reports whether a physical key's original event is replaced.
 func (k *SimulatedKeyboard) IsRemapped(code Code) bool {
@@ -81,6 +85,9 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	if p == nil {
 		return false, nil
 	}
+	if p.released {
+		return Disposition(!p.passthrough), nil
+	}
 	if !p.action {
 		if p.passthrough {
 			return false, nil
@@ -94,14 +101,17 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	}
 
 	err := k.repeatActionSteps(p)
+	if err == nil && p.toggled {
+		k.prioritizeToggle(code)
+	}
 	if err != nil && p.forwardStarted {
 		p.steps = nil
 		return Consume, errors.Join(err, k.releaseHeld(p, true))
 	}
-	if err != nil && len(p.held) == 0 {
+	if err != nil && len(p.held) == 0 && !p.toggled {
 		delete(k.pressed, code)
 	}
-	return Disposition(err == nil || len(p.held) > 0 || k.mode == Forward), err
+	return Disposition(err == nil || len(p.held) > 0 || p.toggled || k.mode == Forward), err
 }
 
 func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
@@ -133,7 +143,16 @@ func (k *SimulatedKeyboard) finishActionTap(code Code, p *keyPress, err error) (
 }
 
 func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
-	if previous := k.pressed[input.Code]; previous != nil {
+	previous := k.pressed[input.Code]
+	if err := k.retryReleases(input.Code); err != nil {
+		if k.mode == Intercept && previous == nil {
+			p := &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
+			consumed, pressErr := k.pressDestinations(p)
+			return consumed, errors.Join(err, pressErr)
+		}
+		return k.mode == Forward || (previous != nil && !previous.passthrough), err
+	}
+	if previous != nil {
 		if !previous.releaseFailed {
 			return !previous.passthrough, nil
 		}
@@ -149,11 +168,15 @@ func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
 		}
 		p = &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
 	}
-	k.pressed[input.Code] = p
+	return k.pressDestinations(p)
+}
+
+func (k *SimulatedKeyboard) pressDestinations(p *keyPress) (bool, error) {
+	k.pressed[p.trigger] = p
 	emit := p.mapped || (k.mode == Forward)
 	p.passthrough = !emit && !k.IsOutputHeld(p.destinations[0])
 	if err := k.acquireDestinations(p, emit); err != nil {
-		delete(k.pressed, input.Code)
+		delete(k.pressed, p.trigger)
 		return (k.mode == Forward), err
 	}
 	return !p.passthrough, nil
@@ -192,7 +215,12 @@ func (k *SimulatedKeyboard) release(code Code) (bool, error) {
 	if p == nil {
 		return (k.mode == Forward), nil
 	}
+	p.released = true
 	if p.action {
+		if p.toggled {
+			k.deactivateToggle(code)
+			p.toggled = false
+		}
 		if err := k.releaseHeld(p, true); err != nil {
 			return true, err
 		}

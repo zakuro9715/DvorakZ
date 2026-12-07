@@ -38,6 +38,8 @@ const (
 	maxReferencedActionSteps = 4096
 	maxConfigReferenceCost   = 65536
 	keysActionName           = "keys"
+	layerSwitchActionName    = "layer-switch"
+	layerToggleActionName    = "layer-toggle"
 )
 
 const (
@@ -196,12 +198,18 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.SendKeysAction, Keys: resolved}, true
-	case "layer-switch":
-		layer, ok := p.parseLayerSwitch(args, kindPath, layers)
+	case layerSwitchActionName:
+		layer, ok := p.parseLayerTarget(args, kindPath, layerSwitchActionName, layers)
 		if !ok {
 			return config.Action{}, false
 		}
 		return config.Action{Kind: config.LayerSwitchAction, Layer: layer}, true
+	case layerToggleActionName:
+		layer, ok := p.parseLayerTarget(args, kindPath, layerToggleActionName, layers)
+		if !ok {
+			return config.Action{}, false
+		}
+		return config.Action{Kind: config.LayerToggleAction, Layer: layer}, true
 	default:
 		p.reportf(kindPath, "unsupported action in %q", actionName)
 		return config.Action{}, false
@@ -362,27 +370,27 @@ func (p *validator) actionKeyTokens(args []actionArg, path, actionName string) (
 	return tokens, true
 }
 
-func (p *validator) parseLayerSwitch(args []actionArg, path string, layers map[string]bool) (string, bool) {
+func (p *validator) parseLayerTarget(args []actionArg, path, actionName string, layers map[string]bool) (string, bool) {
 	if len(args) != 1 {
-		p.reportValuef(path, "layer-switch must contain exactly one layer")
+		p.reportValuef(path, "%s must contain exactly one layer", actionName)
 		return "", false
 	}
 	arg := args[0]
 	name, ok := arg.value.(string)
 	if !ok {
 		if arg.path == path {
-			p.reportValuef(path, "layer-switch argument must be a string")
+			p.reportValuef(path, "%s argument must be a string", actionName)
 		} else {
-			p.reportf(arg.path, "layer-switch argument must be a string")
+			p.reportf(arg.path, "%s argument must be a string", actionName)
 		}
 		return "", false
 	}
 	if name == "" {
-		p.reportContentf(arg.path, "layer-switch must specify a layer name")
+		p.reportContentf(arg.path, "%s must specify a layer name", actionName)
 		return "", false
 	}
 	if !layers[name] {
-		p.reportContentf(arg.path, "layer-switch references undefined layer %q", name)
+		p.reportContentf(arg.path, "%s references undefined layer %q", actionName, name)
 		return "", false
 	}
 	return name, true
