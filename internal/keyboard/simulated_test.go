@@ -646,8 +646,8 @@ combo = ["ctrl", { layer-switch = "second" }]
 	one := inputEvent(key(keys.Digit1), false)
 	one.Kind = keyboard.Tap
 
-	if handled, err := k.Handle(one); handled != keyboard.PassThrough || !errors.Is(err, failure) {
-		t.Fatalf("tap = (%t, %v), want passthrough with %v", handled, err, failure)
+	if handled, err := k.Handle(one); handled != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("tap = (%t, %v), want Consume with %v", handled, err, failure)
 	}
 
 	out.err = nil

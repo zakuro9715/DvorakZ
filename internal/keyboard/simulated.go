@@ -74,8 +74,8 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	switch event.Kind {
 	case Press, Repeat, Tap:
 		if err := k.retryModifierReleases(event.Code); err != nil {
-			if event.Kind == Press && k.pressed[event.Code] == nil {
-				k.pressed[event.Code] = &keyPress{trigger: event.Code, mapped: true}
+			if event.Kind == Press {
+				k.consumeFailedPress(event.Code)
 			}
 			return Consume, err
 		}
@@ -83,6 +83,10 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 	switch event.Kind {
 	case Press:
 		handled, err := k.press(event.InputKey, false)
+		if !handled && blocksInput(k.pendingReleases[event.Code]) {
+			k.consumeFailedPress(event.Code)
+			return Consume, err
+		}
 		return Disposition(handled), err
 	case Release:
 		cleanupErr := k.retryReleases(event.Code)
@@ -97,16 +101,25 @@ func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
 		if err := k.retryReleases(event.Code); err != nil {
 			return Disposition(k.mode == Forward), err
 		}
-		return k.tap(event.InputKey)
+		handled, err := k.tap(event.InputKey)
+		return handled || Disposition(blocksInput(k.pendingReleases[event.Code])), err
 	default:
 		return false, nil
+	}
+}
+
+func (k *SimulatedKeyboard) consumeFailedPress(code Code) {
+	if k.pressed[code] == nil {
+		k.pressed[code] = &keyPress{trigger: code, mapped: true}
 	}
 }
 
 func (k *SimulatedKeyboard) retryModifierReleases(current Code) error {
 	result := k.retryPendingModifierReleases()
 	for trigger, p := range k.pressed {
-		if trigger != current && p.released && p.releaseFailed && len(p.held) > 0 && keys.ModifierForKey(p.held[len(p.held)-1].code.Key) != 0 {
+		if trigger != current && p.released && p.releaseFailed && slices.ContainsFunc(p.held, func(key heldKey) bool {
+			return keys.ModifierForKey(key.code.Key) != 0
+		}) {
 			_, err := k.release(trigger, false)
 			result = errors.Join(result, err)
 		}

@@ -283,20 +283,21 @@ func TestFailedRollbackReleaseCanBeRetried(t *testing.T) {
 			trigger := inputEvent(key(keys.X), false)
 			trigger.Kind = tc.kind
 			ctrl := keyboard.Code{Key: key(keys.LeftCtrl)}
-			_, err := k.Handle(trigger)
+			handled, err := k.Handle(trigger)
 			if !errors.Is(err, cleanupErr) || (tc.kind == keyboard.Press && !errors.Is(err, sendErr)) {
 				t.Fatalf("Handle error = %v, want cleanup failure and any press failure", err)
 			}
-			if k.IsPressed(trigger.Code) || !k.IsOutputHeld(ctrl) {
-				t.Fatal("failed operation must leave only the pending output held")
+			consumedPress := tc.kind == keyboard.Press && handled == keyboard.Consume
+			if k.IsPressed(trigger.Code) != consumedPress || !k.IsOutputHeld(ctrl) {
+				t.Fatal("failed operation must retain the pending Ctrl output and track a consumed press")
 			}
 
 			if tc.sync {
 				err = k.SyncPressed(nil)
 			} else {
 				handled, releaseErr := k.Handle(inputEvent(trigger.Key, true))
-				if handled != keyboard.PassThrough {
-					t.Fatal("release of a failed press must pass through")
+				if handled != keyboard.Consume {
+					t.Fatal("release of a consumed press must also be consumed")
 				}
 				err = releaseErr
 			}
@@ -620,8 +621,8 @@ combo = ["ctrl", { layer-toggle = "second" }]
 	one := inputEvent(key(keys.Digit1), false)
 	one.Kind = keyboard.Tap
 
-	if handled, err := k.Handle(one); handled != keyboard.PassThrough || !errors.Is(err, failure) {
-		t.Fatalf("tap = (%t, %v), want passthrough with %v", handled, err, failure)
+	if handled, err := k.Handle(one); handled != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("tap = (%t, %v), want Consume with %v", handled, err, failure)
 	}
 	out.err, out.failAt = nil, 0
 	if handled, err := k.Handle(inputEvent(one.Key, true)); handled != keyboard.PassThrough || err != nil {
@@ -1812,5 +1813,55 @@ a = "C-x"`)
 	}
 	if !slices.Equal(out.events, want) || k.IsOutputHeld(ctrlCode) {
 		t.Fatalf("events = %v, want %v and no remaining Ctrl hold", out.events, want)
+	}
+}
+
+func TestFailedChordBaseReleaseRetriesBeforeUnrelatedInput(t *testing.T) {
+	failure := errors.New("X release failed")
+	out := &rollbackOutput{failures: map[int]error{3: failure}}
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `[global.remaps]
+a = "C-x"`), out, keyboard.Forward)
+	a, x, y := key(keys.A), key(keys.X), key(keys.Y)
+	if _, err := k.Handle(inputEvent(a, false)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(inputEvent(a, true)); !errors.Is(err, failure) {
+		t.Fatalf("A release error = %v, want %v", err, failure)
+	}
+	if _, err := k.Handle(inputEvent(y, false)); err != nil {
+		t.Fatal(err)
+	}
+	ctrlCode := keyboard.Code{Key: key(keys.LeftCtrl)}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: x}, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: y}, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events[3:], want) || k.IsOutputHeld(ctrlCode) {
+		t.Fatalf("events after failure = %v, want %v and no remaining Ctrl hold", out.events[3:], want)
+	}
+}
+
+func TestFailedChordAcquisitionConsumesOriginalInput(t *testing.T) {
+	failure := errors.New("send failed")
+	cfg := parseConfig(t, `[global.remaps]
+a = "C-x"`)
+	a, y := key(keys.A), key(keys.Y)
+	for _, kind := range []keyboard.EventKind{keyboard.Press, keyboard.Tap} {
+		out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure}}
+		k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+		event := inputEvent(a, false)
+		event.Kind = kind
+		if handled, err := k.Handle(event); handled != keyboard.Consume || !errors.Is(err, failure) {
+			t.Fatalf("A event kind %v = (%t, %v), want Consume with %v", kind, handled, err, failure)
+		}
+		if handled, err := k.Handle(inputEvent(y, false)); handled != keyboard.PassThrough || err != nil {
+			t.Fatalf("Y press = (%t, %v), want PassThrough and nil", handled, err)
+		}
+		if kind == keyboard.Press {
+			if handled, err := k.Handle(inputEvent(a, true)); handled != keyboard.Consume || err != nil {
+				t.Fatalf("A release = (%t, %v), want Consume and nil", handled, err)
+			}
+		}
 	}
 }
