@@ -7,4 +7,4 @@ a = "b"
 # caps:down a caps:up
 
 # Output:
-# ctrl:down b ctrl:up
+# C-b

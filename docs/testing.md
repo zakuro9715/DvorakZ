@@ -24,10 +24,16 @@ Shared DSL to describe key event for Methods.
 a:down # down key
 a:up   # up key
 a      # same as `key:down key:up`
+C-a    # same as `ctrl:down a:down a:up ctrl:up`
 0x30   # scan code in hex
 
 a b c  # events are separated by space
 ```
+
+Use the uppercase prefixes `C-` (Ctrl), `S-` (Shift), and `M-` (Alt)
+before a key tap. For example, `C-S-a` presses Ctrl and Shift,
+taps A, then releases Shift and Ctrl. Use explicit events for chords that
+need to stay held across tokens.
 
 ## Integration Tests
 

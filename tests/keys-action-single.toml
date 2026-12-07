@@ -15,4 +15,4 @@ e = "@self-e"
 # a:down a:down x a:up caps:down c caps:up e:down e:down e:up
 
 # Output:
-# b:down b:down x b:up ctrl:down d ctrl:up e:down e:down e:up
+# b:down b:down x b:up C-d e:down e:down e:up

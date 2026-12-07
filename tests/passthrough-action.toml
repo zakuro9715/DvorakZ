@@ -22,11 +22,11 @@ c = "@short-alias"
 remaps = { x = "y" }
 
 # Input:
-# ctrl:down a ctrl:up b:down b:down b:up c
+# C-a b:down b:down b:up c
 # 0
 # x
 
 # Output:
-# ctrl:down a ctrl:up b:down b:down b:up c
+# C-a b:down b:down b:up c
 # 0:down a:down b:down c:down c:up b:up a:up 0:up
 # y
