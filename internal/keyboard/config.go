@@ -465,16 +465,15 @@ func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, action config.Acti
 	if len(action.Keys) == 0 {
 		return fallback
 	}
-	var combined []keys.Key
+	combined := action.Keys
 	if destMods != 0 {
-		for _, modKey := range destMods.Keys() {
-			if !slices.Contains(action.Keys, modKey) {
-				combined = append(combined, modKey)
+		modKeys := destMods.Keys()
+		combined = slices.Clone(modKeys)
+		for _, actionKey := range action.Keys {
+			if !slices.Contains(modKeys, actionKey) {
+				combined = append(combined, actionKey)
 			}
 		}
-		combined = append(combined, action.Keys...)
-	} else {
-		combined = action.Keys
 	}
 	codes, ok := k.resolveKeys(combined)
 	if !ok {
