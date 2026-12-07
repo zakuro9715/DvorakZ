@@ -527,7 +527,7 @@ hold-second = { layer-toggle = "second" }
 	}
 }
 
-func TestLayerToggleReleaseFailureRetainsToggleUntilRetry(t *testing.T) {
+func TestLayerToggleReleaseFailureRemovesToggleBeforeRetry(t *testing.T) {
 	cfg := parseConfig(t, `
 [meta]
 default = "first"
@@ -543,12 +543,11 @@ combo = ["ctrl", { layer-toggle = "second" }]
 1 = "@combo"
 `)
 	releaseErr := errors.New("release failed")
-	// Events: 1=ctrl:down, 2=ctrl:up (fails), 3=c:down, 4=c:up, 5=ctrl:up (retry succeeds), 6=b:down, 7=b:up.
 	out := &rollbackOutput{failures: map[int]error{2: releaseErr}}
 	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
-	a, b, c, one := key(keys.A), key(keys.B), key(keys.C), key(keys.Digit1)
+	a, b, one := key(keys.A), key(keys.B), key(keys.Digit1)
 	ctrlCode := keyboard.Code{Key: key(keys.LeftCtrl)}
-	bCode, cCode := keyboard.Code{Key: b}, keyboard.Code{Key: c}
+	bCode := keyboard.Code{Key: b}
 
 	if handled, err := k.Handle(inputEvent(one, false)); handled != keyboard.Consume || err != nil { // 1 down
 		t.Fatalf("press = (%t, %v)", handled, err)
@@ -556,14 +555,19 @@ combo = ["ctrl", { layer-toggle = "second" }]
 	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || !errors.Is(err, releaseErr) { // 1 up fails
 		t.Fatalf("first release = (%t, %v), want Consume with %v", handled, err, releaseErr)
 	}
-	// While release is still pending retry, second remains toggled.
+	if !k.IsOutputHeld(ctrlCode) {
+		t.Fatal("ctrl release should remain pending")
+	}
 	for _, up := range []bool{false, true} {
-		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> C
+		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> B
 			t.Fatalf("a before retry = (%t, %v)", handled, err)
 		}
 	}
 	if handled, err := k.Handle(inputEvent(one, true)); handled != keyboard.Consume || err != nil { // 1 up retry succeeds
 		t.Fatalf("retry release = (%t, %v)", handled, err)
+	}
+	if k.IsOutputHeld(ctrlCode) {
+		t.Fatal("retry should release ctrl")
 	}
 	for _, up := range []bool{false, true} {
 		if handled, err := k.Handle(inputEvent(a, up)); handled != keyboard.Consume || err != nil { // A -> B
@@ -573,8 +577,8 @@ combo = ["ctrl", { layer-toggle = "second" }]
 	want := []keyboard.Event{
 		{Code: ctrlCode},
 		{Code: ctrlCode, Kind: keyboard.Release},
-		{Code: cCode},
-		{Code: cCode, Kind: keyboard.Release},
+		{Code: bCode},
+		{Code: bCode, Kind: keyboard.Release},
 		{Code: ctrlCode, Kind: keyboard.Release},
 		{Code: bCode},
 		{Code: bCode, Kind: keyboard.Release},

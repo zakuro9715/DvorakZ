@@ -197,13 +197,14 @@ func (k *SimulatedKeyboard) release(code Code) (bool, error) {
 		return (k.mode == Forward), nil
 	}
 	if p.action {
+		if p.toggled {
+			k.deactivateToggle(code)
+			p.toggled = false
+		}
 		if err := k.releaseHeld(p, true); err != nil {
 			return true, err
 		}
 		delete(k.pressed, code)
-		if p.toggled {
-			k.deactivateToggle(code)
-		}
 		return true, nil
 	}
 	emit := p.mapped || (k.mode == Forward)
