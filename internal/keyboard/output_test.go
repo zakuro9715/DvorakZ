@@ -1781,3 +1781,36 @@ C-1 = "b"`))
 		t.Fatalf("events after failed release = %v, want %v and no remaining Ctrl hold", out.events[4:], want)
 	}
 }
+
+func TestFailedDestinationModifierAcquisitionRetriesBeforeUnrelatedInput(t *testing.T) {
+	failure := errors.New("send failed")
+	out := &rollbackOutput{failures: map[int]error{2: failure, 3: failure, 4: failure}}
+	cfg := parseConfig(t, `[global.remaps]
+a = "C-x"`)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	a, y, z := key(keys.A), key(keys.Y), key(keys.Z)
+	ctrlCode := keyboard.Code{Key: key(keys.LeftCtrl)}
+	if _, err := k.Handle(inputEvent(a, false)); !errors.Is(err, failure) {
+		t.Fatalf("A press error = %v, want %v", err, failure)
+	}
+	if k.IsPressed(keyboard.Code{Key: a}) || !k.IsOutputHeld(ctrlCode) {
+		t.Fatal("failed chord should retain only its pending Ctrl output")
+	}
+	if _, err := k.Handle(inputEvent(y, false)); !errors.Is(err, failure) {
+		t.Fatalf("Y press error = %v, want failed Ctrl cleanup", err)
+	}
+	if _, err := k.Handle(inputEvent(z, false)); err != nil {
+		t.Fatal(err)
+	}
+	want := []keyboard.Event{
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: keyboard.Code{Key: key(keys.X)}, Kind: keyboard.Press},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+		{Code: keyboard.Code{Key: z}, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) || k.IsOutputHeld(ctrlCode) {
+		t.Fatalf("events = %v, want %v and no remaining Ctrl hold", out.events, want)
+	}
+}

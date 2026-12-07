@@ -304,17 +304,19 @@ func (k *SimulatedKeyboard) rollbackHeld(p *keyPress, emit bool) error {
 		last := len(p.held) - 1
 		if err := k.releaseKey(p.held[last], emit); err != nil {
 			result = errors.Join(result, err)
-			k.pendingReleases[p.trigger] = append(k.pendingReleases[p.trigger], p.held[last])
+			key := p.held[last]
+			key.retryBeforeInput = keys.ModifierForKey(key.code.Key) != 0
+			k.pendingReleases[p.trigger] = append(k.pendingReleases[p.trigger], key)
 		}
 		p.held = p.held[:last]
 	}
 	return result
 }
 
-func (k *SimulatedKeyboard) retryModifierTapReleases() error {
+func (k *SimulatedKeyboard) retryPendingModifierReleases() error {
 	var result error
 	for trigger, pending := range k.pendingReleases {
-		if slices.ContainsFunc(pending, func(key heldKey) bool { return key.modifierTap }) {
+		if slices.ContainsFunc(pending, func(key heldKey) bool { return key.retryBeforeInput }) {
 			result = errors.Join(result, k.retryReleases(trigger))
 		}
 	}
