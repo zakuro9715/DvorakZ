@@ -3,9 +3,11 @@ default = "base"
 
 [global.actions]
 switch-layer1 = { layer-switch = "layer1" }
+toggle-layer1 = { layer-toggle = "layer1" }
 toggle-layer2 = { layer-toggle = "layer2" }
 
 [global.remaps]
+ctrl = "@toggle-layer1"
 C-1 = "@switch-layer1"
 M-2 = "@toggle-layer2"
 M-a = "C-a"
@@ -25,12 +27,16 @@ def = "x y z"
 # Input:
 # M-a
 # 5 6 7
+# ctrl:down 5 6 7 ctrl:up
+# 5 6 7
 # C-1 5 6 7
 # alt:down 2:down 5 6 7 2:up alt:up
 # 5 6 7
 
 # Output:
 # C-a
+# 5 6 7
+# a b c
 # 5 6 7
 # a b c
 # x y z

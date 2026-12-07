@@ -270,10 +270,42 @@ If `def` is not defined, `def` stage will be skipped.
 
 `remaps` is another way to define remaps. It's simple key-value table. Key is source key, value is target key or action.
 
-```
+```toml
 [layer]
 remaps = { a = 'b', c = 'd' }
 ```
+
+#### With modifiers
+
+`remaps` supports modifier chords on both source and destination keys (case-insensitive, separated by `-` or `+`).
+
+```toml
+[main.actions]
+switch-layer1 = { layer-switch = 'layer1' }
+switch-layer2 = { layer-switch = 'layer2' }
+
+[main.remaps]
+C-1 = "@switch-layer1"
+"ctrl+2" = "@switch-layer2"
+M-c = "C-c"
+```
+
+See also [examples/remaps-with-modifiers.toml](../examples/remaps-with-modifiers.toml).
+
+Supported modifier names and prefixes:
+
+| Modifier | Side-independent | Left only | Right only |
+| --- | --- | --- | --- |
+| Ctrl | `C`, `ctrl` | `LC`, `lctl`, `lctrl`, `leftctrl` | `RC`, `rctl`, `rctrl`, `rightctrl` |
+| Shift | `S`, `shift` | `LS`, `lsft`, `lshift`, `leftshift` | `RS`, `rsft`, `rshift`, `rightshift` |
+| Alt | `A`, `M`, `alt` | `LA`, `LM`, `lalt`, `leftalt` | `RA`, `RM`, `ralt`, `rightalt` |
+| Win / Super | `W`, `win`, `windows`, `super`, `met`, `meta` | `LW`, `lwin`, `lmet`, `leftwin`, `lsuper` | `RW`, `rwin`, `rmet`, `rightwin`, `rsuper` |
+
+- **Exact modifier matching**: Source chords match only when the exact set of modifier families is held. For example, `C-1` matches `Ctrl+1` but not `Ctrl+Shift+1` (which falls back to any plain `1` binding).
+- **Side-specific precedence**: Side-specific bindings such as `LC-1` or `lctrl+1` take precedence over generic `C-1` when that side is held. On the destination side, generic modifiers emit the left modifier key (`LeftCtrl`, `LeftShift`, `LeftAlt`, `LeftWin`).
+- **Logical modifier state**: Active modifiers reflect remapped keys as well as physical modifier keys (for example, `caps = "ctrl"` allows `C-h` to trigger when `caps` is held). Physical modifier keys bound to non-holding actions (such as `layer-toggle` or `noop`) are also recognized as active modifiers for modified `remaps`.
+- **Suppression and consumption**: Modifiers used in modified `remaps` are deferred until matched or needed by a non-matching key. When a modified remap triggers (including `layer-switch`, `layer-toggle`, and `noop`), matched modifiers not required by the output are consumed and suppressed without emitting stray modifier presses; standalone `passthrough` (`_`) leaves held modifiers untouched. If the modifier is tapped alone or followed by an unmapped key, it is emitted normally.
+- **Literals**: Wrap a key name in braces (such as `"{C-1}"`) to treat it as a literal key name without modifier parsing. Note that `def` accepts single keys, `_`, and `@action` references only.
 
 
 ### Base layer and layer stack
