@@ -9,7 +9,7 @@ type suppressedKey struct {
 	code           Code
 	prevDeferred   bool
 	prevConsumed   bool
-	overrideHidden bool
+	restoreEmitted bool
 }
 
 // ReleaseAll releases synthetic output and clears physical state.
@@ -64,7 +64,7 @@ func (k *SimulatedKeyboard) releaseOutput(code Code, emit bool) error {
 		if k.overrideHeld[code] == 0 || k.emitted[code] {
 			k.clearDeferred(code)
 		}
-	} else if emit && k.suppressed[code] == 0 && k.overrideHeld[code] == 0 {
+	} else if emit && (k.suppressed[code] == 0 || k.emitted[code]) && k.overrideHeld[code] == 0 {
 		if err := k.output.Send(Event{code, Release}); err != nil {
 			k.held[code] = 1
 			return err
@@ -102,7 +102,7 @@ func (k *SimulatedKeyboard) releaseKey(h heldKey, emit bool) error {
 		return nil
 	}
 	delete(k.overrideHeld, h.code)
-	if k.held[h.code] > 0 && k.suppressed[h.code] == 0 && !k.deferred[h.code] {
+	if k.held[h.code] > 0 && !k.deferred[h.code] {
 		return nil
 	}
 	if emit && k.emitted[h.code] {
@@ -137,14 +137,14 @@ func (k *SimulatedKeyboard) hasOutputOwner(code Code) bool {
 	return k.held[code] > 0 || k.overrideHeld[code] > 0
 }
 
-func (k *SimulatedKeyboard) flushDeferred(exclude []Code) error {
+func (k *SimulatedKeyboard) flushDeferred(exclude []Code, includeSuppressed bool) error {
 	if len(k.deferredOrder) == 0 {
 		return nil
 	}
 	remaining := k.deferredOrder[:0]
 	var result error
 	for _, code := range k.deferredOrder {
-		if result != nil || !k.deferred[code] || !k.hasOutputOwner(code) || k.suppressed[code] > 0 || slices.Contains(exclude, code) {
+		if result != nil || !k.deferred[code] || !k.hasOutputOwner(code) || (!includeSuppressed && k.suppressed[code] > 0) || slices.Contains(exclude, code) {
 			if k.deferred[code] && k.hasOutputOwner(code) {
 				remaining = append(remaining, code)
 			}
@@ -169,9 +169,9 @@ func (k *SimulatedKeyboard) suppressModifiers(p *keyPress) error {
 			code:           code,
 			prevDeferred:   k.deferred[code],
 			prevConsumed:   k.consumed[code],
-			overrideHidden: k.overrideHeld[code] > 0 && k.emitted[code],
+			restoreEmitted: k.emitted[code],
 		}
-		if entry.overrideHidden || (k.suppressed[code] == 0 && !k.deferred[code] && k.held[code] > 0 && k.overrideHeld[code] == 0) {
+		if entry.restoreEmitted || (k.suppressed[code] == 0 && !k.deferred[code] && k.held[code] > 0 && k.overrideHeld[code] == 0) {
 			if err := k.output.Send(Event{code, Release}); err != nil {
 				return errors.Join(err, k.rollbackSuppressed(p))
 			}
@@ -204,7 +204,7 @@ func (k *SimulatedKeyboard) rollbackSuppressed(p *keyPress) error {
 		last := len(p.suppressed) - 1
 		entry := p.suppressed[last]
 		p.suppressed = p.suppressed[:last]
-		if entry.overrideHidden {
+		if entry.restoreEmitted {
 			k.suppressed[entry.code]--
 			if k.suppressed[entry.code] == 0 {
 				delete(k.suppressed, entry.code)

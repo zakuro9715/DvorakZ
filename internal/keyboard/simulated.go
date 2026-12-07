@@ -102,6 +102,9 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	if p.released {
 		return Disposition(!p.passthrough), nil
 	}
+	if err := k.prepareRepeatModifiers(p); err != nil {
+		return Disposition(!p.passthrough), err
+	}
 	if !p.action {
 		if p.passthrough {
 			return false, nil
@@ -136,6 +139,21 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 	return Disposition(err == nil || len(p.held) > 0 || p.toggled || k.mode == Forward), err
 }
 
+func (k *SimulatedKeyboard) prepareRepeatModifiers(p *keyPress) error {
+	if !p.action && !p.mapped && !p.deferred {
+		return k.flushDeferred(nil, true)
+	}
+	if len(p.suppress) == 0 || (p.action && !stepsEmitKeys(p.steps)) {
+		return nil
+	}
+	repeat := keyPress{suppress: p.suppress}
+	if err := k.suppressModifiers(&repeat); err != nil {
+		return err
+	}
+	k.releaseSuppressed(&repeat)
+	return nil
+}
+
 func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
 	p := k.preparePress(input)
 	p.trigger = input.Code
@@ -148,7 +166,7 @@ func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
 	}
 	emit := p.mapped || k.mode == Forward
 	if !emit {
-		if err := k.flushDeferred(nil); err != nil {
+		if err := k.flushDeferred(nil, true); err != nil {
 			return Disposition(k.mode == Forward), err
 		}
 		return Disposition(k.IsOutputHeld(p.destinations[0]) || k.suppressed[p.destinations[0]] > 0), nil
@@ -156,7 +174,7 @@ func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
 	if err := k.suppressModifiers(p); err != nil {
 		return Disposition(k.mode == Forward), err
 	}
-	if err := k.flushDeferred(p.suppress); err != nil {
+	if err := k.flushDeferred(p.suppress, !p.mapped); err != nil {
 		return Disposition(k.mode == Forward), errors.Join(err, k.rollbackSuppressed(p))
 	}
 	if err := k.acquireDestinations(p, true, len(p.destinations) > 1); err != nil {
@@ -172,7 +190,7 @@ func (k *SimulatedKeyboard) tapAction(input InputKey, p *keyPress) (Disposition,
 		return Disposition(k.mode == Forward), true, err
 	}
 	if stepsEmitKeys(p.steps) {
-		if err := k.flushDeferred(p.suppress); err != nil {
+		if err := k.flushDeferred(p.suppress, false); err != nil {
 			return Disposition(k.mode == Forward), true, errors.Join(err, k.rollbackSuppressed(p))
 		}
 	}
@@ -253,7 +271,7 @@ func (k *SimulatedKeyboard) pressDestinations(p *keyPress, recovery bool) (bool,
 	if err := k.suppressModifiers(p); err != nil {
 		return (k.mode == Forward), err
 	}
-	if err := k.flushDeferred(p.suppress); err != nil {
+	if err := k.flushDeferred(p.suppress, !p.mapped); err != nil {
 		return (k.mode == Forward), errors.Join(err, k.rollbackSuppressed(p))
 	}
 	k.pressed[p.trigger] = p
@@ -280,7 +298,7 @@ func (k *SimulatedKeyboard) pressAction(code Code, p *keyPress, recovery bool) (
 		return k.mode == Forward, err
 	}
 	if stepsEmitKeys(p.steps) {
-		if err := k.flushDeferred(p.suppress); err != nil {
+		if err := k.flushDeferred(p.suppress, false); err != nil {
 			return k.mode == Forward, errors.Join(err, k.rollbackSuppressed(p))
 		}
 	}
@@ -350,7 +368,7 @@ func (k *SimulatedKeyboard) releaseDeferredModifier(trigger Code, p *keyPress, s
 	if k.deferred[code] {
 		return true, k.releaseUnflushedModifier(trigger, code, syncing)
 	}
-	if k.suppressed[code] == 0 && k.overrideHeld[code] == 0 {
+	if (k.suppressed[code] == 0 || k.emitted[code]) && k.overrideHeld[code] == 0 {
 		if err := k.output.Send(Event{code, Release}); err != nil {
 			k.held[code] = 1
 			p.releaseFailed = true
