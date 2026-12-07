@@ -259,12 +259,13 @@ func (k *SimulatedKeyboard) resolveBinding(key keys.Key, initialHeld keys.Modifi
 		switch binding.Kind {
 		case config.RemapKey:
 			currentKey = binding.Destination.Key
+			destinationMods := binding.Destination.Modifiers.Canonical()
 			if matchedMods {
-				currentMods = binding.Destination.Modifiers
-				destMods = binding.Destination.Modifiers
+				currentMods = destinationMods
+				destMods = destinationMods
 			} else {
-				currentMods |= binding.Destination.Modifiers
-				destMods |= binding.Destination.Modifiers
+				currentMods |= destinationMods
+				destMods |= destinationMods
 			}
 		case config.ActionReference:
 			action, ok := stage.actions.Lookup(binding.ActionName)

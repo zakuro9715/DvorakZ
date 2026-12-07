@@ -44,6 +44,36 @@ emit={send-keys="b"}`)
 	}
 }
 
+func TestProgrammaticRemapDestinationMatchesNextStage(t *testing.T) {
+	cfg := parseConfig(t, `[meta]
+default = "base"
+[global.remaps]
+a = "b"
+[base.remaps]
+C-b = "c"`)
+	destination, err := keys.ParseChord("C-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, c := key(keys.A), key(keys.C)
+	cfg.Global.Remaps[keys.Chord{Key: a}] = config.Binding{Kind: config.RemapKey, Destination: destination}
+
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Intercept)
+	for _, up := range []bool{false, true} {
+		if handled, err := k.Handle(inputEvent(a, up)); err != nil || !handled {
+			t.Fatalf("Handle(A, up=%t) = %v, %v", up, handled, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Press},
+		{Code: keyboard.Code{Key: c}, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
 func TestActionBindingDisposition(t *testing.T) {
 	t.Parallel()
 
