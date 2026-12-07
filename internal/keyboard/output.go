@@ -339,12 +339,15 @@ func (k *SimulatedKeyboard) retryReleases(trigger Code) error {
 	return result
 }
 
-func (k *SimulatedKeyboard) repeatHeld(key heldKey) error {
-	if key.override && !k.emitted[key.code] && keys.ModifierForKey(key.code.Key) != 0 {
+func (k *SimulatedKeyboard) repeatHeld(key heldKey, destinationChord bool) error {
+	if (key.override || destinationChord) && !k.emitted[key.code] && keys.ModifierForKey(key.code.Key) != 0 {
 		if err := k.output.Send(Event{key.code, Press}); err != nil {
 			return err
 		}
 		k.emitted[key.code] = true
+		if !key.override {
+			k.clearDeferred(key.code)
+		}
 		return nil
 	}
 	if !k.emitted[key.code] && (key.override || k.suppressed[key.code] > 0) {

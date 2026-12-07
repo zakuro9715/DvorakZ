@@ -133,7 +133,7 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 			return false, nil
 		}
 		for _, dst := range p.held {
-			if err := k.repeatHeld(dst); err != nil {
+			if err := k.repeatHeld(dst, p.destinationChord); err != nil {
 				return Consume, err
 			}
 		}
@@ -160,10 +160,16 @@ func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
 }
 
 func (k *SimulatedKeyboard) prepareRepeatModifiers(p *keyPress) error {
-	if !p.action && !p.mapped && !p.deferred {
-		return k.flushDeferred(nil, true)
+	if !p.action && !p.deferred && len(p.suppress) == 0 {
+		return k.flushDestinationModifiers(p)
 	}
-	if len(p.suppress) == 0 || (p.action && !stepsEmitKeys(p.steps)) {
+	if p.action && !stepsEmitKeys(p.steps) {
+		return nil
+	}
+	if len(p.suppress) == 0 {
+		if p.action {
+			return k.flushDeferred(nil, false)
+		}
 		return nil
 	}
 	repeat := keyPress{suppress: p.suppress}
@@ -397,6 +403,10 @@ func (k *SimulatedKeyboard) release(code Code, syncing bool) (bool, error) {
 		dst := p.held[0].code
 		consumed = emit || k.held[dst] > 1 || k.suppressed[dst] > 0 || k.deferred[dst] || k.overrideHeld[dst] > 0
 		emit = emit || (consumed && k.emitted[dst])
+	}
+	if p.releaseFailed {
+		emit = true
+		consumed = true
 	}
 	if err := k.releaseHeld(p, emit); err != nil {
 		return consumed, err

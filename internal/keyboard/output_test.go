@@ -1747,3 +1747,37 @@ C-1 = "b"`))
 		t.Fatalf("events = %v, want %v and no remaining Ctrl hold", out.events, want)
 	}
 }
+
+func TestRetryRestoredModifierReleaseAfterSuppressionEnds(t *testing.T) {
+	failure := errors.New("release failed")
+	out := &rollbackOutput{failures: map[int]error{4: failure}}
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, ""), out, keyboard.Intercept)
+	ctrl, one, x, y := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X), key(keys.Y)
+	if _, err := k.Handle(inputEvent(ctrl, false)); err != nil {
+		t.Fatal(err)
+	}
+	k.ReplaceConfig(parseConfig(t, `[global.remaps]
+C-1 = "b"`))
+	for _, event := range []keyboard.InputEvent{inputEvent(one, false), inputEvent(x, false), inputEvent(x, true)} {
+		if _, err := k.Handle(event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if handled, err := k.Handle(inputEvent(ctrl, true)); handled != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("Ctrl release = (%t, %v), want Consume with %v", handled, err, failure)
+	}
+	if _, err := k.Handle(inputEvent(one, true)); err != nil {
+		t.Fatal(err)
+	}
+	if handled, err := k.Handle(inputEvent(y, false)); handled != keyboard.PassThrough || err != nil {
+		t.Fatalf("Y press = (%t, %v), want PassThrough and nil", handled, err)
+	}
+	ctrlCode := keyboard.Code{Key: ctrl}
+	want := []keyboard.Event{
+		{Code: keyboard.Code{Key: key(keys.B)}, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events[4:], want) || k.IsOutputHeld(ctrlCode) {
+		t.Fatalf("events after failed release = %v, want %v and no remaining Ctrl hold", out.events[4:], want)
+	}
+}

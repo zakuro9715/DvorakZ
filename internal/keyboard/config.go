@@ -143,24 +143,25 @@ type actionStep struct {
 }
 
 type keyPress struct {
-	forward        []Code
-	forwardStarted bool
-	recovered      bool
-	deferrable     bool
-	deferred       bool
-	trigger        Code
-	destinations   []Code
-	held           []heldKey
-	suppress       []Code
-	suppressed     []suppressedKey
-	action         bool
-	mapped         bool
-	passthrough    bool
-	released       bool
-	toggled        bool
-	releaseFailed  bool
-	steps          []actionStep
-	snapshot       *snapshot
+	forward          []Code
+	forwardStarted   bool
+	recovered        bool
+	deferrable       bool
+	deferred         bool
+	trigger          Code
+	destinations     []Code
+	held             []heldKey
+	suppress         []Code
+	suppressed       []suppressedKey
+	action           bool
+	mapped           bool
+	passthrough      bool
+	released         bool
+	toggled          bool
+	releaseFailed    bool
+	steps            []actionStep
+	snapshot         *snapshot
+	destinationChord bool
 }
 
 type resolvedBinding struct {
@@ -361,7 +362,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 		case stepLayerSwitch, stepLayerToggle:
 		case stepPassthrough:
 			if len(held) > 0 {
-				if err := k.repeatHeld(held[0]); err != nil {
+				if err := k.repeatHeld(held[0], false); err != nil {
 					return err
 				}
 				held = held[1:]
@@ -372,7 +373,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 			}
 			count := min(len(held), len(step.keys))
 			for _, hk := range held[:count] {
-				if err := k.repeatHeld(hk); err != nil {
+				if err := k.repeatHeld(hk, false); err != nil {
 					return err
 				}
 			}
@@ -484,10 +485,11 @@ func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, s *snapshot, actio
 		return fallback
 	}
 	return &keyPress{
-		mapped:       true,
-		deferrable:   len(codes) == 1 && len(suppress) == 0 && s.usesModifierKey(combined[0]),
-		destinations: codes,
-		suppress:     suppress,
+		mapped:           true,
+		destinationChord: destMods != 0,
+		deferrable:       len(codes) == 1 && len(suppress) == 0 && s.usesModifierKey(combined[0]),
+		destinations:     codes,
+		suppress:         suppress,
 	}
 }
 
@@ -567,7 +569,7 @@ func (k *SimulatedKeyboard) prepareRemapPress(
 	if !ok {
 		return fallback
 	}
-	return &keyPress{mapped: true, destinations: codes, suppress: excludeDestinations(suppress, codes)}
+	return &keyPress{mapped: true, destinations: codes, suppress: excludeDestinations(suppress, codes), destinationChord: true}
 }
 
 func (k *SimulatedKeyboard) prepareCompoundPress(input InputKey, current keys.Key, s *snapshot, steps []actionStep) *keyPress {
