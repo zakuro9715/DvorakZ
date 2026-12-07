@@ -1627,3 +1627,40 @@ a = "@dup"
 		t.Errorf("dup failure events = %v, want %v", out.events, want)
 	}
 }
+
+func TestSyncPressedRestoresRecoveredSuppressedModifier(t *testing.T) {
+	cfg := parseConfig(t, `[global.remaps]
+C-1 = "b"`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.Forward)
+	ctrl, one, x := key(keys.LeftCtrl), key(keys.Digit1), key(keys.X)
+	handle := func(key keys.Key, up bool) {
+		t.Helper()
+		if _, err := k.Handle(inputEvent(key, up)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	handle(ctrl, false)
+	handle(one, false)
+	handle(ctrl, true)
+	if err := k.SyncPressed([]keyboard.InputKey{inputEvent(ctrl, false).InputKey, inputEvent(one, false).InputKey}); err != nil {
+		t.Fatal(err)
+	}
+	handle(one, true)
+	handle(x, false)
+	handle(x, true)
+	handle(ctrl, true)
+
+	ctrlCode, bCode, xCode := keyboard.Code{Key: ctrl}, keyboard.Code{Key: key(keys.B)}, keyboard.Code{Key: x}
+	want := []keyboard.Event{
+		{Code: bCode, Kind: keyboard.Press},
+		{Code: bCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Press},
+		{Code: xCode, Kind: keyboard.Press},
+		{Code: xCode, Kind: keyboard.Release},
+		{Code: ctrlCode, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

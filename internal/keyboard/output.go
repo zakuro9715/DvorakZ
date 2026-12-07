@@ -39,13 +39,18 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 
 func (k *SimulatedKeyboard) acquire(code Code, emit bool) error {
 	k.held[code]++
-	if k.held[code] == 1 && emit && k.suppressed[code] == 0 && !k.deferred[code] {
-		if err := k.output.Send(Event{code, Press}); err != nil {
-			delete(k.held, code)
-			return err
-		}
-		k.emitted[code] = true
+	if k.held[code] != 1 || !emit || k.deferred[code] {
+		return nil
 	}
+	if k.suppressed[code] > 0 {
+		k.markDeferred(code)
+		return nil
+	}
+	if err := k.output.Send(Event{code, Press}); err != nil {
+		delete(k.held, code)
+		return err
+	}
+	k.emitted[code] = true
 	return nil
 }
 
