@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
@@ -92,73 +93,76 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 }
 
 func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	included := filepath.Join(filepath.Dir(path), "base.toml")
-	if err := os.WriteFile(path, []byte(`include = "base.toml"`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(included, []byte("[global.remaps]\na='a'"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	initial, err := loadConfig(path, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ticks := make(chan time.Time)
-	updates := make(chan config.Config, 2)
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() { defer close(done); watchConfig(ctx, path, "", initial, updates, ticks, nil) }()
-	defer func() { cancel(); <-done }()
-	stamp := time.Now().Add(-time.Hour)
-	write := func(destination string) {
-		t.Helper()
-		if err := os.WriteFile(included, fmt.Appendf(nil, "[global.remaps]\na='%s'", destination), 0o600); err != nil {
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		included := filepath.Join(filepath.Dir(path), "base.toml")
+		if err := os.WriteFile(path, []byte(`include = "base.toml"`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Chtimes(included, stamp, stamp); err != nil {
+		if err := os.WriteFile(included, []byte("[global.remaps]\na='a'"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-	}
-	tick := func() {
-		t.Helper()
-		select {
-		case ticks <- time.Now():
-		case <-time.After(time.Second):
-			t.Fatal("watcher stopped")
+		initial, err := loadConfig(path, "")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	expect := func(name string) {
-		t.Helper()
-		select {
-		case cfg := <-updates:
-			a, _ := keys.Lookup("a")
-			want, _ := keys.Lookup(name)
-			if cfg.Global.Remaps[a].Destination != want {
-				t.Fatalf("unexpected configuration: %v", cfg)
+		ticks := make(chan time.Time)
+		updates := make(chan config.Config, 2)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); watchConfig(ctx, path, "", initial, updates, ticks, nil) }()
+		defer func() { cancel(); <-done }()
+		stamp := time.Now().Add(-time.Hour)
+		write := func(destination string) {
+			t.Helper()
+			if err := os.WriteFile(included, fmt.Appendf(nil, "[global.remaps]\na='%s'", destination), 0o600); err != nil {
+				t.Fatal(err)
 			}
-		case <-time.After(time.Second):
-			t.Fatal("missing configuration update")
+			if err := os.Chtimes(included, stamp, stamp); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	// The first poll sees an edit made since the initial load.
-	write("b")
-	tick()
-	expect("b")
-	write("c")
-	tick()
-	expect("c")
-	write("invalid")
-	tick()
-	tick()
-	select {
-	case <-updates:
-		t.Fatal("invalid update published")
-	default:
-	}
-	write("d")
-	tick()
-	expect("d")
+		tick := func() {
+			t.Helper()
+			select {
+			case ticks <- time.Now():
+			case <-time.After(time.Second):
+				t.Fatal("watcher stopped")
+			}
+		}
+		expect := func(name string) {
+			t.Helper()
+			select {
+			case cfg := <-updates:
+				a, _ := keys.Lookup("a")
+				want, _ := keys.Lookup(name)
+				if cfg.Global.Remaps[a].Destination != want {
+					t.Fatalf("unexpected configuration: %v", cfg)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("missing configuration update")
+			}
+		}
+		// The first poll sees an edit made since the initial load.
+		write("b")
+		tick()
+		expect("b")
+		write("c")
+		tick()
+		expect("c")
+		write("invalid")
+		tick()
+		tick()
+		synctest.Wait()
+		select {
+		case <-updates:
+			t.Fatal("invalid update published")
+		default:
+		}
+		write("d")
+		tick()
+		expect("d")
+	})
 }
 
 func TestFormatErrorPreservesReadErrorAndPath(t *testing.T) {
