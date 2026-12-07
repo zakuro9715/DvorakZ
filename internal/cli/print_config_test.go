@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -24,7 +25,9 @@ func TestPrintConfig(t *testing.T) {
   include = 'base.toml'
 `
 	baseToml := `
-    [base]\n[global.remaps]\na = 'b'
+    [base]
+[global.remaps]
+a = 'b'
     `
 
 	files := map[string]string{
@@ -57,6 +60,18 @@ default = 'base'
 `
 	if got := output.String(); got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+	output.Reset()
+	if err := printHighlightedConfig(&output, path); err != nil {
+		t.Fatal(err)
+	}
+	colored := output.String()
+	ansi := regexp.MustCompile("\x1b\\[[0-9;]*m")
+	if !ansi.MatchString(colored) {
+		t.Fatalf("expected ANSI colors in %q", colored)
+	}
+	if got := ansi.ReplaceAllString(colored, ""); got != want {
+		t.Fatalf("highlighted TOML = %q, want %q", got, want)
 	}
 }
 

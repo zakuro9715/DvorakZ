@@ -1,0 +1,109 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/fatih/color"
+	"github.com/mattn/go-colorable"
+	"github.com/mattn/go-isatty"
+	"github.com/zyedidia/highlight"
+
+	"github.com/zakuro9715/DvorakZ/internal/config/parser"
+)
+
+func printConfig(w io.Writer, path string) error {
+	file, ok := w.(*os.File)
+	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return parser.WriteResolvedFile(w, path)
+	}
+	fd := file.Fd()
+	if !isatty.IsTerminal(fd) && !isatty.IsCygwinTerminal(fd) {
+		return parser.WriteResolvedFile(w, path)
+	}
+	return printHighlightedConfig(colorable.NewColorable(file), path)
+}
+
+func printHighlightedConfig(w io.Writer, path string) error {
+	var plain bytes.Buffer
+	if err := parser.WriteResolvedFile(&plain, path); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(w, highlightTOML(plain.String())); err != nil {
+		return fmt.Errorf("write resolved config: %w", err)
+	}
+	return nil
+}
+
+const tomlSyntax = `filetype: toml
+rules:
+  - key: '[A-Za-z0-9_-]+'
+  - table: '^\s*\[\[?[A-Za-z0-9_.-]+\]\]?\s*$'
+  - string:
+      start: '"""'
+      end: '"{3,5}'
+      skip: '\\.'
+      rules: []
+  - string:
+      start: '"'
+      end: '"'
+      skip: '\\.'
+      rules: []
+  - string:
+      start: "'''"
+      end: "'{3,5}"
+      rules: []
+  - string:
+      start: "'"
+      end: "'"
+      rules: []
+`
+
+var tomlHighlight = sync.OnceValues(func() (*highlight.Def, error) {
+	return highlight.ParseDef([]byte(tomlSyntax))
+})
+
+func highlightTOML(input string) string {
+	definition, err := tomlHighlight()
+	if err != nil {
+		return input
+	}
+	colors := map[highlight.Group]*color.Color{
+		highlight.Groups["table"]:  color.New(color.FgCyan),
+		highlight.Groups["key"]:    color.New(color.FgYellow),
+		highlight.Groups["string"]: color.New(color.FgGreen),
+	}
+	for _, style := range colors {
+		style.EnableColor()
+	}
+	matches := highlight.NewHighlighter(definition).HighlightString(input)
+	var output strings.Builder
+	for lineNumber, line := range strings.Split(input, "\n") {
+		if lineNumber > 0 {
+			output.WriteByte('\n')
+		}
+		var currentColor *color.Color
+		column := 0
+		for _, character := range line {
+			if group, ok := matches[lineNumber][column]; ok && colors[group] != currentColor {
+				if currentColor != nil {
+					currentColor.UnsetWriter(&output)
+				}
+				currentColor = colors[group]
+				if currentColor != nil {
+					currentColor.SetWriter(&output)
+				}
+			}
+			output.WriteRune(character)
+			column++
+		}
+		if currentColor != nil {
+			currentColor.UnsetWriter(&output)
+		}
+	}
+	return output.String()
+}

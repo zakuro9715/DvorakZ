@@ -68,7 +68,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 		return err
 	}
 	if command.Bool("print-config") {
-		return withDisplayPath(parser.WriteResolvedFile(command.Writer, configPath), configPath, displayPath)
+		return withDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
 	}
 	loaded, err := loadConfig(configPath, displayPath)
 	if err != nil {
