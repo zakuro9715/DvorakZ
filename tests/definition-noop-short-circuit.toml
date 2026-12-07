@@ -1,7 +1,4 @@
 # A definition noop consumes repeats and their release while an unmatched release passes through.
-[meta]
-default = "layer"
-
 [src]
 def = "a"
 

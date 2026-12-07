@@ -148,9 +148,7 @@ func (out *restrictedOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
 }
 
 func TestUnsupportedDestinationsPassThrough(t *testing.T) {
-	cfg := parseConfig(t, `[meta]
-default = "base"
-[src]
+	cfg := parseConfig(t, `[src]
 def = "a"
 [base]
 def = "@emit"
@@ -209,8 +207,6 @@ def = ["d"]
 		{
 			name: "falls back to new default when active layer is removed",
 			reload: `
-[meta]
-default = "fresh"
 [src]
 def = ["a"]
 [fresh]
@@ -396,8 +392,6 @@ to-other = { layer-switch = "other" }
 		}
 	}
 	k.ReplaceConfig(parseConfig(t, `
-[meta]
-default = "base"
 [src]
 def = ["a"]
 [base]
@@ -436,8 +430,6 @@ to-other = { layer-switch = "other" }
 1 = "@to-other"
 `),
 		parseConfig(t, `
-[meta]
-default = "base"
 [src]
 def = ["a"]
 [base]

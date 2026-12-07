@@ -1,7 +1,5 @@
-[meta]
-default = 'base'
 [base]
 # Output:
-# [omitted-def-without-mappings.toml:3, 2]: config must define at least one mapping
-#    3 | [base]
+# [omitted-def-without-mappings.toml:1, 2]: config must define at least one mapping
+#    1 | [base]
 #      |  ^^^^

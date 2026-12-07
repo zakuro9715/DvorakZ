@@ -190,6 +190,22 @@ on Layer1, `0` sends `1` by global config. `1` sends `b` by layer1 config.
 
 See also [tests/actions-lookuptoml](../tests/actions-lookup.toml).
 
+## meta
+
+`[meta]` is a special table for DvorakZ itself.
+
+### Default
+
+`default` is the default layer name.
+
+```
+[meta]
+default = "default-layer"
+```
+
+You can omit `default` if you define zero or one layer.
+If you define only one layer and omit `default`, that layer becomes the default.
+
 ## src
 
 Define source layer.
@@ -226,6 +242,8 @@ See [Resolve Flow](#resolve-flow) for details of how global config works.
 ## Layers
 
 Layer can be defined in `[layer-name]` table.
+
+If you don't need layer, you can omit it. If you don't define any layer, only global config is used.
 
 ### def
 

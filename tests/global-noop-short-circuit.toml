@@ -5,9 +5,6 @@ remaps = { a = "@block" }
 [global.actions]
 block = { noop = [] }
 
-[meta]
-default = "layer"
-
 [src]
 def = "a b"
 

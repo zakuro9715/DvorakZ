@@ -2,9 +2,6 @@
 [global]
 remaps = { a = "b", b = "c" }
 
-[meta]
-default = "layer"
-
 [src]
 def = "b c d"
 

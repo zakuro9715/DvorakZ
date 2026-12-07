@@ -1,0 +1,10 @@
+[base.remaps]
+a = 'b'
+
+[other.remaps]
+a = 'c'
+
+# Output:
+# [missing-meta.toml:1, 1]: [meta].default is required when multiple layers are defined
+#    1 | [base.remaps]
+#      | ^

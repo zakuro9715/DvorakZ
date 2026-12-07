@@ -1,7 +1,4 @@
 # Placeholders preserve keys for the subsequent remap stage.
-[meta]
-default = "layer"
-
 [src]
 def = "a b c"
 

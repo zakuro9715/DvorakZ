@@ -1,8 +1,6 @@
-[meta]
-default = 'base'
 [src]
 [base]
 # Output:
-# [missing-source-def.toml:3, 2]: [src].def is required
-#    3 | [src]
+# [missing-source-def.toml:1, 2]: [src].def is required
+#    1 | [src]
 #      |  ^^^

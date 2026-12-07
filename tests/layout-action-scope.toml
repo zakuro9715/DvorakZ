@@ -5,9 +5,6 @@ remaps = { a = "@emit" }
 [global.actions]
 emit = { send-keys = "x" }
 
-[meta]
-default = "layer"
-
 [src]
 def = "b"
 

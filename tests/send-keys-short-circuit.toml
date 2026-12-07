@@ -3,9 +3,6 @@
 b = "x"
 c = "y"
 
-[meta]
-default = "layer"
-
 [src]
 def = "a"
 
