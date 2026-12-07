@@ -54,7 +54,9 @@ func (k *SimulatedKeyboard) releaseOutput(code Code, emit bool) error {
 		return nil
 	}
 	delete(k.held, code)
-	if emit && k.suppressed[code] == 0 && !k.deferred[code] {
+	if k.deferred[code] {
+		k.clearDeferred(code)
+	} else if emit && k.suppressed[code] == 0 {
 		if err := k.output.Send(Event{code, Release}); err != nil {
 			k.held[code] = 1
 			return err

@@ -1,0 +1,9 @@
+[global.remaps]
+a = "C-x"
+C-h = "bspc"
+
+# Input:
+# a:down h a:up a
+
+# Output:
+# ctrl:down x:down ctrl:up bspc x:up C-x
