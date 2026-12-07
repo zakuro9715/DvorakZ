@@ -461,7 +461,7 @@ func stepsEmitKeys(steps []actionStep) bool {
 	return false
 }
 
-func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, action config.Action, destMods keys.Modifiers, suppress []Code, fallback *keyPress) *keyPress {
+func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, s *snapshot, action config.Action, destMods keys.Modifiers, suppress []Code, fallback *keyPress) *keyPress {
 	if len(action.Keys) == 0 {
 		return fallback
 	}
@@ -487,7 +487,12 @@ func (k *SimulatedKeyboard) prepareKeysAction(input InputKey, action config.Acti
 	if len(codes) == 1 && codes[0] == input.Code && len(suppress) == 0 {
 		return fallback
 	}
-	return &keyPress{mapped: true, destinations: codes, suppress: suppress}
+	return &keyPress{
+		mapped:       true,
+		deferrable:   len(codes) == 1 && len(suppress) == 0 && s.usesModifierKey(combined[0]),
+		destinations: codes,
+		suppress:     suppress,
+	}
 }
 
 func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
@@ -516,7 +521,7 @@ func (k *SimulatedKeyboard) prepareActionPress(
 	fallback *keyPress,
 ) *keyPress {
 	if resolved.action.Kind == config.KeysAction {
-		return k.prepareKeysAction(input, resolved.action, resolved.destMods, suppress, fallback)
+		return k.prepareKeysAction(input, s, resolved.action, resolved.destMods, suppress, fallback)
 	}
 	steps, ok := k.prepareActionSteps(s, resolved.action, nil)
 	if !ok {
