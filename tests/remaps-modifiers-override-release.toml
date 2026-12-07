@@ -6,4 +6,4 @@ a = "C-x"
 # ctrl:down h:down a:down h:up c a:up d ctrl:up
 
 # Output:
-# bspc:down ctrl:down x:down bspc:up ctrl:down c x:up d ctrl:up
+# bspc:down ctrl:down x:down bspc:up c x:up d ctrl:up

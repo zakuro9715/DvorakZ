@@ -138,7 +138,9 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		} else if simulated.IsPressed(physical) {
 			kind = keyboard.Repeat
 		}
-		handled, err := simulated.Handle(keyboard.InputEvent{Code: physical, Key: key, Kind: kind})
+		control := keys.ModifierForKey(key)&(keys.ModLeftCtrl|keys.ModRightCtrl) != 0
+		eventKey := keyboard.InputKey{Code: physical, Key: key, ImmediateModifier: control}
+		handled, err := simulated.Handle(keyboard.InputEvent{InputKey: eventKey, Kind: kind})
 		if err != nil {
 			debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
 		}

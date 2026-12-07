@@ -152,10 +152,12 @@ func (k *SimulatedKeyboard) flushDeferred(exclude []Code, includeSuppressed bool
 			}
 			continue
 		}
-		if err := k.output.Send(Event{code, Press}); err != nil {
-			result = err
-			remaining = append(remaining, code)
-			continue
+		if !k.emitted[code] {
+			if err := k.output.Send(Event{code, Press}); err != nil {
+				result = err
+				remaining = append(remaining, code)
+				continue
+			}
 		}
 		k.emitted[code] = true
 		delete(k.deferred, code)

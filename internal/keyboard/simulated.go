@@ -337,6 +337,8 @@ func (k *SimulatedKeyboard) pressDestinations(p *keyPress, recovery bool) (bool,
 		return (k.mode == Forward), errors.Join(err, k.rollbackSuppressed(p))
 	}
 	k.pressed[p.trigger] = p
+	// A consumed native press still needs output once suppression ends.
+	emit = emit || k.suppressed[p.destinations[0]] > 0
 	if err := k.acquireDestinations(p, emit, p.mapped && len(p.destinations) > 1); err != nil {
 		delete(k.pressed, p.trigger)
 		return (k.mode == Forward), errors.Join(err, k.rollbackSuppressed(p))

@@ -373,7 +373,7 @@ func (k *SimulatedKeyboard) repeatActionSteps(p *keyPress) error {
 			}
 			count := min(len(held), len(step.keys))
 			for _, hk := range held[:count] {
-				if err := k.repeatHeld(hk, false); err != nil {
+				if err := k.repeatHeld(hk, len(p.held) > 1); err != nil {
 					return err
 				}
 			}
@@ -500,7 +500,7 @@ func (k *SimulatedKeyboard) preparePress(input InputKey) *keyPress {
 	}
 	heldMods, heldCodes := k.heldModifiers()
 	s, resolved := k.resolveBinding(input.Key, heldMods)
-	fallback.deferrable = s.usesModifierKey(input.Key)
+	fallback.deferrable = !input.ImmediateModifier && s.usesModifierKey(input.Key)
 	suppress := suppressCodesFor(resolved.suppressMods, heldCodes)
 	if resolved.hasAction {
 		return k.prepareActionPress(input, s, resolved, suppress, fallback)
