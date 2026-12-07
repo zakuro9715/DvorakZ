@@ -508,9 +508,19 @@ func TestParseRejectsInvalidStaticLayer(t *testing.T) {
 		want string
 	}{
 		{
-			name: "missing default layer",
+			name: "missing mappings with only source",
 			data: "[src]\ndef = ['a']\n",
+			want: "config must define at least one mapping",
+		},
+		{
+			name: "multiple layers without meta",
+			data: "[base]\n[other]\n",
 			want: "requires [meta]",
+		},
+		{
+			name: "multiple layers without default",
+			data: "[meta]\n[base]\n[other]\n",
+			want: "[meta].default is required",
 		},
 		{
 			name: "undefined default layer",
@@ -877,6 +887,36 @@ func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
 			name: "table destination",
 			data: "[global.remaps]\na = {}\n",
 			want: "invalid remap destination: expected string, got table",
+		},
+		{
+			name: "source is not a table",
+			data: "src = []\n",
+			want: "[src] must be a TOML table",
+		},
+		{
+			name: "malformed remap source",
+			data: "[global.remaps]\n\"{a\" = 'b'\n",
+			want: "must be enclosed by one pair of braces",
+		},
+		{
+			name: "malformed remap destination",
+			data: "[global.remaps]\na = '{b'\n",
+			want: "must be enclosed by one pair of braces",
+		},
+		{
+			name: "date-time destination",
+			data: "[global.remaps]\na = 2026-01-02T03:04:05Z\n",
+			want: "invalid remap destination: expected string, got date-time",
+		},
+		{
+			name: "date destination",
+			data: "[global.remaps]\na = 2026-01-02\n",
+			want: "invalid remap destination: expected string, got date",
+		},
+		{
+			name: "time destination",
+			data: "[global.remaps]\na = 03:04:05\n",
+			want: "invalid remap destination: expected string, got time",
 		},
 	}
 	for _, test := range tests {
@@ -1892,5 +1932,27 @@ func TestParseRejectsInvalidLayerToggleAction(t *testing.T) {
 				t.Fatalf("Parse() error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestParseInfersDefaultLayer(t *testing.T) {
+	loaded, err := Parse([]byte("[meta]\n[base.remaps]\na = 'b'\n"))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if loaded.DefaultLayer != "base" {
+		t.Errorf("default layer = %q, want base", loaded.DefaultLayer)
+	}
+	assertDestination(t, loaded.Layers["base"].Remaps, "a", "b")
+}
+
+func TestParseRejectsDefaultDefinitionWithoutMappings(t *testing.T) {
+	_, err := Parse([]byte("[src]\ndef = 'a'\n[base]\ndef = '_'\n"))
+	issues, ok := validationIssues(err)
+	if !ok || len(issues) != 1 {
+		t.Fatalf("Parse() error = %v, want one validation error", err)
+	}
+	if got := issues[0]; got.Field() != "base.def" || got.Error() != "config must define at least one mapping" {
+		t.Errorf("diagnostic = %q at %q, want missing mappings at base.def", got.Error(), got.Field())
 	}
 }

@@ -21,22 +21,12 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		source = p.source(raw)
 	}
 
-	var globalDef any
 	if value, ok := raw["global"]; ok {
 		if table := p.table(value, "global", "def", "actions", "remaps"); table != nil {
-			globalDef = table["def"]
 			loaded.Global = p.parseLayer(table, "global", source, definedLayers, nil)
 		}
 	}
 	globalMappings := len(loaded.Global.Definition) + len(loaded.Global.Remaps)
-	globalOnly := len(raw) == 1 && raw["global"] != nil
-	globalWithSource := len(raw) == 2 && globalDef != nil && raw["src"] != nil
-	if len(raw) == 0 || globalOnly || globalWithSource {
-		if globalMappings == 0 && len(p.issues) == 0 {
-			p.reportf("", "config must define at least one mapping")
-		}
-		return loaded
-	}
 
 	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		if isReservedSection(name) {
@@ -51,7 +41,10 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	loaded.DefaultLayer = p.defaultLayer(raw["meta"], loaded.Layers)
 	layer := loaded.Layers[loaded.DefaultLayer]
 	if len(p.issues) == 0 && globalMappings+len(layer.Definition)+len(layer.Remaps) == 0 {
-		defaultPath := joinPath("", loaded.DefaultLayer)
+		var defaultPath string
+		if len(loaded.Layers) != 0 {
+			defaultPath = joinPath("", loaded.DefaultLayer)
+		}
 		if table, ok := raw[loaded.DefaultLayer].(map[string]any); ok && table["def"] != nil {
 			p.reportValuef(defaultPath+".def", "config must define at least one mapping")
 		} else {
@@ -116,15 +109,29 @@ func layerNames(raw map[string]any) map[string]bool {
 }
 
 func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
-	if value == nil {
-		p.reportf("meta", "layer configuration requires [meta]")
+	var meta map[string]any
+	if value != nil {
+		meta = p.table(value, "meta", "default")
+		if meta == nil {
+			return ""
+		}
+	}
+	rawName, exists := meta["default"]
+	if !exists {
+		if len(layers) > 1 {
+			if meta == nil {
+				p.reportf("meta", "layer configuration requires [meta]")
+			} else {
+				p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
+			}
+			return ""
+		}
+		for name := range layers {
+			return name
+		}
 		return ""
 	}
-	meta := p.table(value, "meta", "default")
-	if meta == nil {
-		return ""
-	}
-	name, _ := meta["default"].(string)
+	name, _ := rawName.(string)
 	if name == "" {
 		p.reportContentf("meta.default", "[meta].default must be a non-empty string layer name")
 		return ""
