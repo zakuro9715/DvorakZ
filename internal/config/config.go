@@ -17,8 +17,8 @@ type Layer struct {
 	Remaps     Bindings
 }
 
-// Bindings associates input chords with their transformations in one stage.
-type Bindings map[keys.Chord]Binding
+// Bindings associates input keys with their transformations in one stage.
+type Bindings map[keys.Key]Binding
 
 // BindingKind identifies the payload of a binding.
 type BindingKind uint8
@@ -48,7 +48,7 @@ const (
 // Binding describes a key transformation. Kind selects the applicable payload.
 type Binding struct {
 	Kind        BindingKind
-	Destination keys.Chord
+	Destination keys.Key
 	ActionName  string
 }
 

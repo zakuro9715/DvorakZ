@@ -1,6 +1,5 @@
 //go:build windows
 
-// Package windows intercepts native input and delivers remapped key events.
 package windows
 
 import (
@@ -120,13 +119,42 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 			debugf(debugOutput, "release simulated keys: %v", err)
 		}
 	}()
+	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
+		code := int(int32(rawCode))
+		if code < 0 || event.ExtraInfo == injectionMarker {
+			return callNext(code, wParam, event)
+		}
+
+		keyUp := event.Flags&0x80 != 0
+		eventType := "down"
+		if keyUp {
+			eventType = "up"
+		}
+		key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
+		physical := keyboard.Code{Key: key}
+		var kind keyboard.EventKind = keyboard.Press
+		if keyUp {
+			kind = keyboard.Release
+		} else if simulated.IsPressed(physical) {
+			kind = keyboard.Repeat
+		}
+		handled, err := simulated.Handle(keyboard.InputEvent{Code: physical, Key: key, Kind: kind})
+		if err != nil {
+			debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
+		}
+		if handled == keyboard.PassThrough {
+			return callNext(code, wParam, event)
+		}
+		debugf(debugOutput, "remap sc=0x%02X (%s)", event.ScanCode, eventType)
+		return 1
+	}
 
 	var msg message
 	if ctx.Done() != nil {
 		// Ensure WM_QUIT can be posted even when stop is already closed.
 		_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
 	}
-	hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(keyboardCallback(simulated, debugOutput)), 0, 0)
+	hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(callback), 0, 0)
 	if hook == 0 {
 		return fmt.Errorf("install low-level keyboard hook: %w", err)
 	}
@@ -135,12 +163,6 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), hook)
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
-
-	mouse, mouseErr := installPointerRecovery(simulated, debugOutput)
-	if mouseErr != nil {
-		return mouseErr
-	}
-	defer func() { _, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), mouse) }()
 
 	if ctx.Done() != nil || updates != nil {
 		done := make(chan struct{})
@@ -174,40 +196,6 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		case 0:
 			return nil
 		}
-	}
-}
-
-func keyboardCallback(simulated *keyboard.SimulatedKeyboard, debugOutput io.Writer) func(uintptr, uintptr, *keyboardHook) uintptr {
-	return func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
-		code := int(int32(rawCode))
-		if code < 0 || event.ExtraInfo == injectionMarker {
-			return callNext(code, wParam, event)
-		}
-
-		keyUp := event.Flags&0x80 != 0
-		eventType := "down"
-		if keyUp {
-			eventType = "up"
-		}
-		key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
-		physical := keyboard.Code{Key: key}
-		var kind keyboard.EventKind = keyboard.Press
-		if keyUp {
-			kind = keyboard.Release
-		} else if simulated.IsPressed(physical) {
-			kind = keyboard.Repeat
-		}
-		const pointerModifiers = keys.ModLeftCtrl | keys.ModRightCtrl | keys.ModLeftShift | keys.ModRightShift
-		eventKey := keyboard.InputKey{Code: physical, Key: key, ImmediateModifier: keys.ModifierForKey(key)&pointerModifiers != 0}
-		handled, err := simulated.Handle(keyboard.InputEvent{InputKey: eventKey, Kind: kind})
-		if err != nil {
-			debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
-		}
-		if handled == keyboard.PassThrough {
-			return callNext(code, wParam, event)
-		}
-		debugf(debugOutput, "remap sc=0x%02X (%s)", event.ScanCode, eventType)
-		return 1
 	}
 }
 
