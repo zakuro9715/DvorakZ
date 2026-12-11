@@ -103,7 +103,7 @@ func testRunScenario(t *testing.T, scenario string) {
 		defer cancel()
 	}
 
-	callbacks := make(map[uintptr]uintptr)
+	var callback uintptr
 	peeks, installs, reads, uninstalls := 0, 0, 0, 0
 	quit := make(chan uintptr, 1)
 	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
@@ -113,18 +113,18 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 	stubProcedure(t, &procSetWindowsHookExW, func(kind, address, module, thread uintptr) uintptr {
 		installs++
-		if !validHookRegistration(kind, address, module, thread) || (ctx.Done() != nil && peeks != 1) {
+		if kind != whKeyboardLL || address == 0 || module != 0 || thread != 0 || (ctx.Done() != nil && peeks != 1) {
 			t.Error("unexpected hook registration arguments or missing message queue")
 		}
-		callbacks[kind] = address
+		callback = address
 		if scenario == "install failure" {
 			return 0
 		}
-		return hookID + kind - whKeyboardLL
+		return hookID
 	})
 	stubProcedure(t, &procUnhookWindowsHookEx, func(handle uintptr) uintptr {
 		uninstalls++
-		if handle != hookID && handle != hookID+1 {
+		if handle != hookID {
 			t.Errorf("uninstalled handle %d, want %d", handle, hookID)
 		}
 		return 1
@@ -138,18 +138,10 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 
 	arrow := keys.Key{ScanCode: keys.ArrowRight, Extended: true}
-	cfg := config.Config{DefaultLayer: "base", Global: config.Layer{Remaps: config.Bindings{
-		{Key: arrow}:                      {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.B}}},
-		{Key: keys.Key{ScanCode: keys.C}}: {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.D}}},
+	cfg := config.Config{Global: config.Layer{Remaps: config.Bindings{
+		arrow:              {Kind: config.RemapKey, Destination: keys.Key{ScanCode: keys.B}},
+		{ScanCode: keys.C}: {Kind: config.RemapKey, Destination: keys.Key{ScanCode: keys.D}},
 	}}}
-	cfg.Layers = map[string]config.Layer{
-		"base": {},
-		"inactive": {Remaps: config.Bindings{
-			{Key: keys.Key{ScanCode: keys.H}, Modifiers: keys.ModAnyShift}: {
-				Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.B}},
-			},
-		}},
-	}
 	events := stubHookEvents(t)
 	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
 		reads++
@@ -157,7 +149,7 @@ func testRunScenario(t *testing.T, scenario string) {
 			return 0xffffffff
 		}
 		if scenario == "preclosed stop with events" && reads == 1 {
-			driveHookEvents(t, callbacks[whKeyboardLL], events)
+			driveHookEvents(t, callback, events)
 			return 1
 		}
 		if scenario == "preclosed stop with events" {
@@ -171,10 +163,10 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 
 	err := Run(ctx, cfg, nil, debug)
-	wantReads, wantInstalls, wantUninstalls, wantError := 1, 2, 2, ""
+	wantReads, wantUninstalls, wantError := 1, 1, ""
 	switch scenario {
 	case "install failure":
-		wantReads, wantInstalls, wantUninstalls, wantError = 0, 1, 0, "install low-level keyboard hook"
+		wantReads, wantUninstalls, wantError = 0, 0, "install low-level keyboard hook"
 	case "read failure":
 		wantError = "read Windows message"
 	case "preclosed stop with events":
@@ -184,13 +176,9 @@ func testRunScenario(t *testing.T, scenario string) {
 	if (err == nil) != (wantError == "") || (err != nil && !strings.Contains(err.Error(), wantError)) {
 		t.Errorf("Run returned %v, want error %q", err, wantError)
 	}
-	if installs != wantInstalls || reads != wantReads || uninstalls != wantUninstalls {
-		t.Errorf("got %d installs, %d reads and %d uninstalls, want %d, %d and %d", installs, reads, uninstalls, wantInstalls, wantReads, wantUninstalls)
+	if installs != 1 || reads != wantReads || uninstalls != wantUninstalls {
+		t.Errorf("got %d installs, %d reads and %d uninstalls, want 1, %d and %d", installs, reads, uninstalls, wantReads, wantUninstalls)
 	}
-}
-
-func validHookRegistration(kind, address, module, thread uintptr) bool {
-	return (kind == whKeyboardLL || kind == whMouseLL) && address != 0 && module == 0 && thread == 0
 }
 
 type hookEvents struct {
@@ -241,10 +229,6 @@ func driveHookEvents(t *testing.T, callback uintptr, events *hookEvents) {
 		{0xffffffff, wmKeyDown, keyboardHook{}, forwardResult},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.C, ExtraInfo: injectionMarker}, forwardResult},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.A}, forwardResult},
-		{0, wmKeyDown, keyboardHook{ScanCode: keys.LeftShift}, forwardResult},
-		{0, wmKeyUp, keyboardHook{ScanCode: keys.LeftShift, Flags: 0x80}, forwardResult},
-		{0, wmKeyDown, keyboardHook{ScanCode: keys.RightShift}, forwardResult},
-		{0, wmKeyUp, keyboardHook{ScanCode: keys.RightShift, Flags: 0x80}, forwardResult},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.ArrowRight, Flags: 0x01}, 1},
 		{0, wmKeyUp, keyboardHook{ScanCode: keys.ArrowRight, Flags: 0x81}, 1},
 		{0, wmKeyDown, keyboardHook{ScanCode: keys.C}, forwardResult},
@@ -259,60 +243,12 @@ func driveHookEvents(t *testing.T, callback uintptr, events *hookEvents) {
 
 func checkHookEvents(t *testing.T, events *hookEvents, log string) {
 	t.Helper()
-	if events.sends != 3 || events.forwards != 8 {
-		t.Errorf("got %d sends and %d forwards, want 3 and 8", events.sends, events.forwards)
+	if events.sends != 3 || events.forwards != 4 {
+		t.Errorf("got %d sends and %d forwards, want 3 and 4", events.sends, events.forwards)
 	}
 	for _, line := range []string{"keyboard hook installed", "remap sc=0x4D (down)", "remap sc=0x4D (up)", "SendInput failed", "keyboard hook stopped"} {
 		if !strings.Contains(log, line) {
 			t.Errorf("missing %q in log:\n%s", line, log)
 		}
-	}
-}
-
-func TestPointerRecoveryConsumesOnlyAffectedGestures(t *testing.T) {
-	var pointer pointerRecovery
-	retries := 0
-	recoverModifiers := func() bool {
-		retries++
-		return retries <= 2
-	}
-	for _, step := range []struct {
-		message uintptr
-		data    uint32
-		consume bool
-	}{
-		{wmXButtonDown, 1 << 16, true},
-		{wmXButtonUp, 2 << 16, false},
-		{wmMouseWheel, 0, true},
-		{wmXButtonUp, 1 << 16, true},
-		{wmLeftButtonDown, 0, false},
-		{wmLeftButtonUp, 0, false},
-	} {
-		if got := pointer.consume(step.message, step.data, recoverModifiers); got != step.consume {
-			t.Errorf("message %#x, data %#x: consume = %t, want %t", step.message, step.data, got, step.consume)
-		}
-	}
-	if retries != 3 {
-		t.Errorf("attempts = %d, want 3", retries)
-	}
-}
-
-func TestPointerRecoveryPreservesForwardedButtonRelease(t *testing.T) {
-	var pointer pointerRecovery
-	pending := false
-	recoverModifiers := func() bool { return pending }
-	if pointer.consume(wmLeftButtonDown, 0, recoverModifiers) {
-		t.Fatal("initial button down must pass through")
-	}
-	pending = true
-	if !pointer.consume(wmLeftButtonDown, 0, recoverModifiers) {
-		t.Fatal("repeated button down must be consumed during cleanup")
-	}
-	if pointer.consume(wmLeftButtonUp, 0, recoverModifiers) {
-		t.Fatal("button up must reach the application that received the initial down")
-	}
-	if !pointer.consume(wmLeftButtonDown, 0, recoverModifiers) ||
-		!pointer.consume(wmLeftButtonUp, 0, recoverModifiers) {
-		t.Fatal("both events of a subsequent blocked click must be consumed")
 	}
 }
