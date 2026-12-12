@@ -26,6 +26,7 @@ function createSidebar(directory: string) {
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
+  base: process.env.BASE_PATH ?? '/',
   title: 'DvorakZ Website',
   description: 'DvorakZ Website',
   ignoreDeadLinks: [/^(?:\.\/)?\.\.\/(tests|examples|testing|internal)\//],
