@@ -6,7 +6,9 @@ tasks:
   default:
     - task: test
   build:
-    - go build ./cmd/dvorakz
+    - go build ./cmd/dvorakz {{.CLI_ARGS}}
+  run:
+    - go run ./cmd/dvorakz {{.CLI_ARGS}}
   update:
     - go get -u ./...
     - go mod tidy
