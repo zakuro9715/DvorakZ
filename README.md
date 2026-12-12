@@ -28,6 +28,10 @@ events:
 .\dvorakz.exe --debug
 ```
 
+## Docs
+
+https://zakuro9715.github.io/DvorakZ/
+
 ## Development
 
 - [task](https://taskfile.dev/#/installation):
