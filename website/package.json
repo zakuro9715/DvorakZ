@@ -2,9 +2,12 @@
   "scripts": {
     "dev": "vitepress dev",
     "build": "vitepress build",
+    "check": "prettier --check .",
+    "format": "prettier --check --write .",
     "preview": "vitepress preview"
   },
   "devDependencies": {
+    "prettier": "^3.10.2",
     "vitepress": "^1.6.4"
   }
 }

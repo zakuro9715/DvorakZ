@@ -3,10 +3,9 @@
 layout: home
 
 hero:
-  name: "DvorakZ"
+  name: 'DvorakZ'
   actions:
     - theme: alt
       text: Development documentations
       link: /dev/docs/config.md
 ---
-

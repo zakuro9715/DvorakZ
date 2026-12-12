@@ -7,7 +7,7 @@ const websiteDir = dirname(dirname(fileURLToPath(import.meta.url)))
 function createSidebar(directory: string) {
   return globSync(`${directory}/*.md`, {
     cwd: websiteDir,
-    follow: true
+    follow: true,
   })
     .sort()
     .map((file) => {
@@ -19,7 +19,7 @@ function createSidebar(directory: string) {
 
       return {
         text: title,
-        link
+        link,
       }
     })
 }
@@ -31,25 +31,25 @@ export default defineConfig({
   ignoreDeadLinks: [/^(?:\.\/)?\.\.\/(tests|examples|testing|internal)\//],
   vite: {
     resolve: {
-      preserveSymlinks: true
-    }
+      preserveSymlinks: true,
+    },
   },
   themeConfig: {
     // https://vitepress.dev/reference/default-theme-config
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'Dev', link: '/dev/docs/config' }
+      { text: 'Dev', link: '/dev/docs/config' },
     ],
 
     sidebar: [
       {
         text: 'Dev Documentation',
-        items: createSidebar('dev/docs')
-      }
+        items: createSidebar('dev/docs'),
+      },
     ],
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/zakuro9715/DvorakZ' }
-    ]
-  }
+      { icon: 'github', link: 'https://github.com/zakuro9715/DvorakZ' },
+    ],
+  },
 })
