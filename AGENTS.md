@@ -2,16 +2,6 @@
 
 DvorakZ is a keyboard remapper.
 
-## Rules
-
-- Do not edit `README.md` unless instructed.
-- Write documentation when necessary.
-- Do not prioritize backward compatibility with existing code; breaking changes are acceptable when appropriate.
-
-## Core Concept
-
-- Keep it simple.
-
 ## Documentation
 
 Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
@@ -30,7 +20,9 @@ Place the following statement on the first line of the document:
 
 - Read `docs/testing.md` for testing instructions.
 
-## Code Style
+## Coding
+
+- Do not prioritize backward compatibility with existing code; breaking changes are acceptable when appropriate.
 
 ### Linting
 
@@ -39,8 +31,8 @@ Run `golangci-lint run` to check code style.
 ### Comments
 
 - Do not write unnecessary comments.
-- Add brief comments that explain intent in complex code.
-- Add documentation comments to exported APIs.
+- Write brief comments that explain intent in complex code.
+- Write documentation comments to exported APIs.
 - Write the key name next to hard-coded key codes.
 
 ## Checklist
