@@ -1,10 +1,53 @@
-import { globSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { globSync, readFileSync, realpathSync } from 'node:fs'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { MermaidConfig } from 'mermaid'
 import type { MarkdownRenderer } from 'vitepress'
 
 const websiteDir = dirname(dirname(fileURLToPath(import.meta.url)))
+const repoDir = dirname(websiteDir)
+
+/** Rewrites relative repository file links before VitePress renders them. */
+export function configureGitHubFileLinks(md: MarkdownRenderer) {
+  const renderLink = md.renderer.rules.link_open!
+  md.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
+    const token = tokens[index]
+    const href = token.attrGet('href')
+    if (href && typeof env.path === 'string') {
+      const githubUrl = githubFileUrl(href, env.path)
+      if (githubUrl) token.attrSet('href', githubUrl)
+    }
+    return renderLink(tokens, index, options, env, renderer)
+  }
+}
+
+function githubFileUrl(href: string, pagePath: string) {
+  const suffixStart = href.search(/[?#]/)
+  const pathname = suffixStart < 0 ? href : href.slice(0, suffixStart)
+  const suffix = href.slice(pathname.length)
+  if (!/\.(?:go|toml)$/.test(pathname) || /^(?:\/|[\w+.-]+:)/.test(pathname)) {
+    return
+  }
+
+  const page = relative(repoDir, realpathSync(pagePath))
+  if (!page.startsWith(`docs${sep}`)) return
+
+  const target = resolve(repoDir, dirname(page), decodeURI(pathname))
+  const file = relative(repoDir, target)
+  if (isAbsolute(file) || file.startsWith(`..${sep}`)) return
+
+  const urlPath = file.split(sep).map(encodeURIComponent).join('/')
+  return `https://github.com/zakuro9715/DvorakZ/blob/main/${urlPath}${suffix}`
+}
+
 export function createSidebar(directory: string) {
   return globSync(`${directory}/*.md`, {
     cwd: websiteDir,

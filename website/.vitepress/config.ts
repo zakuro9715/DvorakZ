@@ -1,5 +1,9 @@
 import { defineConfig } from 'vitepress'
-import { createSidebar, configureMermaid } from './utils.js'
+import {
+  createSidebar,
+  configureGitHubFileLinks,
+  configureMermaid,
+} from './utils.js'
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
@@ -8,10 +12,11 @@ export default defineConfig({
   description: 'DvorakZ Website',
   markdown: {
     config: (md) => {
+      configureGitHubFileLinks(md)
       configureMermaid(md, 'redux-color')
     },
   },
-  ignoreDeadLinks: [/^(?:\.\/)?\.\.\/(tests|examples|testing|internal)\//],
+  ignoreDeadLinks: [/^(?:\.\/)?\.\.\/internal\/config\/tests\/?$/],
   vite: {
     resolve: {
       preserveSymlinks: true,
