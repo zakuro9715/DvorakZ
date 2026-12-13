@@ -327,3 +327,51 @@ nop = "noop"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestConsumedNonOutputModifierMatchesChordWithoutSpuriousOutput(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.actions]
+nop = "noop"
+[global.remaps]
+ctrl = "@nop"
+C-a = "home"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	ctrl, a := key(keys.LeftCtrl), key(keys.A)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+
+	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(a), releaseEvent(a), releaseEvent(ctrl)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	// After ctrl release, 'a' passes through unchanged.
+	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(%v) after release = (%t, %v), want PassThrough", ev, got, err)
+		}
+	}
+	// ReleaseAll also clears held non-output modifiers.
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+	}
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatalf("ReleaseAll() = %v", err)
+	}
+	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(%v) after ReleaseAll = (%t, %v), want PassThrough", ev, got, err)
+		}
+	}
+
+	want := []keyboard.Event{
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

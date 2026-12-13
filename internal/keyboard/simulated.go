@@ -71,7 +71,7 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 	if p, ok := k.pressed[key]; ok {
 		return k.repeat(key, p)
 	}
-	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.out.activeModifiers())
+	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())
 	if plan.passthrough {
 		k.pressed[key] = &keyPress{passthrough: true}
 		return k.out.passThroughPress(key), nil
@@ -127,6 +127,18 @@ func (k *SimulatedKeyboard) release(key keys.Key) (Disposition, error) {
 	releaseErr := k.out.releaseKeys(p.held)
 	restoreErr := k.out.unsuppressModifiers(p.suppressed)
 	return Consume, errors.Join(releaseErr, restoreErr)
+}
+
+func (k *SimulatedKeyboard) activeModifiers() keys.Modifiers {
+	mods := k.out.activeModifiers()
+	for key, p := range k.pressed {
+		if !p.passthrough && len(p.steps) == 0 {
+			if mod, ok := keys.ModifierOf(key); ok {
+				mods |= mod
+			}
+		}
+	}
+	return mods
 }
 
 func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) {
