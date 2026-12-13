@@ -481,15 +481,12 @@ caps = "ctrl"
 func TestSuppressedSyntheticModifierRepeatStaysSuppressed(t *testing.T) {
 	t.Parallel()
 
-	ctrl, a, caps, x := key(keys.LeftCtrl), key(keys.A), key(keys.CapsLock), key(keys.X)
+	ctrl, a, caps := key(keys.LeftCtrl), key(keys.A), key(keys.CapsLock)
 	home := keys.Key{ScanCode: keys.Home, Extended: true}
 	cfg := parseConfig(t, `
-[global.actions]
-dup = "ctrl ctrl"
 [global.remaps]
 caps = "ctrl"
 C-a = "home"
-x = "@dup"
 `)
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
@@ -499,8 +496,6 @@ x = "@dup"
 		pressEvent(a),
 		pressEvent(caps), // synthetic repeat while ctrl is suppressed
 		pressEvent(a),    // destination repeat
-		pressEvent(x),    // duplicate ctrl acquisition while ctrl is suppressed
-		releaseEvent(x),
 		releaseEvent(a),
 		releaseEvent(caps),
 	} {
@@ -520,5 +515,55 @@ x = "@dup"
 	}
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestRolloverAutoReleaseFailureRecovers(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a, b := key(keys.LeftCtrl), key(keys.A), key(keys.B)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+	end := keys.Key{ScanCode: keys.End, Extended: true}
+	releaseErr := errors.New("release failed")
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "home"
+C-b = "end"
+`)
+	// 1=ctrl:up, 2=home:down, 3=home:up (fails during rollover auto-release), 4=ctrl:down
+	out := &recordingOutput{failures: map[int]error{3: releaseErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("ctrl down = (%t, %v)", got, err)
+	}
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+		t.Fatalf("a down = (%t, %v)", got, err)
+	}
+	if got, err := k.Handle(pressEvent(b)); got != keyboard.PassThrough || !errors.Is(err, releaseErr) {
+		t.Fatalf("b down = (%t, %v), want PassThrough with %v", got, err, releaseErr)
+	}
+	// b was never registered as pressed because auto-release failed before running b's plan.
+	if got, err := k.Handle(releaseEvent(b)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("b up = (%t, %v), want PassThrough", got, err)
+	}
+	// End was never emitted; ReleaseAll recovers the failed home:up and restored ctrl:down.
+	out.failures = nil
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range out.events {
+		if ev.Key == end {
+			t.Fatalf("unexpected end event %v in %v", ev, out.events)
+		}
+	}
+	wantPrefix := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events[:4], wantPrefix) {
+		t.Errorf("events prefix = %v, want %v", out.events[:4], wantPrefix)
 	}
 }

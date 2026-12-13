@@ -31,6 +31,7 @@ type keyPress struct {
 	held        []keys.Key
 	suppressed  []keys.Key
 	toggled     bool
+	released    bool
 }
 
 // NewSimulatedKeyboard creates a remapping engine.
@@ -72,6 +73,11 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 		return k.repeat(key, p)
 	}
 	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())
+	if shouldReleaseSuppressed(key, plan) {
+		if err := k.releaseSuppressedPresses(); err != nil {
+			return PassThrough, err
+		}
+	}
 	if plan.passthrough {
 		k.pressed[key] = &keyPress{passthrough: true}
 		return k.out.passThroughPress(key), nil
@@ -100,6 +106,9 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 }
 
 func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, error) {
+	if p.released {
+		return Consume, nil
+	}
 	if p.passthrough {
 		return k.out.passThroughRepeat(key), nil
 	}
@@ -119,20 +128,50 @@ func (k *SimulatedKeyboard) release(key keys.Key) (Disposition, error) {
 	if p.passthrough {
 		return k.out.passThroughRelease(key), nil
 	}
+	if p.released {
+		return Consume, nil
+	}
+	return Consume, k.releasePress(key, p)
+}
+
+func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
 	if p.toggled {
 		k.toggledLayers = slices.DeleteFunc(k.toggledLayers, func(tl toggledLayer) bool {
-			return tl.trigger == key
+			return tl.trigger == trigger
 		})
+		p.toggled = false
 	}
 	releaseErr := k.out.releaseKeys(p.held)
 	restoreErr := k.out.unsuppressModifiers(p.suppressed)
-	return Consume, errors.Join(releaseErr, restoreErr)
+	p.steps = nil
+	p.held = nil
+	p.suppressed = nil
+	p.released = true
+	return errors.Join(releaseErr, restoreErr)
+}
+
+func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
+	if plan.passthrough {
+		_, isMod := keys.ModifierOf(key)
+		return !isMod
+	}
+	return len(plan.steps) > 0
+}
+
+func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
+	var result error
+	for trigger, p := range k.pressed {
+		if len(p.suppressed) > 0 {
+			result = errors.Join(result, k.releasePress(trigger, p))
+		}
+	}
+	return result
 }
 
 func (k *SimulatedKeyboard) activeModifiers() keys.Modifiers {
 	mods := k.out.activeModifiers()
 	for key, p := range k.pressed {
-		if !p.passthrough && len(p.steps) == 0 {
+		if !p.passthrough && !p.released && len(p.steps) == 0 {
 			if mod, ok := keys.ModifierOf(key); ok {
 				mods |= mod
 			}

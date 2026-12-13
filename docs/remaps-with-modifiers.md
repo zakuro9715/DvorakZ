@@ -46,18 +46,20 @@ Input: `ctrl:down a:down ctrl:up a:up`
 3. `ctrl:up` -> `Consume` (not `PassThrough`: `ctrl` was already released on the OS side during suppression, preventing a duplicate `ctrl:up`)
 4. `a:up` -> `Consume`, emits `home:up` (`ctrl` is no longer logically held, so no `ctrl:down` restore is emitted)
 
-### Consecutive and Overlapping Chords
+### Consecutive and Overlapping Chords (Rollover Auto-Release)
 
-Because suppressed modifiers are restored when each trigger key is released (and reference-counted per modifier), holding `ctrl` across multiple chords works seamlessly:
+Because suppressed modifiers are restored when each trigger key is released, holding `ctrl` across consecutive chords works seamlessly. When a subsequent non-modifier or output-producing key is pressed while an earlier chord is still suppressing modifiers (a rollover), DvorakZ automatically releases the earlier suppressing press and restores its modifiers before processing the new key:
 
 - **Consecutive (`ctrl:down a b ctrl:up` with `C-a = "home"`, `C-b = "end"`)**:
   - `ctrl:down` -> `ctrl:up home:down home:up ctrl:down` -> `ctrl:up end:down end:up ctrl:down` -> `ctrl:up`
 - **Overlapping (`ctrl:down a:down b:down a:up b:up ctrl:up`)**:
   - `a:down` suppresses `ctrl` (`suppressed[ctrl] == 1`) and sends `ctrl:up`, `home:down`.
-  - `b:down` increments `suppressed[ctrl]` to `2` (already released in OS) and sends `end:down`.
-  - `a:up` sends `home:up` and decrements `suppressed[ctrl]` to `1` (`ctrl` stays suppressed while `b` is held).
-  - `b:up` sends `end:up`, decrements `suppressed[ctrl]` to `0`, and restores `ctrl:down`.
+  - `b:down` auto-releases `a` (`home:up`, restores `ctrl:down`), then executes `C-b` (`ctrl:up`, `end:down`).
+  - Subsequent repeats of `a` (if any) and `a:up` are consumed with no output (`p.released == true`).
+  - `b:up` sends `end:up` and restores `ctrl:down`.
   - `ctrl:up` -> `PassThrough`.
+- **Overlapping into a destination chord or unmapped key (`C-a = "home"`, `C-b = "C-c"` or unmapped `c`)**:
+  - Pressing `b:down` (or `c:down`) while `a` is still held auto-releases `a` and restores `ctrl:down` first, so the subsequent key reliably produces `Ctrl+C` rather than an unmodified `c`.
 
 ### Destination Modifier Chords (`M-a = "C-a"`, `a = "C-c"`)
 

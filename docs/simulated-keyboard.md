@@ -57,6 +57,7 @@ Each active entry in `pressed` is a `keyPress`:
 | `held` | `[]keys.Key` | Synthetic keys acquired on initial press, released in reverse order on key-up. |
 | `suppressed` | `[]keys.Key` | Modifier keys suppressed on initial press, restored in reverse order on key-up. |
 | `toggled` | `bool` | Whether this trigger owns an entry in `toggledLayers`. |
+| `released` | `bool` | Whether this press was auto-released early on rollover; subsequent repeats and physical release return `Consume, nil`. |
 
 Resolved presses are represented transiently by `pressPlan` (`passthrough bool`, `steps []actionStep`, `suppressMods keys.Modifiers`, `switchLayer string`, `toggleLayer string`).
 
@@ -73,8 +74,13 @@ flowchart TD
     RepeatPT -->|No| RunRep["runSteps(p, repeat=true), prioritizeToggle if OK, return Consume"]
 
     PressedCheck -->|No| Resolve["resolvePlan(cfg, effectiveLayer, key, k.activeModifiers())"]
-    Resolve -->|"plan.passthrough"| SavePT["Store passthrough keyPress, return out.passThroughPress(key)"]
-    Resolve -->|"action / remap steps"| Suppress["out.suppressModifiers(plan.suppressMods)"]
+    Resolve --> Rollover{"shouldReleaseSuppressed?"}
+    Rollover -->|Yes| AutoRel["releaseSuppressedPresses()"]
+    AutoRel -->|Error| RetPT
+    AutoRel -->|OK| PlanKind{"plan.passthrough?"}
+    Rollover -->|No| PlanKind
+    PlanKind -->|Yes| SavePT["Store passthrough keyPress, return out.passThroughPress(key)"]
+    PlanKind -->|No| Suppress["out.suppressModifiers(plan.suppressMods)"]
     Suppress -->|Error| RollbackSup["unsuppressModifiers(partial), return PassThrough + errors"]
     Suppress -->|OK| RunPress["runSteps(p, repeat=false): acquireKeys / sendSequence"]
     RunPress -->|Error| Rollback["Best-effort releaseKeys(p.held) + unsuppressModifiers(p.suppressed), return PassThrough + errors"]
@@ -92,9 +98,9 @@ flowchart TD
 
 In summary:
 
-1. **Initial press** reads logical active modifiers via `k.activeModifiers()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, suppresses conflicting consumed modifiers, executes output steps, commits layer changes only if all output succeeds, and records the `keyPress`.
-2. **Repeat** (a `Press` for a key already in `k.pressed`) returns `Consume` if the key is a currently suppressed passthrough modifier; otherwise passthrough keys return `PassThrough`, and mapped keys replay their recorded `steps` and promote any active `layer-toggle` entry to the top of `toggledLayers`.
-3. **Release** removes the `keyPress`, removes any `layer-toggle` entry, releases acquired synthetic keys in reverse order, and restores suppressed modifiers in reverse order if still logically held.
+1. **Initial press** reads logical active modifiers via `k.activeModifiers()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, auto-releases any earlier suppressing presses via `releaseSuppressedPresses` if the new key is a non-modifier passthrough or output-producing action, suppresses conflicting consumed modifiers, executes output steps, commits layer changes only if all output succeeds, and records the `keyPress`.
+2. **Repeat** (a `Press` for a key already in `k.pressed`) returns `Consume, nil` if already auto-released (`p.released`), returns `Consume` if the key is a currently suppressed passthrough modifier; otherwise passthrough keys return `PassThrough`, and mapped keys replay their recorded `steps` and promote any active `layer-toggle` entry to the top of `toggledLayers`.
+3. **Release** removes the `keyPress`, returns `Consume, nil` if already auto-released (`p.released`), removes any `layer-toggle` entry, releases acquired synthetic keys in reverse order, and restores suppressed modifiers in reverse order if still logically held.
 
 ---
 
@@ -105,16 +111,18 @@ In summary:
 When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 
 1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())` compiles the binding under the current effective layer and logical modifiers.
-2. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
-3. **Action or remap plan**:
+2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`len(plan.steps) > 0`), `k.releaseSuppressedPresses()` calls `releasePress` on any active `keyPress` in `k.pressed` that currently holds suppressed modifiers (`len(p.suppressed) > 0`), releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. If `releaseSuppressedPresses` returns an error, `press` returns `PassThrough, err` without activating the new key.
+3. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
+4. **Action or remap plan**:
    - `k.out.suppressModifiers(plan.suppressMods)` releases any OS-pressed modifiers in `plan.suppressMods` and increments `suppressed[key]`.
    - `runSteps(p, false)` executes each `actionStep` in order (`acquireKeys` for hold steps, `sendSequence` for `send-keys` tap steps).
-4. Only after both suppression and `runSteps` succeed does `press` commit `plan.switchLayer` (updating `k.activeLayer`) and `plan.toggleLayer` (appending to `k.toggledLayers` and setting `p.toggled = true`), store `k.pressed[key] = p`, and return `Consume, nil`.
+5. Only after both suppression and `runSteps` succeed does `press` commit `plan.switchLayer` (updating `k.activeLayer`) and `plan.toggleLayer` (appending to `k.toggledLayers` and setting `p.toggled = true`), store `k.pressed[key] = p`, and return `Consume, nil`.
 
 ### Repeat (`Press` While Already Held)
 
 When `event.Kind == Press` and `event.Key` is already in `k.pressed`:
 
+- If `p.released` is true (auto-released earlier during a rollover), `repeat` immediately returns `Consume, nil`.
 - If `p.passthrough` is true, `k.out.passThroughRepeat(key)` returns `Consume` when `suppressed[key] > 0` (preventing suppressed physical modifier repeats from leaking to the OS), and `PassThrough` otherwise.
 - Otherwise, `runSteps(p, true)` replays `p.steps` (`sendSequence` for tap steps; `repeatKeys` sending `Press` for each key in hold steps, skipping any key currently suppressed via `suppressed[key] > 0` so synthetic modifier holds such as `caps = "ctrl"` do not leak to the OS while suppressed).
 - Layer switches (`switchLayer`) are never re-applied on repeat.
@@ -130,8 +138,8 @@ When `event.Kind == Release`:
 - If `p.passthrough` is true, `k.out.passThroughRelease(key)` delegates release handling:
   - Non-modifier keys return `PassThrough`.
   - Modifier keys clear their bit in `physicalMods`; if the key transitioned from OS-pressed to released, `emitted[key]` is cleared and `PassThrough` is returned. Otherwise (either still suppressed or held synthetically), `Consume` is returned (and if synthetic holds keep an OS-pressed key down, `emitted[key]` is marked so `ReleaseAll` can still release it).
-- If `p.toggled` is true, any entry in `k.toggledLayers` with `tl.trigger == key` is deleted.
-- `releaseKeys(p.held)` releases all keys acquired on press in reverse order, followed by `unsuppressModifiers(p.suppressed)` in reverse order, returning `Consume` and any joined errors.
+- If `p.released` is true (already auto-released on rollover), `release` returns `Consume, nil`.
+- Otherwise, `releasePress(key, p)` removes any `toggledLayers` entry, releases all keys acquired on press in reverse order (`releaseKeys`), and restores suppressed modifiers in reverse order (`unsuppressModifiers`), returning `Consume` and any joined errors.
 
 ### Edge Inputs
 
@@ -153,7 +161,7 @@ When `event.Kind == Release`:
 
 - `physicalMods`: physical modifier keys that passed through (`plan.passthrough == true`).
 - Any modifier key whose `syntheticHeld[key] > 0` (for example, `caps = "ctrl"`).
-- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`!p.passthrough && len(p.steps) == 0`, such as `layer-toggle`, `layer-switch`, or `noop`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
+- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`!p.passthrough && !p.released && len(p.steps) == 0`, such as `layer-toggle`, `layer-switch`, or `noop`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
 
 Physical modifier keys remapped to another key (for example, `alt = "b"` or `shift = "alt"`) do **not** retain their original physical modifier identity.
 
