@@ -2,6 +2,10 @@
 
 DvorakZ is a keyboard remapper.
 
+## Core Rules
+
+- Keep it simple.
+
 ## Documentation
 
 Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
