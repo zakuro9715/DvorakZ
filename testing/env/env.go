@@ -46,7 +46,7 @@ func New(t testingT) *Environment {
 		formatter: diff.NewFormatter(),
 		keyboard: keyboard.NewSimulatedKeyboard(
 			config.Config{},
-			output, keyboard.Intercept,
+			output,
 		),
 	}
 	return environment
@@ -125,11 +125,7 @@ func (environment *Environment) Simulate(text string) *Environment {
 		environment.inputTokens = append(environment.inputTokens, token)
 	}
 	for _, event := range events {
-		kind := keyboard.EventKind(event.Kind)
-		if kind == keyboard.Press && environment.keyboard.IsPressed(event.Code) {
-			kind = keyboard.Repeat
-		}
-		handled, err := environment.keyboard.Handle(keyboard.InputEvent{Code: event.Code, Key: event.Code.Key, Kind: kind})
+		handled, err := environment.keyboard.Handle(event)
 		if err != nil {
 			environment.t.Fatalf("simulate event %#v: %v", event, err)
 		}
@@ -179,14 +175,7 @@ type recordingOutput struct {
 	events []keyboard.Event
 }
 
-func (*recordingOutput) Resolve(key keys.Key) (keyboard.Code, bool) {
-	return keyboard.Code{Key: key}, true
-}
-
 func (output *recordingOutput) Send(event keyboard.Event) error {
-	if event.Kind == keyboard.Repeat {
-		event.Kind = keyboard.Press
-	}
 	output.events = append(output.events, event)
 	return nil
 }
@@ -210,7 +199,7 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceTo
 		}
 
 		event := events[index]
-		key := keys.Name(event.Code.Key)
+		key := keys.Name(event.Key)
 		length := eventTokenLength(events, index)
 		switch {
 		case length == 2:
@@ -228,7 +217,7 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceTo
 func eventTokenLength(events []keyboard.Event, index int) int {
 	if index+1 < len(events) &&
 		events[index].Kind != keyboard.Release &&
-		events[index+1].Code == events[index].Code &&
+		events[index+1].Key == events[index].Key &&
 		events[index+1].Kind == keyboard.Release {
 		return 2
 	}

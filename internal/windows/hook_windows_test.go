@@ -38,16 +38,16 @@ func TestSend(t *testing.T) {
 		want  keyboardInput
 		sent  uintptr
 	}{
-		{"scan press", keyboard.Event{Code: keyboard.Code{Key: keys.Key{ScanCode: keys.A}}}, keyboardInput{ScanCode: keys.A, Flags: keyeventfScancode}, 1},
+		{"scan press", keyboard.Event{Key: keys.Key{ScanCode: keys.A}}, keyboardInput{ScanCode: keys.A, Flags: keyeventfScancode}, 1},
 		{
 			"extended release",
-			keyboard.Event{Code: keyboard.Code{Key: keys.Key{ScanCode: keys.ArrowRight, Extended: true}}, Kind: keyboard.Release},
+			keyboard.Event{Key: keys.Key{ScanCode: keys.ArrowRight, Extended: true}, Kind: keyboard.Release},
 			keyboardInput{ScanCode: keys.ArrowRight, Flags: keyeventfScancode | keyeventfExtendedKey | keyeventfKeyUp},
 			1,
 		},
 		{
 			"virtual key failure",
-			keyboard.Event{Code: keyboard.Code{Key: keys.Key{VirtualKeyCode: vkA, ScanCode: keys.B, Extended: true}}, Kind: keyboard.Release},
+			keyboard.Event{Key: keys.Key{VirtualKeyCode: vkA, ScanCode: keys.B, Extended: true}, Kind: keyboard.Release},
 			keyboardInput{VirtualKey: vkA, Flags: keyeventfKeyUp},
 			0,
 		},

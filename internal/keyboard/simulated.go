@@ -2,262 +2,233 @@ package keyboard
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
-// SimulatedKeyboard owns input and output state. Serialize event operations;
-// ReplaceConfig may run concurrently with them.
+// SimulatedKeyboard owns input and output state. All methods are safe for
+// concurrent use.
 type SimulatedKeyboard struct {
-	mu              sync.Mutex
-	config          *snapshot
-	activeLayer     string
-	toggledLayers   []toggledLayer
-	output          Output
-	mode            Mode
-	pressed         map[Code]*keyPress
-	pendingReleases map[Code][]Code
-	held            map[Code]int
-	emitted         map[Code]bool
+	mu            sync.Mutex
+	config        config.Config
+	activeLayer   string
+	toggledLayers []toggledLayer
+	output        Output
+	pressed       map[keys.Key]*keyPress
+	held          map[keys.Key]int
+	emitted       map[keys.Key]bool
 }
 
-// NewSimulatedKeyboard creates an engine. Use Forward when the output must
-// receive original keys as well as replacements, as with a virtual device.
-func NewSimulatedKeyboard(cfg config.Config, output Output, mode Mode) *SimulatedKeyboard {
+type toggledLayer struct {
+	trigger keys.Key
+	layer   string
+}
+
+type keyPress struct {
+	passthrough bool
+	steps       []actionStep
+	held        []keys.Key
+	toggled     bool
+}
+
+// NewSimulatedKeyboard creates a remapping engine.
+func NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
-		output:          output,
-		mode:            mode,
-		pressed:         make(map[Code]*keyPress),
-		pendingReleases: make(map[Code][]Code),
-		held:            make(map[Code]int),
-		emitted:         make(map[Code]bool),
+		output:  output,
+		pressed: make(map[keys.Key]*keyPress),
+		held:    make(map[keys.Key]int),
+		emitted: make(map[keys.Key]bool),
 	}
 	k.ReplaceConfig(cfg)
 	return k
 }
 
-// IsPressed reports whether a physical key is down.
-func (k *SimulatedKeyboard) IsPressed(code Code) bool {
-	p := k.pressed[code]
-	return p != nil && !p.released
+// ReleaseAll releases synthetic output and clears physical state.
+func (k *SimulatedKeyboard) ReleaseAll() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	clear(k.pressed)
+	clear(k.held)
+	clear(k.toggledLayers)
+	k.toggledLayers = k.toggledLayers[:0]
+	var result error
+	for key := range k.emitted {
+		if err := k.output.Send(Event{Key: key, Kind: Release}); err != nil {
+			result = errors.Join(result, err)
+			continue
+		}
+		delete(k.emitted, key)
+	}
+	return result
 }
-
-// IsRemapped reports whether a physical key's original event is replaced.
-func (k *SimulatedKeyboard) IsRemapped(code Code) bool {
-	p := k.pressed[code]
-	return p != nil && p.mapped
-}
-
-// IsOutputHeld reports whether the destination is held.
-func (k *SimulatedKeyboard) IsOutputHeld(code Code) bool { return k.held[code] > 0 }
 
 // Handle processes a physical event and reports whether the original is consumed.
-func (k *SimulatedKeyboard) Handle(event InputEvent) (Disposition, error) {
+func (k *SimulatedKeyboard) Handle(event Event) (Disposition, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	switch event.Kind {
 	case Press:
-		handled, err := k.press(event.InputKey, false)
-		return Disposition(handled), err
+		return k.press(event.Key)
 	case Release:
-		cleanupErr := k.retryReleases(event.Code)
-		handled, err := k.release(event.Code)
-		if cleanupErr != nil {
-			err = errors.Join(cleanupErr, err)
-		}
-		return Disposition(handled), err
-	case Repeat:
-		return k.repeat(event.Code)
-	case Tap:
-		if err := k.retryReleases(event.Code); err != nil {
-			return Disposition(k.mode == Forward), err
-		}
-		return k.tap(event.InputKey)
+		return k.release(event.Key)
 	default:
-		return false, nil
+		return PassThrough, nil
 	}
 }
 
-func (k *SimulatedKeyboard) repeat(code Code) (Disposition, error) {
-	p := k.pressed[code]
-	if err := k.retryReleases(code); err != nil {
-		return Disposition(p != nil && !p.passthrough), err
+func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
+	if p, ok := k.pressed[key]; ok {
+		return k.repeat(key, p)
 	}
-	if p == nil {
-		return false, nil
-	}
-	if p.released {
-		return Disposition(!p.passthrough), nil
-	}
-	if !p.action {
-		if p.passthrough {
-			return false, nil
-		}
-		for _, dst := range p.held {
-			if err := k.output.Send(Event{dst, Repeat}); err != nil {
-				return Consume, err
-			}
-		}
-		return Consume, nil
+	plan := k.resolvePlan(key)
+	if plan.passthrough {
+		k.pressed[key] = &keyPress{passthrough: true}
+		return PassThrough, nil
 	}
 
-	err := k.repeatActionSteps(p)
+	p := &keyPress{steps: plan.steps}
+	if err := k.runSteps(p, false); err != nil {
+		return PassThrough, errors.Join(err, k.releaseKeys(p.held))
+	}
+	if plan.switchLayer != "" {
+		k.activeLayer = plan.switchLayer
+	}
+	if plan.toggleLayer != "" {
+		k.toggledLayers = append(k.toggledLayers, toggledLayer{trigger: key, layer: plan.toggleLayer})
+		p.toggled = true
+	}
+	k.pressed[key] = p
+	return Consume, nil
+}
+
+func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, error) {
+	if p.passthrough {
+		return PassThrough, nil
+	}
+	err := k.runSteps(p, true)
 	if err == nil && p.toggled {
-		k.prioritizeToggle(code)
+		k.prioritizeToggle(key)
 	}
-	if err != nil && p.forwardStarted {
-		p.steps = nil
-		return Consume, errors.Join(err, k.releaseHeld(p, true))
-	}
-	if err != nil && len(p.held) == 0 && !p.toggled {
-		delete(k.pressed, code)
-	}
-	return Disposition(err == nil || len(p.held) > 0 || p.toggled || k.mode == Forward), err
+	return Consume, err
 }
 
-func (k *SimulatedKeyboard) tap(input InputKey) (Disposition, error) {
-	p := k.preparePress(input)
-	p.trigger = input.Code
-	if p.action {
-		ran, err := k.runAction(p, true)
-		if ran {
-			return k.finishActionTap(input.Code, p, err)
-		}
-		p = &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
+func (k *SimulatedKeyboard) release(key keys.Key) (Disposition, error) {
+	p, ok := k.pressed[key]
+	if !ok {
+		return PassThrough, nil
 	}
-	emit := p.mapped || k.mode == Forward
-	if !emit {
-		return Disposition(k.IsOutputHeld(p.destinations[0])), nil
+	delete(k.pressed, key)
+	if p.passthrough {
+		return PassThrough, nil
 	}
-	if err := k.acquireDestinations(p, true); err != nil {
-		return Disposition(k.mode == Forward), err
+	if p.toggled {
+		k.toggledLayers = slices.DeleteFunc(k.toggledLayers, func(tl toggledLayer) bool {
+			return tl.trigger == key
+		})
 	}
-	return Consume, k.rollbackHeld(p, true)
+	return Consume, k.releaseKeys(p.held)
 }
 
-func (k *SimulatedKeyboard) finishActionTap(code Code, p *keyPress, err error) (Disposition, error) {
-	if p.forwardStarted && len(p.held) != 0 {
-		p.steps = nil
-		k.pressed[code] = p
+func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) {
+	last := len(k.toggledLayers) - 1
+	i := slices.IndexFunc(k.toggledLayers, func(tl toggledLayer) bool {
+		return tl.trigger == trigger
+	})
+	if i >= 0 && i < last {
+		toggle := k.toggledLayers[i]
+		copy(k.toggledLayers[i:], k.toggledLayers[i+1:])
+		k.toggledLayers[last] = toggle
 	}
-	return Disposition(err == nil || p.forwardStarted || k.mode == Forward), err
 }
 
-func (k *SimulatedKeyboard) press(input InputKey, recovery bool) (bool, error) {
-	previous := k.pressed[input.Code]
-	if err := k.retryReleases(input.Code); err != nil {
-		if k.mode == Intercept && previous == nil {
-			p := &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
-			consumed, pressErr := k.pressDestinations(p)
-			return consumed, errors.Join(err, pressErr)
+func (k *SimulatedKeyboard) runSteps(p *keyPress, repeat bool) error {
+	for _, step := range p.steps {
+		if step.tap {
+			if err := k.sendSequence(step.keys); err != nil {
+				return err
+			}
+			continue
 		}
-		return k.mode == Forward || (previous != nil && !previous.passthrough), err
+		if repeat {
+			for _, key := range step.keys {
+				if err := k.output.Send(Event{Key: key, Kind: Press}); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		held, err := k.acquireKeys(step.keys)
+		p.held = append(p.held, held...)
+		if err != nil {
+			return err
+		}
 	}
-	if previous != nil {
-		if !previous.releaseFailed {
-			return !previous.passthrough, nil
-		}
-		if consumed, err := k.release(input.Code); err != nil {
-			return consumed, err
-		}
-	}
-	p := k.preparePress(input)
-	p.trigger = input.Code
-	if p.action {
-		if handled, err := k.pressAction(input.Code, p, recovery); handled || err != nil {
-			return handled, err
-		}
-		p = &keyPress{trigger: input.Code, destinations: []Code{input.Code}}
-	}
-	return k.pressDestinations(p)
+	return nil
 }
 
-func (k *SimulatedKeyboard) pressDestinations(p *keyPress) (bool, error) {
-	k.pressed[p.trigger] = p
-	emit := p.mapped || (k.mode == Forward)
-	p.passthrough = !emit && !k.IsOutputHeld(p.destinations[0])
-	if err := k.acquireDestinations(p, emit); err != nil {
-		delete(k.pressed, p.trigger)
-		return (k.mode == Forward), err
+func (k *SimulatedKeyboard) acquireOutput(key keys.Key) error {
+	k.held[key]++
+	if k.held[key] == 1 {
+		if err := k.output.Send(Event{Key: key, Kind: Press}); err != nil {
+			delete(k.held, key)
+			return err
+		}
+		k.emitted[key] = true
 	}
-	return !p.passthrough, nil
+	return nil
 }
 
-func (k *SimulatedKeyboard) pressAction(code Code, p *keyPress, recovery bool) (bool, error) {
-	if recovery {
-		p.recovered = true
-		if p.forward != nil {
-			if err := k.acquireForward(p); err != nil {
-				return k.mode == Forward, err
+func (k *SimulatedKeyboard) releaseOutput(key keys.Key) error {
+	if k.held[key] > 1 {
+		k.held[key]--
+		return nil
+	}
+	delete(k.held, key)
+	if err := k.output.Send(Event{Key: key, Kind: Release}); err != nil {
+		// Keep emitted[key] set so ReleaseAll can retry releasing it later.
+		return err
+	}
+	delete(k.emitted, key)
+	return nil
+}
+
+func (k *SimulatedKeyboard) acquireKeys(target []keys.Key) ([]keys.Key, error) {
+	held := make([]keys.Key, 0, len(target))
+	seen := make(map[keys.Key]bool, len(target))
+	for _, key := range target {
+		if seen[key] {
+			if err := k.output.Send(Event{Key: key, Kind: Press}); err != nil {
+				return held, err
 			}
 		}
-		p.snapshot = nil
-		k.pressed[code] = p
-		return true, nil
-	}
-	ran, err := k.runAction(p, false)
-	if err != nil {
-		if p.forwardStarted {
-			p.steps = nil
-			k.pressed[code] = p
+		if err := k.acquireOutput(key); err != nil {
+			return held, err
 		}
-		return p.forwardStarted || k.mode == Forward, err
+		seen[key] = true
+		held = append(held, key)
 	}
-	if !ran {
-		return false, nil
-	}
-	p.snapshot = nil
-	k.pressed[code] = p
-	return true, nil
+	return held, nil
 }
 
-func (k *SimulatedKeyboard) release(code Code) (bool, error) {
-	p := k.pressed[code]
-	if p == nil {
-		return (k.mode == Forward), nil
-	}
-	p.released = true
-	if p.action {
-		if p.toggled {
-			k.deactivateToggle(code)
-			p.toggled = false
+func (k *SimulatedKeyboard) releaseKeys(held []keys.Key) error {
+	var result error
+	for _, key := range slices.Backward(held) {
+		if err := k.releaseOutput(key); err != nil {
+			result = errors.Join(result, err)
 		}
-		if err := k.releaseHeld(p, true); err != nil {
-			return true, err
-		}
-		delete(k.pressed, code)
-		return true, nil
 	}
-	emit := p.mapped || (k.mode == Forward)
-	consumed := emit || (len(p.held) == 1 && k.held[p.held[0]] > 1)
-	if err := k.releaseHeld(p, emit); err != nil {
-		return consumed, err
-	}
-	delete(k.pressed, code)
-	return consumed, nil
+	return result
 }
 
-// SyncPressed reconciles a device snapshot without running actions for recovered presses.
-func (k *SimulatedKeyboard) SyncPressed(inputs []InputKey) error {
-	var cleanupErr error
-	for trigger := range k.pendingReleases {
-		cleanupErr = errors.Join(cleanupErr, k.retryReleases(trigger))
-	}
-	present := make(map[Code]bool, len(inputs))
-	for _, input := range inputs {
-		present[input.Code] = true
-	}
-	for code, press := range k.pressed {
-		if !present[code] || press.releaseFailed {
-			if _, err := k.release(code); err != nil {
-				cleanupErr = errors.Join(cleanupErr, err)
-			}
+func (k *SimulatedKeyboard) sendSequence(sequence []keys.Key) error {
+	for _, key := range sequence {
+		if err := k.acquireOutput(key); err != nil {
+			return err
 		}
-	}
-	if cleanupErr != nil {
-		return cleanupErr
-	}
-	for _, input := range inputs {
-		if _, err := k.press(input, true); err != nil {
+		if err := k.releaseOutput(key); err != nil {
 			return err
 		}
 	}
