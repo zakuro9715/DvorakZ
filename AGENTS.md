@@ -16,6 +16,12 @@ DvorakZ is keyboard remaper.
 
 Features are documented in `docs/` folder. If you add a new feature, follow the doc.
 
+### Update.
+
+Update following docs if you change the behavior.
+
+- `docs/simulated-keyboard.md`: if you change the simulated keyboard behavior.
+
 ## Testing
 
 - Read `docs/testing.md` for testing instructions.

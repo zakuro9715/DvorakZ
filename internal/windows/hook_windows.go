@@ -75,19 +75,15 @@ type point struct {
 
 type output struct{}
 
-func (output) Resolve(key keys.Key) (keyboard.Code, bool) {
-	return keyboard.Code{Key: key}, true
-}
-
 func (o output) Send(event keyboard.Event) error {
 	flags := uint32(0)
 	inputKey := keyboardInput{ExtraInfo: injectionMarker}
-	if event.Code.Key.VirtualKeyCode != 0 {
-		inputKey.VirtualKey = event.Code.Key.VirtualKeyCode
+	if event.Key.VirtualKeyCode != 0 {
+		inputKey.VirtualKey = event.Key.VirtualKeyCode
 	} else {
 		flags |= keyeventfScancode
-		inputKey.ScanCode = event.Code.Key.ScanCode
-		if event.Code.Key.Extended {
+		inputKey.ScanCode = event.Key.ScanCode
+		if event.Key.Extended {
 			flags |= keyeventfExtendedKey
 		}
 	}
@@ -113,7 +109,7 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{}, keyboard.Intercept)
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output{})
 	defer func() {
 		if err := simulated.ReleaseAll(); err != nil {
 			debugf(debugOutput, "release simulated keys: %v", err)
@@ -126,19 +122,14 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		}
 
 		keyUp := event.Flags&0x80 != 0
+		kind := keyboard.Press
 		eventType := "down"
 		if keyUp {
+			kind = keyboard.Release
 			eventType = "up"
 		}
 		key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
-		physical := keyboard.Code{Key: key}
-		var kind keyboard.EventKind = keyboard.Press
-		if keyUp {
-			kind = keyboard.Release
-		} else if simulated.IsPressed(physical) {
-			kind = keyboard.Repeat
-		}
-		handled, err := simulated.Handle(keyboard.InputEvent{Code: physical, Key: key, Kind: kind})
+		handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind})
 		if err != nil {
 			debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
 		}

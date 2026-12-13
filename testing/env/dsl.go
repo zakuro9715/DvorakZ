@@ -34,30 +34,29 @@ func parseEvents(t testingT, text string) ([]keyboard.Event, []sourceToken) {
 		if !ok {
 			t.Fatalf("unsupported key %q", name)
 		}
-		code := keyboard.Code{Key: key}
 		start := len(events)
 		if !hasAction {
 			for _, modifier := range modifiers {
-				events = append(events, keyboard.Event{Code: modifier, Kind: keyboard.Press})
+				events = append(events, keyboard.Event{Key: modifier, Kind: keyboard.Press})
 			}
-			events = append(events, keyboard.Event{Code: code}, keyboard.Event{Code: code, Kind: keyboard.Release})
+			events = append(events, keyboard.Event{Key: key}, keyboard.Event{Key: key, Kind: keyboard.Release})
 			for _, modifier := range slices.Backward(modifiers) {
-				events = append(events, keyboard.Event{Code: modifier, Kind: keyboard.Release})
+				events = append(events, keyboard.Event{Key: modifier, Kind: keyboard.Release})
 			}
 		} else {
-			var kind keyboard.OutputKind = keyboard.Press
+			kind := keyboard.Press
 			if action == "up" {
 				kind = keyboard.Release
 			}
-			events = append(events, keyboard.Event{Code: code, Kind: kind})
+			events = append(events, keyboard.Event{Key: key, Kind: kind})
 		}
 		tokens = append(tokens, sourceToken{token, start, len(events)})
 	}
 	return events, tokens
 }
 
-func parseModifiers(name string) (string, []keyboard.Code) {
-	var modifiers []keyboard.Code
+func parseModifiers(name string) (string, []keys.Key) {
+	var modifiers []keys.Key
 	for {
 		prefix, rest, found := strings.Cut(name, "-")
 		modifier, ok := modifierNames[prefix]
@@ -65,7 +64,7 @@ func parseModifiers(name string) (string, []keyboard.Code) {
 			return name, modifiers
 		}
 		key, _ := keys.Lookup(modifier)
-		modifiers = append(modifiers, keyboard.Code{Key: key})
+		modifiers = append(modifiers, key)
 		name = rest
 	}
 }
