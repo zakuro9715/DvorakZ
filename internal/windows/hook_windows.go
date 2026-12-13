@@ -1,5 +1,6 @@
 //go:build windows
 
+// Package windows implements the low-level Windows keyboard hook and SendInput output.
 package windows
 
 import (
@@ -116,28 +117,7 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		}
 	}()
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
-		code := int(int32(rawCode))
-		if code < 0 || event.ExtraInfo == injectionMarker {
-			return callNext(code, wParam, event)
-		}
-
-		keyUp := event.Flags&0x80 != 0
-		kind := keyboard.Press
-		eventType := "down"
-		if keyUp {
-			kind = keyboard.Release
-			eventType = "up"
-		}
-		key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
-		handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind})
-		if err != nil {
-			debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
-		}
-		if handled == keyboard.PassThrough {
-			return callNext(code, wParam, event)
-		}
-		debugf(debugOutput, "remap sc=0x%02X (%s)", event.ScanCode, eventType)
-		return 1
+		return handleHookEvent(simulated, debugOutput, rawCode, wParam, event)
 	}
 
 	var msg message
@@ -155,29 +135,7 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
 
-	if ctx.Done() != nil || updates != nil {
-		done := make(chan struct{})
-		joined := make(chan struct{})
-		go func() {
-			defer close(joined)
-			for {
-				select {
-				case <-ctx.Done():
-					_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmQuit, 0, 0)
-					return
-				case <-done:
-					return
-				case cfg, ok := <-updates:
-					if ok {
-						simulated.ReplaceConfig(cfg)
-					} else {
-						updates = nil
-					}
-				}
-			}
-		}()
-		defer func() { close(done); <-joined }()
-	}
+	defer watchUpdates(ctx, updates, simulated, threadID)()
 
 	for {
 		result, _, err := syscall.SyscallN(procGetMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
@@ -188,6 +146,58 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 			return nil
 		}
 	}
+}
+
+func handleHookEvent(simulated *keyboard.SimulatedKeyboard, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
+	code := int(int32(rawCode))
+	if code < 0 || event.ExtraInfo == injectionMarker {
+		return callNext(code, wParam, event)
+	}
+
+	keyUp := event.Flags&0x80 != 0
+	kind := keyboard.Press
+	eventType := "down"
+	if keyUp {
+		kind = keyboard.Release
+		eventType = "up"
+	}
+	key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
+	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind})
+	if err != nil {
+		debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
+	}
+	if handled == keyboard.PassThrough {
+		return callNext(code, wParam, event)
+	}
+	debugf(debugOutput, "remap sc=0x%02X (%s)", event.ScanCode, eventType)
+	return 1
+}
+
+func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *keyboard.SimulatedKeyboard, threadID uintptr) func() {
+	if ctx.Done() == nil && updates == nil {
+		return func() {}
+	}
+	done := make(chan struct{})
+	joined := make(chan struct{})
+	go func() {
+		defer close(joined)
+		for {
+			select {
+			case <-ctx.Done():
+				_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmQuit, 0, 0)
+				return
+			case <-done:
+				return
+			case cfg, ok := <-updates:
+				if ok {
+					simulated.ReplaceConfig(cfg)
+				} else {
+					updates = nil
+				}
+			}
+		}
+	}()
+	return func() { close(done); <-joined }
 }
 
 func callNext(code int, wParam uintptr, event *keyboardHook) uintptr {

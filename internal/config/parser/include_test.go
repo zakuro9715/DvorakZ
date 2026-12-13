@@ -56,9 +56,9 @@ x = "a"
 	}
 	base := cfg.Layers["base"]
 	assertDestination(t, base.Definition, "1", "a")
-	assertDestination(t, base.Remaps, "a", "b")
-	assertDestination(t, base.Remaps, "x", "y")
-	assertDestination(t, base.Remaps, "z", "c")
+	assertRemapDestination(t, base.Remaps, "a", "b")
+	assertRemapDestination(t, base.Remaps, "x", "y")
+	assertRemapDestination(t, base.Remaps, "z", "c")
 }
 
 func TestIncludeErrors(t *testing.T) {

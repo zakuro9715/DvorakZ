@@ -1,0 +1,222 @@
+package keyboard
+
+import (
+	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/keys"
+)
+
+type stage struct {
+	definition map[keys.Key]config.Binding
+	remaps     map[keys.Key][]chordBinding
+	actions    config.ActionScope
+}
+
+type actionStep struct {
+	keys []keys.Key
+	tap  bool
+}
+
+type pressPlan struct {
+	passthrough  bool
+	steps        []actionStep
+	suppressMods keys.Modifiers
+	switchLayer  string
+	toggleLayer  string
+}
+
+func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeMods keys.Modifiers) pressPlan {
+	if trigger == (keys.Key{}) {
+		return pressPlan{passthrough: true}
+	}
+	// A modifier key cannot satisfy a chord requirement for itself.
+	if mod, ok := keys.ModifierOf(trigger); ok {
+		activeMods &^= mod
+	}
+
+	stages, count := buildStages(cfg, layerName)
+	current := trigger
+	remainingMods := activeMods
+	var consumedMods keys.Modifiers
+
+	for _, s := range stages[:count] {
+		binding, matchedMods, ok := lookupStage(s, current, remainingMods)
+		if !ok {
+			continue
+		}
+		if matchedMods != 0 {
+			consumedMods |= matchedMods
+			remainingMods &^= matchedMods
+		}
+		switch binding.Kind {
+		case config.RemapKey:
+			if binding.Destination.Key == (keys.Key{}) {
+				return pressPlan{passthrough: true}
+			}
+			if binding.Destination.Modifiers != 0 {
+				return resolveChordDestination(binding.Destination, consumedMods)
+			}
+			current = binding.Destination.Key
+		case config.ActionReference:
+			return resolveActionPlan(cfg.layers, s.actions, binding.ActionName, trigger, current, consumedMods)
+		default:
+			return pressPlan{passthrough: true}
+		}
+	}
+	if consumedMods == 0 && current == trigger {
+		return pressPlan{passthrough: true}
+	}
+	steps := []actionStep{{keys: []keys.Key{current}}}
+	return pressPlan{
+		steps:        steps,
+		suppressMods: computeSuppressMods(consumedMods, steps),
+	}
+}
+
+func resolveChordDestination(dest keys.Chord, consumedMods keys.Modifiers) pressPlan {
+	modKeys := dest.Modifiers.Keys()
+	target := make([]keys.Key, 0, len(modKeys)+1)
+	target = append(target, modKeys...)
+	target = append(target, dest.Key)
+	steps := []actionStep{{keys: target}}
+	return pressPlan{
+		steps:        steps,
+		suppressMods: computeSuppressMods(consumedMods, steps),
+	}
+}
+
+func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
+	globalScope := config.NewActionScope(nil, cfg.global.actions)
+	stages := [4]stage{
+		{definition: cfg.global.definition, actions: globalScope},
+		{remaps: cfg.global.remaps, actions: globalScope},
+	}
+	if layerName == "" {
+		layerName = cfg.defaultLayer
+	}
+	layer, ok := cfg.layers[layerName]
+	if !ok {
+		return stages, 2
+	}
+	layerScope := config.NewActionScope(layer.actions, cfg.global.actions)
+	stages[2] = stage{definition: layer.definition, actions: layerScope}
+	stages[3] = stage{remaps: layer.remaps, actions: layerScope}
+	return stages, 4
+}
+
+func lookupStage(s stage, key keys.Key, activeMods keys.Modifiers) (config.Binding, keys.Modifiers, bool) {
+	if s.remaps != nil {
+		for _, entry := range s.remaps[key] {
+			if activeMods.Contains(entry.modifiers) {
+				return entry.binding, entry.modifiers, true
+			}
+		}
+		return config.Binding{}, 0, false
+	}
+	binding, ok := s.definition[key]
+	return binding, 0, ok
+}
+
+func resolveActionPlan(
+	layers map[string]compiledLayer,
+	scope config.ActionScope,
+	actionName string,
+	trigger, current keys.Key,
+	consumedMods keys.Modifiers,
+) pressPlan {
+	action, ok := scope.Lookup(actionName)
+	if !ok {
+		return pressPlan{passthrough: true}
+	}
+	plan, ok := compileAction(layers, current, action)
+	if !ok {
+		return pressPlan{passthrough: true}
+	}
+	if action.Kind != config.MultiAction && consumedMods == 0 && isIdentityHold(plan, trigger) {
+		return pressPlan{passthrough: true}
+	}
+	plan.suppressMods = computeSuppressMods(consumedMods, plan.steps)
+	return plan
+}
+
+func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modifiers {
+	if consumed == 0 || len(steps) == 0 {
+		return 0
+	}
+	var heldMods keys.Modifiers
+	for _, step := range steps {
+		if step.tap {
+			break
+		}
+		for _, key := range step.keys {
+			if mod, ok := keys.ModifierOf(key); ok {
+				heldMods |= mod
+			}
+		}
+	}
+	return consumed &^ heldMods
+}
+
+func isIdentityHold(plan pressPlan, trigger keys.Key) bool {
+	return plan.switchLayer == "" &&
+		plan.toggleLayer == "" &&
+		len(plan.steps) == 1 &&
+		!plan.steps[0].tap &&
+		len(plan.steps[0].keys) == 1 &&
+		plan.steps[0].keys[0] == trigger
+}
+
+func compileAction(layers map[string]compiledLayer, current keys.Key, action config.Action) (pressPlan, bool) {
+	var plan pressPlan
+	var passthroughCount int
+	if !appendActionSteps(layers, current, action, &plan, &passthroughCount) {
+		return pressPlan{}, false
+	}
+	return plan, true
+}
+
+func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action config.Action, plan *pressPlan, passthroughCount *int) bool {
+	switch action.Kind {
+	case config.NoopAction:
+		return true
+	case config.PassthroughAction:
+		*passthroughCount++
+		if *passthroughCount > 1 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{keys: []keys.Key{current}})
+		return true
+	case config.KeysAction:
+		if len(action.Keys) == 0 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{keys: action.Keys})
+		return true
+	case config.SendKeysAction:
+		plan.steps = append(plan.steps, actionStep{keys: action.Keys, tap: true})
+		return true
+	case config.LayerSwitchAction:
+		if _, ok := layers[action.Layer]; action.Layer == "" || !ok {
+			return false
+		}
+		plan.switchLayer = action.Layer
+		return true
+	case config.LayerToggleAction:
+		if _, ok := layers[action.Layer]; action.Layer == "" || !ok {
+			return false
+		}
+		plan.toggleLayer = action.Layer
+		return true
+	case config.MultiAction:
+		if len(action.Actions) == 0 {
+			return false
+		}
+		for _, sub := range action.Actions {
+			if !appendActionSteps(layers, current, sub, plan, passthroughCount) {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}

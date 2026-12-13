@@ -1,0 +1,25 @@
+# Modifiers consumed in an earlier remap stage are not re-matched in later stages.
+[meta]
+default = "base"
+
+[global.remaps]
+C-a = "x"
+b = "y"
+
+[src]
+def = "a b"
+
+[base]
+
+[base.remaps]
+C-x = "m"
+x = "n"
+C-y = "home"
+
+# Input:
+# C-a
+# C-b
+
+# Output:
+# ctrl:down ctrl:up n ctrl:down ctrl:up
+# ctrl:down ctrl:up home ctrl:down ctrl:up

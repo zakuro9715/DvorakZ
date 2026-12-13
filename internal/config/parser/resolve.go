@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,7 +15,7 @@ import (
 )
 
 func (p *validator) resolve(raw map[string]any) config.Config {
-	loaded := config.Config{Layers: make(map[string]config.Layer)}
+	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil), nil)
 	definedLayers := layerNames(raw)
 	var source []keys.Key
 	if raw["src"] != nil || hasDefinition(raw) {
@@ -49,16 +50,12 @@ func (p *validator) parseLayer(
 	globalActions config.Actions,
 ) config.Layer {
 	actions := p.parseActions(table["actions"], path+".actions", definedLayers, globalActions)
-	scope := config.ActionScope{Local: actions, Global: globalActions}
+	scope := config.NewActionScope(actions, globalActions)
 	var definition config.Bindings
 	if path != "global" || table["def"] != nil {
 		definition = p.layerDefinition(table["def"], path+".def", scope, source)
 	}
-	return config.Layer{
-		Actions:    actions,
-		Definition: definition,
-		Remaps:     p.remaps(table["remaps"], path+".remaps", scope),
-	}
+	return config.NewLayer(actions, definition, p.remaps(table["remaps"], path+".remaps", scope))
 }
 
 func isReservedSection(name string) bool {
@@ -181,7 +178,7 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 	bindings := make(config.Bindings)
 	if value == nil {
 		for _, key := range source {
-			bindings[key] = config.Binding{Kind: config.RemapKey, Destination: key}
+			bindings[key] = config.NewKeyBinding(key)
 		}
 		return bindings
 	}
@@ -197,7 +194,7 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 		if !token.escaped && token.value == "_" {
 			continue
 		}
-		binding, ok := p.binding(token, indexPath(path, i), "layer", scope)
+		binding, ok := p.binding(token, indexPath(path, i), "layer", scope, false)
 		if ok && aligned {
 			bindings[source[i]] = binding
 		}
@@ -205,8 +202,8 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 	return bindings
 }
 
-func (p *validator) remaps(value any, path string, scope config.ActionScope) config.Bindings {
-	bindings := make(config.Bindings)
+func (p *validator) remaps(value any, path string, scope config.ActionScope) config.Remaps {
+	bindings := make(config.Remaps)
 	switch value := value.(type) {
 	case nil:
 	case map[string]any:
@@ -226,24 +223,23 @@ func (p *validator) remaps(value any, path string, scope config.ActionScope) con
 	return bindings
 }
 
-func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, path string, scope config.ActionScope) {
-	seen := make(map[keys.Key]bool)
+func (p *validator) mergeRemaps(bindings config.Remaps, table map[string]any, path string, scope config.ActionScope) {
+	seen := make(map[keys.Chord]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
 		source, ok := p.literal(name, entry)
 		if !ok {
 			continue
 		}
-		key, ok := keys.Lookup(source.value)
+		chord, ok := p.parseRemapSource(source, entry)
 		if !ok {
-			p.reportf(entry, "unsupported remap source key %q", source.value)
 			continue
 		}
-		if seen[key] {
+		if seen[chord] {
 			p.reportf(entry, "duplicate remap source key %q", name)
 			continue
 		}
-		seen[key] = true
+		seen[chord] = true
 		destination, ok := table[name].(string)
 		if !ok {
 			p.reportValuef(entry, "invalid remap destination: expected string, got %s", tomlValueType(table[name]))
@@ -255,10 +251,46 @@ func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, 
 			continue
 		}
 		token := definitionToken{value: keyName, escaped: keyName != destination}
-		if binding, ok := p.binding(token, entry, "remap destination", scope); ok {
-			bindings[key] = binding
+		if binding, ok := p.binding(token, entry, "remap destination", scope, true); ok {
+			bindings[chord] = binding
 		}
 	}
+}
+
+func (p *validator) parseRemapSource(source definitionToken, entry string) (keys.Chord, bool) {
+	return p.parseChordToken(source, entry, "remap source", true, false)
+}
+
+func (p *validator) parseChordToken(token definitionToken, path, context string, allowChord, content bool) (keys.Chord, bool) {
+	if token.escaped || !allowChord {
+		key, ok := keys.Lookup(token.value)
+		if !ok {
+			p.reportScopedf(content, path, "unsupported %s key %q", context, token.value)
+			return keys.Chord{}, false
+		}
+		return keys.NewChord(key), true
+	}
+	chord, err := keys.ParseChord(token.value)
+	if err != nil {
+		switch {
+		case errors.Is(err, keys.ErrDuplicateModifier):
+			p.reportScopedf(content, path, "duplicate modifier in %s key %q", context, token.value)
+		case errors.Is(err, keys.ErrSelfModifyingChord):
+			p.reportScopedf(content, path, "%s key %q cannot modify itself", context, token.value)
+		default:
+			p.reportScopedf(content, path, "unsupported %s key %q", context, token.value)
+		}
+		return keys.Chord{}, false
+	}
+	return chord, true
+}
+
+func (p *validator) reportScopedf(content bool, path, format string, args ...any) {
+	if content {
+		p.reportContentf(path, format, args...)
+		return
+	}
+	p.reportf(path, format, args...)
 }
 
 func tomlValueType(value any) string {
@@ -282,21 +314,20 @@ func tomlValueType(value any) string {
 	}
 }
 
-func (p *validator) binding(token definitionToken, path, context string, scope config.ActionScope) (config.Binding, bool) {
+func (p *validator) binding(token definitionToken, path, context string, scope config.ActionScope, allowChord bool) (config.Binding, bool) {
 	if name, reference := strings.CutPrefix(token.value, "@"); reference && !token.escaped {
 		_, ok := scope.Lookup(name)
 		if !ok || name == "" {
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
 		}
-		return config.Binding{Kind: config.ActionReference, ActionName: name}, true
+		return config.NewActionBinding(name), true
 	}
-	key, ok := keys.Lookup(token.value)
+	chord, ok := p.parseChordToken(token, path, context, allowChord, true)
 	if !ok {
-		p.reportContentf(path, "unsupported %s key %q", context, token.value)
 		return config.Binding{}, false
 	}
-	return config.Binding{Kind: config.RemapKey, Destination: key}, true
+	return config.NewChordBinding(chord), true
 }
 
 func indexPath(path string, index int) string {

@@ -7,21 +7,126 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
 
+func TestNewConfig(t *testing.T) {
+	global := NewLayer(Actions{"nop": NewNoopAction()}, nil, nil)
+
+	nilLayers := NewConfig("", global, nil)
+	if nilLayers.Layers == nil || len(nilLayers.Layers) != 0 {
+		t.Errorf("NewConfig(..., nil) Layers = %#v, want non-nil empty map", nilLayers.Layers)
+	}
+
+	layers := map[string]Layer{"base": NewLayer(nil, nil, nil)}
+	got := NewConfig("base", global, layers)
+	want := Config{DefaultLayer: "base", Global: global, Layers: layers}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("NewConfig() = %#v, want %#v", got, want)
+	}
+}
+
+func TestNewLayer(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	actions := Actions{"nop": NewNoopAction()}
+	def := Bindings{a: NewKeyBinding(b)}
+	remaps := Remaps{keys.NewChord(a): NewKeyBinding(b)}
+
+	got := NewLayer(actions, def, remaps)
+	want := Layer{Actions: actions, Definition: def, Remaps: remaps}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("NewLayer() = %#v, want %#v", got, want)
+	}
+}
+
+func TestNewKeyBinding(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	if got := NewKeyBinding(a); got != (Binding{Kind: RemapKey, Destination: keys.NewChord(a)}) {
+		t.Errorf("NewKeyBinding(a) = %#v", got)
+	}
+}
+
+func TestNewChordBinding(t *testing.T) {
+	ch := keys.NewChord(keys.Key{ScanCode: keys.A}, keys.ModLeftCtrl)
+	if got := NewChordBinding(ch); got != (Binding{Kind: RemapKey, Destination: ch}) {
+		t.Errorf("NewChordBinding(ch) = %#v", got)
+	}
+}
+
+func TestNewActionBinding(t *testing.T) {
+	if got := NewActionBinding("act"); got != (Binding{Kind: ActionReference, ActionName: "act"}) {
+		t.Errorf("NewActionBinding(act) = %#v", got)
+	}
+}
+
+func TestNewNoopAction(t *testing.T) {
+	if got := NewNoopAction(); !reflect.DeepEqual(got, Action{Kind: NoopAction}) {
+		t.Errorf("NewNoopAction() = %#v", got)
+	}
+}
+
+func TestNewPassthroughAction(t *testing.T) {
+	if got := NewPassthroughAction(); !reflect.DeepEqual(got, Action{Kind: PassthroughAction}) {
+		t.Errorf("NewPassthroughAction() = %#v", got)
+	}
+}
+
+func TestNewKeysAction(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	if got := NewKeysAction(a, b); !reflect.DeepEqual(got, Action{Kind: KeysAction, Keys: []keys.Key{a, b}}) {
+		t.Errorf("NewKeysAction() = %#v", got)
+	}
+}
+
+func TestNewSendKeysAction(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	if got := NewSendKeysAction(a, b); !reflect.DeepEqual(got, Action{Kind: SendKeysAction, Keys: []keys.Key{a, b}}) {
+		t.Errorf("NewSendKeysAction() = %#v", got)
+	}
+}
+
+func TestNewLayerSwitchAction(t *testing.T) {
+	if got := NewLayerSwitchAction("base"); !reflect.DeepEqual(got, Action{Kind: LayerSwitchAction, Layer: "base"}) {
+		t.Errorf("NewLayerSwitchAction() = %#v", got)
+	}
+}
+
+func TestNewLayerToggleAction(t *testing.T) {
+	if got := NewLayerToggleAction("nav"); !reflect.DeepEqual(got, Action{Kind: LayerToggleAction, Layer: "nav"}) {
+		t.Errorf("NewLayerToggleAction() = %#v", got)
+	}
+}
+
+func TestNewMultiAction(t *testing.T) {
+	nop := NewNoopAction()
+	pass := NewPassthroughAction()
+	want := Action{Kind: MultiAction, Actions: []Action{nop, pass}}
+	if got := NewMultiAction(nop, pass); !reflect.DeepEqual(got, want) {
+		t.Errorf("NewMultiAction() = %#v, want %#v", got, want)
+	}
+}
+
+func TestNewActionScope(t *testing.T) {
+	local := Actions{"a": NewNoopAction()}
+	global := Actions{"b": NewPassthroughAction()}
+	want := ActionScope{Local: local, Global: global}
+	if got := NewActionScope(local, global); !reflect.DeepEqual(got, want) {
+		t.Errorf("NewActionScope() = %#v, want %#v", got, want)
+	}
+}
+
 func TestActionScopeLookup(t *testing.T) {
-	local := Action{Kind: SendKeysAction, Keys: []keys.Key{{ScanCode: 1}}}
-	global := Action{Kind: NoopAction}
-	multi := Action{
-		Kind: MultiAction,
-		Actions: []Action{
-			local,
-			{Kind: LayerSwitchAction, Layer: "base"},
-			{Kind: LayerToggleAction, Layer: "alt"},
-		},
-	}
-	scope := ActionScope{
-		Local:  Actions{"local": local, "shared": local, "multi": multi},
-		Global: Actions{"global": global, "shared": global},
-	}
+	local := NewSendKeysAction(keys.Key{ScanCode: 1})
+	global := NewNoopAction()
+	multi := NewMultiAction(
+		local,
+		NewLayerSwitchAction("base"),
+		NewLayerToggleAction("alt"),
+	)
+	scope := NewActionScope(
+		Actions{"local": local, "shared": local, "multi": multi},
+		Actions{"global": global, "shared": global},
+	)
 
 	tests := []struct {
 		name   string

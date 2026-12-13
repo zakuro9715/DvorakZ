@@ -136,7 +136,7 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 			case cfg := <-updates:
 				a, _ := keys.Lookup("a")
 				want, _ := keys.Lookup(name)
-				if cfg.Global.Remaps[a].Destination != want {
+				if cfg.Global.Remaps[keys.NewChord(a)].Destination != keys.NewChord(want) {
 					t.Fatalf("unexpected configuration: %v", cfg)
 				}
 			case <-time.After(time.Second):

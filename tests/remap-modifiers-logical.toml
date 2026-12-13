@@ -1,0 +1,38 @@
+# Chords match logical active modifiers, including modifiers consumed by non-output actions.
+[meta]
+default = "base"
+
+[global.actions]
+toggle-layer = { layer-toggle = "layer1" }
+
+[global.remaps]
+caps = "ctrl"
+ctrl = "@toggle-layer"
+alt = "b"
+shift = "alt"
+C-a = "home"
+C-1 = "end"
+M-1 = "pgup"
+S-1 = "pgdn"
+
+[src]
+def = "2"
+
+[base]
+
+[layer1]
+def = "y"
+
+# Input:
+# caps:down a caps:up
+# ctrl:down 2 ctrl:up
+# ctrl:down 1 ctrl:up
+# alt:down 1 alt:up
+# shift:down 1 shift:up
+
+# Output:
+# ctrl:down ctrl:up home ctrl:down ctrl:up
+# y
+# end
+# b:down 1 b:up
+# alt:down alt:up pgup alt:down alt:up

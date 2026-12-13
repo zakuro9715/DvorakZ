@@ -1,0 +1,54 @@
+# Modifier chords support action targets, keep shared held modifiers, strip self-targets, and repeat cleanly.
+[meta]
+default = "base"
+
+[global.actions]
+to-layer1 = { layer-switch = "layer1" }
+hold-layer2 = { layer-toggle = "layer2" }
+copy = { keys = "ctrl c" }
+tap-ctrl-c = { send-keys = "ctrl c" }
+tap-then-hold = [{ send-keys = "x" }, "ctrl c"]
+pass = "passthrough"
+
+[global.remaps]
+C-1 = "@to-layer1"
+M-2 = "@hold-layer2"
+C-a = "@copy"
+C-d = "d"
+M-e = "@pass"
+C-f = "@tap-ctrl-c"
+C-g = "@tap-then-hold"
+
+[src]
+def = "5"
+
+[base]
+def = "x"
+
+[layer1]
+def = "y"
+
+[layer2]
+def = "z"
+
+# Input:
+# 5
+# C-1 5
+# alt:down 2:down 5 2:up alt:up
+# 5
+# ctrl:down a:down a:down a:up ctrl:up
+# C-d
+# M-e
+# C-f
+# C-g
+
+# Output:
+# x
+# ctrl:down ctrl:up y
+# alt:down z alt:up
+# y
+# ctrl:down c:down ctrl:down c:down c:up ctrl:up
+# ctrl:down ctrl:up d ctrl:down ctrl:up
+# alt:down alt:up e alt:down alt:up
+# ctrl:down ctrl:up ctrl:down ctrl:up c:down c:up ctrl:down ctrl:up
+# ctrl:down ctrl:up x:down x:up ctrl:down c:down c:up ctrl:up

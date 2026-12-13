@@ -25,7 +25,7 @@ combo = ["d", { send-keys = "e" }]
 	a, b, c, d, e, f := key(keys.A), key(keys.B), key(keys.C), key(keys.D), key(keys.E), key(keys.F)
 
 	// Mutating caller-owned maps/slices after installation must not affect the snapshot.
-	cfg.Global.Remaps[a] = config.Binding{Kind: config.RemapKey, Destination: f}
+	cfg.Global.Remaps[keys.NewChord(a)] = config.NewKeyBinding(f)
 	cfg.Global.Actions["combo"].Actions[0].Keys[0] = f
 	cfg.Global.Actions["combo"].Actions[1].Keys[0] = f
 
@@ -378,75 +378,70 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 			binding: config.Binding{Kind: config.BindingKind(99)},
 		},
 		{
+			name:    "chord destination with empty key",
+			binding: config.NewChordBinding(keys.NewChord(keys.Key{}, keys.ModLeftCtrl)),
+		},
+		{
 			name:    "missing action reference",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "missing"},
+			binding: config.NewActionBinding("missing"),
 		},
 		{
 			name:    "empty keys action",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {Kind: config.KeysAction}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewKeysAction()},
 		},
 		{
 			name:    "empty multi action",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {Kind: config.MultiAction}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewMultiAction()},
 		},
 		{
 			name:    "unknown action kind",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
+			binding: config.NewActionBinding("bad"),
 			actions: config.Actions{"bad": {Kind: config.ActionKind(99)}},
 		},
 		{
 			name:    "empty layer-switch target",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {Kind: config.LayerSwitchAction}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewLayerSwitchAction("")},
 		},
 		{
 			name:    "missing layer-switch target",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {Kind: config.LayerSwitchAction, Layer: "missing"}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewLayerSwitchAction("missing")},
 		},
 		{
 			name:    "missing layer-toggle target",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {Kind: config.LayerToggleAction, Layer: "missing"}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewLayerToggleAction("missing")},
 		},
 		{
 			name:    "duplicate passthrough in multi action",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {
-				Kind: config.MultiAction,
-				Actions: []config.Action{
-					{Kind: config.PassthroughAction},
-					{Kind: config.PassthroughAction},
-				},
-			}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewMultiAction(
+				config.NewPassthroughAction(),
+				config.NewPassthroughAction(),
+			)},
 		},
 		{
 			name:    "invalid sub-action in multi action",
-			binding: config.Binding{Kind: config.ActionReference, ActionName: "bad"},
-			actions: config.Actions{"bad": {
-				Kind: config.MultiAction,
-				Actions: []config.Action{
-					{Kind: config.SendKeysAction, Keys: []keys.Key{b}},
-					{Kind: config.KeysAction},
-				},
-			}},
+			binding: config.NewActionBinding("bad"),
+			actions: config.Actions{"bad": config.NewMultiAction(
+				config.NewSendKeysAction(b),
+				config.NewKeysAction(),
+			)},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := config.Config{
-				DefaultLayer: "base",
-				Global: config.Layer{
-					Remaps:  config.Bindings{one: tc.binding},
-					Actions: tc.actions,
+			cfg := config.NewConfig(
+				"base",
+				config.NewLayer(tc.actions, nil, config.Remaps{keys.NewChord(one): tc.binding}),
+				map[string]config.Layer{
+					"base": config.NewLayer(nil, config.Bindings{a: config.NewKeyBinding(b)}, nil),
 				},
-				Layers: map[string]config.Layer{
-					"base": {Definition: config.Bindings{a: {Kind: config.RemapKey, Destination: b}}},
-				},
-			}
+			)
 			out := new(recordingOutput)
 			k := keyboard.NewSimulatedKeyboard(cfg, out)
 			for _, ev := range []keyboard.Event{pressEvent(one), releaseEvent(one)} {

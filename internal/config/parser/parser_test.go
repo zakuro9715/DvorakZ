@@ -22,9 +22,9 @@ remaps = [
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertDestination(t, loaded.Global.Remaps, "a", "c")
-	assertDestination(t, loaded.Global.Remaps, "b", "d")
-	assertDestination(t, loaded.Global.Remaps, "caps", "ctrl")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "c")
+	assertRemapDestination(t, loaded.Global.Remaps, "b", "d")
+	assertRemapDestination(t, loaded.Global.Remaps, "caps", "ctrl")
 }
 
 func TestParseResolvesConfigurationStructure(t *testing.T) {
@@ -49,10 +49,10 @@ disable = { noop = [] }
 	if loaded.DefaultLayer != "base" || len(loaded.Layers) != 1 {
 		t.Fatalf("unexpected layer selection: %#v", loaded)
 	}
-	assertDestination(t, loaded.Global.Remaps, "caps", "ctrl")
+	assertRemapDestination(t, loaded.Global.Remaps, "caps", "ctrl")
 	assertDestination(t, loaded.Layers["base"].Definition, "a", "a")
 	assertDestination(t, loaded.Layers["base"].Definition, "b", "b")
-	assertDestination(t, loaded.Layers["base"].Remaps, "x", "z")
+	assertRemapDestination(t, loaded.Layers["base"].Remaps, "x", "z")
 }
 
 func TestParseRemapsTable(t *testing.T) {
@@ -64,8 +64,8 @@ a = "b"
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertDestination(t, loaded.Global.Remaps, "a", "b")
-	assertDestination(t, loaded.Global.Remaps, "caps", "ctrl")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "b")
+	assertRemapDestination(t, loaded.Global.Remaps, "caps", "ctrl")
 }
 
 func TestParseRemapsTableSupportsNoopAction(t *testing.T) {
@@ -79,7 +79,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertNoopReference(t, loaded.Global.Remaps[key("x")], loaded.Global.Actions)
+	assertNoopReference(t, loaded.Global.Remaps[chord("x")], loaded.Global.Actions)
 }
 
 func TestParseKeepsBindingStagesSeparate(t *testing.T) {
@@ -102,8 +102,8 @@ remaps = [
 		t.Fatalf("Parse() error = %v", err)
 	}
 	assertDestination(t, loaded.Layers["base"].Definition, "a", "b")
-	assertDestination(t, loaded.Layers["base"].Remaps, "a", "c")
-	assertDestination(t, loaded.Global.Remaps, "a", "d")
+	assertRemapDestination(t, loaded.Layers["base"].Remaps, "a", "c")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "d")
 }
 
 func TestParseLayerRemapsUseLayerActions(t *testing.T) {
@@ -123,7 +123,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertNoopReference(t, loaded.Layers["base"].Remaps[key("z")], loaded.Layers["base"].Actions)
+	assertNoopReference(t, loaded.Layers["base"].Remaps[chord("z")], loaded.Layers["base"].Actions)
 }
 
 func TestParseNonDefaultLayerRemapsAreValidated(t *testing.T) {
@@ -169,7 +169,7 @@ disable = { noop = [] }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertNoopReference(t, loaded.Global.Remaps[key("caps")], loaded.Global.Actions)
+	assertNoopReference(t, loaded.Global.Remaps[chord("caps")], loaded.Global.Actions)
 }
 
 func TestParseSendKeysActionReferencesSupportStringAndArray(t *testing.T) {
@@ -184,8 +184,8 @@ paste = { send-keys = "ctrl v" }
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	assertSequence(t, loaded.Global.Actions[loaded.Global.Remaps[key("x")].ActionName], "ctrl", "c")
-	assertSequence(t, loaded.Global.Actions[loaded.Global.Remaps[key("y")].ActionName], "ctrl", "v")
+	assertSequence(t, loaded.Global.Actions[loaded.Global.Remaps[chord("x")].ActionName], "ctrl", "c")
+	assertSequence(t, loaded.Global.Actions[loaded.Global.Remaps[chord("y")].ActionName], "ctrl", "v")
 }
 
 func TestParseRejectsInvalidSendKeysAction(t *testing.T) {
@@ -460,7 +460,7 @@ def = "{,}|{'}"
 	}
 	assertDestination(t, loaded.Layers["symbols"].Definition, "a", ",")
 	assertDestination(t, loaded.Layers["symbols"].Definition, "b", "'")
-	assertDestination(t, loaded.Global.Remaps, ",", ".")
+	assertRemapDestination(t, loaded.Global.Remaps, ",", ".")
 }
 
 func TestParseRejectsMalformedBraceEscapes(t *testing.T) {
@@ -549,10 +549,22 @@ func key(name string) keys.Key {
 	return resolved
 }
 
+func chord(name string) keys.Chord {
+	resolved, _ := keys.ParseChord(name)
+	return resolved
+}
+
 func assertDestination(t *testing.T, bindings config.Bindings, from, to string) {
 	t.Helper()
-	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != key(to) {
+	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != keys.NewChord(key(to)) {
 		t.Errorf("binding for %q = %#v, want key %q", from, got, to)
+	}
+}
+
+func assertRemapDestination(t *testing.T, remaps config.Remaps, from, to string) {
+	t.Helper()
+	if got := remaps[chord(from)]; got.Kind != config.RemapKey || got.Destination != chord(to) {
+		t.Errorf("remap for %q = %#v, want chord %q", from, got, to)
 	}
 }
 
@@ -644,7 +656,7 @@ A = "c"
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertDestination(t, loaded.Global.Remaps, "a", "c")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "c")
 }
 
 func TestValidationErrorUnwrapReturnsIndependentCopy(t *testing.T) {
@@ -698,7 +710,7 @@ emit = { send-keys = "b" }
 		t.Fatal("global action copied into layer")
 	}
 	for source, name := range map[string]string{"x": "emit", "y": "shared"} {
-		if got := layer.Definition[key(source)]; got != (config.Binding{Kind: config.ActionReference, ActionName: name}) {
+		if got := layer.Definition[key(source)]; got != config.NewActionBinding(name) {
 			t.Errorf("binding for %s = %#v, want @%s", source, got, name)
 		}
 	}
@@ -715,7 +727,7 @@ func TestLoadFileReadsAndParsesConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile() error = %v", err)
 	}
-	assertDestination(t, loaded.Global.Remaps, "a", "b")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "b")
 }
 
 func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
@@ -1121,7 +1133,7 @@ b = "x"
 		}
 		assertDestination(t, loaded.Layers["qwerty"].Definition, "a", "a")
 		assertDestination(t, loaded.Layers["qwerty"].Definition, "b", "b")
-		assertDestination(t, loaded.Layers["qwerty"].Remaps, "b", "x")
+		assertRemapDestination(t, loaded.Layers["qwerty"].Remaps, "b", "x")
 	})
 }
 
@@ -1150,7 +1162,7 @@ h = "left"
 	if len(loaded.Layers["nav"].Definition) != 0 {
 		t.Errorf("nav.Definition = %#v, want empty", loaded.Layers["nav"].Definition)
 	}
-	assertDestination(t, loaded.Layers["nav"].Remaps, "h", "left")
+	assertRemapDestination(t, loaded.Layers["nav"].Remaps, "h", "left")
 }
 
 func TestParseRejectsDefinitionWithoutSource(t *testing.T) {
@@ -1268,13 +1280,13 @@ def = ["z"]
 		}
 	}
 
-	sendA := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("a")}}
-	sendB := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("b")}}
-	sendC := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("c")}}
-	sendY := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("y")}}
-	sendCtrlC := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("ctrl"), key("c")}}
-	noop := config.Action{Kind: config.NoopAction}
-	toAlt := config.Action{Kind: config.LayerSwitchAction, Layer: "alt"}
+	sendA := config.NewSendKeysAction(key("a"))
+	sendB := config.NewSendKeysAction(key("b"))
+	sendC := config.NewSendKeysAction(key("c"))
+	sendY := config.NewSendKeysAction(key("y"))
+	sendCtrlC := config.NewSendKeysAction(key("ctrl"), key("c"))
+	noop := config.NewNoopAction()
+	toAlt := config.NewLayerSwitchAction("alt")
 
 	assertMulti(loaded.Global.Actions, "forward-ref", []config.Action{sendA, sendB, noop})
 	assertMulti(loaded.Global.Actions, "diamond", []config.Action{sendC, sendC})
@@ -1535,11 +1547,11 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 		t.Fatalf("combo = %#v, want 5-step MultiAction", combo)
 	}
 	wantSteps := []config.Action{
-		{Kind: config.KeysAction, Keys: []keys.Key{key("ctrl")}},
-		{Kind: config.KeysAction, Keys: []keys.Key{key("ctrl"), key("c")}},
-		{Kind: config.KeysAction, Keys: []keys.Key{key("a"), key("b")}},
-		{Kind: config.NoopAction},
-		{Kind: config.LayerSwitchAction, Layer: "base"},
+		config.NewKeysAction(key("ctrl")),
+		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewKeysAction(key("a"), key("b")),
+		config.NewNoopAction(),
+		config.NewLayerSwitchAction("base"),
 	}
 	for i, want := range wantSteps {
 		got := combo.Actions[i]
@@ -1733,10 +1745,10 @@ d = "@layer-table-alias"
 	for _, name := range []string{"layer-pass", "layer-alias", "layer-short", "layer-table-alias"} {
 		assertPassthrough(loaded.Layers["base"].Actions, name)
 	}
-	if got := loaded.Layers["base"].Definition[key("a")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "layer-pass"}) {
+	if got := loaded.Layers["base"].Definition[key("a")]; got != config.NewActionBinding("layer-pass") {
 		t.Errorf("base.def[a] = %#v, want @layer-pass", got)
 	}
-	if got := loaded.Layers["base"].Remaps[key("c")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "layer-short"}) {
+	if got := loaded.Layers["base"].Remaps[chord("c")]; got != config.NewActionBinding("layer-short") {
 		t.Errorf("base.remaps[c] = %#v, want @layer-short", got)
 	}
 }
@@ -1802,8 +1814,8 @@ def = ["c"]
 
 	combo := loaded.Global.Actions["hold-and-pass"]
 	wantCombo := []config.Action{
-		{Kind: config.LayerToggleAction, Layer: "alt"},
-		{Kind: config.PassthroughAction},
+		config.NewLayerToggleAction("alt"),
+		config.NewPassthroughAction(),
 	}
 	if combo.Kind != config.MultiAction || !slices.EqualFunc(combo.Actions, wantCombo, func(a, b config.Action) bool {
 		return a.Kind == b.Kind && a.Layer == b.Layer
@@ -1913,5 +1925,88 @@ func TestParseInfersDefaultLayer(t *testing.T) {
 	if loaded.DefaultLayer != "base" {
 		t.Errorf("default layer = %q, want base", loaded.DefaultLayer)
 	}
-	assertDestination(t, loaded.Layers["base"].Remaps, "a", "b")
+	assertRemapDestination(t, loaded.Layers["base"].Remaps, "a", "b")
+}
+
+func TestParseRemapsWithModifierChords(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[global.actions]
+act = { noop = [] }
+
+[global.remaps]
+C-1 = "@act"
+"ctrl+2" = "home"
+c-s-a = "end"
+"rctrl+kp+" = "b"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if got := loaded.Global.Remaps[chord("C-1")]; got != config.NewActionBinding("act") {
+		t.Errorf("C-1 binding = %#v, want @act", got)
+	}
+	assertRemapDestination(t, loaded.Global.Remaps, "ctrl+2", "home")
+	assertRemapDestination(t, loaded.Global.Remaps, "C-S-a", "end")
+	assertRemapDestination(t, loaded.Global.Remaps, "rctrl+kp+", "b")
+
+	overridden, err := Parse([]byte(`
+[[global.remaps]]
+C-a = "b"
+[[global.remaps]]
+"ctrl+a" = "c"
+`))
+	if err != nil {
+		t.Fatalf("Parse() array override error = %v", err)
+	}
+	assertRemapDestination(t, overridden.Global.Remaps, "C-a", "c")
+}
+
+func TestParseRemapDestinationModifierChords(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[global.remaps]
+M-a = "C-a"
+a = "C-S-z"
+1 = "rctrl+kp+"
+2 = "{-}"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	assertRemapDestination(t, loaded.Global.Remaps, "M-a", "C-a")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "C-S-z")
+	assertRemapDestination(t, loaded.Global.Remaps, "1", "rctrl+kp+")
+	assertRemapDestination(t, loaded.Global.Remaps, "2", "-")
+
+	_, err = Parse([]byte(`
+[src]
+def = ["a"]
+[base]
+def = ["C-a"]
+`))
+	if err == nil || !hasErrorMessage(err, `unsupported layer key "C-a"`) {
+		t.Fatalf("Parse() error = %v, want unsupported layer key error", err)
+	}
+}
+
+func TestParseRejectsInvalidRemapModifierChords(t *testing.T) {
+	_, err := Parse([]byte(`
+[global.remaps]
+C-ctrl-a = "b"
+C-ctrl = "b"
+1 = "C-ctrl-b"
+2 = "C-ctrl"
+`))
+	if err == nil {
+		t.Fatal("Parse() error = nil, want modifier chord validation errors")
+	}
+	for _, want := range []string{
+		`duplicate modifier in remap source key "C-ctrl-a"`,
+		`remap source key "C-ctrl" cannot modify itself`,
+		`duplicate modifier in remap destination key "C-ctrl-b"`,
+		`remap destination key "C-ctrl" cannot modify itself`,
+	} {
+		if !hasErrorMessage(err, want) {
+			t.Errorf("Parse() error = %v, want %q", err, want)
+		}
+	}
 }

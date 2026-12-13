@@ -1,0 +1,265 @@
+package keyboard
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/internal/keys"
+)
+
+func TestResolvePlanFourStagesAndConsumedModifiers(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	x := keys.Key{ScanCode: keys.X}
+	y := keys.Key{ScanCode: keys.Y}
+	z := keys.Key{ScanCode: keys.Z}
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+
+	cfg := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(nil, nil, config.Remaps{
+			keys.NewChord(a, keys.ModLeftCtrl): config.NewKeyBinding(x),
+			keys.NewChord(b):                   config.NewKeyBinding(y),
+		}),
+		map[string]config.Layer{
+			"base": config.NewLayer(nil, nil, config.Remaps{
+				// Should NOT match after global.remaps consumed ModLeftCtrl.
+				keys.NewChord(x, keys.ModLeftCtrl): config.NewKeyBinding(y),
+				// Plain x matches after ModLeftCtrl is consumed.
+				keys.NewChord(x): config.NewKeyBinding(z),
+				// Should match because global.remaps y did not consume ModLeftCtrl.
+				keys.NewChord(y, keys.ModLeftCtrl): config.NewKeyBinding(home),
+			}),
+		},
+	))
+
+	planA := resolvePlan(cfg, "", a, keys.ModLeftCtrl)
+	if planA.passthrough || planA.suppressMods != keys.ModLeftCtrl || !slices.Equal(planA.steps[0].keys, []keys.Key{z}) {
+		t.Fatalf("resolvePlan(C-a) = %#v, want steps=[z] suppressMods=ModLeftCtrl", planA)
+	}
+
+	planB := resolvePlan(cfg, "", b, keys.ModLeftCtrl)
+	if planB.passthrough || planB.suppressMods != keys.ModLeftCtrl || !slices.Equal(planB.steps[0].keys, []keys.Key{home}) {
+		t.Fatalf("resolvePlan(C-b) = %#v, want steps=[home] suppressMods=ModLeftCtrl", planB)
+	}
+}
+
+func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+
+	cfg := compileConfig(config.NewConfig(
+		"",
+		config.NewLayer(nil, nil, config.Remaps{
+			keys.NewChord(a):                                      config.NewKeyBinding(b),
+			keys.NewChord(a, keys.ModLeftCtrl):                    config.NewKeyBinding(c),
+			keys.NewChord(a, keys.ModLeftShift):                   config.NewKeyBinding(d),
+			keys.NewChord(a, keys.ModLeftCtrl, keys.ModLeftShift): config.NewKeyBinding(homeKey()),
+		}),
+		nil,
+	))
+
+	plan2 := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift|keys.ModLeftAlt)
+	if !slices.Equal(plan2.steps[0].keys, []keys.Key{homeKey()}) || plan2.suppressMods != (keys.ModLeftCtrl|keys.ModLeftShift) {
+		t.Fatalf("resolvePlan(C-S-M-a) = %#v", plan2)
+	}
+
+	// Same count tie-break: ModLeftCtrl (0x01) < ModLeftShift (0x04), so ModLeftCtrl wins deterministically.
+	cfgTie := compileConfig(config.NewConfig(
+		"",
+		config.NewLayer(nil, nil, config.Remaps{
+			keys.NewChord(a, keys.ModLeftShift): config.NewKeyBinding(d),
+			keys.NewChord(a, keys.ModLeftCtrl):  config.NewKeyBinding(c),
+		}),
+		nil,
+	))
+	planTie := resolvePlan(cfgTie, "", a, keys.ModLeftCtrl|keys.ModLeftShift)
+	if !slices.Equal(planTie.steps[0].keys, []keys.Key{c}) || planTie.suppressMods != keys.ModLeftCtrl {
+		t.Fatalf("resolvePlan tie = %#v, want destination c and suppress ModLeftCtrl", planTie)
+	}
+}
+
+func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	c := keys.Key{ScanCode: keys.C}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+	one := keys.Key{ScanCode: keys.Digit1}
+
+	cfg := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(
+			config.Actions{
+				"hold-copy": config.NewKeysAction(ctrl, c),
+				"tap-copy":  config.NewSendKeysAction(ctrl, c),
+				"nop":       config.NewNoopAction(),
+				"switch":    config.NewLayerSwitchAction("base"),
+				"pass":      config.NewPassthroughAction(),
+			},
+			nil,
+			config.Remaps{
+				keys.NewChord(a, keys.ModLeftCtrl):    config.NewKeyBinding(a),
+				keys.NewChord(c, keys.ModLeftCtrl):    config.NewActionBinding("hold-copy"),
+				keys.NewChord(one, keys.ModLeftCtrl):  config.NewActionBinding("tap-copy"),
+				keys.NewChord(one, keys.ModLeftAlt):   config.NewActionBinding("switch"),
+				keys.NewChord(a, keys.ModLeftAlt):     config.NewActionBinding("pass"),
+				keys.NewChord(one, keys.ModLeftShift): config.NewActionBinding("nop"),
+				// Self-modifier cannot match its own bit, so holding ctrl cannot match C-ctrl.
+				keys.NewChord(ctrl, keys.ModLeftCtrl): config.NewKeyBinding(a),
+			},
+		),
+		map[string]config.Layer{"base": config.NewLayer(nil, nil, nil)},
+	))
+
+	// C-a = "a" must NOT collapse to passthrough; it must suppress ModLeftCtrl.
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+		t.Errorf("C-a = a plan = %#v, want passthrough=false suppressMods=ModLeftCtrl", plan)
+	}
+	// M-a = "@pass" must NOT collapse to passthrough; it must suppress ModLeftAlt.
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftAlt); plan.passthrough || plan.suppressMods != keys.ModLeftAlt {
+		t.Errorf("M-a = @pass plan = %#v, want passthrough=false suppressMods=ModLeftAlt", plan)
+	}
+	// C-c = { keys = "ctrl c" } keeps ctrl held -> suppressMods == 0.
+	if plan := resolvePlan(cfg, "", c, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 {
+		t.Errorf("C-c = @hold-copy plan = %#v, want suppressMods=0", plan)
+	}
+	// C-1 = { send-keys = "ctrl c" } is a tap sequence -> suppresses physical ctrl before sequence.
+	if plan := resolvePlan(cfg, "", one, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+		t.Errorf("C-1 = @tap-copy plan = %#v, want suppressMods=ModLeftCtrl", plan)
+	}
+	// M-1 = layer-switch and S-1 = noop emit no keys -> suppressMods == 0.
+	if plan := resolvePlan(cfg, "", one, keys.ModLeftAlt); plan.passthrough || plan.suppressMods != 0 || plan.switchLayer != "base" {
+		t.Errorf("M-1 = @switch plan = %#v", plan)
+	}
+	if plan := resolvePlan(cfg, "", one, keys.ModLeftShift); plan.passthrough || plan.suppressMods != 0 {
+		t.Errorf("S-1 = @nop plan = %#v", plan)
+	}
+	// Trigger's own modifier bit is stripped.
+	if plan := resolvePlan(cfg, "", ctrl, keys.ModLeftCtrl); !plan.passthrough {
+		t.Errorf("ctrl with ModLeftCtrl = %#v, want passthrough", plan)
+	}
+}
+
+func TestResolvePlanChordDestination(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	e := keys.Key{ScanCode: keys.E}
+	f := keys.Key{ScanCode: keys.F}
+	x := keys.Key{ScanCode: keys.X}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+
+	cfg := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(nil, nil, config.Remaps{
+			keys.NewChord(a, keys.ModLeftAlt):                     config.NewChordBinding(keys.NewChord(a, keys.ModLeftCtrl)),
+			keys.NewChord(a, keys.ModLeftCtrl):                    config.NewChordBinding(keys.NewChord(b, keys.ModLeftCtrl)),
+			keys.NewChord(a, keys.ModLeftCtrl, keys.ModLeftShift): config.NewChordBinding(keys.NewChord(b, keys.ModLeftCtrl)),
+			keys.NewChord(c):                   config.NewChordBinding(keys.NewChord(c, keys.ModLeftCtrl)),
+			keys.NewChord(d):                   config.NewChordBinding(keys.NewChord(keys.Key{}, keys.ModLeftCtrl)),
+			keys.NewChord(e, keys.ModLeftCtrl): config.NewKeyBinding(keys.Key{}),
+			keys.NewChord(f):                   config.NewKeyBinding(keys.Key{}),
+		}),
+		map[string]config.Layer{
+			"base": config.NewLayer(
+				nil,
+				config.Bindings{
+					a: config.NewKeyBinding(x),
+					c: config.NewKeyBinding(x),
+				},
+				config.Remaps{
+					keys.NewChord(x): config.NewKeyBinding(b),
+				},
+			),
+		},
+	))
+
+	// M-a = "C-a" short-circuits before layer.def/layer.remaps and suppresses ModLeftAlt.
+	planMA := resolvePlan(cfg, "", a, keys.ModLeftAlt)
+	if planMA.passthrough || planMA.suppressMods != keys.ModLeftAlt || len(planMA.steps) != 1 || planMA.steps[0].tap || !slices.Equal(planMA.steps[0].keys, []keys.Key{ctrl, a}) {
+		t.Fatalf("resolvePlan(M-a) = %#v", planMA)
+	}
+
+	// C-a = "C-b" keeps ModLeftCtrl held without suppression.
+	planCA := resolvePlan(cfg, "", a, keys.ModLeftCtrl)
+	if planCA.passthrough || planCA.suppressMods != 0 || !slices.Equal(planCA.steps[0].keys, []keys.Key{ctrl, b}) {
+		t.Fatalf("resolvePlan(C-a) = %#v", planCA)
+	}
+
+	// C-S-a = "C-b" suppresses only ModLeftShift while keeping ModLeftCtrl.
+	planCSA := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift)
+	if planCSA.passthrough || planCSA.suppressMods != keys.ModLeftShift || !slices.Equal(planCSA.steps[0].keys, []keys.Key{ctrl, b}) {
+		t.Fatalf("resolvePlan(C-S-a) = %#v", planCSA)
+	}
+
+	// c = "C-c" short-circuits before layer.def and suppresses nothing.
+	planC := resolvePlan(cfg, "", c, 0)
+	if planC.passthrough || planC.suppressMods != 0 || !slices.Equal(planC.steps[0].keys, []keys.Key{ctrl, c}) {
+		t.Fatalf("resolvePlan(c) = %#v", planC)
+	}
+
+	// Invalid destinations with zero main key fall back to passthrough without suppressing modifiers.
+	if planD := resolvePlan(cfg, "", d, 0); !planD.passthrough {
+		t.Fatalf("resolvePlan(d) = %#v, want passthrough", planD)
+	}
+	if planE := resolvePlan(cfg, "", e, keys.ModLeftCtrl); !planE.passthrough || planE.suppressMods != 0 {
+		t.Fatalf("resolvePlan(C-e) = %#v, want passthrough without suppressMods", planE)
+	}
+	if planF := resolvePlan(cfg, "", f, 0); !planF.passthrough {
+		t.Fatalf("resolvePlan(f) = %#v, want passthrough", planF)
+	}
+}
+
+func TestResolvePlanMultiActionSuppression(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	x := keys.Key{ScanCode: keys.X}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+
+	cfg := compileConfig(config.NewConfig(
+		"",
+		config.NewLayer(
+			config.Actions{
+				"tap-then-hold": config.NewMultiAction(
+					config.NewSendKeysAction(x),
+					config.NewKeysAction(ctrl, c),
+				),
+				"hold-then-tap": config.NewMultiAction(
+					config.NewKeysAction(ctrl, c),
+					config.NewSendKeysAction(x),
+				),
+			},
+			nil,
+			config.Remaps{
+				keys.NewChord(a, keys.ModLeftCtrl): config.NewActionBinding("tap-then-hold"),
+				keys.NewChord(b, keys.ModLeftCtrl): config.NewActionBinding("hold-then-tap"),
+			},
+		),
+		nil,
+	))
+
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+		t.Errorf("C-a plan = %#v, want suppressMods=ModLeftCtrl before leading tap", plan)
+	}
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 {
+		t.Errorf("C-b plan = %#v, want suppressMods=0 when hold starts first", plan)
+	}
+}
+
+func homeKey() keys.Key {
+	return keys.Key{ScanCode: keys.Home, Extended: true}
+}

@@ -1,0 +1,37 @@
+# Source modifier chords support prefixes, aliases, case-insensitivity, left/right distinction, and symbol main keys.
+[global.remaps]
+c-a = "home"
+"ctrl+2" = "end"
+M-b = "pgup"
+W-c = "pgdn"
+"rctrl+d" = "ins"
+"C--" = "a"
+"C-kp+" = "b"
+"C-volume-up" = "c"
+LC-e = "del"
+RC-e = "RC-f"
+RS-e = "end"
+
+# Input:
+# C-a
+# ctrl:down 2 ctrl:up
+# M-b
+# lmet:down c lmet:up
+# rctl:down d rctl:up
+# ctrl:down d ctrl:up
+# ctrl:down - kp+ volumeup ctrl:up
+# ctrl:down e ctrl:up
+# rctl:down e rctl:up
+# rshift:down e rshift:up
+
+# Output:
+# ctrl:down ctrl:up home ctrl:down ctrl:up
+# ctrl:down ctrl:up end ctrl:down ctrl:up
+# alt:down alt:up pgup alt:down alt:up
+# lmet:down lmet:up pgdn lmet:down lmet:up
+# rctl:down rctl:up ins rctl:down rctl:up
+# ctrl:down d ctrl:up
+# ctrl:down ctrl:up a ctrl:down ctrl:up b ctrl:down ctrl:up c ctrl:down ctrl:up
+# ctrl:down ctrl:up del ctrl:down ctrl:up
+# rctl:down f rctl:up
+# rshift:down rshift:up end rshift:down rshift:up

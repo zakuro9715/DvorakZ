@@ -146,6 +146,8 @@ See also
 ### Remaps
 
 Each remap stage uses the key produced by the previous stage.
+Single-key remaps continue to the next stage, whereas matching an `@action` reference
+or a modifier-chord destination (e.g., `M-c = "C-c"`) short-circuits all remaining stages.
 
 1. Global `def`
 2. Global `remaps`
@@ -275,6 +277,36 @@ If `def` is not defined, `def` stage will be skipped.
 remaps = { a = 'b', c = 'd' }
 ```
 
+#### With modifiers
+
+`remaps` supports modifier chords on both the source and destination sides
+Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive).
+
+| Modifier    | Short    | Key names |
+| ----------- | -------- | --------- |
+| Left Ctrl   | `C` `LC` | `ctrl`, `lctl`, `lctrl`, `leftctrl` |
+| Right Ctrl  |     `RC` | `rctl`, `rctrl`, `rightctrl` |
+| Left Shift  | `S` `LS` | `shift`, `lsft`, `lshift`, `leftshift` |
+| Right Shift |     `RS` | `rsft`, `rshift`, `rightshift` |
+| Left Alt    | `M` `LM` | `alt`, `lalt`, `leftalt` |
+| Right Alt   |     `RM` | `ralt`, `rightalt` |
+| Left Win    | `W` `LW` | `win`, `windows`, `super`, `meta`, `met`, `lmet`, `lwin`, `leftwin` |
+| Right Win   |     `RW` | `rmet`, `rwin`, `rightwin` |
+
+consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
+and restored when the trigger key is released.
+
+```toml
+[global.remaps]
+C-a = "home"
+C-S-b = "end"
+M-c = "C-c"
+"ctrl+1" = "@to-layer1"
+```
+
+See also [examples/remaps-with-modifiers.toml](../examples/remaps-with-modifiers.toml).
+
+See [Remaps with Modifiers](remaps-with-modifiers.md) for runtime details
 
 ### Base layer and layer stack
 
