@@ -166,7 +166,7 @@ Modifiers consumed in `[global].remaps` are removed from the remaining modifier 
 
 ### Left and Right Modifier Distinction
 
-Generic prefixes (`C-`, `ctrl+`, `S-`, `shift+`, `M-`, `alt+`, `W-`, `win+`, `super+`, `meta+`) match the **left** modifier key (`LeftCtrl`, `LeftShift`, `LeftAlt`, `LeftWin`), consistent with `keys.Lookup`. Explicit right-side prefixes (`rctl+`, `rctrl+`, `rshift+`, `ralt+`, `rwin+`, `rmet+`, etc.) match the corresponding **right** modifier key.
+Generic prefixes (`C-`, `ctrl+`, `S-`, `shift+`, `M-`, `alt+`, `W-`, `win+`, `super+`, `meta+`) and explicit left-side short prefixes (`LC-`, `LS-`, `LM-`, `LW-`) match the **left** modifier key (`LeftCtrl`, `LeftShift`, `LeftAlt`, `LeftWin`), consistent with `keys.Lookup`. Explicit right-side prefixes (`RC-`, `RS-`, `RM-`, `RW-`, `rctl+`, `rctrl+`, `rshift+`, `ralt+`, `rwin+`, `rmet+`, etc.) match the corresponding **right** modifier key.
 
 ---
 

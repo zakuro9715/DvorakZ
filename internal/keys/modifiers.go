@@ -72,10 +72,18 @@ var modifierKeysMap = map[Key]Modifiers{
 }
 
 var shortModifierAliases = map[string]Modifiers{
-	"c": ModLeftCtrl,
-	"s": ModLeftShift,
-	"m": ModLeftAlt,
-	"w": ModLeftWin,
+	"c":  ModLeftCtrl,
+	"lc": ModLeftCtrl,
+	"rc": ModRightCtrl,
+	"s":  ModLeftShift,
+	"ls": ModLeftShift,
+	"rs": ModRightShift,
+	"m":  ModLeftAlt,
+	"lm": ModLeftAlt,
+	"rm": ModRightAlt,
+	"w":  ModLeftWin,
+	"lw": ModLeftWin,
+	"rw": ModRightWin,
 }
 
 func lookupModifier(name string) (Modifiers, bool) {

@@ -282,16 +282,16 @@ remaps = { a = 'b', c = 'd' }
 `remaps` supports modifier chords on both the source and destination sides
 Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive).
 
-| Modifier    | Short | Key names |
-| ----------- | ----- | --------- |
-| Left Ctrl   | `C`   | `ctrl`, `lctl`, `lctrl`, `leftctrl` |
-| Right Ctrl  | —     | `rctl`, `rctrl`, `rightctrl` |
-| Left Shift  | `S`   | `shift`, `lsft`, `lshift`, `leftshift` |
-| Right Shift | —     | `rsft`, `rshift`, `rightshift` |
-| Left Alt    | `M`   | `alt`, `lalt`, `leftalt` |
-| Right Alt   | —     | `ralt`, `rightalt` |
-| Left Win    | `W`   | `win`, `windows`, `super`, `meta`, `met`, `lmet`, `lwin`, `leftwin` |
-| Right Win   | —     | `rmet`, `rwin`, `rightwin` |
+| Modifier    | Short    | Key names |
+| ----------- | -------- | --------- |
+| Left Ctrl   | `C` `LC` | `ctrl`, `lctl`, `lctrl`, `leftctrl` |
+| Right Ctrl  |     `RC` | `rctl`, `rctrl`, `rightctrl` |
+| Left Shift  | `S` `LS` | `shift`, `lsft`, `lshift`, `leftshift` |
+| Right Shift |     `RS` | `rsft`, `rshift`, `rightshift` |
+| Left Alt    | `M` `LM` | `alt`, `lalt`, `leftalt` |
+| Right Alt   |     `RM` | `ralt`, `rightalt` |
+| Left Win    | `W` `LW` | `win`, `windows`, `super`, `meta`, `met`, `lmet`, `lwin`, `leftwin` |
+| Right Win   |     `RW` | `rmet`, `rwin`, `rightwin` |
 
 consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
 and restored when the trigger key is released.

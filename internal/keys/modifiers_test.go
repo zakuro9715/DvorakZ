@@ -96,6 +96,16 @@ func TestParseChordValid(t *testing.T) {
 		{name: "S-C-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModLeftShift)},
 		{name: "M-2", want: NewChord(Key{ScanCode: Digit2}, ModLeftAlt)},
 		{name: "W-tab", want: NewChord(Key{ScanCode: Tab}, ModLeftWin)},
+		{name: "LC-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl)},
+		{name: "RC-a", want: NewChord(Key{ScanCode: A}, ModRightCtrl)},
+		{name: "LS-a", want: NewChord(Key{ScanCode: A}, ModLeftShift)},
+		{name: "RS-a", want: NewChord(Key{ScanCode: A}, ModRightShift)},
+		{name: "LM-a", want: NewChord(Key{ScanCode: A}, ModLeftAlt)},
+		{name: "RM-a", want: NewChord(Key{ScanCode: A}, ModRightAlt)},
+		{name: "LW-a", want: NewChord(Key{ScanCode: A}, ModLeftWin)},
+		{name: "RW-a", want: NewChord(Key{ScanCode: A}, ModRightWin)},
+		{name: "lc+rw+a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModRightWin)},
+		{name: "rc-rs-a", want: NewChord(Key{ScanCode: A}, ModRightCtrl, ModRightShift)},
 		{name: "rctrl+rshift+a", want: NewChord(Key{ScanCode: A}, ModRightCtrl, ModRightShift)},
 		{name: "Ctrl-Alt+Delete", want: NewChord(Key{ScanCode: Delete, Extended: true}, ModLeftCtrl, ModLeftAlt)},
 		{name: "C--", want: NewChord(Key{ScanCode: Minus}, ModLeftCtrl)},
@@ -133,9 +143,11 @@ func TestParseChordErrors(t *testing.T) {
 		{name: "-a", wantErr: ErrInvalidChord},
 		{name: "C-unknown", wantErr: ErrInvalidChord},
 		{name: "C-C-a", wantErr: ErrDuplicateModifier},
+		{name: "C-LC-a", wantErr: ErrDuplicateModifier},
 		{name: "C-ctrl-a", wantErr: ErrDuplicateModifier},
 		{name: "C-ctrl", wantErr: ErrSelfModifyingChord},
 		{name: "rctrl+rctl", wantErr: ErrSelfModifyingChord},
+		{name: "RC-rctl", wantErr: ErrSelfModifyingChord},
 	}
 
 	for _, tc := range tests {
