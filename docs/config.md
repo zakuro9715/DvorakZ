@@ -310,7 +310,7 @@ M-c = "C-c"
 
 See also [examples/remaps-with-modifiers.toml](../examples/remaps-with-modifiers.toml).
 
-See [Remaps with Modifiers](remaps-with-modifiers.md) for runtime details
+See [Remaps with Modifiers](internal/remaps-with-modifiers.md) for runtime details
 
 ### Base layer and layer stack
 
