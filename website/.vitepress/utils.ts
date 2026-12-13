@@ -1,4 +1,4 @@
-import { globSync, readFileSync, realpathSync } from 'node:fs'
+import { globSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import {
   basename,
   dirname,
@@ -15,7 +15,7 @@ import type { MarkdownRenderer } from 'vitepress'
 const websiteDir = dirname(dirname(fileURLToPath(import.meta.url)))
 const repoDir = dirname(websiteDir)
 
-/** Rewrites relative repository file links before VitePress renders them. */
+/** Rewrites repository links before VitePress renders them. */
 export function configureGitHubFileLinks(md: MarkdownRenderer) {
   const renderLink = md.renderer.rules.link_open!
   md.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
@@ -33,19 +33,30 @@ function githubFileUrl(href: string, pagePath: string) {
   const suffixStart = href.search(/[?#]/)
   const pathname = suffixStart < 0 ? href : href.slice(0, suffixStart)
   const suffix = href.slice(pathname.length)
-  if (!/\.(?:go|toml)$/.test(pathname) || /^(?:\/|[\w+.-]+:)/.test(pathname)) {
-    return
-  }
+  if (!pathname || /^(?:\/\/|[\w+.-]+:)/.test(pathname)) return
+
+  const fromRoot = pathname.startsWith('/')
+  if (!fromRoot && !/\.(?:go|toml)$/.test(pathname)) return
 
   const page = relative(repoDir, realpathSync(pagePath))
   if (!page.startsWith(`docs${sep}`)) return
 
-  const target = resolve(repoDir, dirname(page), decodeURI(pathname))
+  const target = fromRoot
+    ? resolve(repoDir, decodeURI(pathname.slice(1)))
+    : resolve(repoDir, dirname(page), decodeURI(pathname))
   const file = relative(repoDir, target)
-  if (isAbsolute(file) || file.startsWith(`..${sep}`)) return
+  if (!file || isAbsolute(file) || file === '..' || file.startsWith(`..${sep}`))
+    return
 
   const urlPath = file.split(sep).map(encodeURIComponent).join('/')
-  return `https://github.com/zakuro9715/DvorakZ/blob/main/${urlPath}${suffix}`
+  const entry = statSync(target, { throwIfNoEntry: false })
+  if (!entry) return
+  if (file.startsWith(`docs${sep}`) && file.endsWith('.md')) {
+    return `/dev/${urlPath}${suffix}`
+  }
+
+  const kind = entry.isDirectory() ? 'tree' : 'blob'
+  return `https://github.com/zakuro9715/DvorakZ/${kind}/main/${urlPath}${suffix}`
 }
 
 export function createSidebar(directory: string) {

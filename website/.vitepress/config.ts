@@ -16,7 +16,6 @@ export default defineConfig({
       configureMermaid(md, 'redux-color')
     },
   },
-  ignoreDeadLinks: [/^(?:\.\/)?\.\.\/internal\/config\/tests\/?$/],
   vite: {
     resolve: {
       preserveSymlinks: true,
