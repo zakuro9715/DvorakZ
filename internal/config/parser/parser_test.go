@@ -1987,3 +1987,26 @@ def = ["C-a"]
 		t.Fatalf("Parse() error = %v, want unsupported layer key error", err)
 	}
 }
+
+func TestParseRejectsInvalidRemapModifierChords(t *testing.T) {
+	_, err := Parse([]byte(`
+[global.remaps]
+C-ctrl-a = "b"
+C-ctrl = "b"
+1 = "C-ctrl-b"
+2 = "C-ctrl"
+`))
+	if err == nil {
+		t.Fatal("Parse() error = nil, want modifier chord validation errors")
+	}
+	for _, want := range []string{
+		`duplicate modifier in remap source key "C-ctrl-a"`,
+		`remap source key "C-ctrl" cannot modify itself`,
+		`duplicate modifier in remap destination key "C-ctrl-b"`,
+		`remap destination key "C-ctrl" cannot modify itself`,
+	} {
+		if !hasErrorMessage(err, want) {
+			t.Errorf("Parse() error = %v, want %q", err, want)
+		}
+	}
+}

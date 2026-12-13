@@ -252,3 +252,60 @@ func checkHookEvents(t *testing.T, events *hookEvents, log string) {
 		}
 	}
 }
+
+type recordingOutput struct {
+	events []keyboard.Event
+}
+
+func (o *recordingOutput) Send(event keyboard.Event) error {
+	o.events = append(o.events, event)
+	return nil
+}
+
+func TestWatchUpdates(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+
+	initial := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(a): config.NewKeyBinding(b),
+	}), nil)
+	updated := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(a): config.NewKeyBinding(c),
+	}), nil)
+
+	out := new(recordingOutput)
+	simulated := keyboard.NewSimulatedKeyboard(initial, out)
+	updates := make(chan config.Config)
+	ctx, cancel := context.WithCancel(context.Background())
+	quit := make(chan uintptr, 1)
+
+	stubProcedure(t, &procPostThreadMessageW, func(thread, msg, _, _ uintptr) uintptr {
+		if thread == threadID && msg == wmQuit {
+			quit <- msg
+		}
+		return 1
+	})
+
+	stop := watchUpdates(ctx, updates, simulated, threadID)
+	defer stop()
+
+	// Two unbuffered sends ensure the first ReplaceConfig completed before testing.
+	updates <- updated
+	updates <- updated
+	close(updates)
+
+	if got, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(a down) = (%t, %v), want Consume", got, err)
+	}
+	if len(out.events) != 1 || out.events[0] != (keyboard.Event{Key: c, Kind: keyboard.Press}) {
+		t.Errorf("events = %v, want [c:down]", out.events)
+	}
+
+	cancel()
+	select {
+	case <-quit:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for WM_QUIT")
+	}
+}

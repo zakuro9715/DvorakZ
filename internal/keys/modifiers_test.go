@@ -138,6 +138,7 @@ func TestParseChordErrors(t *testing.T) {
 		{name: "", wantErr: ErrInvalidChord},
 		{name: "unknown", wantErr: ErrInvalidChord},
 		{name: "X-a", wantErr: ErrInvalidChord},
+		{name: "foo-a", wantErr: ErrInvalidChord},
 		{name: "C-", wantErr: ErrInvalidChord},
 		{name: "ctrl+", wantErr: ErrInvalidChord},
 		{name: "-a", wantErr: ErrInvalidChord},

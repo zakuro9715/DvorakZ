@@ -831,3 +831,101 @@ a = "b"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestPhysicalModifierReleaseWhileSyntheticallyHeld(t *testing.T) {
+	t.Parallel()
+
+	ctrl, caps := key(keys.LeftCtrl), key(keys.CapsLock)
+	cfg := parseConfig(t, `
+[global.remaps]
+caps = "ctrl"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+	}
+	for _, ev := range []keyboard.Event{pressEvent(caps), releaseEvent(ctrl)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	if len(out.events) != 0 {
+		t.Fatalf("events before ReleaseAll = %v, want empty", out.events)
+	}
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatal(err)
+	}
+	want := []keyboard.Event{{Key: ctrl, Kind: keyboard.Release}}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events after ReleaseAll = %v, want %v", out.events, want)
+	}
+}
+
+func TestPhysicalModifierReleaseWhileSuppressed(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a := key(keys.LeftCtrl), key(keys.A)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "home"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+	}
+	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(ctrl), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestRolloverAutoReleaseConsumesSubsequentRepeatsAndRelease(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a, b, c := key(keys.LeftCtrl), key(keys.A), key(keys.B), key(keys.C)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "home"
+C-b = "C-c"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+	}
+	for _, ev := range []keyboard.Event{pressEvent(a), pressEvent(b), pressEvent(a), releaseEvent(a), releaseEvent(b)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl up) = (%t, %v)", got, err)
+	}
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

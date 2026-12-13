@@ -133,11 +133,7 @@ func (o *outputState) acquireOutput(key keys.Key) error {
 	o.syntheticHeld[key]++
 	if !wasOSPressed && o.isOSPressed(key) {
 		if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
-			if o.syntheticHeld[key] > 1 {
-				o.syntheticHeld[key]--
-			} else {
-				delete(o.syntheticHeld, key)
-			}
+			delete(o.syntheticHeld, key)
 			return err
 		}
 		o.emitted[key] = true
