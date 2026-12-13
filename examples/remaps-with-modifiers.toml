@@ -1,0 +1,46 @@
+[meta]
+default = "base"
+
+[global.actions]
+toggle-layer1 = { layer-toggle = "layer1" }
+toggle-layer2 = { layer-toggle = "layer2" }
+switch-layer2 = { layer-switch = "layer2" }
+
+[global.remaps]
+ctrl = "@toggle-layer1"
+C-2 = "@switch-layer2"
+M-2 = "@toggle-layer2"
+M-a = "C-a"
+
+[src]
+def = "5 6 7"
+
+[base]
+
+[layer1]
+def = "a b c"
+
+[layer2]
+def = "x y z"
+
+
+# Input:
+# M-a
+# 5
+# ctrl:down 5 6 7 ctrl:up
+# 6
+# C-2 5 6 7 # toggle layer1 / switch layer2. ctrl and C-2 work.
+# 7         # layer2 is active
+# alt:down 2:down 5 6 7 2:up alt:up # toggle layer2
+# 5 6 7
+
+# Output:
+# # release modifier before sending the remapped key. then restore the modifier state.
+# alt:down alt:up C-a alt:down alt:up
+# 5
+# a b c
+# 6
+# x y z
+# z
+# alt:down x y z alt:up
+# x y z
