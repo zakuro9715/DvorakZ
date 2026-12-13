@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/cli"
 	"github.com/zakuro9715/DvorakZ/internal/config"
@@ -21,6 +22,7 @@ import (
 // Environment applies keyboard events to a simulated keyboard and records its output.
 type Environment struct {
 	t           testingT
+	clock       *fakeClock
 	output      *recordingOutput
 	keyboard    *keyboard.SimulatedKeyboard
 	formatter   *diff.Formatter
@@ -38,17 +40,30 @@ type testingT interface {
 // New returns a new testing environment with an empty configuration.
 func New(t testingT) *Environment {
 	t.Helper()
+	clock := newFakeClock()
 	output := new(recordingOutput)
 	environment := &Environment{
 		t:         t,
+		clock:     clock,
 		color:     true,
 		output:    output,
 		formatter: diff.NewFormatter(),
 		keyboard: keyboard.NewSimulatedKeyboard(
 			config.Config{},
 			output,
+			keyboard.WithAfterFunc(clock.AfterFunc),
+			keyboard.WithErrorHandler(func(err error) {
+				t.Fatalf("delayed event failed: %v", err)
+			}),
 		),
 	}
+	return environment
+}
+
+// Advance moves the simulated clock forward by d, executing due delayed actions.
+func (environment *Environment) Advance(d time.Duration) *Environment {
+	environment.t.Helper()
+	environment.clock.Advance(d)
 	return environment
 }
 
@@ -116,22 +131,27 @@ func (environment *Environment) loadConfig(path string, callerSkip int) *Environ
 // Simulate sends input events described by the DSL to the simulated keyboard.
 func (environment *Environment) Simulate(text string) *Environment {
 	environment.t.Helper()
-	events, tokens := parseEvents(environment.t, text)
-	offset := len(environment.inputEvents)
-	environment.inputEvents = append(environment.inputEvents, events...)
-	for _, token := range tokens {
-		token.start += offset
-		token.end += offset
-		environment.inputTokens = append(environment.inputTokens, token)
-	}
-	for _, event := range events {
-		handled, err := environment.keyboard.Handle(event)
-		if err != nil {
-			environment.t.Fatalf("simulate event %#v: %v", event, err)
+	for _, step := range parseInputSteps(environment.t, text) {
+		if step.wait > 0 {
+			environment.clock.Advance(step.wait)
+			continue
 		}
-		if handled == keyboard.PassThrough {
-			if err := environment.output.Send(event); err != nil {
-				environment.t.Fatalf("record passthrough event %#v: %v", event, err)
+		start := len(environment.inputEvents)
+		environment.inputEvents = append(environment.inputEvents, step.events...)
+		environment.inputTokens = append(environment.inputTokens, sourceToken{
+			text:  step.token,
+			start: start,
+			end:   len(environment.inputEvents),
+		})
+		for _, event := range step.events {
+			handled, err := environment.keyboard.Handle(event)
+			if err != nil {
+				environment.t.Fatalf("simulate event %#v: %v", event, err)
+			}
+			if handled == keyboard.PassThrough {
+				if err := environment.output.Send(event); err != nil {
+					environment.t.Fatalf("record passthrough event %#v: %v", event, err)
+				}
 			}
 		}
 	}
@@ -151,7 +171,7 @@ func (environment *Environment) Expect(text string) {
 }
 
 func (environment *Environment) expect(text string) *Environment {
-	want, _ := parseEvents(environment.t, text)
+	want := parseEvents(environment.t, text)
 	if !reflect.DeepEqual(environment.output.events, want) {
 		difference := environment.formatter.FormatUnified(
 			stripComments(text),

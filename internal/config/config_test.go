@@ -3,6 +3,7 @@ package config
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -66,6 +67,13 @@ func TestNewNoopAction(t *testing.T) {
 func TestNewPassthroughAction(t *testing.T) {
 	if got := NewPassthroughAction(); !reflect.DeepEqual(got, Action{Kind: PassthroughAction}) {
 		t.Errorf("NewPassthroughAction() = %#v", got)
+	}
+}
+
+func TestNewDelayAction(t *testing.T) {
+	delay := 100 * time.Millisecond
+	if got := NewDelayAction(delay); !reflect.DeepEqual(got, Action{Kind: DelayAction, Delay: delay}) {
+		t.Errorf("NewDelayAction() = %#v", got)
 	}
 }
 

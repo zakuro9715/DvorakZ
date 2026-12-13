@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 )
@@ -223,6 +224,34 @@ func TestParseEventsRejectsInvalidTokens(t *testing.T) {
 				}
 			}()
 			parseEvents(&testingT, input)
+		})
+	}
+}
+
+func TestEnvironmentSimulatesDelayDSLAndAdvance(t *testing.T) {
+	environment := New(t).
+		Config(`
+[global.actions]
+seq = [{ send-keys = "a" }, 50, { send-keys = "b" }, 50, { send-keys = "c" }]
+
+[global.remaps]
+x = "@seq"
+`)
+	environment.Simulate("x 49ms d").Expect("a d")
+	environment.Advance(1 * time.Millisecond).Expect("a d b")
+	environment.Simulate("50ms").Expect("a d b c")
+}
+
+func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {
+	for _, input := range []string{"0ms", "9223372036855ms"} {
+		t.Run(input, func(t *testing.T) {
+			testingT := panicTestingT{}
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("parseInputSteps(%q) did not reject invalid delay", input)
+				}
+			}()
+			parseInputSteps(&testingT, input)
 		})
 	}
 }

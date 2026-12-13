@@ -1,0 +1,14 @@
+[meta]
+default = "main"
+
+[main.remaps]
+x = "@delayed-hello"
+
+[main.actions]
+delayed-hello = [{ send-keys = "h e l l o" }, { delay = [100] }, { send-keys = "d e l a y" }]
+
+# Input:
+# x 99ms - 2ms ;
+
+# Output:
+# h e l l o - d e l a y ;

@@ -3,9 +3,11 @@ package parser
 import (
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
@@ -737,9 +739,9 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
-			name: "action is not a table, array, or string",
-			body: `bad = 1`,
-			want: `action "bad" must be a TOML table, array, or string`,
+			name: "action is not a table, array, string, or integer",
+			body: `bad = true`,
+			want: `action "bad" must be a TOML table, array, string, or integer`,
 		},
 		{
 			name: "unsupported key string",
@@ -1346,11 +1348,11 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 		},
 		{
 			name: "invalid element types",
-			data: "[global.actions]\ncombo = [1, true, []]\n",
+			data: "[global.actions]\ncombo = [1.5, true, []]\n",
 			want: []string{
-				`action "combo" element at position 0 must be a TOML table or string`,
-				`action "combo" element at position 1 must be a TOML table or string`,
-				`action "combo" element at position 2 must be a TOML table or string`,
+				`action "combo" element at position 0 must be a TOML table, string, or integer`,
+				`action "combo" element at position 1 must be a TOML table, string, or integer`,
+				`action "combo" element at position 2 must be a TOML table, string, or integer`,
 			},
 		},
 		{
@@ -2016,5 +2018,102 @@ C-rctl = "b"
 		if !hasErrorMessage(err, want) {
 			t.Errorf("Parse() error = %v, want %q", err, want)
 		}
+	}
+}
+
+func TestParseDelayActions(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[global.actions]
+explicit = { delay = [100] }
+single = { delay = 250 }
+shorthand = 15
+combo = [{ send-keys = "a" }, 10, "@shorthand", { send-keys = "b" }]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	wantDelay := func(name string, ms time.Duration) {
+		t.Helper()
+		got, ok := loaded.Global.Actions[name]
+		if !ok || !reflect.DeepEqual(got, config.NewDelayAction(ms)) {
+			t.Errorf("action %q = %#v (ok=%t), want %#v", name, got, ok, config.NewDelayAction(ms))
+		}
+	}
+	wantDelay("explicit", 100*time.Millisecond)
+	wantDelay("single", 250*time.Millisecond)
+	wantDelay("shorthand", 15*time.Millisecond)
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	wantCombo := config.NewMultiAction(
+		config.NewSendKeysAction(a),
+		config.NewDelayAction(10*time.Millisecond),
+		config.NewDelayAction(15*time.Millisecond),
+		config.NewSendKeysAction(b),
+	)
+	if got := loaded.Global.Actions["combo"]; !reflect.DeepEqual(got, wantCombo) {
+		t.Errorf("action %q = %#v, want %#v", "combo", got, wantCombo)
+	}
+}
+
+func TestParseRejectsInvalidDelayActions(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "empty array",
+			body: `bad = { delay = [] }`,
+			want: "delay must contain exactly one duration",
+		},
+		{
+			name: "multiple durations",
+			body: `bad = { delay = [10, 20] }`,
+			want: "delay must contain exactly one duration",
+		},
+		{
+			name: "string argument",
+			body: `bad = { delay = "100" }`,
+			want: "delay argument must be an integer",
+		},
+		{
+			name: "float element argument",
+			body: `bad = { delay = [1.5] }`,
+			want: "delay argument must be an integer",
+		},
+		{
+			name: "zero delay",
+			body: `bad = { delay = 0 }`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "negative delay",
+			body: `bad = { delay = [-10] }`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "shorthand zero",
+			body: `bad = 0`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "multi shorthand negative",
+			body: `bad = [{ send-keys = "a" }, -5]`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "overflow duration",
+			body: `bad = 9223372036855`,
+			want: "delay exceeds maximum duration",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte("[global.actions]\n" + test.body + "\n"))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }

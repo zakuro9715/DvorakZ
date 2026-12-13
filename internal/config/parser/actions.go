@@ -3,8 +3,10 @@ package parser
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
@@ -38,8 +40,10 @@ const (
 	maxReferencedActionSteps = 4096
 	maxConfigReferenceCost   = 65536
 	keysActionName           = "keys"
+	delayActionName          = "delay"
 	layerSwitchActionName    = "layer-switch"
 	layerToggleActionName    = "layer-toggle"
+	maxDelayMilliseconds     = math.MaxInt64 / int64(time.Millisecond)
 )
 
 const (
@@ -91,8 +95,14 @@ func (p *validator) parseRawAction(entry any, actionPath, name string, layers ma
 			return rawAction{invalid: true}
 		}
 		return rawAction{steps: []rawActionStep{{action: act}}}
+	case int64:
+		act, ok := p.parseDelayValue(entry, actionPath)
+		if !ok {
+			return rawAction{invalid: true}
+		}
+		return rawAction{steps: []rawActionStep{{action: act}}}
 	default:
-		p.reportValuef(actionPath, "action %q must be a TOML table, array, or string", name)
+		p.reportValuef(actionPath, "action %q must be a TOML table, array, string, or integer", name)
 		return rawAction{invalid: true}
 	}
 }
@@ -131,8 +141,15 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 				continue
 			}
 			steps = append(steps, rawActionStep{action: act})
+		case int64:
+			act, ok := p.parseDelayValue(elem, elemPath)
+			if !ok {
+				invalid = true
+				continue
+			}
+			steps = append(steps, rawActionStep{action: act})
 		default:
-			p.reportf(elemPath, "action %q element at position %d must be a TOML table or string", name, index)
+			p.reportf(elemPath, "action %q element at position %d must be a TOML table, string, or integer", name, index)
 			invalid = true
 		}
 	}
@@ -198,6 +215,8 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 			return config.Action{}, false
 		}
 		return config.NewSendKeysAction(resolved...), true
+	case delayActionName:
+		return p.parseDelayTarget(args, kindPath)
 	case layerSwitchActionName:
 		layer, ok := p.parseLayerTarget(args, kindPath, layerSwitchActionName, layers)
 		if !ok {
@@ -394,4 +413,34 @@ func (p *validator) parseLayerTarget(args []actionArg, path, actionName string, 
 		return "", false
 	}
 	return name, true
+}
+
+func (p *validator) parseDelayTarget(args []actionArg, path string) (config.Action, bool) {
+	if len(args) != 1 {
+		p.reportValuef(path, "delay must contain exactly one duration")
+		return config.Action{}, false
+	}
+	arg := args[0]
+	ms, ok := arg.value.(int64)
+	if !ok {
+		if arg.path == path {
+			p.reportValuef(path, "delay argument must be an integer")
+		} else {
+			p.reportf(arg.path, "delay argument must be an integer")
+		}
+		return config.Action{}, false
+	}
+	return p.parseDelayValue(ms, arg.path)
+}
+
+func (p *validator) parseDelayValue(ms int64, path string) (config.Action, bool) {
+	if ms <= 0 {
+		p.reportValuef(path, "delay must be greater than 0")
+		return config.Action{}, false
+	}
+	if ms > maxDelayMilliseconds {
+		p.reportValuef(path, "delay exceeds maximum duration")
+		return config.Action{}, false
+	}
+	return config.NewDelayAction(time.Duration(ms) * time.Millisecond), true
 }

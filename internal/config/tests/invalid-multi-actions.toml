@@ -1,6 +1,6 @@
 [global.actions]
 empty-list = []
-bad-elem = [1, []]
+bad-elem = [true, []]
 bad-tables = [{}, {noop = [], send-keys = 'a'}]
 bad-action = [{unknown = []}]
 bad-ref = ['copy', '@', '@missing']
@@ -12,12 +12,12 @@ bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
 # [invalid-multi-actions.toml:2, 14]: action "empty-list" must contain at least one action
 #    2 | empty-list = []
 #      |              ^^
-# [invalid-multi-actions.toml:3, 13]: action "bad-elem" element at position 0 must be a TOML table or string
-#    3 | bad-elem = [1, []]
-#      |             ^
-# [invalid-multi-actions.toml:3, 16]: action "bad-elem" element at position 1 must be a TOML table or string
-#    3 | bad-elem = [1, []]
-#      |                ^^
+# [invalid-multi-actions.toml:3, 13]: action "bad-elem" element at position 0 must be a TOML table, string, or integer
+#    3 | bad-elem = [true, []]
+#      |             ^^^^
+# [invalid-multi-actions.toml:3, 19]: action "bad-elem" element at position 1 must be a TOML table, string, or integer
+#    3 | bad-elem = [true, []]
+#      |                   ^^
 # [invalid-multi-actions.toml:4, 15]: action "bad-tables" must contain exactly one action
 #    4 | bad-tables = [{}, {noop = [], send-keys = 'a'}]
 #      |               ^^

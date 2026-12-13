@@ -1,8 +1,11 @@
 package keyboard_test
 
 import (
+	"errors"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/config/parser"
@@ -373,5 +376,436 @@ C-a = "home"
 	}
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+type testClockEntry struct {
+	at     time.Duration
+	seq    uint64
+	fn     func()
+	active bool
+}
+
+type testClockTimer struct {
+	entry *testClockEntry
+}
+
+func (t *testClockTimer) Stop() bool {
+	if !t.entry.active {
+		return false
+	}
+	t.entry.active = false
+	return true
+}
+
+type testClock struct {
+	now     time.Duration
+	nextSeq uint64
+	entries []*testClockEntry
+}
+
+//nolint:ireturn // Matches keyboard.AfterFunc signature returning keyboard.Timer.
+func (c *testClock) AfterFunc(d time.Duration, f func()) keyboard.Timer {
+	c.nextSeq++
+	entry := &testClockEntry{at: c.now + d, seq: c.nextSeq, fn: f, active: true}
+	c.entries = append(c.entries, entry)
+	return &testClockTimer{entry: entry}
+}
+
+func (c *testClock) Advance(d time.Duration) {
+	target := c.now + d
+	for {
+		var next *testClockEntry
+		for _, entry := range c.entries {
+			if !entry.active || entry.at > target {
+				continue
+			}
+			if next == nil || entry.at < next.at || (entry.at == next.at && entry.seq < next.seq) {
+				next = entry
+			}
+		}
+		if next == nil {
+			break
+		}
+		next.active = false
+		c.now = next.at
+		next.fn()
+	}
+	c.entries = slices.DeleteFunc(c.entries, func(e *testClockEntry) bool { return !e.active })
+	c.now = target
+}
+
+func TestDelayChainedTapHoldAndRepeat(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.actions]
+seq = [{ send-keys = "a" }, 50, { send-keys = "b" }, 50, { send-keys = "c" }]
+cooldown = [{ send-keys = "d" }, 40]
+only-delay = 30
+
+[global.remaps]
+x = "@seq"
+y = "@cooldown"
+z = "@only-delay"
+`)
+	clock := new(testClock)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+	a, b, c, d := key(keys.A), key(keys.B), key(keys.C), key(keys.D)
+	x, y, z := key(keys.X), key(keys.Y), key(keys.Z)
+
+	// Quick tap on x completes all delayed steps after physical release.
+	if got, err := k.Handle(pressEvent(x)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(x down) = (%t, %v)", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(x)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(x up) = (%t, %v)", got, err)
+	}
+	clock.Advance(49 * time.Millisecond)
+	if len(out.events) != 2 {
+		t.Fatalf("before 50ms: events = %v, want only a tap", out.events)
+	}
+	clock.Advance(1 * time.Millisecond)
+	if len(out.events) != 4 {
+		t.Fatalf("at 50ms: events = %v, want a and b taps", out.events)
+	}
+	clock.Advance(50 * time.Millisecond)
+	want := []keyboard.Event{
+		{Key: a, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Release},
+		{Key: b, Kind: keyboard.Press},
+		{Key: b, Kind: keyboard.Release},
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Fatalf("after 100ms: events = %v, want %v", out.events, want)
+	}
+
+	// Trailing delay ignores auto-repeats until delay completes, then triggers next repeat.
+	out.events = nil
+	if got, err := k.Handle(pressEvent(y)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(y down) = (%t, %v)", got, err)
+	}
+	if got, err := k.Handle(pressEvent(y)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(y repeat during delay) = (%t, %v)", got, err)
+	}
+	clock.Advance(40 * time.Millisecond)
+	if got, err := k.Handle(pressEvent(y)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(y repeat after delay) = (%t, %v)", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(y)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(y up) = (%t, %v)", got, err)
+	}
+	clock.Advance(40 * time.Millisecond)
+	wantY := []keyboard.Event{
+		{Key: d, Kind: keyboard.Press},
+		{Key: d, Kind: keyboard.Release},
+		{Key: d, Kind: keyboard.Press},
+		{Key: d, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, wantY) {
+		t.Errorf("y events = %v, want %v", out.events, wantY)
+	}
+
+	// Standalone delay consumes without output.
+	out.events = nil
+	if got, err := k.Handle(pressEvent(z)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(z down) = (%t, %v)", got, err)
+	}
+	clock.Advance(30 * time.Millisecond)
+	if got, err := k.Handle(releaseEvent(z)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(z up) = (%t, %v)", got, err)
+	}
+	if len(out.events) != 0 {
+		t.Errorf("standalone delay emitted %v, want none", out.events)
+	}
+}
+
+func TestDelayKeysHoldAndLayersWithTapAndReload(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+
+[global.actions]
+delayed-hold = [50, "b"]
+delayed-switch = [50, { layer-switch = "alt" }]
+delayed-toggle = [50, { layer-toggle = "alt" }]
+
+[base.remaps]
+x = "@delayed-hold"
+y = "@delayed-switch"
+z = "@delayed-toggle"
+
+[alt.remaps]
+a = "c"
+`)
+	clock := new(testClock)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+	a, b, c := key(keys.A), key(keys.B), key(keys.C)
+	x, y, z := key(keys.X), key(keys.Y), key(keys.Z)
+
+	// 1. Delayed keys tapped: acquires b on timer fire and immediately releases it because releasePending is true.
+	_, _ = k.Handle(pressEvent(x))
+	_, _ = k.Handle(releaseEvent(x))
+	clock.Advance(50 * time.Millisecond)
+	wantTapHold := []keyboard.Event{
+		{Key: b, Kind: keyboard.Press},
+		{Key: b, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, wantTapHold) {
+		t.Fatalf("tapped delayed hold = %v, want %v", out.events, wantTapHold)
+	}
+
+	// 2. Delayed keys held past delay: stays pressed until physical release.
+	out.events = nil
+	_, _ = k.Handle(pressEvent(x))
+	clock.Advance(50 * time.Millisecond)
+	if !slices.Equal(out.events, []keyboard.Event{{Key: b, Kind: keyboard.Press}}) {
+		t.Fatalf("held delayed hold at 50ms = %v, want [b:down]", out.events)
+	}
+	_, _ = k.Handle(releaseEvent(x))
+	if !slices.Equal(out.events, wantTapHold) {
+		t.Fatalf("held delayed hold after release = %v, want [b:down b:up]", out.events)
+	}
+
+	// 3. Delayed layer-toggle tapped: skipped because trigger already released.
+	out.events = nil
+	_, _ = k.Handle(pressEvent(z))
+	_, _ = k.Handle(releaseEvent(z))
+	clock.Advance(50 * time.Millisecond)
+	if got, _ := k.Handle(pressEvent(a)); got != keyboard.PassThrough {
+		t.Fatalf("a after tapped layer-toggle = %t, want PassThrough", got)
+	}
+	_, _ = k.Handle(releaseEvent(a))
+
+	// 4. Delayed layer-toggle held: activates alt when delay finishes, repeats prioritize it, physical up deactivates.
+	_, _ = k.Handle(pressEvent(z))
+	clock.Advance(50 * time.Millisecond)
+	_, _ = k.Handle(pressEvent(z)) // repeat after delay completes
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+	_, _ = k.Handle(releaseEvent(z))
+	if got, _ := k.Handle(pressEvent(a)); got != keyboard.PassThrough {
+		t.Fatalf("a after releasing layer-toggle = %t, want PassThrough", got)
+	}
+	_, _ = k.Handle(releaseEvent(a))
+	if !slices.Equal(out.events, []keyboard.Event{{Key: c, Kind: keyboard.Press}, {Key: c, Kind: keyboard.Release}}) {
+		t.Fatalf("held delayed toggle events = %v, want c tap", out.events)
+	}
+
+	// 5. Delayed layer-switch removed by ReplaceConfig mid-delay does not activate removed layer.
+	_, _ = k.Handle(pressEvent(y))
+	k.ReplaceConfig(parseConfig(t, `
+[meta]
+default = "base"
+[base.remaps]
+a = "b"
+`))
+	clock.Advance(50 * time.Millisecond)
+	_, _ = k.Handle(releaseEvent(y))
+	out.events = nil
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+	if !slices.Equal(out.events, []keyboard.Event{{Key: b, Kind: keyboard.Press}, {Key: b, Kind: keyboard.Release}}) {
+		t.Errorf("a after pruned layer-switch = %v, want [b:down b:up]", out.events)
+	}
+
+	// 6. Delayed layer-switch commits even when tapped before delay expires.
+	k.ReplaceConfig(cfg)
+	out.events = nil
+	_, _ = k.Handle(pressEvent(y))
+	_, _ = k.Handle(releaseEvent(y))
+	clock.Advance(50 * time.Millisecond)
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+	if !slices.Equal(out.events, []keyboard.Event{{Key: c, Kind: keyboard.Press}, {Key: c, Kind: keyboard.Release}}) {
+		t.Errorf("a after tapped delayed layer-switch = %v, want [c:down c:up]", out.events)
+	}
+}
+
+func TestDelayModifiersRolloverRapidDoubleTapAndReleaseAll(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.actions]
+macro = [{ send-keys = "x" }, 100, { send-keys = "y" }]
+
+[global.remaps]
+C-a = "@macro"
+C-b = "end"
+z = "@macro"
+`)
+	clock := new(testClock)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+	ctrl := key(keys.LeftCtrl)
+	a, b, x, y, z := key(keys.A), key(keys.B), key(keys.X), key(keys.Y), key(keys.Z)
+	end := keys.Key{ScanCode: keys.End, Extended: true}
+
+	// Tap C-a: ctrl stays suppressed until delayed y finishes, then restores.
+	_, _ = k.Handle(pressEvent(ctrl))
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+	clock.Advance(100 * time.Millisecond)
+	_, _ = k.Handle(releaseEvent(ctrl))
+	wantTap := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: y, Kind: keyboard.Press},
+		{Key: y, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, wantTap) {
+		t.Fatalf("tapped C-a events = %v, want %v", out.events, wantTap)
+	}
+
+	// Rollover while C-a is held cancels C-a's timer and restores ctrl before C-b runs.
+	out.events = nil
+	_, _ = k.Handle(pressEvent(ctrl))
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(pressEvent(b))
+	clock.Advance(100 * time.Millisecond) // canceled timer must not emit y
+	_, _ = k.Handle(releaseEvent(a))
+	_, _ = k.Handle(releaseEvent(b))
+	_, _ = k.Handle(releaseEvent(ctrl))
+	wantRollover := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: end, Kind: keyboard.Press},
+		{Key: end, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, wantRollover) {
+		t.Fatalf("rollover events = %v, want %v", out.events, wantRollover)
+	}
+
+	// Rapid double tap of z + ReleaseAll cancels both in-flight timers.
+	out.events = nil
+	_, _ = k.Handle(pressEvent(z))
+	_, _ = k.Handle(releaseEvent(z))
+	clock.Advance(20 * time.Millisecond)
+	_, _ = k.Handle(pressEvent(z))
+	_, _ = k.Handle(releaseEvent(z))
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatalf("ReleaseAll() = %v", err)
+	}
+	clock.Advance(200 * time.Millisecond)
+	wantDouble := []keyboard.Event{
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, wantDouble) {
+		t.Errorf("after ReleaseAll events = %v, want %v", out.events, wantDouble)
+	}
+}
+
+func TestDelayAsyncErrorHandling(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+
+[global.actions]
+seq = [{ send-keys = "a" }, 50, { send-keys = "b" }, { layer-switch = "alt" }]
+hold = [50, "a"]
+
+[base.remaps]
+x = "@seq"
+y = "@hold"
+
+[alt.remaps]
+a = "c"
+`)
+	clock := new(testClock)
+	out := new(recordingOutput)
+	var asyncErrors []error
+	k := keyboard.NewSimulatedKeyboard(
+		cfg,
+		out,
+		keyboard.WithAfterFunc(clock.AfterFunc),
+		keyboard.WithErrorHandler(func(err error) {
+			asyncErrors = append(asyncErrors, err)
+		}),
+	)
+	a, x, y := key(keys.A), key(keys.X), key(keys.Y)
+
+	// Failure during releasePending async step reports error, cleans up, and does not switch layer.
+	sendErr := errors.New("send failed")
+	out.failures = map[int]error{3: sendErr}
+	_, _ = k.Handle(pressEvent(x))
+	_, _ = k.Handle(releaseEvent(x))
+	clock.Advance(50 * time.Millisecond)
+	if len(asyncErrors) != 1 || !errors.Is(asyncErrors[0], sendErr) {
+		t.Fatalf("asyncErrors = %v, want [%v]", asyncErrors, sendErr)
+	}
+	if got, _ := k.Handle(pressEvent(a)); got != keyboard.PassThrough {
+		t.Fatalf("a after failed delayed switch = %t, want PassThrough", got)
+	}
+	_, _ = k.Handle(releaseEvent(a))
+
+	// Failure during releasePress after delay completion also reports via onError.
+	asyncErrors = nil
+	out.events = nil
+	out.failures = map[int]error{2: sendErr}
+	_, _ = k.Handle(pressEvent(y))
+	_, _ = k.Handle(releaseEvent(y))
+	clock.Advance(50 * time.Millisecond)
+	if len(asyncErrors) != 1 || !errors.Is(asyncErrors[0], sendErr) {
+		t.Fatalf("release error asyncErrors = %v, want [%v]", asyncErrors, sendErr)
+	}
+}
+
+type safeRecordingOutput struct {
+	mu     sync.Mutex
+	events []keyboard.Event
+}
+
+func (o *safeRecordingOutput) Send(event keyboard.Event) error {
+	o.mu.Lock()
+	o.events = append(o.events, event)
+	o.mu.Unlock()
+	return nil
+}
+
+func TestDelayRealTimerConcurrency(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.actions]
+seq = [{ send-keys = "a" }, 5, { send-keys = "b" }]
+
+[global.remaps]
+x = "@seq"
+`)
+	out := new(safeRecordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	x := key(keys.X)
+
+	for range 5 {
+		_, _ = k.Handle(pressEvent(x))
+		_, _ = k.Handle(releaseEvent(x))
+	}
+	time.Sleep(30 * time.Millisecond)
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatalf("ReleaseAll() = %v", err)
+	}
+
+	out.mu.Lock()
+	count := len(out.events)
+	out.mu.Unlock()
+	if count == 0 {
+		t.Error("expected real timer events to be emitted")
 	}
 }

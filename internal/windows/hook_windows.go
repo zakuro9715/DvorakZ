@@ -110,7 +110,9 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{})
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output{}, keyboard.WithErrorHandler(func(err error) {
+		debugf(debugOutput, "delayed SendInput failed: %v", err)
+	}))
 	defer func() {
 		if err := simulated.ReleaseAll(); err != nil {
 			debugf(debugOutput, "release simulated keys: %v", err)

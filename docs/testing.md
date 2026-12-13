@@ -26,6 +26,7 @@ a:up   # up key
 a      # same as `key:down key:up`
 C-a    # same as `ctrl:down a:down a:up ctrl:up`
 0x30   # scan code in hex
+100ms  # advance simulated clock by 100ms (input only)
 
 a b c  # events are separated by space
 ```

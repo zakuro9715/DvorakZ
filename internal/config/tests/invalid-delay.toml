@@ -1,0 +1,49 @@
+[global.actions]
+empty = {delay = []}
+multi = {delay = [10, 20]}
+str = {delay = '100'}
+flt = {delay = [1.5]}
+bool = {delay = true}
+zero = {delay = 0}
+neg = {delay = [-10]}
+short-zero = 0
+short-neg = -5
+multi-bad = [0, -1]
+overflow = {delay = 9223372036855}
+# Output:
+# [invalid-delay.toml:2, 18]: delay must contain exactly one duration
+#    2 | empty = {delay = []}
+#      |                  ^^
+# [invalid-delay.toml:3, 18]: delay must contain exactly one duration
+#    3 | multi = {delay = [10, 20]}
+#      |                  ^^^^^^^^
+# [invalid-delay.toml:4, 16]: delay argument must be an integer
+#    4 | str = {delay = '100'}
+#      |                ^^^^^
+# [invalid-delay.toml:5, 17]: delay argument must be an integer
+#    5 | flt = {delay = [1.5]}
+#      |                 ^^^
+# [invalid-delay.toml:6, 17]: delay argument must be an integer
+#    6 | bool = {delay = true}
+#      |                 ^^^^
+# [invalid-delay.toml:7, 17]: delay must be greater than 0
+#    7 | zero = {delay = 0}
+#      |                 ^
+# [invalid-delay.toml:8, 17]: delay must be greater than 0
+#    8 | neg = {delay = [-10]}
+#      |                 ^^^
+# [invalid-delay.toml:9, 14]: delay must be greater than 0
+#    9 | short-zero = 0
+#      |              ^
+# [invalid-delay.toml:10, 13]: delay must be greater than 0
+#   10 | short-neg = -5
+#      |             ^^
+# [invalid-delay.toml:11, 14]: delay must be greater than 0
+#   11 | multi-bad = [0, -1]
+#      |              ^
+# [invalid-delay.toml:11, 17]: delay must be greater than 0
+#   11 | multi-bad = [0, -1]
+#      |                 ^^
+# [invalid-delay.toml:12, 21]: delay exceeds maximum duration
+#   12 | overflow = {delay = 9223372036855}
+#      |                     ^^^^^^^^^^^^^
