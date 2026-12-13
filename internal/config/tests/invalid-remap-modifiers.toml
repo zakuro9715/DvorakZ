@@ -7,6 +7,10 @@ C-ctrl-d = 'b'
 C-ctrl = 'b'
 "C-" = 'b'
 X-a = 'b'
+1 = 'C-ctrl-b'
+2 = 'C-ctrl'
+3 = 'C-'
+4 = 'X-a'
 # Output:
 # [invalid-remap-modifiers.toml:3, 1]: duplicate remap source key "ctrl+a"
 #    3 | "ctrl+a" = 'c'
@@ -26,3 +30,15 @@ X-a = 'b'
 # [invalid-remap-modifiers.toml:9, 1]: unsupported remap source key "X-a"
 #    9 | X-a = 'b'
 #      | ^^^
+# [invalid-remap-modifiers.toml:10, 6]: duplicate modifier in remap destination key "C-ctrl-b"
+#   10 | 1 = 'C-ctrl-b'
+#      |      ^^^^^^^^
+# [invalid-remap-modifiers.toml:11, 6]: remap destination key "C-ctrl" cannot modify itself
+#   11 | 2 = 'C-ctrl'
+#      |      ^^^^^^
+# [invalid-remap-modifiers.toml:12, 6]: unsupported remap destination key "C-"
+#   12 | 3 = 'C-'
+#      |      ^^
+# [invalid-remap-modifiers.toml:13, 6]: unsupported remap destination key "X-a"
+#   13 | 4 = 'X-a'
+#      |      ^^^

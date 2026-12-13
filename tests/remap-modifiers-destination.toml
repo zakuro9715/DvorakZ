@@ -1,0 +1,44 @@
+# Destination modifier chords remap, preserve shared modifiers, and short-circuit remaining stages.
+[meta]
+default = "base"
+
+[global.actions]
+nop = "noop"
+
+[global.remaps]
+M-a = "C-a"
+M-h = "C-h"
+C-a = "C-b"
+C-d = "C-S-e"
+C-S-f = "C-g"
+1 = "C-c"
+rctl = "@nop"
+"rctrl+z" = "C-z"
+
+[src]
+def = "a 1"
+
+[base]
+def = "x y"
+
+# Input:
+# M-a
+# alt:down a:down alt:up a:up
+# M-S-a
+# C-M-h
+# C-a
+# C-d
+# C-S-f
+# 1
+# rctl:down z rctl:up
+
+# Output:
+# alt:down alt:up C-a alt:down alt:up
+# alt:down alt:up C-a
+# alt:down shift:down alt:up C-a alt:down shift:up alt:up
+# ctrl:down alt:down alt:up h alt:down alt:up ctrl:up
+# ctrl:down b ctrl:up
+# ctrl:down shift:down e shift:up ctrl:up
+# ctrl:down shift:down shift:up g shift:down shift:up ctrl:up
+# C-c
+# C-z

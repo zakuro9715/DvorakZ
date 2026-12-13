@@ -182,7 +182,7 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 	bindings := make(config.Bindings)
 	if value == nil {
 		for _, key := range source {
-			bindings[key] = config.Binding{Kind: config.RemapKey, Destination: key}
+			bindings[key] = config.Binding{Kind: config.RemapKey, Destination: keys.Chord{Key: key}}
 		}
 		return bindings
 	}
@@ -198,7 +198,7 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 		if !token.escaped && token.value == "_" {
 			continue
 		}
-		binding, ok := p.binding(token, indexPath(path, i), "layer", scope)
+		binding, ok := p.binding(token, indexPath(path, i), "layer", scope, false)
 		if ok && aligned {
 			bindings[source[i]] = binding
 		}
@@ -255,34 +255,46 @@ func (p *validator) mergeRemaps(bindings config.Remaps, table map[string]any, pa
 			continue
 		}
 		token := definitionToken{value: keyName, escaped: keyName != destination}
-		if binding, ok := p.binding(token, entry, "remap destination", scope); ok {
+		if binding, ok := p.binding(token, entry, "remap destination", scope, true); ok {
 			bindings[chord] = binding
 		}
 	}
 }
 
 func (p *validator) parseRemapSource(source definitionToken, entry string) (keys.Chord, bool) {
-	if source.escaped {
-		key, ok := keys.Lookup(source.value)
+	return p.parseChordToken(source, entry, "remap source", true, false)
+}
+
+func (p *validator) parseChordToken(token definitionToken, path, context string, allowChord, content bool) (keys.Chord, bool) {
+	if token.escaped || !allowChord {
+		key, ok := keys.Lookup(token.value)
 		if !ok {
-			p.reportf(entry, "unsupported remap source key %q", source.value)
+			p.reportScopedf(content, path, "unsupported %s key %q", context, token.value)
 			return keys.Chord{}, false
 		}
 		return keys.Chord{Key: key}, true
 	}
-	chord, err := keys.ParseChord(source.value)
+	chord, err := keys.ParseChord(token.value)
 	if err != nil {
 		switch {
 		case errors.Is(err, keys.ErrDuplicateModifier):
-			p.reportf(entry, "duplicate modifier in remap source key %q", source.value)
+			p.reportScopedf(content, path, "duplicate modifier in %s key %q", context, token.value)
 		case errors.Is(err, keys.ErrSelfModifyingChord):
-			p.reportf(entry, "remap source key %q cannot modify itself", source.value)
+			p.reportScopedf(content, path, "%s key %q cannot modify itself", context, token.value)
 		default:
-			p.reportf(entry, "unsupported remap source key %q", source.value)
+			p.reportScopedf(content, path, "unsupported %s key %q", context, token.value)
 		}
 		return keys.Chord{}, false
 	}
 	return chord, true
+}
+
+func (p *validator) reportScopedf(content bool, path, format string, args ...any) {
+	if content {
+		p.reportContentf(path, format, args...)
+		return
+	}
+	p.reportf(path, format, args...)
 }
 
 func tomlValueType(value any) string {
@@ -306,7 +318,7 @@ func tomlValueType(value any) string {
 	}
 }
 
-func (p *validator) binding(token definitionToken, path, context string, scope config.ActionScope) (config.Binding, bool) {
+func (p *validator) binding(token definitionToken, path, context string, scope config.ActionScope, allowChord bool) (config.Binding, bool) {
 	if name, reference := strings.CutPrefix(token.value, "@"); reference && !token.escaped {
 		_, ok := scope.Lookup(name)
 		if !ok || name == "" {
@@ -315,12 +327,11 @@ func (p *validator) binding(token definitionToken, path, context string, scope c
 		}
 		return config.Binding{Kind: config.ActionReference, ActionName: name}, true
 	}
-	key, ok := keys.Lookup(token.value)
+	chord, ok := p.parseChordToken(token, path, context, allowChord, true)
 	if !ok {
-		p.reportContentf(path, "unsupported %s key %q", context, token.value)
 		return config.Binding{}, false
 	}
-	return config.Binding{Kind: config.RemapKey, Destination: key}, true
+	return config.Binding{Kind: config.RemapKey, Destination: chord}, true
 }
 
 func indexPath(path string, index int) string {

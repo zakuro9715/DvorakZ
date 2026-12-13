@@ -22,19 +22,19 @@ func TestResolvePlanFourStagesAndConsumedModifiers(t *testing.T) {
 		DefaultLayer: "base",
 		Global: config.Layer{
 			Remaps: config.Remaps{
-				{Modifiers: keys.ModLeftCtrl, Key: a}: {Kind: config.RemapKey, Destination: x},
-				{Key: b}:                              {Kind: config.RemapKey, Destination: y},
+				{Modifiers: keys.ModLeftCtrl, Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: x}},
+				{Key: b}:                              {Kind: config.RemapKey, Destination: keys.Chord{Key: y}},
 			},
 		},
 		Layers: map[string]config.Layer{
 			"base": {
 				Remaps: config.Remaps{
 					// Should NOT match after global.remaps consumed ModLeftCtrl.
-					{Modifiers: keys.ModLeftCtrl, Key: x}: {Kind: config.RemapKey, Destination: y},
+					{Modifiers: keys.ModLeftCtrl, Key: x}: {Kind: config.RemapKey, Destination: keys.Chord{Key: y}},
 					// Plain x matches after ModLeftCtrl is consumed.
-					{Key: x}: {Kind: config.RemapKey, Destination: z},
+					{Key: x}: {Kind: config.RemapKey, Destination: keys.Chord{Key: z}},
 					// Should match because global.remaps y did not consume ModLeftCtrl.
-					{Modifiers: keys.ModLeftCtrl, Key: y}: {Kind: config.RemapKey, Destination: home},
+					{Modifiers: keys.ModLeftCtrl, Key: y}: {Kind: config.RemapKey, Destination: keys.Chord{Key: home}},
 				},
 			},
 		},
@@ -62,10 +62,10 @@ func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
 	cfg := compileConfig(config.Config{
 		Global: config.Layer{
 			Remaps: config.Remaps{
-				{Key: a}:                                                  {Kind: config.RemapKey, Destination: b},
-				{Modifiers: keys.ModLeftCtrl, Key: a}:                     {Kind: config.RemapKey, Destination: c},
-				{Modifiers: keys.ModLeftShift, Key: a}:                    {Kind: config.RemapKey, Destination: d},
-				{Modifiers: keys.ModLeftCtrl | keys.ModLeftShift, Key: a}: {Kind: config.RemapKey, Destination: homeKey()},
+				{Key: a}:                                                  {Kind: config.RemapKey, Destination: keys.Chord{Key: b}},
+				{Modifiers: keys.ModLeftCtrl, Key: a}:                     {Kind: config.RemapKey, Destination: keys.Chord{Key: c}},
+				{Modifiers: keys.ModLeftShift, Key: a}:                    {Kind: config.RemapKey, Destination: keys.Chord{Key: d}},
+				{Modifiers: keys.ModLeftCtrl | keys.ModLeftShift, Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: homeKey()}},
 			},
 		},
 	})
@@ -79,8 +79,8 @@ func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
 	cfgTie := compileConfig(config.Config{
 		Global: config.Layer{
 			Remaps: config.Remaps{
-				{Modifiers: keys.ModLeftShift, Key: a}: {Kind: config.RemapKey, Destination: d},
-				{Modifiers: keys.ModLeftCtrl, Key: a}:  {Kind: config.RemapKey, Destination: c},
+				{Modifiers: keys.ModLeftShift, Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Key: d}},
+				{Modifiers: keys.ModLeftCtrl, Key: a}:  {Kind: config.RemapKey, Destination: keys.Chord{Key: c}},
 			},
 		},
 	})
@@ -110,14 +110,14 @@ func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
 				"pass":      {Kind: config.PassthroughAction},
 			},
 			Remaps: config.Remaps{
-				{Modifiers: keys.ModLeftCtrl, Key: a}:    {Kind: config.RemapKey, Destination: a},
+				{Modifiers: keys.ModLeftCtrl, Key: a}:    {Kind: config.RemapKey, Destination: keys.Chord{Key: a}},
 				{Modifiers: keys.ModLeftCtrl, Key: c}:    {Kind: config.ActionReference, ActionName: "hold-copy"},
 				{Modifiers: keys.ModLeftCtrl, Key: one}:  {Kind: config.ActionReference, ActionName: "tap-copy"},
 				{Modifiers: keys.ModLeftAlt, Key: one}:   {Kind: config.ActionReference, ActionName: "switch"},
 				{Modifiers: keys.ModLeftAlt, Key: a}:     {Kind: config.ActionReference, ActionName: "pass"},
 				{Modifiers: keys.ModLeftShift, Key: one}: {Kind: config.ActionReference, ActionName: "nop"},
 				// Self-modifier cannot match its own bit, so holding ctrl cannot match C-ctrl.
-				{Modifiers: keys.ModLeftCtrl, Key: ctrl}: {Kind: config.RemapKey, Destination: a},
+				{Modifiers: keys.ModLeftCtrl, Key: ctrl}: {Kind: config.RemapKey, Destination: keys.Chord{Key: a}},
 			},
 		},
 	})
@@ -148,6 +148,70 @@ func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
 	// Trigger's own modifier bit is stripped.
 	if plan := resolvePlan(cfg, "", ctrl, keys.ModLeftCtrl); !plan.passthrough {
 		t.Errorf("ctrl with ModLeftCtrl = %#v, want passthrough", plan)
+	}
+}
+
+func TestResolvePlanChordDestination(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	x := keys.Key{ScanCode: keys.X}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+
+	cfg := compileConfig(config.Config{
+		DefaultLayer: "base",
+		Global: config.Layer{
+			Remaps: config.Remaps{
+				{Modifiers: keys.ModLeftAlt, Key: a}:                      {Kind: config.RemapKey, Destination: keys.Chord{Modifiers: keys.ModLeftCtrl, Key: a}},
+				{Modifiers: keys.ModLeftCtrl, Key: a}:                     {Kind: config.RemapKey, Destination: keys.Chord{Modifiers: keys.ModLeftCtrl, Key: b}},
+				{Modifiers: keys.ModLeftCtrl | keys.ModLeftShift, Key: a}: {Kind: config.RemapKey, Destination: keys.Chord{Modifiers: keys.ModLeftCtrl, Key: b}},
+				{Key: c}: {Kind: config.RemapKey, Destination: keys.Chord{Modifiers: keys.ModLeftCtrl, Key: c}},
+				{Key: d}: {Kind: config.RemapKey, Destination: keys.Chord{Modifiers: keys.ModLeftCtrl}},
+			},
+		},
+		Layers: map[string]config.Layer{
+			"base": {
+				Definition: config.Bindings{
+					a: {Kind: config.RemapKey, Destination: keys.Chord{Key: x}},
+					c: {Kind: config.RemapKey, Destination: keys.Chord{Key: x}},
+				},
+				Remaps: config.Remaps{
+					{Key: x}: {Kind: config.RemapKey, Destination: keys.Chord{Key: b}},
+				},
+			},
+		},
+	})
+
+	// M-a = "C-a" short-circuits before layer.def/layer.remaps and suppresses ModLeftAlt.
+	planMA := resolvePlan(cfg, "", a, keys.ModLeftAlt)
+	if planMA.passthrough || planMA.suppressMods != keys.ModLeftAlt || len(planMA.steps) != 1 || planMA.steps[0].tap || !slices.Equal(planMA.steps[0].keys, []keys.Key{ctrl, a}) {
+		t.Fatalf("resolvePlan(M-a) = %#v", planMA)
+	}
+
+	// C-a = "C-b" keeps ModLeftCtrl held without suppression.
+	planCA := resolvePlan(cfg, "", a, keys.ModLeftCtrl)
+	if planCA.passthrough || planCA.suppressMods != 0 || !slices.Equal(planCA.steps[0].keys, []keys.Key{ctrl, b}) {
+		t.Fatalf("resolvePlan(C-a) = %#v", planCA)
+	}
+
+	// C-S-a = "C-b" suppresses only ModLeftShift while keeping ModLeftCtrl.
+	planCSA := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift)
+	if planCSA.passthrough || planCSA.suppressMods != keys.ModLeftShift || !slices.Equal(planCSA.steps[0].keys, []keys.Key{ctrl, b}) {
+		t.Fatalf("resolvePlan(C-S-a) = %#v", planCSA)
+	}
+
+	// c = "C-c" short-circuits before layer.def and suppresses nothing.
+	planC := resolvePlan(cfg, "", c, 0)
+	if planC.passthrough || planC.suppressMods != 0 || !slices.Equal(planC.steps[0].keys, []keys.Key{ctrl, c}) {
+		t.Fatalf("resolvePlan(c) = %#v", planC)
+	}
+
+	// Invalid destination chord with zero main key falls back to passthrough.
+	if planD := resolvePlan(cfg, "", d, 0); !planD.passthrough {
+		t.Fatalf("resolvePlan(d) = %#v, want passthrough", planD)
 	}
 }
 

@@ -556,15 +556,15 @@ func chord(name string) keys.Chord {
 
 func assertDestination(t *testing.T, bindings config.Bindings, from, to string) {
 	t.Helper()
-	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != key(to) {
+	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != (keys.Chord{Key: key(to)}) {
 		t.Errorf("binding for %q = %#v, want key %q", from, got, to)
 	}
 }
 
 func assertRemapDestination(t *testing.T, remaps config.Remaps, from, to string) {
 	t.Helper()
-	if got := remaps[chord(from)]; got.Kind != config.RemapKey || got.Destination != key(to) {
-		t.Errorf("remap for %q = %#v, want key %q", from, got, to)
+	if got := remaps[chord(from)]; got.Kind != config.RemapKey || got.Destination != chord(to) {
+		t.Errorf("remap for %q = %#v, want chord %q", from, got, to)
 	}
 }
 
@@ -1959,4 +1959,31 @@ C-a = "b"
 		t.Fatalf("Parse() array override error = %v", err)
 	}
 	assertRemapDestination(t, overridden.Global.Remaps, "C-a", "c")
+}
+
+func TestParseRemapDestinationModifierChords(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[global.remaps]
+M-a = "C-a"
+a = "C-S-z"
+1 = "rctrl+kp+"
+2 = "{-}"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	assertRemapDestination(t, loaded.Global.Remaps, "M-a", "C-a")
+	assertRemapDestination(t, loaded.Global.Remaps, "a", "C-S-z")
+	assertRemapDestination(t, loaded.Global.Remaps, "1", "rctrl+kp+")
+	assertRemapDestination(t, loaded.Global.Remaps, "2", "-")
+
+	_, err = Parse([]byte(`
+[src]
+def = ["a"]
+[base]
+def = ["C-a"]
+`))
+	if err == nil || !hasErrorMessage(err, `unsupported layer key "C-a"`) {
+		t.Fatalf("Parse() error = %v, want unsupported layer key error", err)
+	}
 }

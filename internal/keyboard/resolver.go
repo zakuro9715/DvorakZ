@@ -49,7 +49,10 @@ func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeM
 		}
 		switch binding.Kind {
 		case config.RemapKey:
-			current = binding.Destination
+			if binding.Destination.Modifiers != 0 {
+				return resolveChordDestination(binding.Destination, consumedMods)
+			}
+			current = binding.Destination.Key
 		case config.ActionReference:
 			return resolveActionPlan(cfg.layers, s.actions, binding.ActionName, trigger, current, consumedMods)
 		default:
@@ -60,6 +63,21 @@ func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeM
 		return pressPlan{passthrough: true}
 	}
 	steps := []actionStep{{keys: []keys.Key{current}}}
+	return pressPlan{
+		steps:        steps,
+		suppressMods: computeSuppressMods(consumedMods, steps),
+	}
+}
+
+func resolveChordDestination(dest keys.Chord, consumedMods keys.Modifiers) pressPlan {
+	if dest.Key == (keys.Key{}) {
+		return pressPlan{passthrough: true}
+	}
+	modKeys := dest.Modifiers.Keys()
+	target := make([]keys.Key, 0, len(modKeys)+1)
+	target = append(target, modKeys...)
+	target = append(target, dest.Key)
+	steps := []actionStep{{keys: target}}
 	return pressPlan{
 		steps:        steps,
 		suppressMods: computeSuppressMods(consumedMods, steps),

@@ -51,7 +51,7 @@ const (
 // Binding describes a key transformation. Kind selects the applicable payload.
 type Binding struct {
 	Kind        BindingKind
-	Destination keys.Key
+	Destination keys.Chord
 	ActionName  string
 }
 
