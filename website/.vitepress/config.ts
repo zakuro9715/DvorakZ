@@ -1,34 +1,16 @@
-import { globSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
-
-const websiteDir = dirname(dirname(fileURLToPath(import.meta.url)))
-function createSidebar(directory: string) {
-  return globSync(`${directory}/*.md`, {
-    cwd: websiteDir,
-    follow: true,
-  })
-    .sort()
-    .map((file) => {
-      const source = readFileSync(join(websiteDir, file), 'utf8')
-      const title = source.match(/^#\s+(.+)$/m)?.[1] ?? basename(file, '.md')
-      const link = file.endsWith('/index.md')
-        ? `/${file.slice(0, -'/index.md'.length)}`
-        : `/${file.replace(/\.md$/, '')}`
-
-      return {
-        text: title,
-        link,
-      }
-    })
-}
+import { createSidebar, configureMermaid } from './utils.js'
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   title: 'DvorakZ Website',
   description: 'DvorakZ Website',
+  markdown: {
+    config: (md) => {
+      configureMermaid(md, 'redux-color')
+    },
+  },
   ignoreDeadLinks: [/^(?:\.\/)?\.\.\/(tests|examples|testing|internal)\//],
   vite: {
     resolve: {
