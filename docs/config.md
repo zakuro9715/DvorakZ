@@ -198,7 +198,7 @@ act = { send-keys = 'b' }
 
 on Layer1, `0` sends `1` by global config. `1` sends `b` by layer1 config.
 
-See also [tests/actions-lookuptoml](../tests/actions-lookup.toml).
+See also [tests/action-lookup.toml](../tests/action-lookup.toml).
 
 ## meta
 
