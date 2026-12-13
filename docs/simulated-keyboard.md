@@ -116,7 +116,7 @@ When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 When `event.Kind == Press` and `event.Key` is already in `k.pressed`:
 
 - If `p.passthrough` is true, `k.out.passThroughRepeat(key)` returns `Consume` when `suppressed[key] > 0` (preventing suppressed physical modifier repeats from leaking to the OS), and `PassThrough` otherwise.
-- Otherwise, `runSteps(p, true)` replays `p.steps` (`sendSequence` for tap steps; `repeatKeys` sending `Press` for each key in hold steps).
+- Otherwise, `runSteps(p, true)` replays `p.steps` (`sendSequence` for tap steps; `repeatKeys` sending `Press` for each key in hold steps, skipping any key currently suppressed via `suppressed[key] > 0` so synthetic modifier holds such as `caps = "ctrl"` do not leak to the OS while suppressed).
 - Layer switches (`switchLayer`) are never re-applied on repeat.
 - If `runSteps` returns `nil` and `p.toggled` is true, `prioritizeToggle(key)` moves the trigger's entry to the top of `k.toggledLayers`.
 - Always returns `Consume` along with any `Output.Send` error.

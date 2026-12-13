@@ -477,3 +477,48 @@ caps = "ctrl"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestSuppressedSyntheticModifierRepeatStaysSuppressed(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a, caps, x := key(keys.LeftCtrl), key(keys.A), key(keys.CapsLock), key(keys.X)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+	cfg := parseConfig(t, `
+[global.actions]
+dup = "ctrl ctrl"
+[global.remaps]
+caps = "ctrl"
+C-a = "home"
+x = "@dup"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{
+		pressEvent(caps),
+		pressEvent(a),
+		pressEvent(caps), // synthetic repeat while ctrl is suppressed
+		pressEvent(a),    // destination repeat
+		pressEvent(x),    // duplicate ctrl acquisition while ctrl is suppressed
+		releaseEvent(x),
+		releaseEvent(a),
+		releaseEvent(caps),
+	} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: ctrl, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

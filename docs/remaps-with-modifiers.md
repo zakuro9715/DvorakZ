@@ -35,7 +35,7 @@ Input: `ctrl:down a:down a:up ctrl:up`
 | `ctrl:up` | `PassThrough` | *(OS receives `ctrl:up`)* | `ctrl` leaves `physicalMods`. |
 
 - **Repeats of the trigger key (`a:down` while held)**: Replays `home:down` while keeping `ctrl` suppressed.
-- **Repeats of the suppressed modifier (`ctrl:down` while `a` is held)**: Consumed (`Consume`) so auto-repeat on the physical modifier does not leak `ctrl:down` back to the OS mid-chord.
+- **Repeats of the suppressed modifier (`ctrl:down` or a remapped key such as `caps:down` while `a` is held)**: Suppressed on both the physical passthrough repeat path and the synthetic hold repeat path (`repeatKeys`) so auto-repeat on the modifier does not leak `ctrl:down` back to the OS mid-chord.
 
 ### Out-of-Order Release
 

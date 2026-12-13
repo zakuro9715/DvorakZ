@@ -166,7 +166,7 @@ func (o *outputState) acquireKeys(target []keys.Key) ([]keys.Key, error) {
 	held := make([]keys.Key, 0, len(target))
 	seen := make(map[keys.Key]bool, len(target))
 	for _, key := range target {
-		if seen[key] {
+		if seen[key] && o.suppressed[key] == 0 {
 			if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
 				return held, err
 			}
@@ -192,6 +192,9 @@ func (o *outputState) releaseKeys(held []keys.Key) error {
 
 func (o *outputState) repeatKeys(target []keys.Key) error {
 	for _, key := range target {
+		if o.suppressed[key] > 0 {
+			continue
+		}
 		if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
 			return err
 		}
