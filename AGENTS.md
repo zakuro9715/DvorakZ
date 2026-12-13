@@ -14,7 +14,8 @@ Features are documented in the `docs/` directory. Follow the relevant documentat
 
 Document the implementation in the following files and update them whenever behavior changes:
 
-- `docs/simulated-keyboard.md`: Simulated keyboard behavior.
+- `docs/simulated-keyboard.md`:
+- `docs/remaps-with-modifiers.md`:
 
 Place the following statement on the first line of the document:
 
