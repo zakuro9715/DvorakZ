@@ -204,6 +204,16 @@ func (o *outputState) repeatKeys(target []keys.Key) error {
 
 func (o *outputState) sendSequence(sequence []keys.Key) error {
 	for _, key := range sequence {
+		if o.suppressed[key] > 0 {
+			if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
+				return err
+			}
+			if err := o.sink.Send(Event{Key: key, Kind: Release}); err != nil {
+				o.emitted[key] = true
+				return err
+			}
+			continue
+		}
 		if err := o.acquireOutput(key); err != nil {
 			return err
 		}

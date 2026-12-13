@@ -567,3 +567,104 @@ C-b = "end"
 		t.Errorf("events prefix = %v, want %v", out.events[:4], wantPrefix)
 	}
 }
+
+func TestSendSequenceEmitsSuppressedModifierTap(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a, c := key(keys.LeftCtrl), key(keys.A), key(keys.C)
+	cfg := parseConfig(t, `
+[global.actions]
+seq = { send-keys = "ctrl c" }
+[global.remaps]
+C-a = "@seq"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+	}
+	for _, ev := range []keyboard.Event{pressEvent(a), pressEvent(a), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl up) = (%t, %v)", got, err)
+	}
+
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release}, // suppress ctrl
+		{Key: ctrl, Kind: keyboard.Press},   // tap ctrl down
+		{Key: ctrl, Kind: keyboard.Release}, // tap ctrl up
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},   // repeat tap ctrl down
+		{Key: ctrl, Kind: keyboard.Release}, // repeat tap ctrl up
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press}, // restore ctrl
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestSendSequenceSuppressedModifierFailures(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a := key(keys.LeftCtrl), key(keys.A)
+	cfg := parseConfig(t, `
+[global.actions]
+seq = { send-keys = "ctrl c" }
+[global.remaps]
+C-a = "@seq"
+`)
+
+	t.Run("press failure rolls back suppression", func(t *testing.T) {
+		sendErr := errors.New("press failed")
+		// 1=ctrl:up (suppress), 2=ctrl:down (suppressed tap press fails)
+		out := &recordingOutput{err: sendErr, failAt: 2}
+		k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+		if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+		}
+		if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+			t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
+		}
+		want := []keyboard.Event{
+			{Key: ctrl, Kind: keyboard.Release},
+			{Key: ctrl, Kind: keyboard.Press},
+			{Key: ctrl, Kind: keyboard.Press}, // rollback restores ctrl
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+
+	t.Run("release failure tracks emitted for ReleaseAll", func(t *testing.T) {
+		releaseErr := errors.New("release failed")
+		// 1..5=initial press (ctrl:up, ctrl:down, ctrl:up, c:down, c:up)
+		// 6=repeat ctrl:down, 7=repeat ctrl:up (fails)
+		out := &recordingOutput{failures: map[int]error{7: releaseErr}}
+		k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+		if _, err := k.Handle(pressEvent(ctrl)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(a down) = (%t, %v)", got, err)
+		}
+		if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || !errors.Is(err, releaseErr) {
+			t.Fatalf("Handle(a repeat) = (%t, %v), want Consume with %v", got, err, releaseErr)
+		}
+		out.failures = nil
+		if err := k.ReleaseAll(); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.events[len(out.events)-1]; got != (keyboard.Event{Key: ctrl, Kind: keyboard.Release}) {
+			t.Errorf("last ReleaseAll event = %v, want ctrl:up", got)
+		}
+	})
+}

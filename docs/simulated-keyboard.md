@@ -228,6 +228,7 @@ For every key `k`, `outputState` maintains the single invariant:
 - **`releaseOutput(key)`**: computes `wasOSPressed := isOSPressed(key)`, decrements/deletes `syntheticHeld[key]`, and sends `Release` only when `wasOSPressed && !isOSPressed(key)`. On success, deletes `emitted[key]`; on error, `emitted[key]` stays set so `ReleaseAll()` can retry releasing it later.
 - **`suppressModifiers(mods)`**: iterates `mods.Keys()` in deterministic bit order; for each key currently `isOSPressed(key)`, sends `Release` and clears `emitted[key]`, then increments `suppressed[key]`.
 - **`unsuppressModifiers(list)`**: iterates `list` in reverse order, decrements/deletes `suppressed[key]`, and when `suppressed[key] == 0 && isLogicallyHeld(key)` sends `Press` and sets `emitted[key] = true` (continuing best-effort on errors).
+- **`sendSequence(sequence)`**: taps each key in `sequence` sequentially. When `suppressed[key] == 0`, it uses `acquireOutput`/`releaseOutput` so already-held keys remain pressed; when `suppressed[key] > 0`, it emits `Press` then `Release` directly without mutating suppression or hold counts (setting `emitted[key] = true` if `Release` fails so `ReleaseAll()` can recover).
 
 ### Duplicate Keys Within One `keys` Action
 
