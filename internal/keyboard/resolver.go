@@ -106,8 +106,8 @@ func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
 func lookupStage(s stage, key keys.Key, activeMods keys.Modifiers) (config.Binding, keys.Modifiers, bool) {
 	if s.remaps != nil {
 		for _, entry := range s.remaps[key] {
-			if activeMods.Contains(entry.modifiers) {
-				return entry.binding, entry.modifiers, true
+			if consumed, ok := activeMods.Match(entry.modifiers); ok {
+				return entry.binding, consumed, true
 			}
 		}
 		return config.Binding{}, 0, false

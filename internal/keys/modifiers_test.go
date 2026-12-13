@@ -89,13 +89,18 @@ func TestParseChordValid(t *testing.T) {
 		{name: "volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp})},
 		{name: "ctrl", want: NewChord(Key{ScanCode: LeftCtrl})},
 		{name: "rctl", want: NewChord(Key{ScanCode: RightCtrl, Extended: true})},
-		{name: "C-1", want: NewChord(Key{ScanCode: Digit1}, ModLeftCtrl)},
-		{name: "c-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl)},
-		{name: "ctrl+2", want: NewChord(Key{ScanCode: Digit2}, ModLeftCtrl)},
-		{name: "C-S-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModLeftShift)},
-		{name: "S-C-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModLeftShift)},
-		{name: "M-2", want: NewChord(Key{ScanCode: Digit2}, ModLeftAlt)},
-		{name: "W-tab", want: NewChord(Key{ScanCode: Tab}, ModLeftWin)},
+		{name: "C-1", want: NewChord(Key{ScanCode: Digit1}, ModCtrl)},
+		{name: "c-a", want: NewChord(Key{ScanCode: A}, ModCtrl)},
+		{name: "ctrl+2", want: NewChord(Key{ScanCode: Digit2}, ModCtrl)},
+		{name: "C-S-a", want: NewChord(Key{ScanCode: A}, ModCtrl, ModShift)},
+		{name: "S-C-a", want: NewChord(Key{ScanCode: A}, ModCtrl, ModShift)},
+		{name: "M-2", want: NewChord(Key{ScanCode: Digit2}, ModAlt)},
+		{name: "W-tab", want: NewChord(Key{ScanCode: Tab}, ModWin)},
+		{name: "win+a", want: NewChord(Key{ScanCode: A}, ModWin)},
+		{name: "super+a", want: NewChord(Key{ScanCode: A}, ModWin)},
+		{name: "meta+a", want: NewChord(Key{ScanCode: A}, ModWin)},
+		{name: "lctrl+a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl)},
+		{name: "lwin+a", want: NewChord(Key{ScanCode: A}, ModLeftWin)},
 		{name: "LC-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl)},
 		{name: "RC-a", want: NewChord(Key{ScanCode: A}, ModRightCtrl)},
 		{name: "LS-a", want: NewChord(Key{ScanCode: A}, ModLeftShift)},
@@ -105,14 +110,17 @@ func TestParseChordValid(t *testing.T) {
 		{name: "LW-a", want: NewChord(Key{ScanCode: A}, ModLeftWin)},
 		{name: "RW-a", want: NewChord(Key{ScanCode: A}, ModRightWin)},
 		{name: "lc+rw+a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModRightWin)},
+		{name: "LC-RC-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModRightCtrl)},
 		{name: "rc-rs-a", want: NewChord(Key{ScanCode: A}, ModRightCtrl, ModRightShift)},
 		{name: "rctrl+rshift+a", want: NewChord(Key{ScanCode: A}, ModRightCtrl, ModRightShift)},
-		{name: "Ctrl-Alt+Delete", want: NewChord(Key{ScanCode: Delete, Extended: true}, ModLeftCtrl, ModLeftAlt)},
-		{name: "C--", want: NewChord(Key{ScanCode: Minus}, ModLeftCtrl)},
-		{name: "C-kp+", want: NewChord(Key{ScanCode: NumpadAdd}, ModLeftCtrl)},
-		{name: "C-volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp}, ModLeftCtrl)},
-		{name: "C-alt", want: NewChord(Key{ScanCode: LeftAlt}, ModLeftCtrl)},
-		{name: "S-ctrl", want: NewChord(Key{ScanCode: LeftCtrl}, ModLeftShift)},
+		{name: "Ctrl-Alt+Delete", want: NewChord(Key{ScanCode: Delete, Extended: true}, ModCtrl, ModAlt)},
+		{name: "C--", want: NewChord(Key{ScanCode: Minus}, ModCtrl)},
+		{name: "C-kp+", want: NewChord(Key{ScanCode: NumpadAdd}, ModCtrl)},
+		{name: "C-volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp}, ModCtrl)},
+		{name: "C-alt", want: NewChord(Key{ScanCode: LeftAlt}, ModCtrl)},
+		{name: "S-ctrl", want: NewChord(Key{ScanCode: LeftCtrl}, ModShift)},
+		{name: "LC-rctl", want: NewChord(Key{ScanCode: RightCtrl, Extended: true}, ModLeftCtrl)},
+		{name: "RC-ctrl", want: NewChord(Key{ScanCode: LeftCtrl}, ModRightCtrl)},
 	}
 
 	for _, tc := range tests {
@@ -145,8 +153,12 @@ func TestParseChordErrors(t *testing.T) {
 		{name: "C-unknown", wantErr: ErrInvalidChord},
 		{name: "C-C-a", wantErr: ErrDuplicateModifier},
 		{name: "C-LC-a", wantErr: ErrDuplicateModifier},
+		{name: "LC-C-a", wantErr: ErrDuplicateModifier},
+		{name: "C-RC-a", wantErr: ErrDuplicateModifier},
+		{name: "RC-C-a", wantErr: ErrDuplicateModifier},
 		{name: "C-ctrl-a", wantErr: ErrDuplicateModifier},
 		{name: "C-ctrl", wantErr: ErrSelfModifyingChord},
+		{name: "C-rctl", wantErr: ErrSelfModifyingChord},
 		{name: "rctrl+rctl", wantErr: ErrSelfModifyingChord},
 		{name: "RC-rctl", wantErr: ErrSelfModifyingChord},
 	}
@@ -156,6 +168,42 @@ func TestParseChordErrors(t *testing.T) {
 			_, err := ParseChord(tc.name)
 			if !errors.Is(err, tc.wantErr) {
 				t.Errorf("ParseChord(%q) error = %v, want %v", tc.name, err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestModifiersMatchAndSpecificCount(t *testing.T) {
+	t.Parallel()
+
+	if got := (ModCtrl | ModLeftShift).SpecificCount(); got != 1 {
+		t.Errorf("SpecificCount() = %d, want 1", got)
+	}
+	if got, want := (ModCtrl | ModShift).Keys(), ([]Key{{ScanCode: LeftCtrl}, {ScanCode: LeftShift}}); !slices.Equal(got, want) {
+		t.Errorf("(ModCtrl|ModShift).Keys() = %#v, want %#v", got, want)
+	}
+
+	cases := []struct {
+		name     string
+		active   Modifiers
+		req      Modifiers
+		wantMods Modifiers
+		wantOK   bool
+	}{
+		{name: "empty matches none", active: ModLeftCtrl, req: 0, wantMods: 0, wantOK: true},
+		{name: "side-agnostic matches left", active: ModLeftCtrl | ModLeftShift, req: ModCtrl, wantMods: ModLeftCtrl, wantOK: true},
+		{name: "side-agnostic matches right", active: ModRightCtrl, req: ModCtrl, wantMods: ModRightCtrl, wantOK: true},
+		{name: "side-agnostic consumes both when held", active: ModLeftCtrl | ModRightCtrl, req: ModCtrl, wantMods: ModLeftCtrl | ModRightCtrl, wantOK: true},
+		{name: "side-agnostic fails when absent", active: ModLeftShift, req: ModCtrl, wantMods: 0, wantOK: false},
+		{name: "side-specific requires exact side", active: ModRightCtrl, req: ModLeftCtrl, wantMods: 0, wantOK: false},
+		{name: "mixed generic and specific match", active: ModRightCtrl | ModLeftShift, req: ModCtrl | ModLeftShift, wantMods: ModRightCtrl | ModLeftShift, wantOK: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tc.active.Match(tc.req)
+			if ok != tc.wantOK || got != tc.wantMods {
+				t.Errorf("%#x.Match(%#x) = (%#x, %t), want (%#x, %t)", tc.active, tc.req, got, ok, tc.wantMods, tc.wantOK)
 			}
 		})
 	}

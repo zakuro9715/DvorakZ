@@ -282,16 +282,20 @@ remaps = { a = 'b', c = 'd' }
 `remaps` supports modifier chords on both the source and destination sides
 Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive).
 
-| Modifier    | Short    | Key names |
-| ----------- | -------- | --------- |
-| Left Ctrl   | `C` `LC` | `ctrl`, `lctl`, `lctrl`, `leftctrl` |
-| Right Ctrl  |     `RC` | `rctl`, `rctrl`, `rightctrl` |
-| Left Shift  | `S` `LS` | `shift`, `lsft`, `lshift`, `leftshift` |
-| Right Shift |     `RS` | `rsft`, `rshift`, `rightshift` |
-| Left Alt    | `M` `LM` | `alt`, `lalt`, `leftalt` |
-| Right Alt   |     `RM` | `ralt`, `rightalt` |
-| Left Win    | `W` `LW` | `win`, `windows`, `super`, `meta`, `met`, `lmet`, `lwin`, `leftwin` |
-| Right Win   |     `RW` | `rmet`, `rwin`, `rightwin` |
+| Modifier    | Short | Key names | Side |
+| ----------- | ----- | --------- | ---- |
+| Ctrl        | `C`   | `ctrl` | Left or Right (Left on destination) |
+| Left Ctrl   | `LC`  | `lctl`, `lctrl`, `leftctrl` | Left |
+| Right Ctrl  | `RC`  | `rctl`, `rctrl`, `rightctrl` | Right |
+| Shift       | `S`   | `shift` | Left or Right (Left on destination) |
+| Left Shift  | `LS`  | `lsft`, `lshift`, `leftshift` | Left |
+| Right Shift | `RS`  | `rsft`, `rshift`, `rightshift` | Right |
+| Alt         | `M`   | `alt` | Left or Right (Left on destination) |
+| Left Alt    | `LM`  | `lalt`, `leftalt` | Left |
+| Right Alt   | `RM`  | `ralt`, `rightalt` | Right |
+| Win         | `W`   | `win`, `windows`, `super`, `meta`, `met` | Left or Right (Left on destination) |
+| Left Win    | `LW`  | `lmet`, `lwin`, `leftwin` | Left |
+| Right Win   | `RW`  | `rmet`, `rwin`, `rightwin` | Right |
 
 consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
 and restored when the trigger key is released.

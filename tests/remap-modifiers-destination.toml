@@ -23,10 +23,12 @@ def = "x y"
 
 # Input:
 # M-a
+# ralt:down a ralt:up
 # alt:down a:down alt:up a:up
 # M-S-a
 # C-M-h
 # C-a
+# rctl:down a rctl:up
 # C-d
 # C-S-f
 # 1
@@ -34,10 +36,12 @@ def = "x y"
 
 # Output:
 # alt:down alt:up C-a alt:down alt:up
+# ralt:down ralt:up C-a ralt:down ralt:up
 # alt:down alt:up C-a
 # alt:down shift:down alt:up C-a alt:down shift:up alt:up
 # ctrl:down alt:down alt:up h alt:down alt:up ctrl:up
 # ctrl:down b ctrl:up
+# C-b
 # ctrl:down shift:down e shift:up ctrl:up
 # ctrl:down shift:down shift:up g shift:down shift:up ctrl:up
 # C-c

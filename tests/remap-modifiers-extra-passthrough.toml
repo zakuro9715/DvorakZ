@@ -1,15 +1,20 @@
 # Extra unmatched modifiers pass through, and more specific chords take precedence.
 [global.remaps]
 C-a = "home"
+RC-a = "pgdn"
 C-S-b = "end"
 C-b = "up"
 
 # Input:
 # C-S-a
+# rctl:down a rctl:up
 # C-b
 # C-S-b
+# rctl:down rshift:down b rshift:up rctl:up
 
 # Output:
 # ctrl:down shift:down ctrl:up home ctrl:down shift:up ctrl:up
+# rctl:down rctl:up pgdn rctl:down rctl:up
 # ctrl:down ctrl:up up ctrl:down ctrl:up
 # ctrl:down shift:down ctrl:up shift:up end shift:down ctrl:down shift:up ctrl:up
+# rctl:down rshift:down rctl:up rshift:up end rshift:down rctl:down rshift:up rctl:up
