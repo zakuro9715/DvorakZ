@@ -318,13 +318,9 @@ func (k *SimulatedKeyboard) resumePress(trigger keys.Key, p *keyPress, next int,
 	paused, err := k.runStepsFrom(trigger, p, next, repeat)
 	if err != nil {
 		if !repeat {
-			p.switchLayer = ""
-			p.toggleLayer = ""
+			err = errors.Join(err, k.releasePress(trigger, p))
 		} else {
 			p.repeating = false
-		}
-		if p.releasePending {
-			err = errors.Join(err, k.releasePress(trigger, p))
 		}
 		handler := k.onError
 		k.mu.Unlock()

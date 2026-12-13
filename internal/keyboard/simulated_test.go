@@ -744,10 +744,12 @@ default = "base"
 [global.actions]
 seq = [{ send-keys = "a" }, "50ms", { send-keys = "b" }, { layer-switch = "alt" }]
 hold = ["50ms", "a"]
+hold-then-hold = ["a", "50ms", "b"]
 
 [base.remaps]
 x = "@seq"
 y = "@hold"
+z = "@hold-then-hold"
 
 [alt.remaps]
 a = "c"
@@ -763,7 +765,7 @@ a = "c"
 			asyncErrors = append(asyncErrors, err)
 		}),
 	)
-	a, x, y := key(keys.A), key(keys.X), key(keys.Y)
+	a, b, x, y, z := key(keys.A), key(keys.B), key(keys.X), key(keys.Y), key(keys.Z)
 
 	// Failure during releasePending async step reports error, cleans up, and does not switch layer.
 	sendErr := errors.New("send failed")
@@ -788,6 +790,79 @@ a = "c"
 	clock.Advance(50 * time.Millisecond)
 	if len(asyncErrors) != 1 || !errors.Is(asyncErrors[0], sendErr) {
 		t.Fatalf("release error asyncErrors = %v, want [%v]", asyncErrors, sendErr)
+	}
+
+	// Failure during initial delayed hold while trigger remains held invalidates press so repeats do not leak unowned keys.
+	asyncErrors = nil
+	out.events = nil
+	out.failures = map[int]error{1: sendErr}
+	_, _ = k.Handle(pressEvent(y))
+	clock.Advance(50 * time.Millisecond)
+	if len(asyncErrors) != 1 || !errors.Is(asyncErrors[0], sendErr) {
+		t.Fatalf("held delayed hold asyncErrors = %v, want [%v]", asyncErrors, sendErr)
+	}
+	out.failures = nil
+	out.events = nil
+	if got, err := k.Handle(pressEvent(y)); got != keyboard.Consume || err != nil {
+		t.Fatalf("repeat after failed initial delayed hold = (%t, %v), want Consume/nil", got, err)
+	}
+	clock.Advance(50 * time.Millisecond)
+	if got, err := k.Handle(releaseEvent(y)); got != keyboard.Consume || err != nil {
+		t.Fatalf("release after failed initial delayed hold = (%t, %v), want Consume/nil", got, err)
+	}
+	if len(out.events) != 0 {
+		t.Fatalf("repeat/release after failed initial delayed hold emitted %v, want none", out.events)
+	}
+
+	// Failure on second hold after delay releases already-held key before delay and ignores subsequent repeats.
+	asyncErrors = nil
+	out.events = nil
+	out.failures = map[int]error{2: sendErr}
+	_, _ = k.Handle(pressEvent(z))
+	clock.Advance(50 * time.Millisecond)
+	if len(asyncErrors) != 1 || !errors.Is(asyncErrors[0], sendErr) {
+		t.Fatalf("hold-then-hold asyncErrors = %v, want [%v]", asyncErrors, sendErr)
+	}
+	out.failures = nil
+	_, _ = k.Handle(pressEvent(z))
+	_, _ = k.Handle(releaseEvent(z))
+	wantHoldThenHold := []keyboard.Event{
+		{Key: a, Kind: keyboard.Press},
+		{Key: b, Kind: keyboard.Press}, // failed attempt recorded by recordingOutput
+		{Key: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, wantHoldThenHold) {
+		t.Fatalf("hold-then-hold events = %v, want %v", out.events, wantHoldThenHold)
+	}
+
+	// Repeat cycle async failure reports via onError, clears repeating, and allows subsequent repeats.
+	asyncErrors = nil
+	out.events = nil
+	out.failures = nil
+	_, _ = k.Handle(pressEvent(x))
+	clock.Advance(50 * time.Millisecond)
+	out.events = nil
+	out.failures = map[int]error{3: sendErr}
+	_, _ = k.Handle(pressEvent(x))
+	clock.Advance(50 * time.Millisecond)
+	if len(asyncErrors) != 1 || !errors.Is(asyncErrors[0], sendErr) {
+		t.Fatalf("repeat asyncErrors = %v, want [%v]", asyncErrors, sendErr)
+	}
+	out.failures = nil
+	_, _ = k.Handle(pressEvent(x))
+	clock.Advance(50 * time.Millisecond)
+	_, _ = k.Handle(releaseEvent(x))
+	wantRepeat := []keyboard.Event{
+		{Key: a, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Release},
+		{Key: b, Kind: keyboard.Press}, // failed repeat attempt recorded by recordingOutput
+		{Key: a, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Release},
+		{Key: b, Kind: keyboard.Press},
+		{Key: b, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, wantRepeat) {
+		t.Fatalf("repeat async error events = %v, want %v", out.events, wantRepeat)
 	}
 }
 

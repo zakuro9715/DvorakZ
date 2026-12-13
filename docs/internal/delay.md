@@ -116,7 +116,7 @@ flowchart TD
     Stale -->|Yes| Unlock["Unlock k.mu, return"]
     Stale -->|No| Cont["Clear p.timer & k.inFlight; runStepsFrom(..., next, repeat)"]
     Cont -->|Delay step| Unlock
-    Cont -->|Error| AsyncErr["Clear layers / repeating; if releasePending: releasePress; call onError outside k.mu"]
+    Cont -->|Error| AsyncErr["If !repeat: releasePress (mark released); else clear repeating; call onError outside k.mu"]
     Cont -->|Completed| Finish["commitLayers (if !repeat) or prioritizeToggle; if releasePending: releasePress"]
 ```
 
@@ -135,7 +135,7 @@ flowchart TD
 6. **`ReleaseAll()`**: Iterates both `k.inFlight` and `k.pressed`, calls `stopPressTimer` (calling `p.timer.Stop()`, clearing `p.timer`, and incrementing `p.timerGen`) and sets `p.released = true`, clears `k.inFlight`, `k.pressed`, and `k.toggledLayers`, and releases all `emitted` OS keys. Any timer callback that raced with `ReleaseAll` sees `p.released == true` after acquiring `k.mu` and exits safely.
 7. **Error handling**:
    - **Before the first delay**: `press` handles errors synchronously via `cancelTimer`, `releaseKeys`, `unsuppressModifiers`, and `pressPassthrough`.
-   - **Inside `resumePress`**: Clears pending layer targets (or `p.repeating` on repeat), runs `releasePress` immediately if `p.releasePending` is true (joining errors), copies `handler := k.onError`, unlocks `k.mu`, and calls `handler(err)` outside the lock so error handlers cannot deadlock if they inspect or call `SimulatedKeyboard`.
+   - **Inside `resumePress`**: On an initial press (`!repeat`), immediately calls `releasePress(trigger, p)` (joining any cleanup error) to release already-acquired keys, restore suppressed modifiers, clear pending layer changes, and mark `p.released = true` so subsequent repeats cannot run against unacquired holds. On a repeat (`repeat`), clears `p.repeating` while keeping existing holds active until physical release. Copies `handler := k.onError`, unlocks `k.mu`, and calls `handler(err)` outside the lock so error handlers cannot deadlock if they inspect or call `SimulatedKeyboard`.
 
 ---
 
