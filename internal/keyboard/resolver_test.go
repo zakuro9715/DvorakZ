@@ -260,6 +260,61 @@ func TestResolvePlanMultiActionSuppression(t *testing.T) {
 	}
 }
 
+func TestResolvePlanSideAgnosticModifiers(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+	home := homeKey()
+	end := keys.Key{ScanCode: keys.End, Extended: true}
+
+	cfg := compileConfig(config.NewConfig(
+		"",
+		config.NewLayer(nil, nil, config.Remaps{
+			keys.NewChord(a, keys.ModCtrl):                    config.NewKeyBinding(home),
+			keys.NewChord(a, keys.ModRightCtrl):               config.NewKeyBinding(end),
+			keys.NewChord(a, keys.ModCtrl, keys.ModShift):     config.NewKeyBinding(b),
+			keys.NewChord(a, keys.ModLeftCtrl, keys.ModShift): config.NewKeyBinding(home),
+			keys.NewChord(b, keys.ModCtrl):                    config.NewChordBinding(keys.NewChord(a, keys.ModCtrl)),
+		}),
+		nil,
+	))
+
+	// Left Ctrl matches C-a (RC-a does not match).
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{home}) {
+		t.Errorf("resolvePlan(a, ModLeftCtrl) = %#v, want home suppressing ModLeftCtrl", plan)
+	}
+	// Right Ctrl prefers side-specific RC-a over C-a.
+	if plan := resolvePlan(cfg, "", a, keys.ModRightCtrl); plan.passthrough || plan.suppressMods != keys.ModRightCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{end}) {
+		t.Errorf("resolvePlan(a, ModRightCtrl) = %#v, want end suppressing ModRightCtrl", plan)
+	}
+	// Higher count C-S-a beats RC-a when both RightCtrl and RightShift are held.
+	if plan := resolvePlan(cfg, "", a, keys.ModRightCtrl|keys.ModRightShift); plan.passthrough || plan.suppressMods != (keys.ModRightCtrl|keys.ModRightShift) || !slices.Equal(plan.steps[0].keys, []keys.Key{b}) {
+		t.Errorf("resolvePlan(a, RightCtrl+RightShift) = %#v, want b suppressing both right mods", plan)
+	}
+	// More side-specific LC-S-a beats C-S-a when LeftCtrl and LeftShift are held.
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift); plan.passthrough || plan.suppressMods != (keys.ModLeftCtrl|keys.ModLeftShift) || !slices.Equal(plan.steps[0].keys, []keys.Key{home}) {
+		t.Errorf("resolvePlan(a, LeftCtrl+LeftShift) = %#v, want LC-S-a home", plan)
+	}
+
+	// Destination Plan A: C-b -> C-a emits LeftCtrl+a; with ModLeftCtrl held no suppression, with ModRightCtrl held ModRightCtrl is suppressed.
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.suppressMods != 0 || !slices.Equal(plan.steps[0].keys, []keys.Key{ctrl, a}) {
+		t.Errorf("resolvePlan(b, ModLeftCtrl) = %#v, want [ctrl a] suppress=0", plan)
+	}
+	if plan := resolvePlan(cfg, "", b, keys.ModRightCtrl); plan.suppressMods != keys.ModRightCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{ctrl, a}) {
+		t.Errorf("resolvePlan(b, ModRightCtrl) = %#v, want [ctrl a] suppress=ModRightCtrl", plan)
+	}
+
+	// Holding both physical Ctrl keys against C-a consumes and suppresses both.
+	bothCfg := compileConfig(config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(a, keys.ModCtrl): config.NewKeyBinding(home),
+	}), nil))
+	if plan := resolvePlan(bothCfg, "", a, keys.ModLeftCtrl|keys.ModRightCtrl); plan.suppressMods != (keys.ModLeftCtrl | keys.ModRightCtrl) {
+		t.Errorf("resolvePlan(a, both Ctrls) suppressMods = %#x, want both", plan.suppressMods)
+	}
+}
+
 func homeKey() keys.Key {
 	return keys.Key{ScanCode: keys.Home, Extended: true}
 }

@@ -14,9 +14,14 @@ RS-e = "end"
 
 # Input:
 # C-a
+# rctl:down a rctl:up
+# ctrl:down rctl:down a rctl:up ctrl:up
 # ctrl:down 2 ctrl:up
+# rctl:down 2 rctl:up
 # M-b
+# ralt:down b ralt:up
 # lmet:down c lmet:up
+# rmet:down c rmet:up
 # rctl:down d rctl:up
 # ctrl:down d ctrl:up
 # ctrl:down - kp+ volumeup ctrl:up
@@ -26,9 +31,14 @@ RS-e = "end"
 
 # Output:
 # ctrl:down ctrl:up home ctrl:down ctrl:up
+# rctl:down rctl:up home rctl:down rctl:up
+# ctrl:down rctl:down ctrl:up rctl:up home rctl:down ctrl:down rctl:up ctrl:up
 # ctrl:down ctrl:up end ctrl:down ctrl:up
+# rctl:down rctl:up end rctl:down rctl:up
 # alt:down alt:up pgup alt:down alt:up
+# ralt:down ralt:up pgup ralt:down ralt:up
 # lmet:down lmet:up pgdn lmet:down lmet:up
+# rmet:down rmet:up pgdn rmet:down rmet:up
 # rctl:down rctl:up ins rctl:down rctl:up
 # ctrl:down d ctrl:up
 # ctrl:down ctrl:up a ctrl:down ctrl:up b ctrl:down ctrl:up c ctrl:down ctrl:up

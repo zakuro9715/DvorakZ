@@ -152,8 +152,9 @@ When `event.Kind == Release`:
 
 `compileConfig` deep-clones actions and definitions and indexes each layer's `Remaps` (`config.Remaps`) by `chord.Key` into `[]chordBinding`. Each key's slice is sorted once at compile time by:
 
-1. `modifiers.Count()` descending (more specific chords match before fewer-modifier or plain bindings).
-2. `modifiers` bitmask ascending (deterministic tie-break when two chords have the same modifier count).
+1. `modifiers.Count()` descending (more modifiers match before fewer-modifier or plain bindings).
+2. `modifiers.SpecificCount()` descending (side-specific modifiers match before side-agnostic modifiers of equal total count, such as `RC-a` before `C-a`).
+3. `modifiers` bitmask ascending (deterministic tie-break).
 
 ### Active Logical Modifiers
 
@@ -176,8 +177,8 @@ Physical modifier keys remapped to another key (for example, `alt = "b"` or `shi
 
 Within each stage, at most one transformation applies:
 
-- In `remaps` stages, the pre-sorted `remaps[current]` slice is scanned for the first entry where `remainingMods.Contains(entry.modifiers)`. When `entry.modifiers != 0`, those modifiers are added to `consumedMods` and cleared from `remainingMods` so later stages do not re-match already consumed modifiers, while unmatched extra modifiers remain in `remainingMods` (and stay un-suppressed for OS passthrough).
-- **`config.RemapKey`**: if `binding.Destination.Key` is zero, immediately returns `pressPlan{passthrough: true}` before branching on `binding.Destination.Modifiers`. Otherwise, if `binding.Destination.Modifiers != 0`, `resolveChordDestination` compiles a single hold step `[dest.Modifiers.Keys()..., dest.Key]` (with `computeSuppressMods`), **short-circuiting** all remaining stages; for plain destinations, it sets `current = binding.Destination.Key` and continues to the next stage.
+- In `remaps` stages, the pre-sorted `remaps[current]` slice is scanned for the first entry where `consumed, ok := remainingMods.Match(entry.modifiers)` returns `ok == true`. `Match` requires every side-specific bit in `entry.modifiers` and at least one physical side (`left | right`) for every side-agnostic bit, returning the actual held physical modifier bits that matched. When `consumed != 0`, those physical modifiers are added to `consumedMods` and cleared from `remainingMods` so later stages do not re-match already consumed modifiers, while unmatched extra modifiers remain in `remainingMods` (and stay un-suppressed for OS passthrough).
+- **`config.RemapKey`**: if `binding.Destination.Key` is zero, immediately returns `pressPlan{passthrough: true}` before branching on `binding.Destination.Modifiers`. Otherwise, if `binding.Destination.Modifiers != 0`, `resolveChordDestination` compiles a single hold step `[dest.Modifiers.Keys()..., dest.Key]` (where side-agnostic destination bits resolve to the left physical modifier key via `Modifiers.Keys()`, paired with `computeSuppressMods`), **short-circuiting** all remaining stages; for plain destinations, it sets `current = binding.Destination.Key` and continues to the next stage.
 - **`config.ActionReference`**: looks up `binding.ActionName` in `stage.actions` (local before global), compiles the action with `compileAction`, and **short-circuits** all remaining stages.
 
 If no `ActionReference` or modifier-chord destination short-circuits across the stages, `consumedMods == 0 && current == trigger` yields `pressPlan{passthrough: true}`; otherwise it yields a single hold step for `current`.

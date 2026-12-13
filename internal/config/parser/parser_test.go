@@ -1938,6 +1938,8 @@ C-1 = "@act"
 "ctrl+2" = "home"
 c-s-a = "end"
 "rctrl+kp+" = "b"
+C-a = "up"
+RC-a = "down"
 `))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
@@ -1948,6 +1950,8 @@ c-s-a = "end"
 	assertRemapDestination(t, loaded.Global.Remaps, "ctrl+2", "home")
 	assertRemapDestination(t, loaded.Global.Remaps, "C-S-a", "end")
 	assertRemapDestination(t, loaded.Global.Remaps, "rctrl+kp+", "b")
+	assertRemapDestination(t, loaded.Global.Remaps, "C-a", "up")
+	assertRemapDestination(t, loaded.Global.Remaps, "RC-a", "down")
 
 	overridden, err := Parse([]byte(`
 [[global.remaps]]
@@ -1992,7 +1996,9 @@ func TestParseRejectsInvalidRemapModifierChords(t *testing.T) {
 	_, err := Parse([]byte(`
 [global.remaps]
 C-ctrl-a = "b"
+C-LC-a = "b"
 C-ctrl = "b"
+C-rctl = "b"
 1 = "C-ctrl-b"
 2 = "C-ctrl"
 `))
@@ -2001,7 +2007,9 @@ C-ctrl = "b"
 	}
 	for _, want := range []string{
 		`duplicate modifier in remap source key "C-ctrl-a"`,
+		`duplicate modifier in remap source key "C-LC-a"`,
 		`remap source key "C-ctrl" cannot modify itself`,
+		`remap source key "C-rctl" cannot modify itself`,
 		`duplicate modifier in remap destination key "C-ctrl-b"`,
 		`remap destination key "C-ctrl" cannot modify itself`,
 	} {

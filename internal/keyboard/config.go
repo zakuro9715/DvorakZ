@@ -59,8 +59,11 @@ func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	}
 	for key, list := range compiled {
 		slices.SortFunc(list, func(a, b chordBinding) int {
-			// Match higher modifier specificity first; break ties deterministically.
+			// Match higher total modifier count first, then more side-specific modifiers, then deterministically.
 			if c := cmp.Compare(b.modifiers.Count(), a.modifiers.Count()); c != 0 {
+				return c
+			}
+			if c := cmp.Compare(b.modifiers.SpecificCount(), a.modifiers.SpecificCount()); c != 0 {
 				return c
 			}
 			return cmp.Compare(a.modifiers, b.modifiers)

@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// Modifiers is a bitmask of physical modifier keys.
-type Modifiers uint8
+// Modifiers is a bitmask of physical and side-agnostic modifier keys.
+type Modifiers uint16
 
-// Modifiers bit values correspond 1:1 with physical modifier keys.
+// Physical modifier bit values correspond 1:1 with physical modifier keys.
 const (
 	ModLeftCtrl Modifiers = 1 << iota
 	ModRightCtrl
@@ -20,7 +20,31 @@ const (
 	ModRightAlt
 	ModLeftWin
 	ModRightWin
+
+	// ModCtrl, ModShift, ModAlt, and ModWin match either the left or right physical key.
+	ModCtrl
+	ModShift
+	ModAlt
+	ModWin
+
+	physicalModifiersMask = ModLeftCtrl | ModRightCtrl |
+		ModLeftShift | ModRightShift |
+		ModLeftAlt | ModRightAlt |
+		ModLeftWin | ModRightWin
 )
+
+type modifierFamily struct {
+	any   Modifiers
+	left  Modifiers
+	right Modifiers
+}
+
+var modifierFamilies = [...]modifierFamily{
+	{any: ModCtrl, left: ModLeftCtrl, right: ModRightCtrl},
+	{any: ModShift, left: ModLeftShift, right: ModRightShift},
+	{any: ModAlt, left: ModLeftAlt, right: ModRightAlt},
+	{any: ModWin, left: ModLeftWin, right: ModRightWin},
+}
 
 // Chord represents a key combined with zero or more modifier keys.
 type Chord struct {
@@ -72,16 +96,16 @@ var modifierKeysMap = map[Key]Modifiers{
 }
 
 var shortModifierAliases = map[string]Modifiers{
-	"c":  ModLeftCtrl,
+	"c":  ModCtrl,
 	"lc": ModLeftCtrl,
 	"rc": ModRightCtrl,
-	"s":  ModLeftShift,
+	"s":  ModShift,
 	"ls": ModLeftShift,
 	"rs": ModRightShift,
-	"m":  ModLeftAlt,
+	"m":  ModAlt,
 	"lm": ModLeftAlt,
 	"rm": ModRightAlt,
-	"w":  ModLeftWin,
+	"w":  ModWin,
 	"lw": ModLeftWin,
 	"rw": ModRightWin,
 }
@@ -91,10 +115,22 @@ func lookupModifier(name string) (Modifiers, bool) {
 	if mod, ok := shortModifierAliases[lower]; ok {
 		return mod, true
 	}
-	if key, ok := Lookup(lower); ok {
-		return ModifierOf(key)
+	key, ok := Lookup(lower)
+	if !ok {
+		return 0, false
 	}
-	return 0, false
+	mod, ok := ModifierOf(key)
+	if !ok {
+		return 0, false
+	}
+	if !strings.HasPrefix(lower, "l") && !strings.HasPrefix(lower, "r") {
+		for _, f := range modifierFamilies {
+			if mod == f.left {
+				return f.any, true
+			}
+		}
+	}
+	return mod, true
 }
 
 // ModifierOf returns the modifier bit corresponding to key, if key is a modifier.
@@ -120,21 +156,79 @@ func (m Modifiers) Contains(other Modifiers) bool {
 
 // Count returns the number of modifier bits set in m.
 func (m Modifiers) Count() int {
-	return bits.OnesCount8(uint8(m))
+	return bits.OnesCount16(uint16(m))
+}
+
+// SpecificCount returns the number of side-specific physical modifier bits set in m.
+func (m Modifiers) SpecificCount() int {
+	return bits.OnesCount16(uint16(m & physicalModifiersMask))
+}
+
+// Match reports whether active physical modifiers m satisfy req, returning the
+// physical modifier bits consumed by the match.
+func (m Modifiers) Match(req Modifiers) (Modifiers, bool) {
+	physical := req & physicalModifiersMask
+	if m&physical != physical {
+		return 0, false
+	}
+	consumed := physical
+	for _, f := range modifierFamilies {
+		if req&f.any == 0 {
+			continue
+		}
+		matched := m & (f.left | f.right)
+		if matched == 0 {
+			return 0, false
+		}
+		consumed |= matched
+	}
+	return consumed, true
 }
 
 // Keys returns the physical modifier keys set in m in deterministic bit order.
+// Side-agnostic modifier bits resolve to the corresponding left physical key.
 func (m Modifiers) Keys() []Key {
 	if m == 0 {
 		return nil
 	}
-	result := make([]Key, 0, m.Count())
+	physical := m & physicalModifiersMask
+	for _, f := range modifierFamilies {
+		if m&f.any != 0 {
+			physical |= f.left
+		}
+	}
+	result := make([]Key, 0, physical.Count())
 	for _, entry := range modifierEntries {
-		if m&entry.bit != 0 {
+		if physical&entry.bit != 0 {
 			result = append(result, entry.key)
 		}
 	}
 	return result
+}
+
+func conflictsModifier(existing, incoming Modifiers) bool {
+	if existing&incoming != 0 {
+		return true
+	}
+	for _, f := range modifierFamilies {
+		pair := f.left | f.right
+		if (incoming == f.any && existing&pair != 0) || (incoming&pair != 0 && existing&f.any != 0) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m Modifiers) coversPhysical(physicalBit Modifiers) bool {
+	if m&physicalBit != 0 {
+		return true
+	}
+	for _, f := range modifierFamilies {
+		if physicalBit&(f.left|f.right) != 0 && m&f.any != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // ParseChord parses a key name with optional modifier prefixes separated by '-' or '+'.
@@ -153,13 +247,13 @@ func ParseChord(name string) (Chord, error) {
 		if !ok {
 			return Chord{}, fmt.Errorf("%w: unknown modifier %q in %q", ErrInvalidChord, rest[:sep], name)
 		}
-		if mods.Contains(bit) {
+		if conflictsModifier(mods, bit) {
 			return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, rest[:sep], name)
 		}
 		mods |= bit
 		rest = rest[sep+1:]
 		if key, ok := Lookup(rest); ok {
-			if keyMod, isMod := ModifierOf(key); isMod && mods.Contains(keyMod) {
+			if keyMod, isMod := ModifierOf(key); isMod && mods.coversPhysical(keyMod) {
 				return Chord{}, fmt.Errorf("%w: %q", ErrSelfModifyingChord, name)
 			}
 			return NewChord(key, mods), nil

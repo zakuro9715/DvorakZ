@@ -149,9 +149,10 @@ Physical modifier keys remapped to another key (for example, `alt = "b"` or `shi
 
 When multiple chords for the same key match the active modifiers in the same stage:
 
-1. The chord with **more modifiers** wins (e.g., `C-S-b` takes precedence over `C-b`).
-2. Plain (unmodified) bindings have `0` modifiers and match only when no chord matches.
-3. Ties between chords with the same modifier count are broken deterministically by modifier bitmask order (`ModLeftCtrl < ModRightCtrl < ModLeftShift < ModRightShift < ModLeftAlt < ModRightAlt < ModLeftWin < ModRightWin`).
+1. The chord with **more modifiers** wins (e.g., `C-S-b` takes precedence over `C-b` and `RC-b`).
+2. Among chords with the same modifier count, the chord with **more side-specific modifiers** wins (e.g., `RC-a` or `LC-a` takes precedence over `C-a`, and `LC-S-a` takes precedence over `C-S-a`).
+3. Plain (unmodified) bindings have `0` modifiers and match only when no chord matches.
+4. Remaining ties are broken deterministically by modifier bitmask order (`ModLeftCtrl < ModRightCtrl < ... < ModRightWin < ModCtrl < ModShift < ModAlt < ModWin`).
 
 ### Four-Stage Resolution
 
@@ -166,7 +167,9 @@ Modifiers consumed in `[global].remaps` are removed from the remaining modifier 
 
 ### Left and Right Modifier Distinction
 
-Generic prefixes (`C-`, `ctrl+`, `S-`, `shift+`, `M-`, `alt+`, `W-`, `win+`, `super+`, `meta+`) and explicit left-side short prefixes (`LC-`, `LS-`, `LM-`, `LW-`) match the **left** modifier key (`LeftCtrl`, `LeftShift`, `LeftAlt`, `LeftWin`), consistent with `keys.Lookup`. Explicit right-side prefixes (`RC-`, `RS-`, `RM-`, `RW-`, `rctl+`, `rctrl+`, `rshift+`, `ralt+`, `rwin+`, `rmet+`, etc.) match the corresponding **right** modifier key.
+- **Side-agnostic prefixes** (`C-`, `ctrl+`, `S-`, `shift+`, `M-`, `alt+`, `W-`, `win+`, `windows+`, `super+`, `meta+`, `met+`) match **either** the left or right physical modifier key on the source side. Whichever side is currently held is consumed and temporarily suppressed if needed (if both sides are held simultaneously, both are consumed and suppressed). On the destination side (such as `M-a = "C-a"`), side-agnostic prefixes emit the **left** modifier key (`LeftCtrl`, `LeftShift`, `LeftAlt`, `LeftWin`).
+- **Side-specific prefixes** (`LC-`, `LS-`, `LM-`, `LW-`, `lctrl+`, ... for left; `RC-`, `RS-`, `RM-`, `RW-`, `rctl+`, `rctrl+`, `rshift+`, `ralt+`, `rwin+`, `rmet+`, ... for right) match only the specified side on the source side and emit that exact side on the destination side.
+- Mixing a side-agnostic prefix and a side-specific prefix of the same modifier family in one chord (such as `C-LC-a`) is rejected as a duplicate modifier, while specifying both physical sides together (`LC-RC-a`) is allowed. Similarly, `C-ctrl` and `C-rctl` are rejected as self-modifying chords, while `LC-rctl` and `RC-ctrl` are allowed.
 
 ---
 
