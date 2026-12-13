@@ -163,11 +163,17 @@ func isDelayShorthand(s string) bool {
 	if last != 's' && last != 'm' && last != 'h' {
 		return false
 	}
-	first := s[0]
-	if first == '+' || first == '-' {
-		return len(s) >= 3 && s[1] >= '0' && s[1] <= '9'
+	rest := s
+	if rest[0] == '+' || rest[0] == '-' {
+		rest = rest[1:]
 	}
-	return first >= '0' && first <= '9'
+	if len(rest) < 2 {
+		return false
+	}
+	if rest[0] == '.' {
+		return len(rest) >= 3 && rest[1] >= '0' && rest[1] <= '9'
+	}
+	return rest[0] >= '0' && rest[0] <= '9'
 }
 
 func lookupNoArgumentAction(name string) (config.Action, bool) {

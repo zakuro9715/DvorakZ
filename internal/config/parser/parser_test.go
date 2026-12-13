@@ -2028,7 +2028,10 @@ explicit = { delay = ["100ms"] }
 single = { delay = "250ms" }
 shorthand = "15ms"
 seconds = "1.5s"
+leading-dot = ".5s"
+signed-dot = "+.25s"
 zero-key = "0"
+dot-key = "."
 combo = [{ send-keys = "a" }, "10ms", "@shorthand", { send-keys = "b" }]
 `))
 	if err != nil {
@@ -2045,10 +2048,16 @@ combo = [{ send-keys = "a" }, "10ms", "@shorthand", { send-keys = "b" }]
 	wantDelay("single", 250*time.Millisecond)
 	wantDelay("shorthand", 15*time.Millisecond)
 	wantDelay("seconds", 1500*time.Millisecond)
+	wantDelay("leading-dot", 500*time.Millisecond)
+	wantDelay("signed-dot", 250*time.Millisecond)
 
 	zeroKey := keys.Key{ScanCode: keys.Digit0}
 	if got := loaded.Global.Actions["zero-key"]; !reflect.DeepEqual(got, config.NewKeysAction(zeroKey)) {
 		t.Errorf("action %q = %#v, want KeysAction(0)", "zero-key", got)
+	}
+	dotKey := keys.Key{ScanCode: keys.Period}
+	if got := loaded.Global.Actions["dot-key"]; !reflect.DeepEqual(got, config.NewKeysAction(dotKey)) {
+		t.Errorf("action %q = %#v, want KeysAction(.)", "dot-key", got)
 	}
 
 	a := keys.Key{ScanCode: keys.A}
@@ -2113,6 +2122,11 @@ func TestParseRejectsInvalidDelayActions(t *testing.T) {
 		{
 			name: "shorthand zero",
 			body: `bad = "0ms"`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "shorthand negative leading-dot",
+			body: `bad = "-.5s"`,
 			want: "delay must be greater than 0",
 		},
 		{

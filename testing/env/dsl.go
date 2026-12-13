@@ -74,11 +74,17 @@ func isDurationToken(token string) bool {
 	if last != 's' && last != 'm' && last != 'h' {
 		return false
 	}
-	first := token[0]
-	if first == '+' || first == '-' {
-		return len(token) >= 3 && token[1] >= '0' && token[1] <= '9'
+	rest := token
+	if rest[0] == '+' || rest[0] == '-' {
+		rest = rest[1:]
 	}
-	return first >= '0' && first <= '9'
+	if len(rest) < 2 {
+		return false
+	}
+	if rest[0] == '.' {
+		return len(rest) >= 3 && rest[1] >= '0' && rest[1] <= '9'
+	}
+	return rest[0] >= '0' && rest[0] <= '9'
 }
 
 func parseEventToken(t testingT, token string) []keyboard.Event {
