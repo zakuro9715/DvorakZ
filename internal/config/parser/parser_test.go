@@ -556,7 +556,7 @@ func chord(name string) keys.Chord {
 
 func assertDestination(t *testing.T, bindings config.Bindings, from, to string) {
 	t.Helper()
-	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != (keys.Chord{Key: key(to)}) {
+	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != keys.NewChord(key(to)) {
 		t.Errorf("binding for %q = %#v, want key %q", from, got, to)
 	}
 }
@@ -710,7 +710,7 @@ emit = { send-keys = "b" }
 		t.Fatal("global action copied into layer")
 	}
 	for source, name := range map[string]string{"x": "emit", "y": "shared"} {
-		if got := layer.Definition[key(source)]; got != (config.Binding{Kind: config.ActionReference, ActionName: name}) {
+		if got := layer.Definition[key(source)]; got != config.NewActionBinding(name) {
 			t.Errorf("binding for %s = %#v, want @%s", source, got, name)
 		}
 	}
@@ -1280,13 +1280,13 @@ def = ["z"]
 		}
 	}
 
-	sendA := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("a")}}
-	sendB := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("b")}}
-	sendC := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("c")}}
-	sendY := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("y")}}
-	sendCtrlC := config.Action{Kind: config.SendKeysAction, Keys: []keys.Key{key("ctrl"), key("c")}}
-	noop := config.Action{Kind: config.NoopAction}
-	toAlt := config.Action{Kind: config.LayerSwitchAction, Layer: "alt"}
+	sendA := config.NewSendKeysAction(key("a"))
+	sendB := config.NewSendKeysAction(key("b"))
+	sendC := config.NewSendKeysAction(key("c"))
+	sendY := config.NewSendKeysAction(key("y"))
+	sendCtrlC := config.NewSendKeysAction(key("ctrl"), key("c"))
+	noop := config.NewNoopAction()
+	toAlt := config.NewLayerSwitchAction("alt")
 
 	assertMulti(loaded.Global.Actions, "forward-ref", []config.Action{sendA, sendB, noop})
 	assertMulti(loaded.Global.Actions, "diamond", []config.Action{sendC, sendC})
@@ -1547,11 +1547,11 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 		t.Fatalf("combo = %#v, want 5-step MultiAction", combo)
 	}
 	wantSteps := []config.Action{
-		{Kind: config.KeysAction, Keys: []keys.Key{key("ctrl")}},
-		{Kind: config.KeysAction, Keys: []keys.Key{key("ctrl"), key("c")}},
-		{Kind: config.KeysAction, Keys: []keys.Key{key("a"), key("b")}},
-		{Kind: config.NoopAction},
-		{Kind: config.LayerSwitchAction, Layer: "base"},
+		config.NewKeysAction(key("ctrl")),
+		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewKeysAction(key("a"), key("b")),
+		config.NewNoopAction(),
+		config.NewLayerSwitchAction("base"),
 	}
 	for i, want := range wantSteps {
 		got := combo.Actions[i]
@@ -1745,10 +1745,10 @@ d = "@layer-table-alias"
 	for _, name := range []string{"layer-pass", "layer-alias", "layer-short", "layer-table-alias"} {
 		assertPassthrough(loaded.Layers["base"].Actions, name)
 	}
-	if got := loaded.Layers["base"].Definition[key("a")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "layer-pass"}) {
+	if got := loaded.Layers["base"].Definition[key("a")]; got != config.NewActionBinding("layer-pass") {
 		t.Errorf("base.def[a] = %#v, want @layer-pass", got)
 	}
-	if got := loaded.Layers["base"].Remaps[chord("c")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "layer-short"}) {
+	if got := loaded.Layers["base"].Remaps[chord("c")]; got != config.NewActionBinding("layer-short") {
 		t.Errorf("base.remaps[c] = %#v, want @layer-short", got)
 	}
 }
@@ -1814,8 +1814,8 @@ def = ["c"]
 
 	combo := loaded.Global.Actions["hold-and-pass"]
 	wantCombo := []config.Action{
-		{Kind: config.LayerToggleAction, Layer: "alt"},
-		{Kind: config.PassthroughAction},
+		config.NewLayerToggleAction("alt"),
+		config.NewPassthroughAction(),
 	}
 	if combo.Kind != config.MultiAction || !slices.EqualFunc(combo.Actions, wantCombo, func(a, b config.Action) bool {
 		return a.Kind == b.Kind && a.Layer == b.Layer
@@ -1942,7 +1942,7 @@ c-s-a = "end"
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Global.Remaps[chord("C-1")]; got != (config.Binding{Kind: config.ActionReference, ActionName: "act"}) {
+	if got := loaded.Global.Remaps[chord("C-1")]; got != config.NewActionBinding("act") {
 		t.Errorf("C-1 binding = %#v, want @act", got)
 	}
 	assertRemapDestination(t, loaded.Global.Remaps, "ctrl+2", "home")

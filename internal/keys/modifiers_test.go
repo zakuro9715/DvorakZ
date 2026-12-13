@@ -57,6 +57,24 @@ func TestModifiersMethods(t *testing.T) {
 	}
 }
 
+func TestNewChord(t *testing.T) {
+	t.Parallel()
+
+	a := Key{ScanCode: A}
+	if got := NewChord(a); got != (Chord{Key: a}) {
+		t.Errorf("NewChord(a) = %#v, want unmodified a", got)
+	}
+	if got := NewChord(a, ModLeftCtrl); got != (Chord{Modifiers: ModLeftCtrl, Key: a}) {
+		t.Errorf("NewChord(a, ModLeftCtrl) = %#v", got)
+	}
+	if got := NewChord(a, ModLeftCtrl, ModLeftShift); got != (Chord{Modifiers: ModLeftCtrl | ModLeftShift, Key: a}) {
+		t.Errorf("NewChord(a, variadic) = %#v", got)
+	}
+	if got := NewChord(a, ModLeftCtrl|ModLeftAlt); got != (Chord{Modifiers: ModLeftCtrl | ModLeftAlt, Key: a}) {
+		t.Errorf("NewChord(a, bitmask) = %#v", got)
+	}
+}
+
 func TestParseChordValid(t *testing.T) {
 	t.Parallel()
 
@@ -64,27 +82,27 @@ func TestParseChordValid(t *testing.T) {
 		name string
 		want Chord
 	}{
-		{name: "a", want: Chord{Key: Key{ScanCode: A}}},
-		{name: "-", want: Chord{Key: Key{ScanCode: Minus}}},
-		{name: "kp+", want: Chord{Key: Key{ScanCode: NumpadAdd}}},
-		{name: "kp-", want: Chord{Key: Key{ScanCode: NumpadSubtract}}},
-		{name: "volume-up", want: Chord{Key: Key{VirtualKeyCode: VirtualKeyVolumeUp}}},
-		{name: "ctrl", want: Chord{Key: Key{ScanCode: LeftCtrl}}},
-		{name: "rctl", want: Chord{Key: Key{ScanCode: RightCtrl, Extended: true}}},
-		{name: "C-1", want: Chord{Modifiers: ModLeftCtrl, Key: Key{ScanCode: Digit1}}},
-		{name: "c-a", want: Chord{Modifiers: ModLeftCtrl, Key: Key{ScanCode: A}}},
-		{name: "ctrl+2", want: Chord{Modifiers: ModLeftCtrl, Key: Key{ScanCode: Digit2}}},
-		{name: "C-S-a", want: Chord{Modifiers: ModLeftCtrl | ModLeftShift, Key: Key{ScanCode: A}}},
-		{name: "S-C-a", want: Chord{Modifiers: ModLeftCtrl | ModLeftShift, Key: Key{ScanCode: A}}},
-		{name: "M-2", want: Chord{Modifiers: ModLeftAlt, Key: Key{ScanCode: Digit2}}},
-		{name: "W-tab", want: Chord{Modifiers: ModLeftWin, Key: Key{ScanCode: Tab}}},
-		{name: "rctrl+rshift+a", want: Chord{Modifiers: ModRightCtrl | ModRightShift, Key: Key{ScanCode: A}}},
-		{name: "Ctrl-Alt+Delete", want: Chord{Modifiers: ModLeftCtrl | ModLeftAlt, Key: Key{ScanCode: Delete, Extended: true}}},
-		{name: "C--", want: Chord{Modifiers: ModLeftCtrl, Key: Key{ScanCode: Minus}}},
-		{name: "C-kp+", want: Chord{Modifiers: ModLeftCtrl, Key: Key{ScanCode: NumpadAdd}}},
-		{name: "C-volume-up", want: Chord{Modifiers: ModLeftCtrl, Key: Key{VirtualKeyCode: VirtualKeyVolumeUp}}},
-		{name: "C-alt", want: Chord{Modifiers: ModLeftCtrl, Key: Key{ScanCode: LeftAlt}}},
-		{name: "S-ctrl", want: Chord{Modifiers: ModLeftShift, Key: Key{ScanCode: LeftCtrl}}},
+		{name: "a", want: NewChord(Key{ScanCode: A})},
+		{name: "-", want: NewChord(Key{ScanCode: Minus})},
+		{name: "kp+", want: NewChord(Key{ScanCode: NumpadAdd})},
+		{name: "kp-", want: NewChord(Key{ScanCode: NumpadSubtract})},
+		{name: "volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp})},
+		{name: "ctrl", want: NewChord(Key{ScanCode: LeftCtrl})},
+		{name: "rctl", want: NewChord(Key{ScanCode: RightCtrl, Extended: true})},
+		{name: "C-1", want: NewChord(Key{ScanCode: Digit1}, ModLeftCtrl)},
+		{name: "c-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl)},
+		{name: "ctrl+2", want: NewChord(Key{ScanCode: Digit2}, ModLeftCtrl)},
+		{name: "C-S-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModLeftShift)},
+		{name: "S-C-a", want: NewChord(Key{ScanCode: A}, ModLeftCtrl, ModLeftShift)},
+		{name: "M-2", want: NewChord(Key{ScanCode: Digit2}, ModLeftAlt)},
+		{name: "W-tab", want: NewChord(Key{ScanCode: Tab}, ModLeftWin)},
+		{name: "rctrl+rshift+a", want: NewChord(Key{ScanCode: A}, ModRightCtrl, ModRightShift)},
+		{name: "Ctrl-Alt+Delete", want: NewChord(Key{ScanCode: Delete, Extended: true}, ModLeftCtrl, ModLeftAlt)},
+		{name: "C--", want: NewChord(Key{ScanCode: Minus}, ModLeftCtrl)},
+		{name: "C-kp+", want: NewChord(Key{ScanCode: NumpadAdd}, ModLeftCtrl)},
+		{name: "C-volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp}, ModLeftCtrl)},
+		{name: "C-alt", want: NewChord(Key{ScanCode: LeftAlt}, ModLeftCtrl)},
+		{name: "S-ctrl", want: NewChord(Key{ScanCode: LeftCtrl}, ModLeftShift)},
 	}
 
 	for _, tc := range tests {

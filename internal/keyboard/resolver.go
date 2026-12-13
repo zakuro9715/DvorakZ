@@ -85,7 +85,7 @@ func resolveChordDestination(dest keys.Chord, consumedMods keys.Modifiers) press
 }
 
 func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
-	globalScope := config.ActionScope{Global: cfg.global.actions}
+	globalScope := config.NewActionScope(nil, cfg.global.actions)
 	stages := [4]stage{
 		{definition: cfg.global.definition, actions: globalScope},
 		{remaps: cfg.global.remaps, actions: globalScope},
@@ -97,7 +97,7 @@ func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
 	if !ok {
 		return stages, 2
 	}
-	layerScope := config.ActionScope{Local: layer.actions, Global: cfg.global.actions}
+	layerScope := config.NewActionScope(layer.actions, cfg.global.actions)
 	stages[2] = stage{definition: layer.definition, actions: layerScope}
 	stages[3] = stage{remaps: layer.remaps, actions: layerScope}
 	return stages, 4

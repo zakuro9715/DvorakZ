@@ -104,7 +104,7 @@ func TestHeldPassthroughStaysPassthroughAcrossReload(t *testing.T) {
 	t.Parallel()
 
 	out := new(recordingOutput)
-	k := keyboard.NewSimulatedKeyboard(config.Config{}, out)
+	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", config.NewLayer(nil, nil, nil), nil), out)
 	a := key(keys.A)
 
 	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || err != nil {

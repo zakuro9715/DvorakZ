@@ -147,15 +147,15 @@ func (p *validator) parseStringAction(entry, path string) (config.Action, bool) 
 	if !ok {
 		return config.Action{}, false
 	}
-	return config.Action{Kind: config.KeysAction, Keys: resolved}, true
+	return config.NewKeysAction(resolved...), true
 }
 
 func lookupNoArgumentAction(name string) (config.Action, bool) {
 	switch name {
 	case "noop":
-		return config.Action{Kind: config.NoopAction}, true
+		return config.NewNoopAction(), true
 	case "passthrough", "_":
-		return config.Action{Kind: config.PassthroughAction}, true
+		return config.NewPassthroughAction(), true
 	default:
 		return config.Action{}, false
 	}
@@ -179,37 +179,37 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 			p.reportValuef(kindPath, "noop action does not accept arguments")
 			return config.Action{}, false
 		}
-		return config.Action{Kind: config.NoopAction}, true
+		return config.NewNoopAction(), true
 	case keysActionName:
 		resolved, ok := p.parseActionKeys(args, kindPath, keysActionName, "key")
 		if !ok {
 			return config.Action{}, false
 		}
-		return config.Action{Kind: config.KeysAction, Keys: resolved}, true
+		return config.NewKeysAction(resolved...), true
 	case "passthrough", "_":
 		if len(args) != 0 {
 			p.reportValuef(kindPath, "passthrough action does not accept arguments")
 			return config.Action{}, false
 		}
-		return config.Action{Kind: config.PassthroughAction}, true
+		return config.NewPassthroughAction(), true
 	case "send-keys":
 		resolved, ok := p.parseActionKeys(args, kindPath, "send-keys", "send-keys key")
 		if !ok {
 			return config.Action{}, false
 		}
-		return config.Action{Kind: config.SendKeysAction, Keys: resolved}, true
+		return config.NewSendKeysAction(resolved...), true
 	case layerSwitchActionName:
 		layer, ok := p.parseLayerTarget(args, kindPath, layerSwitchActionName, layers)
 		if !ok {
 			return config.Action{}, false
 		}
-		return config.Action{Kind: config.LayerSwitchAction, Layer: layer}, true
+		return config.NewLayerSwitchAction(layer), true
 	case layerToggleActionName:
 		layer, ok := p.parseLayerTarget(args, kindPath, layerToggleActionName, layers)
 		if !ok {
 			return config.Action{}, false
 		}
-		return config.Action{Kind: config.LayerToggleAction, Layer: layer}, true
+		return config.NewLayerToggleAction(layer), true
 	default:
 		p.reportf(kindPath, "unsupported action in %q", actionName)
 		return config.Action{}, false
@@ -309,7 +309,7 @@ func (p *validator) storeResolvedAction(actions config.Actions, multi bool, step
 		p.reportValuef(joinPath(path, name), "multi-action can contain only one passthrough step")
 		return false
 	}
-	actions[name] = config.Action{Kind: config.MultiAction, Actions: steps}
+	actions[name] = config.NewMultiAction(steps...)
 	return true
 }
 

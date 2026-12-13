@@ -15,7 +15,7 @@ import (
 )
 
 func (p *validator) resolve(raw map[string]any) config.Config {
-	loaded := config.Config{Layers: make(map[string]config.Layer)}
+	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil), nil)
 	definedLayers := layerNames(raw)
 	var source []keys.Key
 	if raw["src"] != nil || hasDefinition(raw) {
@@ -50,16 +50,12 @@ func (p *validator) parseLayer(
 	globalActions config.Actions,
 ) config.Layer {
 	actions := p.parseActions(table["actions"], path+".actions", definedLayers, globalActions)
-	scope := config.ActionScope{Local: actions, Global: globalActions}
+	scope := config.NewActionScope(actions, globalActions)
 	var definition config.Bindings
 	if path != "global" || table["def"] != nil {
 		definition = p.layerDefinition(table["def"], path+".def", scope, source)
 	}
-	return config.Layer{
-		Actions:    actions,
-		Definition: definition,
-		Remaps:     p.remaps(table["remaps"], path+".remaps", scope),
-	}
+	return config.NewLayer(actions, definition, p.remaps(table["remaps"], path+".remaps", scope))
 }
 
 func isReservedSection(name string) bool {
@@ -182,7 +178,7 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 	bindings := make(config.Bindings)
 	if value == nil {
 		for _, key := range source {
-			bindings[key] = config.Binding{Kind: config.RemapKey, Destination: keys.Chord{Key: key}}
+			bindings[key] = config.NewKeyBinding(key)
 		}
 		return bindings
 	}
@@ -272,7 +268,7 @@ func (p *validator) parseChordToken(token definitionToken, path, context string,
 			p.reportScopedf(content, path, "unsupported %s key %q", context, token.value)
 			return keys.Chord{}, false
 		}
-		return keys.Chord{Key: key}, true
+		return keys.NewChord(key), true
 	}
 	chord, err := keys.ParseChord(token.value)
 	if err != nil {
@@ -325,13 +321,13 @@ func (p *validator) binding(token definitionToken, path, context string, scope c
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
 		}
-		return config.Binding{Kind: config.ActionReference, ActionName: name}, true
+		return config.NewActionBinding(name), true
 	}
 	chord, ok := p.parseChordToken(token, path, context, allowChord, true)
 	if !ok {
 		return config.Binding{}, false
 	}
-	return config.Binding{Kind: config.RemapKey, Destination: chord}, true
+	return config.NewChordBinding(chord), true
 }
 
 func indexPath(path string, index int) string {

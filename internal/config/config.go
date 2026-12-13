@@ -10,6 +10,18 @@ type Config struct {
 	Layers       map[string]Layer
 }
 
+// NewConfig constructs a Config, initializing an empty Layers map if layers is nil.
+func NewConfig(defaultLayer string, global Layer, layers map[string]Layer) Config {
+	if layers == nil {
+		layers = make(map[string]Layer)
+	}
+	return Config{
+		DefaultLayer: defaultLayer,
+		Global:       global,
+		Layers:       layers,
+	}
+}
+
 // Bindings associates input keys with their transformations in one stage.
 type Bindings map[keys.Key]Binding
 
@@ -21,6 +33,15 @@ type Layer struct {
 	Actions    Actions
 	Definition Bindings
 	Remaps     Remaps
+}
+
+// NewLayer constructs a Layer from actions, definition bindings, and remaps.
+func NewLayer(actions Actions, definition Bindings, remaps Remaps) Layer {
+	return Layer{
+		Actions:    actions,
+		Definition: definition,
+		Remaps:     remaps,
+	}
 }
 
 // BindingKind identifies the payload of a binding.
@@ -55,6 +76,21 @@ type Binding struct {
 	ActionName  string
 }
 
+// NewKeyBinding constructs a remap binding targeting a single key.
+func NewKeyBinding(destination keys.Key) Binding {
+	return NewChordBinding(keys.NewChord(destination))
+}
+
+// NewChordBinding constructs a remap binding targeting a chord.
+func NewChordBinding(destination keys.Chord) Binding {
+	return Binding{Kind: RemapKey, Destination: destination}
+}
+
+// NewActionBinding constructs a binding referencing a named action.
+func NewActionBinding(actionName string) Binding {
+	return Binding{Kind: ActionReference, ActionName: actionName}
+}
+
 // Action describes a named keyboard operation.
 type Action struct {
 	Kind    ActionKind
@@ -63,11 +99,51 @@ type Action struct {
 	Actions []Action
 }
 
+// NewNoopAction constructs a noop action.
+func NewNoopAction() Action {
+	return Action{Kind: NoopAction}
+}
+
+// NewPassthroughAction constructs a passthrough action.
+func NewPassthroughAction() Action {
+	return Action{Kind: PassthroughAction}
+}
+
+// NewKeysAction constructs a keys hold action.
+func NewKeysAction(target ...keys.Key) Action {
+	return Action{Kind: KeysAction, Keys: target}
+}
+
+// NewSendKeysAction constructs a send-keys tap sequence action.
+func NewSendKeysAction(target ...keys.Key) Action {
+	return Action{Kind: SendKeysAction, Keys: target}
+}
+
+// NewLayerSwitchAction constructs a layer-switch action.
+func NewLayerSwitchAction(layer string) Action {
+	return Action{Kind: LayerSwitchAction, Layer: layer}
+}
+
+// NewLayerToggleAction constructs a layer-toggle action.
+func NewLayerToggleAction(layer string) Action {
+	return Action{Kind: LayerToggleAction, Layer: layer}
+}
+
+// NewMultiAction constructs a multi-step action.
+func NewMultiAction(actions ...Action) Action {
+	return Action{Kind: MultiAction, Actions: actions}
+}
+
 // Actions associates names with definitions in one configuration scope.
 type Actions map[string]Action
 
 // ActionScope contains the definitions visible from one configuration table.
 type ActionScope struct{ Local, Global Actions }
+
+// NewActionScope constructs an ActionScope from local and global actions.
+func NewActionScope(local, global Actions) ActionScope {
+	return ActionScope{Local: local, Global: global}
+}
 
 // Lookup finds a local action first, then searches the global scope.
 func (scope ActionScope) Lookup(name string) (Action, bool) {

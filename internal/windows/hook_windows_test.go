@@ -138,10 +138,10 @@ func testRunScenario(t *testing.T, scenario string) {
 	})
 
 	arrow := keys.Key{ScanCode: keys.ArrowRight, Extended: true}
-	cfg := config.Config{Global: config.Layer{Remaps: config.Remaps{
-		{Key: arrow}:                      {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.B}}},
-		{Key: keys.Key{ScanCode: keys.C}}: {Kind: config.RemapKey, Destination: keys.Chord{Key: keys.Key{ScanCode: keys.D}}},
-	}}}
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(arrow):                      config.NewKeyBinding(keys.Key{ScanCode: keys.B}),
+		keys.NewChord(keys.Key{ScanCode: keys.C}): config.NewKeyBinding(keys.Key{ScanCode: keys.D}),
+	}), nil)
 	events := stubHookEvents(t)
 	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
 		reads++

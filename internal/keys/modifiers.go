@@ -28,6 +28,15 @@ type Chord struct {
 	Key       Key
 }
 
+// NewChord constructs a Chord from a main key and optional modifiers.
+func NewChord(key Key, modifiers ...Modifiers) Chord {
+	var combined Modifiers
+	for _, mod := range modifiers {
+		combined |= mod
+	}
+	return Chord{Modifiers: combined, Key: key}
+}
+
 var (
 	// ErrInvalidChord reports an unrecognized key or malformed modifier chord.
 	ErrInvalidChord = errors.New("invalid chord")
@@ -123,7 +132,7 @@ func (m Modifiers) Keys() []Key {
 // ParseChord parses a key name with optional modifier prefixes separated by '-' or '+'.
 func ParseChord(name string) (Chord, error) {
 	if key, ok := Lookup(name); ok {
-		return Chord{Key: key}, nil
+		return NewChord(key), nil
 	}
 	var mods Modifiers
 	rest := name
@@ -145,7 +154,7 @@ func ParseChord(name string) (Chord, error) {
 			if keyMod, isMod := ModifierOf(key); isMod && mods.Contains(keyMod) {
 				return Chord{}, fmt.Errorf("%w: %q", ErrSelfModifyingChord, name)
 			}
-			return Chord{Modifiers: mods, Key: key}, nil
+			return NewChord(key, mods), nil
 		}
 	}
 }
