@@ -101,7 +101,7 @@ Because `copy` is a hold (`keys`) step that already includes `ctrl`, `computeSup
 - `ctrl:up` passes through.
 
 > [!NOTE]
-> Unlike `keys`, `send-keys` emits a tap sequence (`press` + `release` for each key) rather than holding keys across the trigger's lifetime, so consumed modifiers **are** suppressed before running `send-keys`. Any modifier explicitly listed inside `send-keys` still emits its own `down`/`up` tap while suppressed, without releasing modifiers held by other active presses.
+> Unlike `keys`, `send-keys` emits a tap sequence (`press` + `release` for each key) rather than holding keys across the trigger's lifetime, so consumed modifiers **are** suppressed before running `send-keys`. Any modifier explicitly listed inside `send-keys` still emits its own `down`/`up` tap while suppressed, without releasing modifiers held by other active presses. Likewise, in a multi-action where `send-keys` precedes a `keys` hold step (such as `[{ send-keys = "x" }, "ctrl c"]`), consumed modifiers stay suppressed for the leading tap step and are restored when the subsequent hold step begins.
 
 ### Actions Without Key Output
 

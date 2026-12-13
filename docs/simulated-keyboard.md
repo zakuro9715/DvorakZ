@@ -115,7 +115,7 @@ When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 3. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
 4. **Action or remap plan**:
    - `k.out.suppressModifiers(plan.suppressMods)` releases any OS-pressed modifiers in `plan.suppressMods` and increments `suppressed[key]`.
-   - `runSteps(p, false)` executes each `actionStep` in order (`acquireKeys` for hold steps, `sendSequence` for `send-keys` tap steps).
+   - `runSteps(p, false)` executes each `actionStep` in order (`sendSequence` for `send-keys` tap steps; `unsuppressForKeys` followed by `acquireKeys` for hold steps, restoring any suppressed modifier requested by that hold step before acquiring its keys).
 5. Only after both suppression and `runSteps` succeed does `press` commit `plan.switchLayer` (updating `k.activeLayer`) and `plan.toggleLayer` (appending to `k.toggledLayers` and setting `p.toggled = true`), store `k.pressed[key] = p`, and return `Consume, nil`.
 
 ### Repeat (`Press` While Already Held)
@@ -187,7 +187,7 @@ If no `ActionReference` or modifier-chord destination short-circuits across the 
 `computeSuppressMods(consumedMods, steps)` determines which consumed modifiers must be temporarily released on press:
 
 - If `consumedMods == 0` or `len(steps) == 0` (for example `noop`, `layer-switch`, `layer-toggle`), `suppressMods` is `0`.
-- Otherwise, any modifier keys held by non-tap steps (`!step.tap`) are subtracted (`consumedMods &^ heldMods`), so bindings like `C-c = "@copy"` (`keys = "ctrl c"`) keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression.
+- Otherwise, only modifier keys held by leading non-tap steps (`!step.tap`, stopping at the first `step.tap`) are subtracted (`consumedMods &^ heldMods`), so bindings like `C-c = "@copy"` (`keys = "ctrl c"`) keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression, and in a multi-action where a `send-keys` tap precedes a `keys` hold step, consumed modifiers stay suppressed for the tap and are restored by `unsuppressForKeys` right before the hold step acquires them.
 
 ### Action Compilation Rules
 

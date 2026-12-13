@@ -206,6 +206,9 @@ func (k *SimulatedKeyboard) runSteps(p *keyPress, repeat bool) error {
 			}
 			continue
 		}
+		if err := k.unsuppressForKeys(p, step.keys); err != nil {
+			return err
+		}
 		held, err := k.out.acquireKeys(step.keys)
 		p.held = append(p.held, held...)
 		if err != nil {
@@ -213,4 +216,23 @@ func (k *SimulatedKeyboard) runSteps(p *keyPress, repeat bool) error {
 		}
 	}
 	return nil
+}
+
+func (k *SimulatedKeyboard) unsuppressForKeys(p *keyPress, target []keys.Key) error {
+	if len(p.suppressed) == 0 {
+		return nil
+	}
+	var restore, keep []keys.Key
+	for _, key := range p.suppressed {
+		if slices.Contains(target, key) {
+			restore = append(restore, key)
+		} else {
+			keep = append(keep, key)
+		}
+	}
+	if len(restore) == 0 {
+		return nil
+	}
+	p.suppressed = keep
+	return k.out.unsuppressModifiers(restore)
 }

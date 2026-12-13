@@ -7,6 +7,7 @@ to-layer1 = { layer-switch = "layer1" }
 hold-layer2 = { layer-toggle = "layer2" }
 copy = { keys = "ctrl c" }
 tap-ctrl-c = { send-keys = "ctrl c" }
+tap-then-hold = [{ send-keys = "x" }, "ctrl c"]
 pass = "passthrough"
 
 [global.remaps]
@@ -16,6 +17,7 @@ C-a = "@copy"
 C-d = "d"
 M-e = "@pass"
 C-f = "@tap-ctrl-c"
+C-g = "@tap-then-hold"
 
 [src]
 def = "5"
@@ -38,6 +40,7 @@ def = "z"
 # C-d
 # M-e
 # C-f
+# C-g
 
 # Output:
 # x
@@ -48,3 +51,4 @@ def = "z"
 # ctrl:down ctrl:up d ctrl:down ctrl:up
 # alt:down alt:up e alt:down alt:up
 # ctrl:down ctrl:up ctrl:down ctrl:up c:down c:up ctrl:down ctrl:up
+# ctrl:down ctrl:up x:down x:up ctrl:down c:down c:up ctrl:up

@@ -668,3 +668,123 @@ C-a = "@seq"
 		}
 	})
 }
+
+func TestMultiActionRestoresSuppressedModifierAtHoldStep(t *testing.T) {
+	t.Parallel()
+
+	ctrl := key(keys.LeftCtrl)
+	a, c, x := key(keys.A), key(keys.C), key(keys.X)
+	cfg := parseConfig(t, `
+[global.actions]
+macro = [{ send-keys = "x" }, "ctrl c"]
+[global.remaps]
+C-a = "@macro"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
+	}
+	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(ctrl up) = (%t, %v)", got, err)
+	}
+
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release}, // suppress ctrl before x tap
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press}, // restore ctrl right before holding ctrl+c
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionKeepsUnrequestedSuppressedModifierUntilRelease(t *testing.T) {
+	t.Parallel()
+
+	ctrl, shift := key(keys.LeftCtrl), key(keys.LeftShift)
+	a, c, x := key(keys.A), key(keys.C), key(keys.X)
+	cfg := parseConfig(t, `
+[global.actions]
+macro = [{ send-keys = "x" }, "ctrl c"]
+[global.remaps]
+C-S-a = "@macro"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(shift)} {
+		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	for _, ev := range []keyboard.Event{releaseEvent(shift), releaseEvent(ctrl)} {
+		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: shift, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press}, // only ctrl restored before ctrl+c
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+		{Key: shift, Kind: keyboard.Press}, // shift restored on a:up
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestMultiActionRestoreFailureRollsBackRemainingSuppressed(t *testing.T) {
+	t.Parallel()
+
+	ctrl, shift := key(keys.LeftCtrl), key(keys.LeftShift)
+	a := key(keys.A)
+	restoreErr := errors.New("restore failed")
+	cfg := parseConfig(t, `
+[global.actions]
+macro = [{ send-keys = "x" }, "ctrl c"]
+[global.remaps]
+C-S-a = "@macro"
+`)
+	// 1=ctrl:up, 2=shift:up, 3=x:down, 4=x:up, 5=ctrl:down (fails in unsuppressForKeys)
+	out := &recordingOutput{failures: map[int]error{5: restoreErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(shift)} {
+		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, restoreErr) {
+		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, restoreErr)
+	}
+	// Rollback restored shift:down and never acquired c:down.
+	if got := out.events[len(out.events)-1]; got != (keyboard.Event{Key: shift, Kind: keyboard.Press}) {
+		t.Errorf("last rollback event = %v, want shift:down", got)
+	}
+	if got, err := k.Handle(releaseEvent(a)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(a up) = (%t, %v), want PassThrough", got, err)
+	}
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatal(err)
+	}
+}

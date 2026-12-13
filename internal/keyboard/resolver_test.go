@@ -221,6 +221,45 @@ func TestResolvePlanChordDestination(t *testing.T) {
 	}
 }
 
+func TestResolvePlanMultiActionSuppression(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	x := keys.Key{ScanCode: keys.X}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+
+	cfg := compileConfig(config.NewConfig(
+		"",
+		config.NewLayer(
+			config.Actions{
+				"tap-then-hold": config.NewMultiAction(
+					config.NewSendKeysAction(x),
+					config.NewKeysAction(ctrl, c),
+				),
+				"hold-then-tap": config.NewMultiAction(
+					config.NewKeysAction(ctrl, c),
+					config.NewSendKeysAction(x),
+				),
+			},
+			nil,
+			config.Remaps{
+				keys.NewChord(a, keys.ModLeftCtrl): config.NewActionBinding("tap-then-hold"),
+				keys.NewChord(b, keys.ModLeftCtrl): config.NewActionBinding("hold-then-tap"),
+			},
+		),
+		nil,
+	))
+
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+		t.Errorf("C-a plan = %#v, want suppressMods=ModLeftCtrl before leading tap", plan)
+	}
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 {
+		t.Errorf("C-b plan = %#v, want suppressMods=0 when hold starts first", plan)
+	}
+}
+
 func homeKey() keys.Key {
 	return keys.Key{ScanCode: keys.Home, Extended: true}
 }

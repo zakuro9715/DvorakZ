@@ -145,7 +145,7 @@ func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modif
 	var heldMods keys.Modifiers
 	for _, step := range steps {
 		if step.tap {
-			continue
+			break
 		}
 		for _, key := range step.keys {
 			if mod, ok := keys.ModifierOf(key); ok {
