@@ -98,12 +98,15 @@ remaps = { a = "b" }
 
 func runFailingTest(t *testing.T, child string) string {
 	t.Helper()
+	executable, err := os.Executable()
+	require.NoError(t, err)
+
 	args := []string{"-test.run=^" + t.Name() + "$", "-test.v"}
 	// Let go test collect the child process's counters with its own.
 	if dir := flag.Lookup("test.gocoverdir"); dir != nil && dir.Value.String() != "" {
 		args = append(args, "-test.gocoverdir="+dir.Value.String())
 	}
-	command := exec.CommandContext(t.Context(), os.Args[0], args...)
+	command := exec.CommandContext(t.Context(), executable, args...)
 	command.Env = append(os.Environ(), child+"=1")
 	output, err := command.CombinedOutput()
 	var exitErr *exec.ExitError
