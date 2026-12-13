@@ -3,7 +3,6 @@ package parser
 
 import (
 	"maps"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -43,7 +42,6 @@ const (
 	delayActionName          = "delay"
 	layerSwitchActionName    = "layer-switch"
 	layerToggleActionName    = "layer-toggle"
-	maxDelayMilliseconds     = math.MaxInt64 / int64(time.Millisecond)
 )
 
 const (
@@ -95,14 +93,8 @@ func (p *validator) parseRawAction(entry any, actionPath, name string, layers ma
 			return rawAction{invalid: true}
 		}
 		return rawAction{steps: []rawActionStep{{action: act}}}
-	case int64:
-		act, ok := p.parseDelayValue(entry, actionPath)
-		if !ok {
-			return rawAction{invalid: true}
-		}
-		return rawAction{steps: []rawActionStep{{action: act}}}
 	default:
-		p.reportValuef(actionPath, "action %q must be a TOML table, array, string, or integer", name)
+		p.reportValuef(actionPath, "action %q must be a TOML table, array, or string", name)
 		return rawAction{invalid: true}
 	}
 }
@@ -141,15 +133,8 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 				continue
 			}
 			steps = append(steps, rawActionStep{action: act})
-		case int64:
-			act, ok := p.parseDelayValue(elem, elemPath)
-			if !ok {
-				invalid = true
-				continue
-			}
-			steps = append(steps, rawActionStep{action: act})
 		default:
-			p.reportf(elemPath, "action %q element at position %d must be a TOML table, string, or integer", name, index)
+			p.reportf(elemPath, "action %q element at position %d must be a TOML table or string", name, index)
 			invalid = true
 		}
 	}
@@ -160,11 +145,29 @@ func (p *validator) parseStringAction(entry, path string) (config.Action, bool) 
 	if action, ok := lookupNoArgumentAction(entry); ok {
 		return action, true
 	}
+	if isDelayShorthand(entry) {
+		return p.parseDelayString(entry, path)
+	}
 	resolved, ok := p.parseActionKeys([]actionArg{{value: entry, path: path}}, path, keysActionName, "key")
 	if !ok {
 		return config.Action{}, false
 	}
 	return config.NewKeysAction(resolved...), true
+}
+
+func isDelayShorthand(s string) bool {
+	if len(s) < 2 || strings.ContainsAny(s, " \t\r\n") {
+		return false
+	}
+	last := s[len(s)-1]
+	if last != 's' && last != 'm' && last != 'h' {
+		return false
+	}
+	first := s[0]
+	if first == '+' || first == '-' {
+		return len(s) >= 3 && s[1] >= '0' && s[1] <= '9'
+	}
+	return first >= '0' && first <= '9'
 }
 
 func lookupNoArgumentAction(name string) (config.Action, bool) {
@@ -421,26 +424,27 @@ func (p *validator) parseDelayTarget(args []actionArg, path string) (config.Acti
 		return config.Action{}, false
 	}
 	arg := args[0]
-	ms, ok := arg.value.(int64)
+	raw, ok := arg.value.(string)
 	if !ok {
 		if arg.path == path {
-			p.reportValuef(path, "delay argument must be an integer")
+			p.reportValuef(path, "delay argument must be a string")
 		} else {
-			p.reportf(arg.path, "delay argument must be an integer")
+			p.reportf(arg.path, "delay argument must be a string")
 		}
 		return config.Action{}, false
 	}
-	return p.parseDelayValue(ms, arg.path)
+	return p.parseDelayString(raw, arg.path)
 }
 
-func (p *validator) parseDelayValue(ms int64, path string) (config.Action, bool) {
-	if ms <= 0 {
-		p.reportValuef(path, "delay must be greater than 0")
+func (p *validator) parseDelayString(raw, path string) (config.Action, bool) {
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		p.reportContentf(path, "invalid delay duration %q", raw)
 		return config.Action{}, false
 	}
-	if ms > maxDelayMilliseconds {
-		p.reportValuef(path, "delay exceeds maximum duration")
+	if d <= 0 {
+		p.reportContentf(path, "delay must be greater than 0")
 		return config.Action{}, false
 	}
-	return config.NewDelayAction(time.Duration(ms) * time.Millisecond), true
+	return config.NewDelayAction(d), true
 }

@@ -5,7 +5,10 @@ default = "main"
 x = "@delayed-hello"
 
 [main.actions]
-delayed-hello = [{ send-keys = "h e l l o" }, { delay = [100] }, { send-keys = "d e l a y" }]
+delayed-hello = [{ send-keys = "h e l l o" }, "@delay-100ms" , { send-keys = "d e l a y" }]
+delay-100ms = "100ms"
+delay-1sec = { delay = "1s" }
+delay-half-sec = { delay = ["0.5s"] }
 
 # Input:
 # x 99ms - 2ms ;

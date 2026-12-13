@@ -739,9 +739,9 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 		want string
 	}{
 		{
-			name: "action is not a table, array, string, or integer",
-			body: `bad = true`,
-			want: `action "bad" must be a TOML table, array, string, or integer`,
+			name: "action is not a table, array, or string",
+			body: `bad = 1`,
+			want: `action "bad" must be a TOML table, array, or string`,
 		},
 		{
 			name: "unsupported key string",
@@ -1348,11 +1348,11 @@ func TestParseRejectsInvalidMultiAction(t *testing.T) {
 		},
 		{
 			name: "invalid element types",
-			data: "[global.actions]\ncombo = [1.5, true, []]\n",
+			data: "[global.actions]\ncombo = [1, true, []]\n",
 			want: []string{
-				`action "combo" element at position 0 must be a TOML table, string, or integer`,
-				`action "combo" element at position 1 must be a TOML table, string, or integer`,
-				`action "combo" element at position 2 must be a TOML table, string, or integer`,
+				`action "combo" element at position 0 must be a TOML table or string`,
+				`action "combo" element at position 1 must be a TOML table or string`,
+				`action "combo" element at position 2 must be a TOML table or string`,
 			},
 		},
 		{
@@ -2024,24 +2024,32 @@ C-rctl = "b"
 func TestParseDelayActions(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global.actions]
-explicit = { delay = [100] }
-single = { delay = 250 }
-shorthand = 15
-combo = [{ send-keys = "a" }, 10, "@shorthand", { send-keys = "b" }]
+explicit = { delay = ["100ms"] }
+single = { delay = "250ms" }
+shorthand = "15ms"
+seconds = "1.5s"
+zero-key = "0"
+combo = [{ send-keys = "a" }, "10ms", "@shorthand", { send-keys = "b" }]
 `))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	wantDelay := func(name string, ms time.Duration) {
+	wantDelay := func(name string, d time.Duration) {
 		t.Helper()
 		got, ok := loaded.Global.Actions[name]
-		if !ok || !reflect.DeepEqual(got, config.NewDelayAction(ms)) {
-			t.Errorf("action %q = %#v (ok=%t), want %#v", name, got, ok, config.NewDelayAction(ms))
+		if !ok || !reflect.DeepEqual(got, config.NewDelayAction(d)) {
+			t.Errorf("action %q = %#v (ok=%t), want %#v", name, got, ok, config.NewDelayAction(d))
 		}
 	}
 	wantDelay("explicit", 100*time.Millisecond)
 	wantDelay("single", 250*time.Millisecond)
 	wantDelay("shorthand", 15*time.Millisecond)
+	wantDelay("seconds", 1500*time.Millisecond)
+
+	zeroKey := keys.Key{ScanCode: keys.Digit0}
+	if got := loaded.Global.Actions["zero-key"]; !reflect.DeepEqual(got, config.NewKeysAction(zeroKey)) {
+		t.Errorf("action %q = %#v, want KeysAction(0)", "zero-key", got)
+	}
 
 	a := keys.Key{ScanCode: keys.A}
 	b := keys.Key{ScanCode: keys.B}
@@ -2069,43 +2077,53 @@ func TestParseRejectsInvalidDelayActions(t *testing.T) {
 		},
 		{
 			name: "multiple durations",
-			body: `bad = { delay = [10, 20] }`,
+			body: `bad = { delay = ["10ms", "20ms"] }`,
 			want: "delay must contain exactly one duration",
 		},
 		{
-			name: "string argument",
-			body: `bad = { delay = "100" }`,
-			want: "delay argument must be an integer",
+			name: "numeric argument",
+			body: `bad = { delay = 100 }`,
+			want: "delay argument must be a string",
 		},
 		{
-			name: "float element argument",
-			body: `bad = { delay = [1.5] }`,
-			want: "delay argument must be an integer",
+			name: "numeric element argument",
+			body: `bad = { delay = [100] }`,
+			want: "delay argument must be a string",
+		},
+		{
+			name: "missing unit",
+			body: `bad = { delay = "100" }`,
+			want: `invalid delay duration "100"`,
+		},
+		{
+			name: "invalid unit",
+			body: `bad = { delay = ["10msx"] }`,
+			want: `invalid delay duration "10msx"`,
 		},
 		{
 			name: "zero delay",
-			body: `bad = { delay = 0 }`,
+			body: `bad = { delay = "0ms" }`,
 			want: "delay must be greater than 0",
 		},
 		{
 			name: "negative delay",
-			body: `bad = { delay = [-10] }`,
+			body: `bad = { delay = ["-10ms"] }`,
 			want: "delay must be greater than 0",
 		},
 		{
 			name: "shorthand zero",
-			body: `bad = 0`,
+			body: `bad = "0ms"`,
 			want: "delay must be greater than 0",
 		},
 		{
 			name: "multi shorthand negative",
-			body: `bad = [{ send-keys = "a" }, -5]`,
+			body: `bad = [{ send-keys = "a" }, "-5ms"]`,
 			want: "delay must be greater than 0",
 		},
 		{
 			name: "overflow duration",
-			body: `bad = 9223372036855`,
-			want: "delay exceeds maximum duration",
+			body: `bad = "99999999999999h"`,
+			want: `invalid delay duration "99999999999999h"`,
 		},
 	}
 	for _, test := range tests {

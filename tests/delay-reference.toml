@@ -1,6 +1,6 @@
 [global.actions]
-wait = 50
-double-wait = ["@wait", 25]
+wait = "50ms"
+double-wait = ["@wait", "25ms"]
 seq = [{ send-keys = "a" }, "@wait", { send-keys = "b" }, "@double-wait", { send-keys = "c" }]
 
 [global.remaps]

@@ -1,7 +1,6 @@
 package env
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,8 +9,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
-
-const maxDelayMillis = math.MaxInt64 / int64(time.Millisecond)
 
 type inputStep struct {
 	events []keyboard.Event
@@ -59,20 +56,29 @@ func parseInputSteps(t testingT, text string) []inputStep {
 }
 
 func parseDurationToken(token string) (time.Duration, bool, bool) {
-	raw, hasSuffix := strings.CutSuffix(token, "ms")
-	if !hasSuffix || raw == "" {
+	if !isDurationToken(token) {
 		return 0, false, false
 	}
-	for i := range len(raw) {
-		if raw[i] < '0' || raw[i] > '9' {
-			return 0, false, false
-		}
-	}
-	ms, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || ms <= 0 || ms > maxDelayMillis {
+	d, err := time.ParseDuration(token)
+	if err != nil || d <= 0 {
 		return 0, true, false
 	}
-	return time.Duration(ms) * time.Millisecond, true, true
+	return d, true, true
+}
+
+func isDurationToken(token string) bool {
+	if len(token) < 2 {
+		return false
+	}
+	last := token[len(token)-1]
+	if last != 's' && last != 'm' && last != 'h' {
+		return false
+	}
+	first := token[0]
+	if first == '+' || first == '-' {
+		return len(token) >= 3 && token[1] >= '0' && token[1] <= '9'
+	}
+	return first >= '0' && first <= '9'
 }
 
 func parseEventToken(t testingT, token string) []keyboard.Event {

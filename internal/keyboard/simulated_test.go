@@ -440,9 +440,9 @@ func TestDelayChainedTapHoldAndRepeat(t *testing.T) {
 
 	cfg := parseConfig(t, `
 [global.actions]
-seq = [{ send-keys = "a" }, 50, { send-keys = "b" }, 50, { send-keys = "c" }]
-cooldown = [{ send-keys = "d" }, 40]
-only-delay = 30
+seq = [{ send-keys = "a" }, "50ms", { send-keys = "b" }, "50ms", { send-keys = "c" }]
+cooldown = [{ send-keys = "d" }, "40ms"]
+only-delay = "30ms"
 
 [global.remaps]
 x = "@seq"
@@ -531,9 +531,9 @@ func TestDelayKeysHoldAndLayersWithTapAndReload(t *testing.T) {
 default = "base"
 
 [global.actions]
-delayed-hold = [50, "b"]
-delayed-switch = [50, { layer-switch = "alt" }]
-delayed-toggle = [50, { layer-toggle = "alt" }]
+delayed-hold = ["50ms", "b"]
+delayed-switch = ["50ms", { layer-switch = "alt" }]
+delayed-toggle = ["50ms", { layer-toggle = "alt" }]
 
 [base.remaps]
 x = "@delayed-hold"
@@ -633,7 +633,7 @@ func TestDelayModifiersRolloverRapidDoubleTapAndReleaseAll(t *testing.T) {
 
 	cfg := parseConfig(t, `
 [global.actions]
-macro = [{ send-keys = "x" }, 100, { send-keys = "y" }]
+macro = [{ send-keys = "x" }, "100ms", { send-keys = "y" }]
 
 [global.remaps]
 C-a = "@macro"
@@ -718,8 +718,8 @@ func TestDelayAsyncErrorHandling(t *testing.T) {
 default = "base"
 
 [global.actions]
-seq = [{ send-keys = "a" }, 50, { send-keys = "b" }, { layer-switch = "alt" }]
-hold = [50, "a"]
+seq = [{ send-keys = "a" }, "50ms", { send-keys = "b" }, { layer-switch = "alt" }]
+hold = ["50ms", "a"]
 
 [base.remaps]
 x = "@seq"
@@ -784,7 +784,7 @@ func TestDelayRealTimerConcurrency(t *testing.T) {
 
 	cfg := parseConfig(t, `
 [global.actions]
-seq = [{ send-keys = "a" }, 5, { send-keys = "b" }]
+seq = [{ send-keys = "a" }, "5ms", { send-keys = "b" }]
 
 [global.remaps]
 x = "@seq"

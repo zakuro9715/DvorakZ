@@ -2,9 +2,9 @@
 default = "base"
 
 [global.actions]
-delayed-hold = [50, "b"]
-delayed-switch = [50, { layer-switch = "alt" }]
-delayed-toggle = [50, { layer-toggle = "alt" }]
+delayed-hold = ["50ms", "b"]
+delayed-switch = ["50ms", { layer-switch = "alt" }]
+delayed-toggle = ["50ms", { layer-toggle = "alt" }]
 
 [base.remaps]
 1 = "@delayed-hold"

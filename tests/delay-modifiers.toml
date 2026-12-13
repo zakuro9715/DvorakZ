@@ -1,6 +1,6 @@
 [global.actions]
-macro = [{ send-keys = "x" }, 100, { send-keys = "y" }]
-keep-ctrl = [100, "ctrl c"]
+macro = [{ send-keys = "x" }, "100ms", { send-keys = "y" }]
+keep-ctrl = ["100ms", "ctrl c"]
 
 [global.remaps]
 C-a = "@macro"

@@ -232,18 +232,18 @@ func TestEnvironmentSimulatesDelayDSLAndAdvance(t *testing.T) {
 	environment := New(t).
 		Config(`
 [global.actions]
-seq = [{ send-keys = "a" }, 50, { send-keys = "b" }, 50, { send-keys = "c" }]
+seq = [{ send-keys = "a" }, "50ms", { send-keys = "b" }, "1s", { send-keys = "c" }]
 
 [global.remaps]
 x = "@seq"
 `)
 	environment.Simulate("x 49ms d").Expect("a d")
 	environment.Advance(1 * time.Millisecond).Expect("a d b")
-	environment.Simulate("50ms").Expect("a d b c")
+	environment.Simulate("1s").Expect("a d b c")
 }
 
 func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {
-	for _, input := range []string{"0ms", "9223372036855ms"} {
+	for _, input := range []string{"0ms", "-5ms", "99999999999999h", "10mms"} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {

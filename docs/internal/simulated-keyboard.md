@@ -219,7 +219,7 @@ If no `ActionReference` or modifier-chord destination short-circuits across the 
 `computeSuppressMods(consumedMods, steps)` determines which consumed modifiers must be temporarily released on press:
 
 - If `consumedMods == 0` or `!hasKeyOutput(steps)` (for example `noop`, `layer-switch`, `layer-toggle`, or `delay`-only actions), `suppressMods` is `0`.
-- Otherwise, `delay` steps (`step.delay > 0`) are skipped while inspecting leading non-tap steps (`!step.tap`, stopping at the first `step.tap`), and modifier keys held by those leading hold steps are subtracted (`consumedMods &^ heldMods`). Bindings like `C-c = "@copy"` (`keys = "ctrl c"`) or `C-c = [100, "ctrl c"]` keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression, and in a multi-action where a `send-keys` tap precedes a `keys` hold step, consumed modifiers stay suppressed for the tap and are restored by `unsuppressForKeys` right before the hold step acquires them.
+- Otherwise, `delay` steps (`step.delay > 0`) are skipped while inspecting leading non-tap steps (`!step.tap`, stopping at the first `step.tap`), and modifier keys held by those leading hold steps are subtracted (`consumedMods &^ heldMods`). Bindings like `C-c = "@copy"` (`keys = "ctrl c"`) or `C-c = ["100ms", "ctrl c"]` keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression, and in a multi-action where a `send-keys` tap precedes a `keys` hold step, consumed modifiers stay suppressed for the tap and are restored by `unsuppressForKeys` right before the hold step acquires them.
 
 ### Action Compilation Rules
 

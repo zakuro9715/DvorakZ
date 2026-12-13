@@ -1,6 +1,6 @@
 [global.actions]
-cooldown = [{ send-keys = "a" }, 50, { send-keys = "b" }]
-toggle-like = [50, { send-keys = "c" }]
+cooldown = [{ send-keys = "a" }, "50ms", { send-keys = "b" }]
+toggle-like = ["50ms", { send-keys = "c" }]
 
 [global.remaps]
 1 = "@cooldown"

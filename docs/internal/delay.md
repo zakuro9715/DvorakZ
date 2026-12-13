@@ -29,17 +29,17 @@ Instead, `SimulatedKeyboard` remains a single mutex-guarded state machine and ha
 
 `delay` is parsed in three syntactic forms (both standalone in `[<layer>.actions]` and as elements inside multi-action arrays):
 
-- Explicit array: `{ delay = [100] }`
-- Single-argument shorthand: `{ delay = 100 }`
-- Integer shorthand: `100` (handled by `case int64:` in `parseRawAction` and `parseMultiAction`)
+- Explicit array: `{ delay = ["100ms"] }`
+- Single-argument shorthand: `{ delay = "100ms" }`
+- Duration string shorthand: `"100ms"` (matched by `isDelayShorthand` inside `parseStringAction`: non-whitespace strings of length >= 2 starting with a digit or sign+digit and ending in `s`, `m`, or `h`, so key names such as `"0"` remain `keys` shorthands)
 
-Validation rules enforced by `parseDelayTarget` and `parseDelayValue`:
+Validation rules enforced by `parseDelayTarget` and `parseDelayString`:
 
 1. **Argument count**: `{ delay = ... }` must contain exactly one duration (`len(args) == 1`).
-2. **Type**: The duration must decode as a TOML integer (`int64`); strings, floats, and booleans are rejected.
-3. **Range**: `ms` must be strictly positive (`ms > 0`) and must not overflow `time.Duration` (`ms <= maxDelayMilliseconds`, where `maxDelayMilliseconds = math.MaxInt64 / int64(time.Millisecond)`).
+2. **Type**: The duration must decode as a TOML string (`string`); integers, floats, and booleans are rejected.
+3. **Format & Range**: Parsed via `time.ParseDuration`; malformed or overflowing durations are rejected, and `d` must be strictly positive (`d > 0`).
 
-Valid values are stored as `time.Duration(ms) * time.Millisecond`. `@action` references in multi-actions expand `DelayAction` steps inline and count each expanded step toward the existing reference limits (`maxReferencedActionSteps = 4096`, `maxConfigReferenceCost = 65536`).
+`@action` references in multi-actions expand `DelayAction` steps inline and count each expanded step toward the existing reference limits (`maxReferencedActionSteps = 4096`, `maxConfigReferenceCost = 65536`).
 
 ---
 
@@ -57,9 +57,9 @@ Valid values are stored as `time.Duration(ms) * time.Millisecond`. `@action` ref
 
 Because a `delay` step adds an entry to `plan.steps` without emitting keys, `hasKeyOutput(steps)` distinguishes key-producing steps (`len(step.keys) > 0`) from pure delay steps:
 
-- **`computeSuppressMods(consumed, steps)`**: Returns `0` when `consumed == 0 || !hasKeyOutput(steps)` (so bindings like `C-1 = [100, { layer-switch = "nav" }]` do not suppress `ctrl`). When scanning leading hold steps, `delay` steps (`step.delay > 0`) are skipped (`continue`) before stopping at the first `step.tap`, so `C-c = [100, "ctrl c"]` keeps `ctrl` pressed without toggling while `C-a = [{ send-keys = "x" }, 100, "ctrl c"]` suppresses `ctrl` for `"x"` and restores it before `"ctrl c"`.
+- **`computeSuppressMods(consumed, steps)`**: Returns `0` when `consumed == 0 || !hasKeyOutput(steps)` (so bindings like `C-1 = ["100ms", { layer-switch = "nav" }]` do not suppress `ctrl`). When scanning leading hold steps, `delay` steps (`step.delay > 0`) are skipped (`continue`) before stopping at the first `step.tap`, so `C-c = ["100ms", "ctrl c"]` keeps `ctrl` pressed without toggling while `C-a = [{ send-keys = "x" }, "100ms", "ctrl c"]` suppresses `ctrl` for `"x"` and restores it before `"ctrl c"`.
 - **`shouldReleaseSuppressed(key, plan)`**: Uses `hasKeyOutput(plan.steps)` so rollover auto-release triggers only for non-modifier passthrough keys or plans that actually emit keys.
-- **`activeModifiers()`**: Treats active `keyPress` entries with `!hasKeyOutput(p.steps)` as non-output consumed modifiers, preserving logical chord matching for bindings like `ctrl = [50, { layer-toggle = "nav" }]`.
+- **`activeModifiers()`**: Treats active `keyPress` entries with `!hasKeyOutput(p.steps)` as non-output consumed modifiers, preserving logical chord matching for bindings like `ctrl = ["50ms", { layer-toggle = "nav" }]`.
 
 ---
 
@@ -150,7 +150,7 @@ In [hook_windows.go](../../internal/windows/hook_windows.go), `Run` passes `keyb
 Tests avoid wall-clock sleeps and flakiness via an injected synchronous clock in `testing/env`:
 
 - **[clock.go](../../testing/env/clock.go)**: `fakeClock` records entries with `(at, seq)` and executes due callbacks in exact timestamp and registration order inside `Advance(d)`, including chained timers scheduled during `Advance`.
-- **[dsl.go](../../testing/env/dsl.go)**: `parseInputSteps` and `parseDurationToken` recognize `<N>ms` tokens (positive integers followed by `ms`, rejecting `0ms` and overflows) in input sequences while keeping output expectations pure key events.
+- **[dsl.go](../../testing/env/dsl.go)**: `parseInputSteps` and `parseDurationToken` recognize duration tokens parsed via `time.ParseDuration` (such as `100ms` or `1s`, rejecting non-positive or invalid values) in input sequences while keeping output expectations pure key events.
 - **[env.go](../../testing/env/env.go)**: `Environment` wires `clock.AfterFunc` via `keyboard.WithAfterFunc`, fails the test via `keyboard.WithErrorHandler` on async send errors, and exposes `Environment.Advance(d time.Duration)`.
 
 ---

@@ -1,7 +1,7 @@
 [global.actions]
-explicit = [{ send-keys = "a" }, { delay = [100] }, { send-keys = "b" }]
-single = [{ send-keys = "d" }, { delay = 50 }, { send-keys = "e" }]
-chained = [{ send-keys = "f" }, 10, { send-keys = "g" }, 20, { send-keys = "h" }]
+explicit = [{ send-keys = "a" }, { delay = ["100ms"] }, { send-keys = "b" }]
+single = [{ send-keys = "d" }, { delay = "50ms" }, { send-keys = "e" }]
+chained = [{ send-keys = "f" }, "0.01s", { send-keys = "g" }, "1s", { send-keys = "h" }]
 
 [global.remaps]
 1 = "@explicit"
@@ -11,7 +11,7 @@ chained = [{ send-keys = "f" }, 10, { send-keys = "g" }, 20, { send-keys = "h" }
 # Input:
 # 1 99ms c 1ms
 # 2 50ms
-# 3 10ms 20ms
+# 3 10ms 1s
 
 # Output:
 # a c b
