@@ -1,0 +1,14 @@
+# Out-of-order releases, consecutive chords, and overlapping chord holds preserve consistent modifier state.
+[global.remaps]
+C-a = "home"
+C-b = "end"
+
+# Input:
+# ctrl:down a:down ctrl:up a:up
+# ctrl:down a b ctrl:up
+# ctrl:down a:down b:down a:up b:up ctrl:up
+
+# Output:
+# ctrl:down ctrl:up home:down home:up
+# ctrl:down ctrl:up home ctrl:down ctrl:up end ctrl:down ctrl:up
+# ctrl:down ctrl:up home:down end:down home:up end:up ctrl:down ctrl:up

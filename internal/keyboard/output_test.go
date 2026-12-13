@@ -363,3 +363,117 @@ hold-second = ["x", { layer-toggle = "second" }]
 		}
 	})
 }
+
+func TestSuppressFailureRollsBackFirstModifier(t *testing.T) {
+	t.Parallel()
+
+	ctrl, shift := key(keys.LeftCtrl), key(keys.LeftShift)
+	a := key(keys.A)
+	sendErr := errors.New("send failed")
+	cfg := parseConfig(t, `
+[global.remaps]
+C-S-a = "home"
+`)
+	// 1=ctrl:up (ok), 2=shift:up (fails), rollback restores ctrl:down
+	out := &recordingOutput{failures: map[int]error{2: sendErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(shift)} {
+		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
+	}
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: shift, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestStepFailureAfterSuppressRestoresModifiers(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a := key(keys.LeftCtrl), key(keys.A)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+	sendErr := errors.New("send failed")
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "home"
+`)
+	// 1=ctrl:up (ok), 2=home:down (fails), rollback restores ctrl:down
+	out := &recordingOutput{failures: map[int]error{2: sendErr}}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if _, err := k.Handle(pressEvent(ctrl)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
+	}
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: home, Kind: keyboard.Press},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+	// ReleaseAll cleans up the restored ctrl.
+	out.failures = nil
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.events[len(out.events)-1]; got != releaseEvent(ctrl) {
+		t.Errorf("last ReleaseAll event = %v, want ctrl:up", got)
+	}
+}
+
+func TestSuppressedPhysicalModifierStaysConsumed(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a, caps := key(keys.LeftCtrl), key(keys.A), key(keys.CapsLock)
+	home := keys.Key{ScanCode: keys.Home, Extended: true}
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "home"
+caps = "ctrl"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	// Press caps (-> ctrl:down), then a (-> ctrl:up home:down), then physical ctrl:down and repeat.
+	steps := []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(caps), keyboard.Consume},
+		{pressEvent(a), keyboard.Consume},
+		{pressEvent(ctrl), keyboard.Consume},
+		{pressEvent(ctrl), keyboard.Consume},
+		{releaseEvent(a), keyboard.Consume},
+		{releaseEvent(caps), keyboard.Consume},
+		{releaseEvent(ctrl), keyboard.PassThrough},
+	}
+	for _, step := range steps {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: home, Kind: keyboard.Press},
+		{Key: home, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

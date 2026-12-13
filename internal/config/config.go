@@ -10,15 +10,18 @@ type Config struct {
 	Layers       map[string]Layer
 }
 
+// Bindings associates input keys with their transformations in one stage.
+type Bindings map[keys.Key]Binding
+
+// Remaps associates input chords with their transformations in a remaps stage.
+type Remaps map[keys.Chord]Binding
+
 // Layer contains a definition, remaps, and named actions.
 type Layer struct {
 	Actions    Actions
 	Definition Bindings
-	Remaps     Bindings
+	Remaps     Remaps
 }
-
-// Bindings associates input keys with their transformations in one stage.
-type Bindings map[keys.Key]Binding
 
 // BindingKind identifies the payload of a binding.
 type BindingKind uint8

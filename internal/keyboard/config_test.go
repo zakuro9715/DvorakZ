@@ -25,7 +25,7 @@ combo = ["d", { send-keys = "e" }]
 	a, b, c, d, e, f := key(keys.A), key(keys.B), key(keys.C), key(keys.D), key(keys.E), key(keys.F)
 
 	// Mutating caller-owned maps/slices after installation must not affect the snapshot.
-	cfg.Global.Remaps[a] = config.Binding{Kind: config.RemapKey, Destination: f}
+	cfg.Global.Remaps[keys.Chord{Key: a}] = config.Binding{Kind: config.RemapKey, Destination: f}
 	cfg.Global.Actions["combo"].Actions[0].Keys[0] = f
 	cfg.Global.Actions["combo"].Actions[1].Keys[0] = f
 
@@ -440,7 +440,7 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 			cfg := config.Config{
 				DefaultLayer: "base",
 				Global: config.Layer{
-					Remaps:  config.Bindings{one: tc.binding},
+					Remaps:  config.Remaps{{Key: one}: tc.binding},
 					Actions: tc.actions,
 				},
 				Layers: map[string]config.Layer{

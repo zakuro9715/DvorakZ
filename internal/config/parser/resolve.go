@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -205,8 +206,8 @@ func (p *validator) layerDefinition(value any, path string, scope config.ActionS
 	return bindings
 }
 
-func (p *validator) remaps(value any, path string, scope config.ActionScope) config.Bindings {
-	bindings := make(config.Bindings)
+func (p *validator) remaps(value any, path string, scope config.ActionScope) config.Remaps {
+	bindings := make(config.Remaps)
 	switch value := value.(type) {
 	case nil:
 	case map[string]any:
@@ -226,24 +227,23 @@ func (p *validator) remaps(value any, path string, scope config.ActionScope) con
 	return bindings
 }
 
-func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, path string, scope config.ActionScope) {
-	seen := make(map[keys.Key]bool)
+func (p *validator) mergeRemaps(bindings config.Remaps, table map[string]any, path string, scope config.ActionScope) {
+	seen := make(map[keys.Chord]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
 		source, ok := p.literal(name, entry)
 		if !ok {
 			continue
 		}
-		key, ok := keys.Lookup(source.value)
+		chord, ok := p.parseRemapSource(source, entry)
 		if !ok {
-			p.reportf(entry, "unsupported remap source key %q", source.value)
 			continue
 		}
-		if seen[key] {
+		if seen[chord] {
 			p.reportf(entry, "duplicate remap source key %q", name)
 			continue
 		}
-		seen[key] = true
+		seen[chord] = true
 		destination, ok := table[name].(string)
 		if !ok {
 			p.reportValuef(entry, "invalid remap destination: expected string, got %s", tomlValueType(table[name]))
@@ -256,9 +256,33 @@ func (p *validator) mergeRemaps(bindings config.Bindings, table map[string]any, 
 		}
 		token := definitionToken{value: keyName, escaped: keyName != destination}
 		if binding, ok := p.binding(token, entry, "remap destination", scope); ok {
-			bindings[key] = binding
+			bindings[chord] = binding
 		}
 	}
+}
+
+func (p *validator) parseRemapSource(source definitionToken, entry string) (keys.Chord, bool) {
+	if source.escaped {
+		key, ok := keys.Lookup(source.value)
+		if !ok {
+			p.reportf(entry, "unsupported remap source key %q", source.value)
+			return keys.Chord{}, false
+		}
+		return keys.Chord{Key: key}, true
+	}
+	chord, err := keys.ParseChord(source.value)
+	if err != nil {
+		switch {
+		case errors.Is(err, keys.ErrDuplicateModifier):
+			p.reportf(entry, "duplicate modifier in remap source key %q", source.value)
+		case errors.Is(err, keys.ErrSelfModifyingChord):
+			p.reportf(entry, "remap source key %q cannot modify itself", source.value)
+		default:
+			p.reportf(entry, "unsupported remap source key %q", source.value)
+		}
+		return keys.Chord{}, false
+	}
+	return chord, true
 }
 
 func tomlValueType(value any) string {

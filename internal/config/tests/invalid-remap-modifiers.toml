@@ -1,0 +1,28 @@
+[global.remaps]
+C-a = 'b'
+"ctrl+a" = 'c'
+C-S-x = 'b'
+S-C-x = 'c'
+C-ctrl-d = 'b'
+C-ctrl = 'b'
+"C-" = 'b'
+X-a = 'b'
+# Output:
+# [invalid-remap-modifiers.toml:3, 1]: duplicate remap source key "ctrl+a"
+#    3 | "ctrl+a" = 'c'
+#      | ^^^^^^^^
+# [invalid-remap-modifiers.toml:5, 1]: duplicate remap source key "S-C-x"
+#    5 | S-C-x = 'c'
+#      | ^^^^^
+# [invalid-remap-modifiers.toml:6, 1]: duplicate modifier in remap source key "C-ctrl-d"
+#    6 | C-ctrl-d = 'b'
+#      | ^^^^^^^^
+# [invalid-remap-modifiers.toml:7, 1]: remap source key "C-ctrl" cannot modify itself
+#    7 | C-ctrl = 'b'
+#      | ^^^^^^
+# [invalid-remap-modifiers.toml:8, 1]: unsupported remap source key "C-"
+#    8 | "C-" = 'b'
+#      | ^^^^
+# [invalid-remap-modifiers.toml:9, 1]: unsupported remap source key "X-a"
+#    9 | X-a = 'b'
+#      | ^^^
