@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
@@ -38,6 +39,7 @@ const (
 	maxReferencedActionSteps = 4096
 	maxConfigReferenceCost   = 65536
 	keysActionName           = "keys"
+	delayActionName          = "delay"
 	layerSwitchActionName    = "layer-switch"
 	layerToggleActionName    = "layer-toggle"
 )
@@ -143,11 +145,35 @@ func (p *validator) parseStringAction(entry, path string) (config.Action, bool) 
 	if action, ok := lookupNoArgumentAction(entry); ok {
 		return action, true
 	}
+	if isDelayShorthand(entry) {
+		return p.parseDelayString(entry, path)
+	}
 	resolved, ok := p.parseActionKeys([]actionArg{{value: entry, path: path}}, path, keysActionName, "key")
 	if !ok {
 		return config.Action{}, false
 	}
 	return config.NewKeysAction(resolved...), true
+}
+
+func isDelayShorthand(s string) bool {
+	if len(s) < 2 || strings.ContainsAny(s, " \t\r\n") {
+		return false
+	}
+	last := s[len(s)-1]
+	if last != 's' && last != 'm' && last != 'h' {
+		return false
+	}
+	rest := s
+	if rest[0] == '+' || rest[0] == '-' {
+		rest = rest[1:]
+	}
+	if len(rest) < 2 {
+		return false
+	}
+	if rest[0] == '.' {
+		return len(rest) >= 3 && rest[1] >= '0' && rest[1] <= '9'
+	}
+	return rest[0] >= '0' && rest[0] <= '9'
 }
 
 func lookupNoArgumentAction(name string) (config.Action, bool) {
@@ -198,6 +224,8 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 			return config.Action{}, false
 		}
 		return config.NewSendKeysAction(resolved...), true
+	case delayActionName:
+		return p.parseDelayTarget(args, kindPath)
 	case layerSwitchActionName:
 		layer, ok := p.parseLayerTarget(args, kindPath, layerSwitchActionName, layers)
 		if !ok {
@@ -394,4 +422,35 @@ func (p *validator) parseLayerTarget(args []actionArg, path, actionName string, 
 		return "", false
 	}
 	return name, true
+}
+
+func (p *validator) parseDelayTarget(args []actionArg, path string) (config.Action, bool) {
+	if len(args) != 1 {
+		p.reportValuef(path, "delay must contain exactly one duration")
+		return config.Action{}, false
+	}
+	arg := args[0]
+	raw, ok := arg.value.(string)
+	if !ok {
+		if arg.path == path {
+			p.reportValuef(path, "delay argument must be a string")
+		} else {
+			p.reportf(arg.path, "delay argument must be a string")
+		}
+		return config.Action{}, false
+	}
+	return p.parseDelayString(raw, arg.path)
+}
+
+func (p *validator) parseDelayString(raw, path string) (config.Action, bool) {
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		p.reportContentf(path, "invalid delay duration %q", raw)
+		return config.Action{}, false
+	}
+	if d <= 0 {
+		p.reportContentf(path, "delay must be greater than 0")
+		return config.Action{}, false
+	}
+	return config.NewDelayAction(d), true
 }

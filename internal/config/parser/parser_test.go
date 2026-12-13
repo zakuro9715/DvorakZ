@@ -3,9 +3,11 @@ package parser
 import (
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
@@ -745,6 +747,11 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 			name: "unsupported key string",
 			body: `bad = "invalid"`,
 			want: `unsupported key "invalid"`,
+		},
+		{
+			name: "signed single-char key string not treated as delay",
+			body: `bad = "-s"`,
+			want: `unsupported key "-s"`,
 		},
 		{
 			name: "empty string action",
@@ -2016,5 +2023,134 @@ C-rctl = "b"
 		if !hasErrorMessage(err, want) {
 			t.Errorf("Parse() error = %v, want %q", err, want)
 		}
+	}
+}
+
+func TestParseDelayActions(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[global.actions]
+explicit = { delay = ["100ms"] }
+single = { delay = "250ms" }
+shorthand = "15ms"
+seconds = "1.5s"
+leading-dot = ".5s"
+signed-dot = "+.25s"
+zero-key = "0"
+dot-key = "."
+combo = [{ send-keys = "a" }, "10ms", "@shorthand", { send-keys = "b" }]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	wantDelay := func(name string, d time.Duration) {
+		t.Helper()
+		got, ok := loaded.Global.Actions[name]
+		if !ok || !reflect.DeepEqual(got, config.NewDelayAction(d)) {
+			t.Errorf("action %q = %#v (ok=%t), want %#v", name, got, ok, config.NewDelayAction(d))
+		}
+	}
+	wantDelay("explicit", 100*time.Millisecond)
+	wantDelay("single", 250*time.Millisecond)
+	wantDelay("shorthand", 15*time.Millisecond)
+	wantDelay("seconds", 1500*time.Millisecond)
+	wantDelay("leading-dot", 500*time.Millisecond)
+	wantDelay("signed-dot", 250*time.Millisecond)
+
+	zeroKey := keys.Key{ScanCode: keys.Digit0}
+	if got := loaded.Global.Actions["zero-key"]; !reflect.DeepEqual(got, config.NewKeysAction(zeroKey)) {
+		t.Errorf("action %q = %#v, want KeysAction(0)", "zero-key", got)
+	}
+	dotKey := keys.Key{ScanCode: keys.Period}
+	if got := loaded.Global.Actions["dot-key"]; !reflect.DeepEqual(got, config.NewKeysAction(dotKey)) {
+		t.Errorf("action %q = %#v, want KeysAction(.)", "dot-key", got)
+	}
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	wantCombo := config.NewMultiAction(
+		config.NewSendKeysAction(a),
+		config.NewDelayAction(10*time.Millisecond),
+		config.NewDelayAction(15*time.Millisecond),
+		config.NewSendKeysAction(b),
+	)
+	if got := loaded.Global.Actions["combo"]; !reflect.DeepEqual(got, wantCombo) {
+		t.Errorf("action %q = %#v, want %#v", "combo", got, wantCombo)
+	}
+}
+
+func TestParseRejectsInvalidDelayActions(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "empty array",
+			body: `bad = { delay = [] }`,
+			want: "delay must contain exactly one duration",
+		},
+		{
+			name: "multiple durations",
+			body: `bad = { delay = ["10ms", "20ms"] }`,
+			want: "delay must contain exactly one duration",
+		},
+		{
+			name: "numeric argument",
+			body: `bad = { delay = 100 }`,
+			want: "delay argument must be a string",
+		},
+		{
+			name: "numeric element argument",
+			body: `bad = { delay = [100] }`,
+			want: "delay argument must be a string",
+		},
+		{
+			name: "missing unit",
+			body: `bad = { delay = "100" }`,
+			want: `invalid delay duration "100"`,
+		},
+		{
+			name: "invalid unit",
+			body: `bad = { delay = ["10msx"] }`,
+			want: `invalid delay duration "10msx"`,
+		},
+		{
+			name: "zero delay",
+			body: `bad = { delay = "0ms" }`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "negative delay",
+			body: `bad = { delay = ["-10ms"] }`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "shorthand zero",
+			body: `bad = "0ms"`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "shorthand negative leading-dot",
+			body: `bad = "-.5s"`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "multi shorthand negative",
+			body: `bad = [{ send-keys = "a" }, "-5ms"]`,
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "overflow duration",
+			body: `bad = "99999999999999h"`,
+			want: `invalid delay duration "99999999999999h"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte("[global.actions]\n" + test.body + "\n"))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 )
@@ -225,6 +226,96 @@ func TestParseEventsRejectsInvalidTokens(t *testing.T) {
 			parseEvents(&testingT, input)
 		})
 	}
+}
+
+func TestEnvironmentSimulatesDelayDSLAndAdvance(t *testing.T) {
+	environment := New(t).
+		Config(`
+[global.actions]
+seq = [{ send-keys = "a" }, "50ms", { send-keys = "b" }, ".5s", { send-keys = "c" }]
+
+[global.remaps]
+x = "@seq"
+`)
+	environment.Simulate("x 49ms d").Expect("a d")
+	environment.Advance(1 * time.Millisecond).Expect("a d b")
+	environment.Simulate(".5s .").Expect("a d b c .")
+}
+
+func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {
+	for _, input := range []string{"0ms", "-5ms", "-.5s", "99999999999999h", "10mms", "-s"} {
+		t.Run(input, func(t *testing.T) {
+			testingT := panicTestingT{}
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("parseInputSteps(%q) did not reject invalid delay", input)
+				}
+			}()
+			parseInputSteps(&testingT, input)
+		})
+	}
+}
+
+func TestFakeClockPreventsOverflowAndHandlesEdges(t *testing.T) {
+	// 1. Scheduling overflow in Environment reports fatal and does not emit timer output.
+	t.Run("schedule overflow", func(t *testing.T) {
+		tester := new(mockTestingT)
+		tester.On("Helper").Maybe()
+		tester.On("Fatalf", "%s", []any{"simulated clock overflow scheduling delay"}).Once()
+
+		environment := New(tester).Config(`
+[global.actions]
+late = ["1h", { send-keys = "b" }]
+
+[global.remaps]
+x = "@late"
+`)
+		environment.Simulate("2562047h x 1s")
+		tester.AssertExpectations(t)
+		if len(environment.output.events) != 0 {
+			t.Fatalf("overflowed schedule emitted %v, want none", environment.output.events)
+		}
+	})
+
+	// 2. Advancing past math.MaxInt64 reports fatal without wrapping clock or firing timers.
+	t.Run("advance overflow", func(t *testing.T) {
+		tester := new(mockTestingT)
+		tester.On("Helper").Maybe()
+		tester.On("Fatalf", "%s", []any{"simulated clock overflow advancing time"}).Once()
+
+		environment := New(tester)
+		environment.Simulate("2562047h 1h")
+		tester.AssertExpectations(t)
+	})
+
+	// 3. Direct fakeClock edge behaviors: Stop twice, Advance(0), and preserved state on overflow.
+	t.Run("clock unit edges", func(t *testing.T) {
+		var overflows []string
+		clock := newFakeClock(func(msg string) {
+			overflows = append(overflows, msg)
+		})
+		fired := false
+		timer := clock.AfterFunc(10*time.Millisecond, func() { fired = true })
+		clock.Advance(0)
+		if !timer.Stop() || timer.Stop() {
+			t.Fatal("Stop() should return true once, then false")
+		}
+		clock.Advance(20 * time.Millisecond)
+		if fired {
+			t.Fatal("stopped timer fired")
+		}
+
+		clock.Advance(2562047 * time.Hour)
+		before := clock.now
+		overflowTimer := clock.AfterFunc(1*time.Hour, func() { fired = true })
+		if overflowTimer.Stop() {
+			t.Fatal("overflowed timer should not be active")
+		}
+		clock.Advance(1 * time.Hour)
+		if clock.now != before || fired || len(overflows) != 2 {
+			t.Fatalf("after overflow: now=%v want=%v, fired=%t, overflows=%v", clock.now, before, fired, overflows)
+		}
+	})
 }
 
 type mockTestingT struct {

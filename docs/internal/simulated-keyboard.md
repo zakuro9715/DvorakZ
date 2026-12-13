@@ -6,25 +6,30 @@
 
 ### Public API
 
-`SimulatedKeyboard` exposes four methods:
+`SimulatedKeyboard` exposes four methods and two constructor options:
 
-- `NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard` — constructs an engine and installs the compiled initial configuration snapshot.
+- `NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard` — constructs an engine, applies any `OptionFunc` values, and installs the compiled initial configuration snapshot.
 - `Handle(event Event) (Disposition, error)` — processes a physical `Press` or `Release` transition and returns `Consume` (`true`) or `PassThrough` (`false`).
 - `ReplaceConfig(cfg config.Config)` — compiles and atomically installs a new `config.Config` snapshot.
-- `ReleaseAll() error` — clears physical, layer-toggle, and suppression state and emits `Release` for all un-released synthetic keys.
+- `ReleaseAll() error` — cancels any pending delayed timers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
 
-Core public types defined in [event.go](../../internal/keyboard/event.go):
+Core public types and options defined in [event.go](../../internal/keyboard/event.go) and [options.go](../../internal/keyboard/options.go):
 
-| Type | Definition |
+| Type / Function | Definition |
 | --- | --- |
 | `EventKind` | `Press` or `Release` (no separate repeat kind; repeated `Press` events while a key is held are handled internally as repeats). |
 | `Event` | `{Key keys.Key, Kind EventKind}` representing both incoming physical transitions and outgoing synthetic transitions. |
 | `Output` | Single-method interface `Send(Event) error` for emitting synthetic key events. |
 | `Disposition` | `PassThrough` (`false`) lets the backend forward the original input; `Consume` (`true`) suppresses it. |
+| `Timer` | Interface `{Stop() bool}` representing a scheduled delayed callback that can be canceled. |
+| `AfterFunc` | `func(d time.Duration, f func()) Timer` scheduling delayed step resumption without synchronously invoking `f` before returning. |
+| `OptionFunc` | `func(*SimulatedKeyboard)` configuration option function passed to `NewSimulatedKeyboard`. |
+| `WithAfterFunc(fn)` | Overrides the timer scheduler (defaults to `time.AfterFunc`). |
+| `WithErrorHandler(fn)` | Registers a callback invoked when delayed step execution or deferred release fails. |
 
 ## Code Organization and Four-Stage Pipeline
 
-The `internal/keyboard` package separates concerns across four implementation files (plus [event.go](../../internal/keyboard/event.go)):
+The `internal/keyboard` package separates concerns across four implementation files (plus [event.go](../../internal/keyboard/event.go) and [options.go](../../internal/keyboard/options.go)):
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
@@ -39,23 +44,32 @@ The `internal/keyboard` package separates concerns across four implementation fi
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `mu` | `sync.Mutex` | Serializes `Handle`, `ReplaceConfig`, and `ReleaseAll`. |
+| `mu` | `sync.Mutex` | Serializes `Handle`, `ReplaceConfig`, `ReleaseAll`, and delayed timer callbacks. |
 | `config` | `compiledConfig` | Compiled immutable snapshot of the active configuration. |
 | `activeLayer` | `string` | Explicitly switched base layer name; empty means fall back to `config.defaultLayer`. |
 | `toggledLayers` | `[]toggledLayer` | Stack of `{trigger keys.Key, layer string}` entries ordered by priority (top is last). |
 | `pressed` | `map[keys.Key]*keyPress` | Active physical presses mapped by trigger key. |
+| `inFlight` | `map[*keyPress]keys.Key` | Presses with an active pending delay timer mapped to their trigger key (including already-released presses finishing asynchronously). |
 | `out` | `outputState` | Stage 3 output sink, physical modifier mask, synthetic reference counts, suppression counts, and emitted key tracking. |
+| `afterFunc` | `AfterFunc` | Timer scheduler for `delay` steps (defaults to `defaultAfterFunc`, wrapping `time.AfterFunc`). |
+| `onError` | `func(error)` | Optional callback invoked (outside `mu`) when an asynchronous delayed step or deferred release fails. |
 
-Each active entry in `pressed` is a `keyPress`:
+Each active entry in `pressed` or `inFlight` is a `keyPress`:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
 | `passthrough` | `bool` | When true, repeats and release delegate to `outputState` passthrough handlers without re-resolving. |
-| `steps` | `[]actionStep` | Compiled sequence of `{keys []keys.Key, tap bool}` steps replayed on repeat. |
+| `steps` | `[]actionStep` | Compiled sequence of `{keys []keys.Key, tap bool, delay time.Duration}` steps replayed on repeat. |
 | `held` | `[]keys.Key` | Synthetic keys acquired on initial press, released in reverse order on key-up. |
 | `suppressed` | `[]keys.Key` | Modifier keys suppressed on initial press, restored in reverse order on key-up. |
+| `switchLayer` | `string` | Pending `layer-switch` target committed once initial steps finish. |
+| `toggleLayer` | `string` | Pending `layer-toggle` target committed once initial steps finish if still physically held. |
 | `toggled` | `bool` | Whether this trigger owns an entry in `toggledLayers`. |
-| `released` | `bool` | Whether this press was auto-released early on rollover; subsequent repeats and physical release return `Consume, nil`. |
+| `released` | `bool` | Whether this press was released or invalidated (`ReleaseAll` / rollover); prevents stale timer callbacks from executing. |
+| `releasePending` | `bool` | Set when the physical key is released during an initial press delay so `releasePress` runs upon sequence completion. |
+| `repeating` | `bool` | True while executing a repeat cycle so physical release cancels any pending repeat delay immediately. |
+| `timer` | `Timer` | Active timer handle when paused on a `delay` step; `nil` otherwise. |
+| `timerGen` | `uint64` | Monotonic generation counter guarding against stale timer callbacks. |
 
 Resolved presses are represented transiently by `pressPlan` (`passthrough bool`, `steps []actionStep`, `suppressMods keys.Modifiers`, `switchLayer string`, `toggleLayer string`).
 
@@ -69,7 +83,9 @@ flowchart TD
     Kind -->|Press| PressedCheck{"Already in k.pressed?"}
     PressedCheck -->|Yes| RepeatPT{"p.passthrough?"}
     RepeatPT -->|Yes| PassRep["out.passThroughRepeat(key)"]
-    RepeatPT -->|No| RunRep["runSteps(p, repeat=true), prioritizeToggle if OK, return Consume"]
+    RepeatPT -->|No| RepeatBusy{"p.timer != nil?"}
+    RepeatBusy -->|Yes| RetConsume["Return Consume, nil"]
+    RepeatBusy -->|No| RunRep["runStepsFrom(..., repeat=true), prioritizeToggle if finished"]
 
     PressedCheck -->|No| Resolve["resolvePlan(cfg, effectiveLayer, key, k.activeModifiers())"]
     Resolve --> Rollover{"shouldReleaseSuppressed?"}
@@ -80,25 +96,28 @@ flowchart TD
     PlanKind -->|Yes| SavePT["Store passthrough keyPress, return out.passThroughPress(key)"]
     PlanKind -->|No| Suppress["out.suppressModifiers(plan.suppressMods)"]
     Suppress -->|Error| RollbackSup["unsuppressModifiers(partial), return PassThrough + errors"]
-    Suppress -->|OK| RunPress["runSteps(p, repeat=false): acquireKeys / sendSequence"]
-    RunPress -->|Error| Rollback["Best-effort releaseKeys(p.held) + unsuppressModifiers(p.suppressed), return PassThrough + errors"]
-    RunPress -->|OK| Commit["Commit switchLayer / toggleLayer, store keyPress, return Consume"]
+    Suppress -->|OK| RunPress["runStepsFrom(key, p, 0, false): sync steps until delay or end"]
+    RunPress -->|Error| Rollback["cancelTimer + releaseKeys(p.held) + unsuppressModifiers(p.suppressed), return PassThrough + errors"]
+    RunPress -->|Paused on delay| Sched["scheduleResume via afterFunc, store k.pressed[key], return Consume"]
+    RunPress -->|Completed| Commit["commitLayers, store k.pressed[key], return Consume"]
 
     Kind -->|Release| FindRel{"In k.pressed?"}
     FindRel -->|No| RetPT["Return PassThrough"]
     FindRel -->|Yes| DelPressed["Delete from k.pressed"]
     DelPressed --> RelPT{"p.passthrough?"}
     RelPT -->|Yes| PassRel["Return out.passThroughRelease(key)"]
-    RelPT -->|No| DeactToggle["Remove toggle if toggled, best-effort releaseKeys + unsuppressModifiers, return Consume"]
+    RelPT -->|No| RelDelay{"p.timer != nil && !p.repeating?"}
+    RelDelay -->|Yes| DeferRel["Set p.releasePending = true, return Consume"]
+    RelDelay -->|No| DeactToggle["cancelTimer, remove toggle, best-effort releaseKeys + unsuppressModifiers, return Consume"]
 
     Kind -->|Other| RetPT
 ```
 
 In summary:
 
-1. **Initial press** reads logical active modifiers via `k.activeModifiers()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, auto-releases any earlier suppressing presses via `releaseSuppressedPresses` if the new key is a non-modifier passthrough or output-producing action, suppresses conflicting consumed modifiers, executes output steps, commits layer changes only if all output succeeds, and records the `keyPress`.
-2. **Repeat** (a `Press` for a key already in `k.pressed`) returns `Consume, nil` if already auto-released (`p.released`), returns `Consume` if the key is a currently suppressed passthrough modifier; otherwise passthrough keys return `PassThrough`, and mapped keys replay their recorded `steps` and promote any active `layer-toggle` entry to the top of `toggledLayers`.
-3. **Release** removes the `keyPress`, returns `Consume, nil` if already auto-released (`p.released`), removes any `layer-toggle` entry, releases acquired synthetic keys in reverse order, and restores suppressed modifiers in reverse order if still logically held.
+1. **Initial press** reads logical active modifiers via `k.activeModifiers()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, auto-releases any earlier suppressing presses via `releaseSuppressedPresses` if the new key is a non-modifier passthrough or key-output-producing action (`hasKeyOutput(plan.steps)`), suppresses conflicting consumed modifiers, executes leading steps via `runStepsFrom`, schedules resumption if a `delay` step is reached (or commits layer changes immediately if completed), and records the `keyPress`.
+2. **Repeat** (a `Press` for a key already in `k.pressed`) returns `Consume, nil` if already auto-released (`p.released`) or if a delay timer is active (`p.timer != nil`), returns `Consume` if the key is a currently suppressed passthrough modifier; otherwise passthrough keys return `PassThrough`, and mapped keys set `p.repeating = true` and replay `p.steps` via `runStepsFrom`, clearing `p.repeating` and promoting any active `layer-toggle` entry to the top of `toggledLayers` on completion.
+3. **Release** removes the `keyPress`; if `p.timer != nil && !p.repeating` (physical release during an initial delayed sequence), it marks `p.releasePending = true` so the remaining steps complete before `releasePress` runs. Otherwise, it cancels any repeat timer, removes any `layer-toggle` entry, releases acquired synthetic keys in reverse order, and restores suppressed modifiers in reverse order if still logically held.
 
 ---
 
@@ -109,12 +128,12 @@ In summary:
 When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 
 1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())` compiles the binding under the current effective layer and logical modifiers.
-2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`len(plan.steps) > 0`), `k.releaseSuppressedPresses()` calls `releasePress` on any active `keyPress` in `k.pressed` that currently holds suppressed modifiers (`len(p.suppressed) > 0`), releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. If `releaseSuppressedPresses` returns an error, `press` records the new key as passthrough via `pressPassthrough(key)` and returns that disposition (`PassThrough` unless the key is a suppressed modifier) with `err`.
+2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`hasKeyOutput(plan.steps)`), `k.releaseSuppressedPresses()` calls `releasePress` on any suppressing press (`len(p.suppressed) > 0`) in `k.pressed` or `k.inFlight`, canceling its timer if running, releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. (Non-suppressing `inFlight` macros continue finishing asynchronously.) If `releaseSuppressedPresses` returns an error, `press` records the new key as passthrough via `pressPassthrough(key)` and returns that disposition (`PassThrough` unless the key is a suppressed modifier) with `err`.
 3. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
 4. **Action or remap plan**:
    - `k.out.suppressModifiers(plan.suppressMods)` releases any OS-pressed modifiers in `plan.suppressMods` and increments `suppressed[key]`.
-   - `runSteps(p, false)` executes each `actionStep` in order (`sendSequence` for `send-keys` tap steps; `unsuppressForKeys` followed by `acquireKeys` for hold steps, restoring any suppressed modifier requested by that hold step before acquiring its keys).
-5. Only after both suppression and `runSteps` succeed does `press` commit `plan.switchLayer` (updating `k.activeLayer`) and `plan.toggleLayer` (appending to `k.toggledLayers` and setting `p.toggled = true`), store `k.pressed[key] = p`, and return `Consume, nil`.
+   - `runStepsFrom(key, p, 0, false)` executes each `actionStep` in order (`sendSequence` for `send-keys` tap steps; `unsuppressForKeys` followed by `acquireKeys` for hold steps, restoring any suppressed modifier requested by that hold step before acquiring its keys). If it encounters a `step.delay > 0`, `scheduleResume` increments `p.timerGen`, registers `p` in `k.inFlight`, schedules `resumePress` via `k.afterFunc`, and returns `paused = true`.
+5. Only when `runStepsFrom` completes without error and without pausing does `press` call `commitLayers` (updating `k.activeLayer` or `k.toggledLayers`); when paused, `commitLayers` is deferred until `resumePress` finishes all remaining steps. `k.pressed[key] = p` is stored and `Consume, nil` is returned.
 
 ### Repeat (`Press` While Already Held)
 
@@ -122,9 +141,10 @@ When `event.Kind == Press` and `event.Key` is already in `k.pressed`:
 
 - If `p.released` is true (auto-released earlier during a rollover), `repeat` immediately returns `Consume, nil`.
 - If `p.passthrough` is true, `k.out.passThroughRepeat(key)` returns `Consume` when `suppressed[key] > 0` (preventing suppressed physical modifier repeats from leaking to the OS), and `PassThrough` otherwise.
-- Otherwise, `runSteps(p, true)` replays `p.steps` (`sendSequence` for tap steps; `repeatKeys` sending `Press` for each key in hold steps, skipping any key currently suppressed via `suppressed[key] > 0` so synthetic modifier holds such as `caps = "ctrl"` do not leak to the OS while suppressed).
+- If `p.timer != nil` (a delayed sequence is currently running), `repeat` immediately returns `Consume, nil` to prevent repeat queueing.
+- Otherwise, `p.repeating` is set to `true` and `runStepsFrom(key, p, 0, true)` replays `p.steps` (`sendSequence` for tap steps; `repeatKeys` sending `Press` for each key in hold steps, skipping any key currently suppressed via `suppressed[key] > 0` so synthetic modifier holds such as `caps = "ctrl"` do not leak to the OS while suppressed; pausing at any `delay` step).
 - Layer switches (`switchLayer`) are never re-applied on repeat.
-- If `runSteps` returns `nil` and `p.toggled` is true, `prioritizeToggle(key)` moves the trigger's entry to the top of `k.toggledLayers`.
+- When `runStepsFrom` finishes synchronously (`!paused`), `p.repeating` is cleared; if `err == nil` and `p.toggled` is true, `prioritizeToggle(key)` moves the trigger's entry to the top of `k.toggledLayers`.
 - Always returns `Consume` along with any `Output.Send` error.
 
 ### `Release`
@@ -137,7 +157,20 @@ When `event.Kind == Release`:
   - Non-modifier keys return `PassThrough`.
   - Modifier keys clear their bit in `physicalMods`; if the key transitioned from OS-pressed to released, `emitted[key]` is cleared and `PassThrough` is returned. Otherwise (either still suppressed or held synthetically), `Consume` is returned (and if synthetic holds keep an OS-pressed key down, `emitted[key]` is marked so `ReleaseAll` can still release it).
 - If `p.released` is true (already auto-released on rollover), `release` returns `Consume, nil`.
-- Otherwise, `releasePress(key, p)` removes any `toggledLayers` entry, releases all keys acquired on press in reverse order (`releaseKeys`), and restores suppressed modifiers in reverse order (`unsuppressModifiers`), returning `Consume` and any joined errors.
+- If `p.timer != nil && !p.repeating`, the initial press is still waiting on a `delay` step; `p.releasePending = true` is set and `Consume, nil` is returned so the remaining steps finish before `releasePress` cleans up.
+- Otherwise, `releasePress(key, p)` cancels any pending repeat timer, removes any `toggledLayers` entry, releases all keys acquired on press in reverse order (`releaseKeys`), and restores suppressed modifiers in reverse order (`unsuppressModifiers`), returning `Consume` and any joined errors.
+
+### Delayed Step Resumption (`resumePress`)
+
+When a timer scheduled by `scheduleResume` fires:
+
+1. `resumePress` acquires `k.mu` and verifies `!p.released && p.timerGen == gen`; stale or canceled callbacks exit immediately.
+2. Clears `p.timer` and removes `p` from `k.inFlight`, then resumes `runStepsFrom(trigger, p, next, repeat)`.
+3. If another `delay` step is reached (`paused == true`), `scheduleResume` schedules the next timer and `resumePress` unlocks `k.mu`.
+4. When all remaining steps complete:
+   - On an initial press (`!repeat`), `commitLayers` applies `p.switchLayer` (if the layer still exists in `k.config.layers`) and applies `p.toggleLayer` only if `!p.releasePending` and the layer still exists.
+   - On a repeat (`repeat`), `p.repeating` is cleared and `prioritizeToggle(trigger)` runs if `p.toggled`.
+   - If `p.releasePending` is true, `releasePress(trigger, p)` runs to release held keys and restore suppressed modifiers. Any release error is passed to `k.onError` outside `k.mu`.
 
 ### Edge Inputs
 
@@ -160,7 +193,7 @@ When `event.Kind == Release`:
 
 - `physicalMods`: physical modifier keys that passed through (`plan.passthrough == true`).
 - Any modifier key whose `syntheticHeld[key] > 0` (for example, `caps = "ctrl"`).
-- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`!p.passthrough && !p.released && len(p.steps) == 0`, such as `layer-toggle`, `layer-switch`, or `noop`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
+- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`!p.passthrough && !p.released && !hasKeyOutput(p.steps)`, such as `layer-toggle`, `layer-switch`, `noop`, or standalone `delay`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
 
 Physical modifier keys remapped to another key (for example, `alt = "b"` or `shift = "alt"`) do **not** retain their original physical modifier identity.
 
@@ -185,8 +218,8 @@ If no `ActionReference` or modifier-chord destination short-circuits across the 
 
 `computeSuppressMods(consumedMods, steps)` determines which consumed modifiers must be temporarily released on press:
 
-- If `consumedMods == 0` or `len(steps) == 0` (for example `noop`, `layer-switch`, `layer-toggle`), `suppressMods` is `0`.
-- Otherwise, only modifier keys held by leading non-tap steps (`!step.tap`, stopping at the first `step.tap`) are subtracted (`consumedMods &^ heldMods`), so bindings like `C-c = "@copy"` (`keys = "ctrl c"`) keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression, and in a multi-action where a `send-keys` tap precedes a `keys` hold step, consumed modifiers stay suppressed for the tap and are restored by `unsuppressForKeys` right before the hold step acquires them.
+- If `consumedMods == 0` or `!hasKeyOutput(steps)` (for example `noop`, `layer-switch`, `layer-toggle`, or `delay`-only actions), `suppressMods` is `0`.
+- Otherwise, `delay` steps (`step.delay > 0`) are skipped while inspecting leading non-tap steps (`!step.tap`, stopping at the first `step.tap`), and modifier keys held by those leading hold steps are subtracted (`consumedMods &^ heldMods`). Bindings like `C-c = "@copy"` (`keys = "ctrl c"`) or `C-c = ["100ms", "ctrl c"]` keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression, and in a multi-action where a `send-keys` tap precedes a `keys` hold step, consumed modifiers stay suppressed for the tap and are restored by `unsuppressForKeys` right before the hold step acquires them.
 
 ### Action Compilation Rules
 
@@ -198,13 +231,14 @@ If no `ActionReference` or modifier-chord destination short-circuits across the 
 | `PassthroughAction` | Appends a hold step (`tap: false`) for `current`. Counts occurrences; more than one inside a `MultiAction` fails compilation. |
 | `KeysAction` | Fails if `len(action.Keys) == 0`; otherwise appends a hold step (`tap: false`) for `action.Keys`. |
 | `SendKeysAction` | Appends a tap sequence step (`tap: true`) for `action.Keys`. |
+| `DelayAction` | Fails if `action.Delay <= 0`; otherwise appends a delay step (`delay: action.Delay`). |
 | `LayerSwitchAction` | Fails if `action.Layer == ""` or missing from `config.Layers`; sets `plan.switchLayer = action.Layer` (last target wins). |
 | `LayerToggleAction` | Fails if `action.Layer == ""` or missing from `config.Layers`; sets `plan.toggleLayer = action.Layer` (last target wins). |
 | `MultiAction` | Fails if `len(action.Actions) == 0`; recursively compiles each sub-action into the same `pressPlan`. |
 
 Two edge rules apply:
 
-- **Identity-hold collapse (`isIdentityHold`)**: For non-`MultiAction` bindings with `consumedMods == 0`, if the compiled plan has no `switchLayer` or `toggleLayer` and consists of a single hold step containing only `trigger` (for example, standalone `passthrough` on an un-remapped key, or `keys = "a"` bound to `a`), `resolveActionPlan` collapses it to `pressPlan{passthrough: true}`. When `consumedMods != 0` (such as `C-a = "a"` or `M-e = "@pass"`), it is not collapsed so the consumed modifier is suppressed and only the base key reaches the OS. Modifier-chord destinations resolved by `resolveChordDestination` (such as `C-a = "C-a"`) also do not collapse to `pressPlan{passthrough: true}`, so chords still emit their modifier keys when the source modifier came from a non-output action (while `outputState` avoids duplicate presses when already OS-pressed). For `MultiAction` (such as `["_"]` or `["_", "b"]`), this collapse is skipped so synthetic events are emitted in step order.
+- **Identity-hold collapse (`isIdentityHold`)**: For non-`MultiAction` bindings with `consumedMods == 0`, if the compiled plan has no `switchLayer` or `toggleLayer` and consists of a single hold step (`delay == 0`, `!tap`) containing only `trigger` (for example, standalone `passthrough` on an un-remapped key, or `keys = "a"` bound to `a`), `resolveActionPlan` collapses it to `pressPlan{passthrough: true}`. When `consumedMods != 0` (such as `C-a = "a"` or `M-e = "@pass"`), it is not collapsed so the consumed modifier is suppressed and only the base key reaches the OS. Modifier-chord destinations resolved by `resolveChordDestination` (such as `C-a = "C-a"`) also do not collapse to `pressPlan{passthrough: true}`, so chords still emit their modifier keys when the source modifier came from a non-output action (while `outputState` avoids duplicate presses when already OS-pressed). For `MultiAction` (such as `["_"]` or `["_", "b"]`), this collapse is skipped so synthetic events are emitted in step order.
 - **Invalid config fallback**: Missing `ActionReference` targets, unknown `BindingKind` or `ActionKind` values, or any `compileAction` failure safely fall back to `pressPlan{passthrough: true}`.
 
 ## Synthetic Output Ownership (`outputState`)
@@ -251,7 +285,7 @@ Non-modifier `passthrough` keys never enter `physicalMods`, `syntheticHeld`, `su
   - **Repeat**: `prioritizeToggle` moves the trigger's entry to the end of `toggledLayers` if it is not already on top.
   - **Release**: removes the trigger's entry regardless of its position in the stack, allowing out-of-order toggle releases without disturbing other held toggles.
 
-Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` slices (or `passthrough: true`), switching layers, toggling layers, or reloading the configuration never alters the repeat or release behavior of keys already held down.
+Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` slices (or `passthrough: true`), switching layers, toggling layers, or reloading the configuration never alters the repeat or release behavior of keys already held down. When a pending delayed press later completes in `resumePress`, `commitLayers` verifies that `p.switchLayer` / `p.toggleLayer` still exist in `k.config.layers` so layers removed by `ReplaceConfig` mid-delay are not activated.
 
 ### Atomic Config Reload (`ReplaceConfig`)
 
@@ -268,13 +302,14 @@ Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` sl
 
 ### Synchronization
 
-Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`) acquires `k.mu`. Because `Output.Send` is invoked while `k.mu` is held, `Output` implementations must not call back into `SimulatedKeyboard` methods synchronously.
+Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`) and delayed timer callback (`resumePress`) acquires `k.mu`. Because `Output.Send` is invoked while `k.mu` is held, `Output` implementations must not call back into `SimulatedKeyboard` methods synchronously. Custom `AfterFunc` implementations likewise must not invoke callbacks synchronously before returning, whereas `onError` handlers are invoked after `k.mu` is released.
 
 ### Failure Behavior
 
 - **Rollover auto-release failure**: `releaseSuppressedPresses` continues best-effort across any suppressing presses and returns the joined errors. `press` records the incoming key via `pressPassthrough(key)` so repeats and release stay in passthrough mode, and returns `pressPassthrough(key), err`.
 - **Suppression failure**: `suppressModifiers` stops at the first `Output.Send` error and returns the already-suppressed modifiers; `press` rolls them back via `unsuppressModifiers`, records `pressPassthrough(key)` so repeats and release match the forwarded key-down, and returns `pressPassthrough(key)` with `errors.Join(err, rollbackErr)`.
-- **Press step failure**: `runSteps(p, false)` stops at the first `Output.Send` error. `press` rolls back acquired keys via `releaseKeys(p.held)` and restores suppressed modifiers via `unsuppressModifiers(p.suppressed)`. `activeLayer`/`toggledLayers` remain unmodified, `k.pressed[key]` is recorded via `pressPassthrough(key)` so repeats and release remain in passthrough mode, and `Handle` returns that disposition with `errors.Join(err, releaseErr, restoreErr)`.
-- **Repeat failure**: `runSteps(p, true)` stops at the first `Output.Send` error. `k.pressed[key]` and any `toggledLayers` entry are preserved (skipping `prioritizeToggle`) so the eventual physical release still releases all held outputs, restores suppressed modifiers, and deactivates the toggle. Returns `Consume` and the error.
+- **Press step failure**: `runStepsFrom(key, p, 0, false)` stops at the first `Output.Send` error before any `delay` step schedules a timer. `press` cancels any timer defensively, rolls back acquired keys via `releaseKeys(p.held)` and restores suppressed modifiers via `unsuppressModifiers(p.suppressed)`. `activeLayer`/`toggledLayers` remain unmodified, `k.pressed[key]` is recorded via `pressPassthrough(key)` so repeats and release remain in passthrough mode, and `Handle` returns that disposition with `errors.Join(err, releaseErr, restoreErr)`.
+- **Repeat failure**: `runStepsFrom(key, p, 0, true)` stops at the first `Output.Send` error. `k.pressed[key]` and any `toggledLayers` entry are preserved (skipping `prioritizeToggle`) so the eventual physical release still releases all held outputs, restores suppressed modifiers, and deactivates the toggle. Returns `Consume` and the error.
+- **Delayed step failure**: If `runStepsFrom` fails inside `resumePress` on an initial press (`!repeat`), `releasePress(trigger, p)` immediately runs best-effort cleanup (releasing any acquired holds, restoring suppressed modifiers, clearing pending layer changes, and marking `p.released = true` so subsequent repeats and release become no-op `Consume`), joining any cleanup error. On a repeat failure (`repeat`), `p.repeating` is cleared and existing holds stay active until physical release. The combined error is passed to `onError` (outside `k.mu`) if configured.
 - **Release failure**: `k.pressed[key]` and any `toggledLayers` entry are already removed before releasing outputs. `releaseKeys(p.held)` and `unsuppressModifiers(p.suppressed)` continue best-effort for every remaining key in reverse order and return `Consume` with all errors joined via `errors.Join`.
-- **`ReleaseAll()`**: clears `k.pressed`, `k.toggledLayers`, `physicalMods`, `syntheticHeld`, and `suppressed`, then iterates over `k.out.emitted` sending `Release` for each key. Keys whose `Release` succeeds are deleted from `emitted`; keys that fail remain in `emitted` so a subsequent `ReleaseAll()` call can retry them. Returns any joined errors.
+- **`ReleaseAll()`**: stops all timers in `k.inFlight` and `k.pressed` and marks those presses `released = true`, clears `k.inFlight`, `k.pressed`, `k.toggledLayers`, `physicalMods`, `syntheticHeld`, and `suppressed`, then iterates over `k.out.emitted` sending `Release` for each key. Keys whose `Release` succeeds are deleted from `emitted`; keys that fail remain in `emitted` so a subsequent `ReleaseAll()` call can retry them. Returns any joined errors.

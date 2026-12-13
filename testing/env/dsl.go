@@ -4,10 +4,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
+
+type inputStep struct {
+	events []keyboard.Event
+	token  string
+	wait   time.Duration
+}
 
 type sourceToken struct {
 	text       string
@@ -20,39 +27,93 @@ var modifierNames = map[string]string{
 	"M": "alt",
 }
 
-func parseEvents(t testingT, text string) ([]keyboard.Event, []sourceToken) {
+func parseEvents(t testingT, text string) []keyboard.Event {
 	t.Helper()
 	var events []keyboard.Event
-	var tokens []sourceToken
 	for token := range strings.FieldsSeq(stripComments(text)) {
-		name, action, hasAction := strings.Cut(token, ":")
-		name, modifiers := parseModifiers(name)
-		if name == "" || (hasAction && (len(modifiers) > 0 || (action != "down" && action != "up"))) {
-			t.Fatalf("invalid key event %q", token)
-		}
-		key, ok := parseKey(name)
-		if !ok {
-			t.Fatalf("unsupported key %q", name)
-		}
-		start := len(events)
-		if !hasAction {
-			for _, modifier := range modifiers {
-				events = append(events, keyboard.Event{Key: modifier, Kind: keyboard.Press})
-			}
-			events = append(events, keyboard.Event{Key: key}, keyboard.Event{Key: key, Kind: keyboard.Release})
-			for _, modifier := range slices.Backward(modifiers) {
-				events = append(events, keyboard.Event{Key: modifier, Kind: keyboard.Release})
-			}
-		} else {
-			kind := keyboard.Press
-			if action == "up" {
-				kind = keyboard.Release
-			}
-			events = append(events, keyboard.Event{Key: key, Kind: kind})
-		}
-		tokens = append(tokens, sourceToken{token, start, len(events)})
+		events = append(events, parseEventToken(t, token)...)
 	}
-	return events, tokens
+	return events
+}
+
+func parseInputSteps(t testingT, text string) []inputStep {
+	t.Helper()
+	var steps []inputStep
+	for token := range strings.FieldsSeq(stripComments(text)) {
+		if wait, isDuration, ok := parseDurationToken(token); isDuration {
+			if !ok {
+				t.Fatalf("invalid delay %q", token)
+			}
+			steps = append(steps, inputStep{wait: wait})
+			continue
+		}
+		steps = append(steps, inputStep{
+			events: parseEventToken(t, token),
+			token:  token,
+		})
+	}
+	return steps
+}
+
+func parseDurationToken(token string) (time.Duration, bool, bool) {
+	if !isDurationToken(token) {
+		return 0, false, false
+	}
+	d, err := time.ParseDuration(token)
+	if err != nil || d <= 0 {
+		return 0, true, false
+	}
+	return d, true, true
+}
+
+func isDurationToken(token string) bool {
+	if len(token) < 2 {
+		return false
+	}
+	last := token[len(token)-1]
+	if last != 's' && last != 'm' && last != 'h' {
+		return false
+	}
+	rest := token
+	if rest[0] == '+' || rest[0] == '-' {
+		rest = rest[1:]
+	}
+	if len(rest) < 2 {
+		return false
+	}
+	if rest[0] == '.' {
+		return len(rest) >= 3 && rest[1] >= '0' && rest[1] <= '9'
+	}
+	return rest[0] >= '0' && rest[0] <= '9'
+}
+
+func parseEventToken(t testingT, token string) []keyboard.Event {
+	t.Helper()
+	name, action, hasAction := strings.Cut(token, ":")
+	name, modifiers := parseModifiers(name)
+	if name == "" || (hasAction && (len(modifiers) > 0 || (action != "down" && action != "up"))) {
+		t.Fatalf("invalid key event %q", token)
+	}
+	key, ok := parseKey(name)
+	if !ok {
+		t.Fatalf("unsupported key %q", name)
+	}
+	if !hasAction {
+		events := make([]keyboard.Event, 0, len(modifiers)*2+2)
+		for _, modifier := range modifiers {
+			events = append(events, keyboard.Event{Key: modifier, Kind: keyboard.Press})
+		}
+		events = append(events, keyboard.Event{Key: key}, keyboard.Event{Key: key, Kind: keyboard.Release})
+		for _, modifier := range slices.Backward(modifiers) {
+			events = append(events, keyboard.Event{Key: modifier, Kind: keyboard.Release})
+		}
+		return events
+	}
+	kind := keyboard.Press
+	if action == "up" {
+		kind = keyboard.Release
+	}
+	return []keyboard.Event{{Key: key, Kind: kind}}
 }
 
 func parseModifiers(name string) (string, []keys.Key) {

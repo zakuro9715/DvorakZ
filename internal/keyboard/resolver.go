@@ -1,6 +1,8 @@
 package keyboard
 
 import (
+	"time"
+
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
 )
@@ -12,8 +14,18 @@ type stage struct {
 }
 
 type actionStep struct {
-	keys []keys.Key
-	tap  bool
+	keys  []keys.Key
+	tap   bool
+	delay time.Duration
+}
+
+func hasKeyOutput(steps []actionStep) bool {
+	for _, step := range steps {
+		if len(step.keys) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 type pressPlan struct {
@@ -139,11 +151,14 @@ func resolveActionPlan(
 }
 
 func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modifiers {
-	if consumed == 0 || len(steps) == 0 {
+	if consumed == 0 || !hasKeyOutput(steps) {
 		return 0
 	}
 	var heldMods keys.Modifiers
 	for _, step := range steps {
+		if step.delay > 0 {
+			continue
+		}
 		if step.tap {
 			break
 		}
@@ -160,6 +175,7 @@ func isIdentityHold(plan pressPlan, trigger keys.Key) bool {
 	return plan.switchLayer == "" &&
 		plan.toggleLayer == "" &&
 		len(plan.steps) == 1 &&
+		plan.steps[0].delay == 0 &&
 		!plan.steps[0].tap &&
 		len(plan.steps[0].keys) == 1 &&
 		plan.steps[0].keys[0] == trigger
@@ -193,6 +209,12 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 		return true
 	case config.SendKeysAction:
 		plan.steps = append(plan.steps, actionStep{keys: action.Keys, tap: true})
+		return true
+	case config.DelayAction:
+		if action.Delay <= 0 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{delay: action.Delay})
 		return true
 	case config.LayerSwitchAction:
 		if _, ok := layers[action.Layer]; action.Layer == "" || !ok {

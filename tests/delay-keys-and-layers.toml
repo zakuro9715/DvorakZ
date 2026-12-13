@@ -1,0 +1,29 @@
+[meta]
+default = "base"
+
+[global.actions]
+delayed-hold = ["50ms", "b"]
+delayed-switch = ["50ms", { layer-switch = "alt" }]
+delayed-toggle = ["50ms", { layer-toggle = "alt" }]
+
+[base.remaps]
+1 = "@delayed-hold"
+2 = "@delayed-switch"
+3 = "@delayed-toggle"
+
+[alt.remaps]
+a = "c"
+
+# Input:
+# 1 50ms
+# 1:down 50ms a 1:up
+# 3 50ms a
+# 3:down 50ms a 3:up a
+# 2 50ms a
+
+# Output:
+# b
+# b:down a b:up
+# a
+# c a
+# c

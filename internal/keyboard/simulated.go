@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
@@ -17,7 +18,10 @@ type SimulatedKeyboard struct {
 	activeLayer   string
 	toggledLayers []toggledLayer
 	pressed       map[keys.Key]*keyPress
+	inFlight      map[*keyPress]keys.Key
 	out           outputState
+	afterFunc     AfterFunc
+	onError       func(error)
 }
 
 type toggledLayer struct {
@@ -26,19 +30,37 @@ type toggledLayer struct {
 }
 
 type keyPress struct {
-	passthrough bool
-	steps       []actionStep
-	held        []keys.Key
-	suppressed  []keys.Key
-	toggled     bool
-	released    bool
+	passthrough    bool
+	steps          []actionStep
+	held           []keys.Key
+	suppressed     []keys.Key
+	switchLayer    string
+	toggleLayer    string
+	toggled        bool
+	released       bool
+	releasePending bool
+	repeating      bool
+	timer          Timer
+	timerGen       uint64
+}
+
+//nolint:ireturn // Matches AfterFunc signature returning Timer interface.
+func defaultAfterFunc(d time.Duration, f func()) Timer {
+	return time.AfterFunc(d, f)
 }
 
 // NewSimulatedKeyboard creates a remapping engine.
-func NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
+func NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
-		pressed: make(map[keys.Key]*keyPress),
-		out:     newOutputState(output),
+		pressed:   make(map[keys.Key]*keyPress),
+		inFlight:  make(map[*keyPress]keys.Key),
+		out:       newOutputState(output),
+		afterFunc: defaultAfterFunc,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(k)
+		}
 	}
 	k.ReplaceConfig(cfg)
 	return k
@@ -48,6 +70,15 @@ func NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
 func (k *SimulatedKeyboard) ReleaseAll() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	for p := range k.inFlight {
+		stopPressTimer(p)
+		p.released = true
+	}
+	for _, p := range k.pressed {
+		stopPressTimer(p)
+		p.released = true
+	}
+	clear(k.inFlight)
 	clear(k.pressed)
 	clear(k.toggledLayers)
 	k.toggledLayers = k.toggledLayers[:0]
@@ -87,18 +118,21 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 		return k.pressPassthrough(key), errors.Join(err, k.out.unsuppressModifiers(suppressed))
 	}
 
-	p := &keyPress{steps: plan.steps, suppressed: suppressed}
-	if err := k.runSteps(p, false); err != nil {
+	p := &keyPress{
+		steps:       plan.steps,
+		suppressed:  suppressed,
+		switchLayer: plan.switchLayer,
+		toggleLayer: plan.toggleLayer,
+	}
+	paused, err := k.runStepsFrom(key, p, 0, false)
+	if err != nil {
+		k.cancelTimer(p)
 		releaseErr := k.out.releaseKeys(p.held)
 		restoreErr := k.out.unsuppressModifiers(p.suppressed)
 		return k.pressPassthrough(key), errors.Join(err, releaseErr, restoreErr)
 	}
-	if plan.switchLayer != "" {
-		k.activeLayer = plan.switchLayer
-	}
-	if plan.toggleLayer != "" {
-		k.toggledLayers = append(k.toggledLayers, toggledLayer{trigger: key, layer: plan.toggleLayer})
-		p.toggled = true
+	if !paused {
+		k.commitLayers(key, p)
 	}
 	k.pressed[key] = p
 	return Consume, nil
@@ -116,9 +150,16 @@ func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, erro
 	if p.passthrough {
 		return k.out.passThroughRepeat(key), nil
 	}
-	err := k.runSteps(p, true)
-	if err == nil && p.toggled {
-		k.prioritizeToggle(key)
+	if p.timer != nil {
+		return Consume, nil
+	}
+	p.repeating = true
+	paused, err := k.runStepsFrom(key, p, 0, true)
+	if !paused {
+		p.repeating = false
+		if err == nil && p.toggled {
+			k.prioritizeToggle(key)
+		}
 	}
 	return Consume, err
 }
@@ -135,10 +176,15 @@ func (k *SimulatedKeyboard) release(key keys.Key) (Disposition, error) {
 	if p.released {
 		return Consume, nil
 	}
+	if p.timer != nil && !p.repeating {
+		p.releasePending = true
+		return Consume, nil
+	}
 	return Consume, k.releasePress(key, p)
 }
 
 func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
+	k.cancelTimer(p)
 	if p.toggled {
 		k.toggledLayers = slices.DeleteFunc(k.toggledLayers, func(tl toggledLayer) bool {
 			return tl.trigger == trigger
@@ -150,6 +196,10 @@ func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
 	p.steps = nil
 	p.held = nil
 	p.suppressed = nil
+	p.switchLayer = ""
+	p.toggleLayer = ""
+	p.releasePending = false
+	p.repeating = false
 	p.released = true
 	return errors.Join(releaseErr, restoreErr)
 }
@@ -159,12 +209,17 @@ func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
 		_, isMod := keys.ModifierOf(key)
 		return !isMod
 	}
-	return len(plan.steps) > 0
+	return hasKeyOutput(plan.steps)
 }
 
 func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
 	var result error
 	for trigger, p := range k.pressed {
+		if len(p.suppressed) > 0 {
+			result = errors.Join(result, k.releasePress(trigger, p))
+		}
+	}
+	for p, trigger := range k.inFlight {
 		if len(p.suppressed) > 0 {
 			result = errors.Join(result, k.releasePress(trigger, p))
 		}
@@ -175,7 +230,7 @@ func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
 func (k *SimulatedKeyboard) activeModifiers() keys.Modifiers {
 	mods := k.out.activeModifiers()
 	for key, p := range k.pressed {
-		if !p.passthrough && !p.released && len(p.steps) == 0 {
+		if !p.passthrough && !p.released && !hasKeyOutput(p.steps) {
 			if mod, ok := keys.ModifierOf(key); ok {
 				mods |= mod
 			}
@@ -196,30 +251,123 @@ func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) {
 	}
 }
 
-func (k *SimulatedKeyboard) runSteps(p *keyPress, repeat bool) error {
-	for _, step := range p.steps {
+func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start int, repeat bool) (bool, error) {
+	for i := start; i < len(p.steps); i++ {
+		step := p.steps[i]
+		if step.delay > 0 {
+			k.scheduleResume(trigger, p, i+1, repeat, step.delay)
+			return true, nil
+		}
 		if step.tap {
 			if err := k.out.sendSequence(step.keys); err != nil {
-				return err
+				return false, err
 			}
 			continue
 		}
 		if repeat {
 			if err := k.out.repeatKeys(step.keys); err != nil {
-				return err
+				return false, err
 			}
 			continue
 		}
 		if err := k.unsuppressForKeys(p, step.keys); err != nil {
-			return err
+			return false, err
 		}
 		held, err := k.out.acquireKeys(step.keys)
 		p.held = append(p.held, held...)
 		if err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return false, nil
+}
+
+func stopPressTimer(p *keyPress) {
+	if p.timer != nil {
+		p.timer.Stop()
+		p.timer = nil
+		p.timerGen++
+	}
+}
+
+func (k *SimulatedKeyboard) cancelTimer(p *keyPress) {
+	if p.timer != nil {
+		stopPressTimer(p)
+		delete(k.inFlight, p)
+	}
+}
+
+func (k *SimulatedKeyboard) scheduleResume(trigger keys.Key, p *keyPress, next int, repeat bool, d time.Duration) {
+	p.timerGen++
+	gen := p.timerGen
+	k.inFlight[p] = trigger
+	p.timer = k.afterFunc(d, func() {
+		k.resumePress(trigger, p, next, repeat, gen)
+	})
+}
+
+func (k *SimulatedKeyboard) resumePress(trigger keys.Key, p *keyPress, next int, repeat bool, gen uint64) {
+	k.mu.Lock()
+	if p.released || p.timerGen != gen {
+		k.mu.Unlock()
+		return
+	}
+	p.timer = nil
+	delete(k.inFlight, p)
+
+	paused, err := k.runStepsFrom(trigger, p, next, repeat)
+	if err != nil {
+		if !repeat {
+			err = errors.Join(err, k.releasePress(trigger, p))
+		} else {
+			p.repeating = false
+		}
+		handler := k.onError
+		k.mu.Unlock()
+		if handler != nil {
+			handler(err)
+		}
+		return
+	}
+	if paused {
+		k.mu.Unlock()
+		return
+	}
+	if !repeat {
+		k.commitLayers(trigger, p)
+	} else {
+		p.repeating = false
+		if p.toggled {
+			k.prioritizeToggle(trigger)
+		}
+	}
+	var releaseErr error
+	if p.releasePending {
+		releaseErr = k.releasePress(trigger, p)
+	}
+	handler := k.onError
+	k.mu.Unlock()
+	if releaseErr != nil && handler != nil {
+		handler(releaseErr)
+	}
+}
+
+func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress) {
+	if p.switchLayer != "" {
+		if _, ok := k.config.layers[p.switchLayer]; ok {
+			k.activeLayer = p.switchLayer
+		}
+		p.switchLayer = ""
+	}
+	if p.toggleLayer != "" {
+		if !p.releasePending {
+			if _, ok := k.config.layers[p.toggleLayer]; ok {
+				k.toggledLayers = append(k.toggledLayers, toggledLayer{trigger: trigger, layer: p.toggleLayer})
+				p.toggled = true
+			}
+		}
+		p.toggleLayer = ""
+	}
 }
 
 func (k *SimulatedKeyboard) unsuppressForKeys(p *keyPress, target []keys.Key) error {

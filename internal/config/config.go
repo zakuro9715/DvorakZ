@@ -1,7 +1,11 @@
 // Package config defines DvorakZ configuration values and bindings.
 package config
 
-import "github.com/zakuro9715/DvorakZ/internal/keys"
+import (
+	"time"
+
+	"github.com/zakuro9715/DvorakZ/internal/keys"
+)
 
 // Config contains the bindings and named actions for every configured layer.
 type Config struct {
@@ -67,6 +71,7 @@ const (
 	LayerToggleAction
 	MultiAction
 	PassthroughAction
+	DelayAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.
@@ -96,6 +101,7 @@ type Action struct {
 	Kind    ActionKind
 	Keys    []keys.Key
 	Layer   string
+	Delay   time.Duration
 	Actions []Action
 }
 
@@ -107,6 +113,11 @@ func NewNoopAction() Action {
 // NewPassthroughAction constructs a passthrough action.
 func NewPassthroughAction() Action {
 	return Action{Kind: PassthroughAction}
+}
+
+// NewDelayAction constructs a delay action.
+func NewDelayAction(delay time.Duration) Action {
+	return Action{Kind: DelayAction, Delay: delay}
 }
 
 // NewKeysAction constructs a keys hold action.

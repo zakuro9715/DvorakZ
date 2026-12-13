@@ -359,9 +359,9 @@ disable-key = 'noop'
 abc-efg = [ { send-keys = ['abc'] }, { send-keys = ['efg'] } ]
 disable-and-send = [ 'noop', { send-keys = ['a', 'b', 'c'] } ]
 # delay
-abc-100ms-efg = [ { send-keys = ['abc'] }, { delay = [100] }, { send-keys = ['efg'] } ]
+abc-100ms-efg = [ { send-keys = ['abc'] }, { delay = ['100ms'] }, { send-keys = ['efg'] } ]
 # delay shorthand
-abc-10ms-efg = [ { send-keys = ['abc'] }, 10, { send-keys = ['efg'] } ]
+abc-10ms-efg = [ { send-keys = ['abc'] }, '10ms', { send-keys = ['efg'] } ]
 ```
 
 ### Features
@@ -399,10 +399,21 @@ abc = 'a b c'
 explicit = { keys = ['a', 'b', 'c'] }
 ```
 
+#### Delay shorthand
+
+A [`delay`](#delay) action can be written as a positive duration string (using Go duration syntax such as `'100ms'`, `'1s'`, or `'1.5s'`).
+
+```toml
+[global.actions]
+wait = '100ms'
+explicit = { delay = ['100ms'] }
+seq = [{ send-keys = 'a' }, '10ms', { send-keys = 'b' }]
+```
+
 #### Multi
 
 Call multiple actions in one action with an array.
-Each element can be an inline action table, an `@action-name` reference to another action in scope, a no-argument action name, or a shorthand string for a `keys` action.
+Each element can be an inline action table, an `@action-name` reference to another action in scope, a no-argument action name, a shorthand string for a `keys` action, or a shorthand duration string for a `delay` action.
 A multi-action can expand up to 4,096 steps from references. Repeated references count each time they appear.
 Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
 Layer switches and toggles in a multi-action take effect after all key output succeeds.
@@ -414,14 +425,6 @@ See [examples/multi.toml](../examples/multi.toml).
 ab = [{ send-keys = "a" }, { send-keys = "b" }]
 abcd = ["@ab", { send-keys = "c d" }]
 copy-and-nav = ["ctrl c", { layer-switch = "nav" }]
-```
-
-#### Interval
-
-Insert interval between actions with `delay` action.
-
-```
-abc-100ms-efg = [ send-keys = 'a b c', delay = [100], send-keys = 'e f g' ]
 ```
 
 ### Pre-defined Actions
@@ -521,3 +524,18 @@ toggle-layer = { layer-toggle = "layer" } # toggle layer while the trigger key i
 ```
 
 See also [examples/layer-toggle.toml](../examples/layer-toggle.toml).
+
+#### delay
+
+Pause execution before continuing to the next step in a multi-action.
+`delay` takes a single positive duration string parsed with Go's `time.ParseDuration` (supported units: `ns`, `us`/`µs`, `ms`, `s`, `m`, `h`, such as `'100ms'` or `'1.5s'`, strictly greater than `0`).
+It can be written as `{ delay = ['100ms'] }`, `{ delay = '100ms' }`, or as the string shorthand `'100ms'`.
+
+```toml
+[global.actions]
+wait = '100ms'
+with-delay = [{ send-keys = 'a' }, { delay = ['100ms'] }, { send-keys = 'b' }]
+shorthand = [{ send-keys = 'c' }, '10ms', { send-keys = 'd' }]
+```
+
+See also [examples/delay.toml](../examples/delay.toml).

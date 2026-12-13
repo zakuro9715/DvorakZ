@@ -1,0 +1,13 @@
+[global.actions]
+wait = "50ms"
+double-wait = ["@wait", "25ms"]
+seq = [{ send-keys = "a" }, "@wait", { send-keys = "b" }, "@double-wait", { send-keys = "c" }]
+
+[global.remaps]
+1 = "@seq"
+
+# Input:
+# 1 49ms z 1ms 74ms y 1ms
+
+# Output:
+# a z b y c

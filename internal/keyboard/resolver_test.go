@@ -3,6 +3,7 @@ package keyboard
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/keys"
@@ -317,4 +318,51 @@ func TestResolvePlanSideAgnosticModifiers(t *testing.T) {
 
 func homeKey() keys.Key {
 	return keys.Key{ScanCode: keys.Home, Extended: true}
+}
+
+func TestResolvePlanDelayActions(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	x := keys.Key{ScanCode: keys.X}
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+
+	cfg := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(
+			config.Actions{
+				"invalid-zero":   config.NewDelayAction(0),
+				"delay-hold":     config.NewMultiAction(config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(ctrl, c)),
+				"tap-delay-hold": config.NewMultiAction(config.NewSendKeysAction(x), config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(ctrl, c)),
+				"delay-switch":   config.NewMultiAction(config.NewDelayAction(50*time.Millisecond), config.NewLayerSwitchAction("nav")),
+			},
+			nil,
+			config.Remaps{
+				keys.NewChord(a):                   config.NewActionBinding("invalid-zero"),
+				keys.NewChord(b, keys.ModLeftCtrl): config.NewActionBinding("delay-hold"),
+				keys.NewChord(c, keys.ModLeftCtrl): config.NewActionBinding("tap-delay-hold"),
+				keys.NewChord(d, keys.ModLeftCtrl): config.NewActionBinding("delay-switch"),
+			},
+		),
+		map[string]config.Layer{
+			"base": {},
+			"nav":  {},
+		},
+	))
+
+	if plan := resolvePlan(cfg, "", a, 0); !plan.passthrough {
+		t.Errorf("zero delay plan = %#v, want passthrough", plan)
+	}
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 || len(plan.steps) != 2 || plan.steps[0].delay != 50*time.Millisecond {
+		t.Errorf("C-b delay-hold plan = %#v, want suppressMods=0", plan)
+	}
+	if plan := resolvePlan(cfg, "", c, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+		t.Errorf("C-c tap-delay-hold plan = %#v, want suppressMods=ModLeftCtrl", plan)
+	}
+	if plan := resolvePlan(cfg, "", d, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 || plan.switchLayer != "nav" {
+		t.Errorf("C-d delay-switch plan = %#v, want suppressMods=0 and switchLayer=nav", plan)
+	}
 }

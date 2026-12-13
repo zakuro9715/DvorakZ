@@ -1,0 +1,17 @@
+[global.actions]
+cooldown = [{ send-keys = "a" }, "50ms", { send-keys = "b" }]
+toggle-like = ["50ms", { send-keys = "c" }]
+
+[global.remaps]
+1 = "@cooldown"
+2 = "@toggle-like"
+
+# Input:
+# 1:down 1:down 1:down 50ms 1:down 50ms 1:up
+# 1:down 50ms 1:down 10ms 1:up 50ms
+# 2:down 50ms 2:down 10ms 2:up 50ms
+
+# Output:
+# a b a b
+# a b a
+# c
