@@ -1,26 +1,26 @@
 # AGENTS.md
 
-DvorakZ is keyboard remaper.
+DvorakZ is a keyboard remapper.
 
 ## Rules
 
-- Don't edit README.md without instruction.
-- Write doc if necessary.
-- Do not prioritize compatibility with existing code; breaking changes are acceptable for any change when appropriate.
+- Do not edit `README.md` unless instructed.
+- Write documentation when necessary.
+- Do not prioritize backward compatibility with existing code; breaking changes are acceptable when appropriate.
 
 ## Core Concept
 
-- Keep Simple.
+- Keep it simple.
 
-## Docs
+## Documentation
 
-Features are documented in `docs/` folder. If you add a new feature, follow the doc.
+Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
 
-### Describe implementation.
+### Implementation Documentation
 
-Describe implementation in following docs. Update them if you change the behavior.
+Document the implementation in the following files and update them whenever behavior changes:
 
-- `docs/simulated-keyboard.md`: if you change the simulated keyboard behavior.
+- `docs/simulated-keyboard.md`: Simulated keyboard behavior.
 
 Place the following statement on the first line of the document:
 
@@ -30,11 +30,11 @@ Place the following statement on the first line of the document:
 
 - Read `docs/testing.md` for testing instructions.
 
-## Code style
+## Code Style
 
 ### Linting
 
-run `golintci-lint run` to check code style.
+Run `golangci-lint run` to check code style.
 
 ### Comments
 
@@ -43,7 +43,7 @@ run `golintci-lint run` to check code style.
 - Add documentation comments to exported APIs.
 - Write the key name next to hard-coded key codes.
 
-## Check list
+## Checklist
 
-- Run `task lint`
+- Run `task lint`.
 - Run `task test` and check coverage.
