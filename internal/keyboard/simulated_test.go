@@ -908,3 +908,123 @@ x = "@seq"
 		t.Error("expected real timer events to be emitted")
 	}
 }
+
+type noopTimer struct{}
+
+func (noopTimer) Stop() bool { return true }
+
+func TestDelayStaleTimerCallbackIsIgnored(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.actions]
+seq = [{ send-keys = "x" }, "50ms", { send-keys = "y" }]
+
+[global.remaps]
+C-a = "@seq"
+C-b = "end"
+z = "@seq"
+`)
+	var captured []func()
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(func(_ time.Duration, f func()) keyboard.Timer {
+		captured = append(captured, f)
+		return noopTimer{}
+	}))
+	ctrl := key(keys.LeftCtrl)
+	a, b, x, z := key(keys.A), key(keys.B), key(keys.X), key(keys.Z)
+
+	// 1. Stale callback after ReleaseAll is ignored (p.released == true).
+	_, _ = k.Handle(pressEvent(z))
+	_, _ = k.Handle(releaseEvent(z))
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatalf("ReleaseAll() = %v", err)
+	}
+	if len(captured) != 1 {
+		t.Fatalf("captured callbacks = %d, want 1", len(captured))
+	}
+	captured[0]()
+	if !slices.Equal(out.events, []keyboard.Event{{Key: x, Kind: keyboard.Press}, {Key: x, Kind: keyboard.Release}}) {
+		t.Fatalf("after ReleaseAll stale callback emitted %v, want only x tap", out.events)
+	}
+
+	// 2. Stale callback after rollover cancellation is ignored (p.released / timerGen mismatch).
+	out.events = nil
+	_, _ = k.Handle(pressEvent(ctrl))
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(pressEvent(b))
+	if len(captured) != 2 {
+		t.Fatalf("captured callbacks = %d, want 2", len(captured))
+	}
+	captured[1]()
+	_, _ = k.Handle(releaseEvent(a))
+	_, _ = k.Handle(releaseEvent(b))
+	_, _ = k.Handle(releaseEvent(ctrl))
+	end := keys.Key{ScanCode: keys.End, Extended: true}
+	want := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: end, Kind: keyboard.Press},
+		{Key: end, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("rollover stale callback events = %v, want %v", out.events, want)
+	}
+}
+
+func TestDelayRepeatPrioritizesLayerToggle(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+
+[global.actions]
+delayed-alt = ["50ms", { layer-toggle = "alt" }]
+other-toggle = { layer-toggle = "other" }
+
+[global.remaps]
+z = "@delayed-alt"
+w = "@other-toggle"
+
+[base]
+
+[alt.remaps]
+a = "c"
+
+[other.remaps]
+a = "d"
+`)
+	clock := new(testClock)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+	a, c, d, w, z := key(keys.A), key(keys.C), key(keys.D), key(keys.W), key(keys.Z)
+
+	_, _ = k.Handle(pressEvent(z))
+	clock.Advance(50 * time.Millisecond)
+	_, _ = k.Handle(pressEvent(w))
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+
+	// Repeat on z pauses for 50ms, then promotes alt back to the top of toggledLayers.
+	_, _ = k.Handle(pressEvent(z))
+	clock.Advance(50 * time.Millisecond)
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+	_, _ = k.Handle(releaseEvent(z))
+	_, _ = k.Handle(releaseEvent(w))
+
+	want := []keyboard.Event{
+		{Key: d, Kind: keyboard.Press},
+		{Key: d, Kind: keyboard.Release},
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

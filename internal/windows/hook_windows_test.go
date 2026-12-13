@@ -333,20 +333,23 @@ func TestHookDispatcherCoalescesAndCloses(t *testing.T) {
 		t.Fatalf("order = %v, want [1 2]", order)
 	}
 
-	d.enqueue(func() { order = append(order, 3) })
+	d.enqueue(func() {
+		order = append(order, 3)
+		d.enqueue(func() { order = append(order, 4) })
+	})
 	if posts != 2 {
 		t.Fatalf("posts after second enqueue = %d, want 2", posts)
 	}
 	d.drain()
-	if !slices.Equal(order, []int{1, 2, 3}) {
-		t.Fatalf("order after second drain = %v, want [1 2 3]", order)
+	if posts != 2 || !slices.Equal(order, []int{1, 2, 3, 4}) {
+		t.Fatalf("posts=%d order=%v after re-entrant drain, want 2 and [1 2 3 4]", posts, order)
 	}
 
 	d.close()
-	d.enqueue(func() { order = append(order, 4) })
+	d.enqueue(func() { order = append(order, 5) })
 	d.drain()
-	if posts != 2 || !slices.Equal(order, []int{1, 2, 3}) {
-		t.Errorf("after close: posts=%d order=%v, want 2 and [1 2 3]", posts, order)
+	if posts != 2 || !slices.Equal(order, []int{1, 2, 3, 4}) {
+		t.Errorf("after close: posts=%d order=%v, want 2 and [1 2 3 4]", posts, order)
 	}
 }
 

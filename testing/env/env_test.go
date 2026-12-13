@@ -243,7 +243,7 @@ x = "@seq"
 }
 
 func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {
-	for _, input := range []string{"0ms", "-5ms", "-.5s", "99999999999999h", "10mms"} {
+	for _, input := range []string{"0ms", "-5ms", "-.5s", "99999999999999h", "10mms", "-s"} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {

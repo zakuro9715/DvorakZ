@@ -749,6 +749,11 @@ func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
 			want: `unsupported key "invalid"`,
 		},
 		{
+			name: "signed single-char key string not treated as delay",
+			body: `bad = "-s"`,
+			want: `unsupported key "-s"`,
+		},
+		{
 			name: "empty string action",
 			body: `bad = ""`,
 			want: `keys must contain at least one key`,
