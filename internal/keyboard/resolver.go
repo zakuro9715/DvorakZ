@@ -49,6 +49,9 @@ func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeM
 		}
 		switch binding.Kind {
 		case config.RemapKey:
+			if binding.Destination.Key == (keys.Key{}) {
+				return pressPlan{passthrough: true}
+			}
 			if binding.Destination.Modifiers != 0 {
 				return resolveChordDestination(binding.Destination, consumedMods)
 			}
@@ -70,9 +73,6 @@ func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeM
 }
 
 func resolveChordDestination(dest keys.Chord, consumedMods keys.Modifiers) pressPlan {
-	if dest.Key == (keys.Key{}) {
-		return pressPlan{passthrough: true}
-	}
 	modKeys := dest.Modifiers.Keys()
 	target := make([]keys.Key, 0, len(modKeys)+1)
 	target = append(target, modKeys...)

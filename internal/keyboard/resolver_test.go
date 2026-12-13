@@ -155,6 +155,8 @@ func TestResolvePlanChordDestination(t *testing.T) {
 	b := keys.Key{ScanCode: keys.B}
 	c := keys.Key{ScanCode: keys.C}
 	d := keys.Key{ScanCode: keys.D}
+	e := keys.Key{ScanCode: keys.E}
+	f := keys.Key{ScanCode: keys.F}
 	x := keys.Key{ScanCode: keys.X}
 	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
 
@@ -164,8 +166,10 @@ func TestResolvePlanChordDestination(t *testing.T) {
 			keys.NewChord(a, keys.ModLeftAlt):                     config.NewChordBinding(keys.NewChord(a, keys.ModLeftCtrl)),
 			keys.NewChord(a, keys.ModLeftCtrl):                    config.NewChordBinding(keys.NewChord(b, keys.ModLeftCtrl)),
 			keys.NewChord(a, keys.ModLeftCtrl, keys.ModLeftShift): config.NewChordBinding(keys.NewChord(b, keys.ModLeftCtrl)),
-			keys.NewChord(c): config.NewChordBinding(keys.NewChord(c, keys.ModLeftCtrl)),
-			keys.NewChord(d): config.NewChordBinding(keys.NewChord(keys.Key{}, keys.ModLeftCtrl)),
+			keys.NewChord(c):                   config.NewChordBinding(keys.NewChord(c, keys.ModLeftCtrl)),
+			keys.NewChord(d):                   config.NewChordBinding(keys.NewChord(keys.Key{}, keys.ModLeftCtrl)),
+			keys.NewChord(e, keys.ModLeftCtrl): config.NewKeyBinding(keys.Key{}),
+			keys.NewChord(f):                   config.NewKeyBinding(keys.Key{}),
 		}),
 		map[string]config.Layer{
 			"base": config.NewLayer(
@@ -205,9 +209,15 @@ func TestResolvePlanChordDestination(t *testing.T) {
 		t.Fatalf("resolvePlan(c) = %#v", planC)
 	}
 
-	// Invalid destination chord with zero main key falls back to passthrough.
+	// Invalid destinations with zero main key fall back to passthrough without suppressing modifiers.
 	if planD := resolvePlan(cfg, "", d, 0); !planD.passthrough {
 		t.Fatalf("resolvePlan(d) = %#v, want passthrough", planD)
+	}
+	if planE := resolvePlan(cfg, "", e, keys.ModLeftCtrl); !planE.passthrough || planE.suppressMods != 0 {
+		t.Fatalf("resolvePlan(C-e) = %#v, want passthrough without suppressMods", planE)
+	}
+	if planF := resolvePlan(cfg, "", f, 0); !planF.passthrough {
+		t.Fatalf("resolvePlan(f) = %#v, want passthrough", planF)
 	}
 }
 
