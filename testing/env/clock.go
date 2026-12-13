@@ -1,6 +1,7 @@
 package env
 
 import (
+	"math"
 	"slices"
 	"time"
 
@@ -27,20 +28,35 @@ func (t *fakeTimer) Stop() bool {
 }
 
 type fakeClock struct {
-	now     time.Duration
-	nextSeq uint64
-	entries []*clockEntry
+	now        time.Duration
+	nextSeq    uint64
+	entries    []*clockEntry
+	onOverflow func(string)
 }
 
-func newFakeClock() *fakeClock {
-	return &fakeClock{}
+func newFakeClock(onOverflow func(string)) *fakeClock {
+	return &fakeClock{onOverflow: onOverflow}
+}
+
+func addDuration(base, delta time.Duration) (time.Duration, bool) {
+	if delta > 0 && base > math.MaxInt64-delta {
+		return 0, false
+	}
+	return base + delta, true
 }
 
 //nolint:ireturn // Matches keyboard.AfterFunc signature returning keyboard.Timer.
 func (c *fakeClock) AfterFunc(d time.Duration, f func()) keyboard.Timer {
+	at, ok := addDuration(c.now, d)
+	if !ok {
+		if c.onOverflow != nil {
+			c.onOverflow("simulated clock overflow scheduling delay")
+		}
+		return &fakeTimer{entry: &clockEntry{}}
+	}
 	c.nextSeq++
 	entry := &clockEntry{
-		at:     c.now + d,
+		at:     at,
 		seq:    c.nextSeq,
 		fn:     f,
 		active: true,
@@ -53,7 +69,13 @@ func (c *fakeClock) Advance(d time.Duration) {
 	if d <= 0 {
 		return
 	}
-	target := c.now + d
+	target, ok := addDuration(c.now, d)
+	if !ok {
+		if c.onOverflow != nil {
+			c.onOverflow("simulated clock overflow advancing time")
+		}
+		return
+	}
 	for {
 		var next *clockEntry
 		for _, entry := range c.entries {

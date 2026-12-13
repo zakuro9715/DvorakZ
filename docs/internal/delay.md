@@ -153,7 +153,7 @@ In [hook_windows.go](../../internal/windows/hook_windows.go), `Run` uses `hookDi
 
 Tests avoid wall-clock sleeps and flakiness via an injected synchronous clock in `testing/env`:
 
-- **[clock.go](../../testing/env/clock.go)**: `fakeClock` records entries with `(at, seq)` and executes due callbacks in exact timestamp and registration order inside `Advance(d)`, including chained timers scheduled during `Advance`.
+- **[clock.go](../../testing/env/clock.go)**: `fakeClock` records entries with `(at, seq)` and executes due callbacks in exact timestamp and registration order inside `Advance(d)`, including chained timers scheduled during `Advance`, while checking `time.Duration` additions against `int64` overflow before mutating clock state.
 - **[dsl.go](../../testing/env/dsl.go)**: `parseInputSteps` and `parseDurationToken` recognize duration tokens parsed via `time.ParseDuration` (such as `100ms` or `1s`, rejecting non-positive or invalid values) in input sequences while keeping output expectations pure key events.
 - **[env.go](../../testing/env/env.go)**: `Environment` wires `clock.AfterFunc` via `keyboard.WithAfterFunc`, fails the test via `keyboard.WithErrorHandler` on async send errors, and exposes `Environment.Advance(d time.Duration)`.
 

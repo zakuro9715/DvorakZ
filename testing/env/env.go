@@ -40,7 +40,9 @@ type testingT interface {
 // New returns a new testing environment with an empty configuration.
 func New(t testingT) *Environment {
 	t.Helper()
-	clock := newFakeClock()
+	clock := newFakeClock(func(msg string) {
+		t.Fatalf("%s", msg)
+	})
 	output := new(recordingOutput)
 	environment := &Environment{
 		t:         t,
