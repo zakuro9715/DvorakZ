@@ -10,10 +10,10 @@
 
 `SimulatedKeyboard` exposes four methods:
 
-- `NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard` — constructs an engine and installs the initial configuration snapshot.
+- `NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard` — constructs an engine and installs the compiled initial configuration snapshot.
 - `Handle(event Event) (Disposition, error)` — processes a physical `Press` or `Release` transition and returns `Consume` (`true`) or `PassThrough` (`false`).
-- `ReplaceConfig(cfg config.Config)` — deep-clones and atomically installs a new `config.Config`.
-- `ReleaseAll() error` — clears physical and layer-toggle state and emits `Release` for all un-released synthetic keys.
+- `ReplaceConfig(cfg config.Config)` — compiles and atomically installs a new `config.Config` snapshot.
+- `ReleaseAll() error` — clears physical, layer-toggle, and suppression state and emits `Release` for all un-released synthetic keys.
 
 Core public types defined in [event.go](../internal/keyboard/event.go):
 
@@ -24,15 +24,16 @@ Core public types defined in [event.go](../internal/keyboard/event.go):
 | `Output` | Single-method interface `Send(Event) error` for emitting synthetic key events. |
 | `Disposition` | `PassThrough` (`false`) lets the backend forward the original input; `Consume` (`true`) suppresses it. |
 
-## Code Organization and State Model
+## Code Organization and Four-Stage Pipeline
 
-The `internal/keyboard` package is split across three files:
+The `internal/keyboard` package separates concerns across four implementation files (plus [event.go](../internal/keyboard/event.go)):
 
-| File | Responsibility |
-| --- | --- |
-| [event.go](../internal/keyboard/event.go) | Public `Event`, `EventKind`, `Output`, and `Disposition` types. |
-| [config.go](../internal/keyboard/config.go) | Configuration deep cloning (`ReplaceConfig`), active layer resolution, and `resolvePlan` / `compileAction` compilation. |
-| [simulated.go](../internal/keyboard/simulated.go) | `SimulatedKeyboard` state machine, mutex synchronization, `Handle`, `ReleaseAll`, and synthetic output tracking. |
+| File | Stage | Responsibility |
+| --- | --- | --- |
+| [config.go](../internal/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists, and `effectiveLayer`. |
+| [resolver.go](../internal/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, 4-stage chord/binding lookup, `resolveChordDestination`, `compileAction`, and `computeSuppressMods`. |
+| [simulated.go](../internal/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `press`/`repeat`/`release`, `ReleaseAll`, and layer stack management. |
+| [output.go](../internal/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
 
 ### Internal State
 
@@ -41,24 +42,23 @@ The `internal/keyboard` package is split across three files:
 | Field | Type | Purpose |
 | --- | --- | --- |
 | `mu` | `sync.Mutex` | Serializes `Handle`, `ReplaceConfig`, and `ReleaseAll`. |
-| `config` | `config.Config` | Deep-cloned copy of the active configuration. |
-| `activeLayer` | `string` | Explicitly switched base layer name; empty means fall back to `config.DefaultLayer`. |
+| `config` | `compiledConfig` | Compiled immutable snapshot of the active configuration. |
+| `activeLayer` | `string` | Explicitly switched base layer name; empty means fall back to `config.defaultLayer`. |
 | `toggledLayers` | `[]toggledLayer` | Stack of `{trigger keys.Key, layer string}` entries ordered by priority (top is last). |
-| `output` | `Output` | Sink receiving synthetic `Event` values. |
 | `pressed` | `map[keys.Key]*keyPress` | Active physical presses mapped by trigger key. |
-| `held` | `map[keys.Key]int` | Reference count of active synthetic holds per destination key. |
-| `emitted` | `map[keys.Key]bool` | Destination keys that have an un-released synthetic `Press`. |
+| `out` | `outputState` | Stage 3 output sink, physical modifier mask, synthetic reference counts, suppression counts, and emitted key tracking. |
 
 Each active entry in `pressed` is a `keyPress`:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `passthrough` | `bool` | When true, repeats and release for this press return `PassThrough` without emitting synthetic events. |
+| `passthrough` | `bool` | When true, repeats and release delegate to `outputState` passthrough handlers without re-resolving. |
 | `steps` | `[]actionStep` | Compiled sequence of `{keys []keys.Key, tap bool}` steps replayed on repeat. |
 | `held` | `[]keys.Key` | Synthetic keys acquired on initial press, released in reverse order on key-up. |
+| `suppressed` | `[]keys.Key` | Modifier keys suppressed on initial press, restored in reverse order on key-up. |
 | `toggled` | `bool` | Whether this trigger owns an entry in `toggledLayers`. |
 
-Resolved presses are represented transiently by `pressPlan` (`passthrough bool`, `steps []actionStep`, `switchLayer string`, `toggleLayer string`).
+Resolved presses are represented transiently by `pressPlan` (`passthrough bool`, `steps []actionStep`, `suppressMods keys.Modifiers`, `switchLayer string`, `toggleLayer string`).
 
 ## High-Level Processing Flow
 
@@ -69,30 +69,32 @@ flowchart TD
 
     Kind -->|Press| PressedCheck{"Already in k.pressed?"}
     PressedCheck -->|Yes| RepeatPT{"p.passthrough?"}
-    RepeatPT -->|Yes| RetPT["Return PassThrough"]
+    RepeatPT -->|Yes| PassRep["out.passThroughRepeat(key)"]
     RepeatPT -->|No| RunRep["runSteps(p, repeat=true), prioritizeToggle if OK, return Consume"]
 
-    PressedCheck -->|No| Resolve["resolvePlan(key) -> pressPlan"]
-    Resolve -->|"plan.passthrough"| SavePT["Store passthrough keyPress, return PassThrough"]
-    Resolve -->|"action / remap steps"| RunPress["runSteps(p, repeat=false): acquireKeys / sendSequence"]
-    RunPress -->|Error| Rollback["Best-effort releaseKeys(p.held), return PassThrough + errors"]
+    PressedCheck -->|No| Resolve["resolvePlan(cfg, effectiveLayer, key, k.activeModifiers())"]
+    Resolve -->|"plan.passthrough"| SavePT["Store passthrough keyPress, return out.passThroughPress(key)"]
+    Resolve -->|"action / remap steps"| Suppress["out.suppressModifiers(plan.suppressMods)"]
+    Suppress -->|Error| RollbackSup["unsuppressModifiers(partial), return PassThrough + errors"]
+    Suppress -->|OK| RunPress["runSteps(p, repeat=false): acquireKeys / sendSequence"]
+    RunPress -->|Error| Rollback["Best-effort releaseKeys(p.held) + unsuppressModifiers(p.suppressed), return PassThrough + errors"]
     RunPress -->|OK| Commit["Commit switchLayer / toggleLayer, store keyPress, return Consume"]
 
     Kind -->|Release| FindRel{"In k.pressed?"}
-    FindRel -->|No| RetPT
+    FindRel -->|No| RetPT["Return PassThrough"]
     FindRel -->|Yes| DelPressed["Delete from k.pressed"]
     DelPressed --> RelPT{"p.passthrough?"}
-    RelPT -->|Yes| RetPT
-    RelPT -->|No| DeactToggle["Remove toggle if toggled, best-effort releaseKeys(p.held), return Consume"]
+    RelPT -->|Yes| PassRel["Return out.passThroughRelease(key)"]
+    RelPT -->|No| DeactToggle["Remove toggle if toggled, best-effort releaseKeys + unsuppressModifiers, return Consume"]
 
     Kind -->|Other| RetPT
 ```
 
 In summary:
 
-1. **Initial press** resolves the trigger through the active layer pipeline into a `pressPlan`, executes any output steps, commits layer changes only if all output succeeds, and records the `keyPress`.
-2. **Repeat** (a `Press` for a key already in `k.pressed`) replays its recorded `steps` without re-resolving bindings or re-switching `activeLayer`, and promotes any active `layer-toggle` entry to the top of `toggledLayers`.
-3. **Release** removes the `keyPress`, removes any `layer-toggle` entry, and releases acquired synthetic keys in reverse order.
+1. **Initial press** reads logical active modifiers via `k.activeModifiers()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, suppresses conflicting consumed modifiers, executes output steps, commits layer changes only if all output succeeds, and records the `keyPress`.
+2. **Repeat** (a `Press` for a key already in `k.pressed`) returns `Consume` if the key is a currently suppressed passthrough modifier; otherwise passthrough keys return `PassThrough`, and mapped keys replay their recorded `steps` and promote any active `layer-toggle` entry to the top of `toggledLayers`.
+3. **Release** removes the `keyPress`, removes any `layer-toggle` entry, releases acquired synthetic keys in reverse order, and restores suppressed modifiers in reverse order if still logically held.
 
 ---
 
@@ -102,21 +104,19 @@ In summary:
 
 When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 
-1. `resolvePlan(key)` compiles the binding for `key` under the current effective layer.
-2. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `Handle` returns `PassThrough, nil`. Recording the press ensures that if the active layer or configuration changes before key-up, subsequent repeats and the matching release continue to pass through.
-3. **Action or remap plan**: A `keyPress{steps: plan.steps}` is created and `runSteps(p, false)` executes each `actionStep` in order:
-   - `step.tap == false` (hold step): calls `acquireKeys(step.keys)` and appends the acquired keys to `p.held`.
-   - `step.tap == true` (`send-keys` step): calls `sendSequence(step.keys)` to press and release each key in order.
-4. Only after `runSteps` completes with no error does `press` commit `plan.switchLayer` (updating `k.activeLayer`) and `plan.toggleLayer` (appending to `k.toggledLayers` and setting `p.toggled = true`), store `k.pressed[key] = p`, and return `Consume, nil`.
+1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())` compiles the binding under the current effective layer and logical modifiers.
+2. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
+3. **Action or remap plan**:
+   - `k.out.suppressModifiers(plan.suppressMods)` releases any OS-pressed modifiers in `plan.suppressMods` and increments `suppressed[key]`.
+   - `runSteps(p, false)` executes each `actionStep` in order (`acquireKeys` for hold steps, `sendSequence` for `send-keys` tap steps).
+4. Only after both suppression and `runSteps` succeed does `press` commit `plan.switchLayer` (updating `k.activeLayer`) and `plan.toggleLayer` (appending to `k.toggledLayers` and setting `p.toggled = true`), store `k.pressed[key] = p`, and return `Consume, nil`.
 
 ### Repeat (`Press` While Already Held)
 
 When `event.Kind == Press` and `event.Key` is already in `k.pressed`:
 
-- If `p.passthrough` is true, `repeat` immediately returns `PassThrough, nil`.
-- Otherwise, `runSteps(p, true)` replays `p.steps`:
-  - `step.tap == true` steps re-run `sendSequence(step.keys)`.
-  - `step.tap == false` steps emit `Event{Key: key, Kind: Press}` directly for every key in `step.keys` in order.
+- If `p.passthrough` is true, `k.out.passThroughRepeat(key)` returns `Consume` when `suppressed[key] > 0` (preventing suppressed physical modifier repeats from leaking to the OS), and `PassThrough` otherwise.
+- Otherwise, `runSteps(p, true)` replays `p.steps` (`sendSequence` for tap steps; `repeatKeys` sending `Press` for each key in hold steps).
 - Layer switches (`switchLayer`) are never re-applied on repeat.
 - If `runSteps` returns `nil` and `p.toggled` is true, `prioritizeToggle(key)` moves the trigger's entry to the top of `k.toggledLayers`.
 - Always returns `Consume` along with any `Output.Send` error.
@@ -125,11 +125,13 @@ When `event.Kind == Press` and `event.Key` is already in `k.pressed`:
 
 When `event.Kind == Release`:
 
-- If `event.Key` is not in `k.pressed` (for example, an extra key-up or a release following a failed press), `release` returns `PassThrough, nil`.
+- If `event.Key` is not in `k.pressed`, `release` returns `PassThrough, nil`.
 - Otherwise, `delete(k.pressed, key)` removes the entry immediately.
-- If `p.passthrough` is true, `release` returns `PassThrough, nil`.
+- If `p.passthrough` is true, `k.out.passThroughRelease(key)` delegates release handling:
+  - Non-modifier keys return `PassThrough`.
+  - Modifier keys clear their bit in `physicalMods`; if the key transitioned from OS-pressed to released, `emitted[key]` is cleared and `PassThrough` is returned. Otherwise (either still suppressed or held synthetically), `Consume` is returned (and if synthetic holds keep an OS-pressed key down, `emitted[key]` is marked so `ReleaseAll` can still release it).
 - If `p.toggled` is true, any entry in `k.toggledLayers` with `tl.trigger == key` is deleted.
-- `releaseKeys(p.held)` releases all keys acquired on press in reverse order, and `Handle` returns `Consume` and any joined errors.
+- `releaseKeys(p.held)` releases all keys acquired on press in reverse order, followed by `unsuppressModifiers(p.suppressed)` in reverse order, returning `Consume` and any joined errors.
 
 ### Edge Inputs
 
@@ -138,34 +140,50 @@ When `event.Kind == Release`:
 
 ## Binding Resolution and Action Compilation
 
-### Effective Layer Selection
+### Pre-Compiled Remap Index (`compileConfig`)
 
-`activeLayerConfig()` determines which layer's `Definition` and `Remaps` apply:
+`compileConfig` deep-clones actions and definitions and indexes each layer's `Remaps` (`config.Remaps`) by `chord.Key` into `[]chordBinding`. Each key's slice is sorted once at compile time by:
 
-1. If `k.toggledLayers` is non-empty, use the top (last) entry's layer name (`effectiveLayer()`).
-2. Else if `k.activeLayer` is non-empty, use `k.activeLayer`.
-3. Else fall back to `k.config.DefaultLayer`.
-4. Look up the selected name in `k.config.Layers`. If absent (e.g., no layers configured), only global stages are evaluated.
+1. `modifiers.Count()` descending (more specific chords match before fewer-modifier or plain bindings).
+2. `modifiers` bitmask ascending (deterministic tie-break when two chords have the same modifier count).
+
+### Active Logical Modifiers
+
+`SimulatedKeyboard.activeModifiers()` returns the bitwise OR of `outputState.activeModifiers()` and non-output consumed modifiers:
+
+- `physicalMods`: physical modifier keys that passed through (`plan.passthrough == true`).
+- Any modifier key whose `syntheticHeld[key] > 0` (for example, `caps = "ctrl"`).
+- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`!p.passthrough && len(p.steps) == 0`, such as `layer-toggle`, `layer-switch`, or `noop`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
+
+Physical modifier keys remapped to another key (for example, `alt = "b"` or `shift = "alt"`) do **not** retain their original physical modifier identity.
 
 ### Four-Stage Resolution Pipeline
 
-`resolvePlan(trigger)` builds up to 4 stages in a stack-allocated `[4]stage` array and walks them sequentially with `current := trigger`:
+`resolvePlan(cfg, layerName, trigger, activeMods)` strips `trigger`'s own modifier bit (if `trigger` is a modifier) from `activeMods`, builds up to 4 stages, and walks them sequentially with `current := trigger`, `remainingMods := activeMods`, and `consumedMods := 0`:
 
-1. `config.Global.Definition` (action scope: global actions)
-2. `config.Global.Remaps` (action scope: global actions)
-3. Active `layer.Definition` (action scope: layer local actions, then global actions)
-4. Active `layer.Remaps` (action scope: layer local actions, then global actions)
+1. `global.definition` (action scope: global actions)
+2. `global.remaps` (chord matching against `remainingMods`, action scope: global actions)
+3. Active `layer.definition` (action scope: layer local actions, then global actions)
+4. Active `layer.remaps` (chord matching against `remainingMods`, action scope: layer local actions, then global actions)
 
-Within each stage, at most one transformation is applied:
+Within each stage, at most one transformation applies:
 
-- **`config.RemapKey`**: sets `current = binding.Destination` and continues to the next stage.
+- In `remaps` stages, the pre-sorted `remaps[current]` slice is scanned for the first entry where `remainingMods.Contains(entry.modifiers)`. When `entry.modifiers != 0`, those modifiers are added to `consumedMods` and cleared from `remainingMods` so later stages do not re-match already consumed modifiers, while unmatched extra modifiers remain in `remainingMods` (and stay un-suppressed for OS passthrough).
+- **`config.RemapKey`**: if `binding.Destination.Modifiers != 0`, `resolveChordDestination` compiles a single hold step `[dest.Modifiers.Keys()..., dest.Key]` (with `computeSuppressMods`), **short-circuiting** all remaining stages (or returning `pressPlan{passthrough: true}` if `dest.Key` is zero). Otherwise it sets `current = binding.Destination.Key` and continues to the next stage.
 - **`config.ActionReference`**: looks up `binding.ActionName` in `stage.actions` (local before global), compiles the action with `compileAction`, and **short-circuits** all remaining stages.
 
-If no `ActionReference` matches across the stages, `current == trigger` yields `pressPlan{passthrough: true}`; otherwise it yields a single hold step for `current`.
+If no `ActionReference` or modifier-chord destination short-circuits across the stages, `consumedMods == 0 && current == trigger` yields `pressPlan{passthrough: true}`; otherwise it yields a single hold step for `current`.
+
+### Modifier Suppression Calculation (`computeSuppressMods`)
+
+`computeSuppressMods(consumedMods, steps)` determines which consumed modifiers must be temporarily released on press:
+
+- If `consumedMods == 0` or `len(steps) == 0` (for example `noop`, `layer-switch`, `layer-toggle`), `suppressMods` is `0`.
+- Otherwise, any modifier keys held by non-tap steps (`!step.tap`) are subtracted (`consumedMods &^ heldMods`), so bindings like `C-c = "@copy"` (`keys = "ctrl c"`) keep `ctrl` pressed without toggling it. Tap steps (`send-keys`) do not exempt modifiers from suppression.
 
 ### Action Compilation Rules
 
-`compileAction` and `appendActionSteps` compile an `config.Action` into a `pressPlan`:
+`compileAction` and `appendActionSteps` compile a `config.Action` into a `pressPlan`:
 
 | `ActionKind` | Compilation Behavior |
 | --- | --- |
@@ -177,36 +195,43 @@ If no `ActionReference` matches across the stages, `current == trigger` yields `
 | `LayerToggleAction` | Fails if `action.Layer == ""` or missing from `config.Layers`; sets `plan.toggleLayer = action.Layer` (last target wins). |
 | `MultiAction` | Fails if `len(action.Actions) == 0`; recursively compiles each sub-action into the same `pressPlan`. |
 
-Two important edge rules apply:
+Two edge rules apply:
 
-- **Identity-hold collapse (`isIdentityHold`)**: For non-`MultiAction` bindings, if the compiled plan has no `switchLayer` or `toggleLayer` and consists of a single hold step containing only `trigger` (for example, standalone `passthrough` on an un-remapped key, or `keys = "a"` bound to `a`), `resolvePlan` collapses it to `pressPlan{passthrough: true}`. For `MultiAction` (such as `["_"]` or `["_", "b"]`), this collapse is skipped so synthetic events are emitted in step order.
+- **Identity-hold collapse (`isIdentityHold`)**: For non-`MultiAction` bindings with `consumedMods == 0`, if the compiled plan has no `switchLayer` or `toggleLayer` and consists of a single hold step containing only `trigger` (for example, standalone `passthrough` on an un-remapped key, or `keys = "a"` bound to `a`), `resolveActionPlan` collapses it to `pressPlan{passthrough: true}`. When `consumedMods != 0` (such as `C-a = "a"` or `M-e = "@pass"`), it is not collapsed so the consumed modifier is suppressed and only the base key reaches the OS. Modifier-chord destinations resolved by `resolveChordDestination` (such as `C-a = "C-a"`) also do not collapse to `pressPlan{passthrough: true}`, so chords still emit their modifier keys when the source modifier came from a non-output action (while `outputState` avoids duplicate presses when already OS-pressed). For `MultiAction` (such as `["_"]` or `["_", "b"]`), this collapse is skipped so synthetic events are emitted in step order.
 - **Invalid config fallback**: Missing `ActionReference` targets, unknown `BindingKind` or `ActionKind` values, or any `compileAction` failure safely fall back to `pressPlan{passthrough: true}`.
 
-## Synthetic Output Ownership
+## Synthetic Output Ownership (`outputState`)
 
-`SimulatedKeyboard` tracks synthetic output separately from physical passthrough keys using two maps:
+`outputState` tracks OS-visible key state across four fields:
 
-- `held map[keys.Key]int`: number of active synthetic holds on a destination key.
-- `emitted map[keys.Key]bool`: destination keys for which a synthetic `Press` has been emitted and not yet released.
+- `physicalMods keys.Modifiers`: bitmask of physical passthrough modifiers currently held.
+- `syntheticHeld map[keys.Key]int`: reference count of active synthetic holds per destination key.
+- `suppressed map[keys.Key]int`: reference count of active temporary modifier suppressions.
+- `emitted map[keys.Key]bool`: keys whose last OS-visible state was pressed and owned/retained by the engine, for `ReleaseAll` recovery.
 
-### Acquire and Release Mechanics
+For every key `k`, `outputState` maintains the single invariant:
 
-- **`acquireOutput(key)`**: increments `k.held[key]`. Only on the `0 -> 1` transition does it send `Event{Key: key, Kind: Press}` and set `k.emitted[key] = true`. If `Send` fails, `delete(k.held, key)` rolls back the count immediately.
-- **`releaseOutput(key)`**: if `k.held[key] > 1`, decrements the count and returns `nil` without emitting `Release`. When the count reaches `1` (or `0`), it deletes `k.held[key]` and sends `Event{Key: key, Kind: Release}`. On success, it deletes `k.emitted[key]`; on error, `k.emitted[key]` stays set so `ReleaseAll()` can retry releasing it later.
+- `isLogicallyHeld(k) == isPhysicalMod(k) || syntheticHeld[k] > 0`
+- `isOSPressed(k) == isLogicallyHeld(k) && suppressed[k] == 0`
 
-This reference counting ensures shared synthetic keys (for example, holding a key remapped to `ctrl` while triggering `send-keys = "ctrl c"`) do not emit premature `Release` events while another synthetic owner still holds the modifier.
+### Acquire, Release, Suppress, and Unsuppress Mechanics
+
+- **`acquireOutput(key)`**: computes `wasOSPressed := isOSPressed(key)`, increments `syntheticHeld[key]`, and sends `Press` only when `!wasOSPressed && isOSPressed(key)` (setting `emitted[key] = true`; rolling back the increment if `Send` fails).
+- **`releaseOutput(key)`**: computes `wasOSPressed := isOSPressed(key)`, decrements/deletes `syntheticHeld[key]`, and sends `Release` only when `wasOSPressed && !isOSPressed(key)`. On success, deletes `emitted[key]`; on error, `emitted[key]` stays set so `ReleaseAll()` can retry releasing it later.
+- **`suppressModifiers(mods)`**: iterates `mods.Keys()` in deterministic bit order; for each key currently `isOSPressed(key)`, sends `Release` and clears `emitted[key]`, then increments `suppressed[key]`.
+- **`unsuppressModifiers(list)`**: iterates `list` in reverse order, decrements/deletes `suppressed[key]`, and when `suppressed[key] == 0 && isLogicallyHeld(key)` sends `Press` and sets `emitted[key] = true` (continuing best-effort on errors).
 
 ### Duplicate Keys Within One `keys` Action
 
 `acquireKeys(target)` maintains a per-step `seen` map:
 
-- The first occurrence of a key in `target` simply calls `acquireOutput(key)`.
+- The first occurrence of a key in `target` calls `acquireOutput(key)`.
 - Each subsequent occurrence of the same key within that `keys` action (e.g., `"a a a"`) emits an extra `Event{Key: key, Kind: Press}` before calling `acquireOutput(key)` and appending `key` to `held`.
-- On key-up, `releaseKeys` releases the accumulated keys in reverse order, emitting `Release` once when `held[key]` drops back to `0`.
+- On key-up, `releaseKeys` releases the accumulated keys in reverse order, emitting `Release` once when the key leaves OS-pressed state.
 
 ### Passthrough Isolation
 
-Physical `passthrough` keys do not acquire or release entries in `k.held` or `k.emitted`. Those maps strictly track synthetic events emitted through `Output`.
+Non-modifier `passthrough` keys never enter `physicalMods`, `syntheticHeld`, `suppressed`, or `emitted`. Only physical modifier keys are tracked in `physicalMods` so chord detection and temporary suppression work uniformly.
 
 ## Layer Stack and Config Reload
 
@@ -218,18 +243,18 @@ Physical `passthrough` keys do not acquire or release entries in `k.held` or `k.
   - **Repeat**: `prioritizeToggle` moves the trigger's entry to the end of `toggledLayers` if it is not already on top.
   - **Release**: removes the trigger's entry regardless of its position in the stack, allowing out-of-order toggle releases without disturbing other held toggles.
 
-Because each `keyPress` stores its resolved `steps` and `held` slice (or `passthrough: true`), switching layers, toggling layers, or reloading the configuration never alters the repeat or release behavior of keys already held down.
+Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` slices (or `passthrough: true`), switching layers, toggling layers, or reloading the configuration never alters the repeat or release behavior of keys already held down.
 
 ### Atomic Config Reload (`ReplaceConfig`)
 
 `ReplaceConfig(cfg)` safely updates the configuration concurrently with `Handle`:
 
-1. **Deep copy outside lock**: `cloneConfig(cfg)` clones `Global` and `Layers` (`Definition`, `Remaps`, `Actions`, `Action.Keys`, and nested `Action.Actions`) before acquiring `k.mu`, preventing subsequent mutations by the caller from affecting the engine.
-2. **Atomic swap and pruning under lock**: acquires `k.mu`, assigns `k.config = cloned`, and prunes removed layers:
-   - If `k.activeLayer` is non-empty and no longer exists in `cloned.Layers`, `k.activeLayer` is reset to `""`.
-   - Any entry in `k.toggledLayers` whose `layer` no longer exists in `cloned.Layers` is removed immediately.
+1. **Compile outside lock**: `compileConfig(cfg)` clones actions/definitions and compiles sorted per-key chord lists before acquiring `k.mu`, preventing subsequent caller mutations from affecting the engine.
+2. **Atomic swap and pruning under lock**: acquires `k.mu`, assigns `k.config = compiled`, and prunes removed layers:
+   - If `k.activeLayer` is non-empty and no longer exists in `compiled.layers`, `k.activeLayer` is reset to `""`.
+   - Any entry in `k.toggledLayers` whose `layer` no longer exists in `compiled.layers` is removed immediately.
 3. **Immediate invalidation**: once a removed layer is pruned from `activeLayer` or `toggledLayers`, re-adding a layer with the same name in a subsequent `ReplaceConfig` call does not reactivate it automatically.
-4. **Default layer tracking**: when `k.activeLayer == ""` (either never switched or cleared after removal), `activeLayerConfig()` reads `k.config.DefaultLayer`, so changing `[meta].default` in a reloaded config takes effect immediately.
+4. **Default layer tracking**: when `k.activeLayer == ""` (either never switched or cleared after removal), `buildStages` reads `k.config.defaultLayer`, so changing `[meta].default` in a reloaded config takes effect immediately.
 
 ## Concurrency and Error Handling
 
@@ -239,7 +264,8 @@ Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`) acquires `k.mu`. B
 
 ### Failure Behavior
 
-- **Press failure**: `runSteps(p, false)` stops at the first `Output.Send` error. Because `acquireKeys` returns all keys acquired prior to the failing step (and appends them to `p.held` before checking `err`), `press` calls `releaseKeys(p.held)` to roll back acquired keys in reverse order. Both `activeLayer`/`toggledLayers` and `k.pressed` remain unmodified, and `Handle` returns `PassThrough` with `errors.Join(err, rollbackErr)`.
-- **Repeat failure**: `runSteps(p, true)` stops at the first `Output.Send` error. `k.pressed[key]` and any `toggledLayers` entry are preserved (skipping `prioritizeToggle`) so the eventual physical release still releases all held outputs and deactivates the toggle. Returns `Consume` and the error.
-- **Release failure**: `k.pressed[key]` and any `toggledLayers` entry are already removed before releasing outputs. `releaseKeys(p.held)` continues attempting `releaseOutput` for every remaining key in reverse order (best-effort) and returns all errors joined with `errors.Join`. Any key whose synthetic `Release` failed remains in `k.emitted`.
-- **`ReleaseAll()`**: clears `k.pressed`, `k.held`, and `k.toggledLayers`, then iterates over `k.emitted` sending `Release` for each key. Keys whose `Release` succeeds are deleted from `k.emitted`; keys that fail remain in `k.emitted` so a subsequent `ReleaseAll()` call can retry them. Returns any joined errors.
+- **Suppression failure**: `suppressModifiers` stops at the first `Output.Send` error and returns the already-suppressed modifiers; `press` rolls them back via `unsuppressModifiers` and returns `PassThrough` with `errors.Join(err, rollbackErr)`.
+- **Press step failure**: `runSteps(p, false)` stops at the first `Output.Send` error. `press` rolls back acquired keys via `releaseKeys(p.held)` and restores suppressed modifiers via `unsuppressModifiers(p.suppressed)`. Both `activeLayer`/`toggledLayers` and `k.pressed` remain unmodified, and `Handle` returns `PassThrough` with `errors.Join(err, releaseErr, restoreErr)`.
+- **Repeat failure**: `runSteps(p, true)` stops at the first `Output.Send` error. `k.pressed[key]` and any `toggledLayers` entry are preserved (skipping `prioritizeToggle`) so the eventual physical release still releases all held outputs, restores suppressed modifiers, and deactivates the toggle. Returns `Consume` and the error.
+- **Release failure**: `k.pressed[key]` and any `toggledLayers` entry are already removed before releasing outputs. `releaseKeys(p.held)` and `unsuppressModifiers(p.suppressed)` continue best-effort for every remaining key in reverse order and return `Consume` with all errors joined via `errors.Join`.
+- **`ReleaseAll()`**: clears `k.pressed`, `k.toggledLayers`, `physicalMods`, `syntheticHeld`, and `suppressed`, then iterates over `k.out.emitted` sending `Release` for each key. Keys whose `Release` succeeds are deleted from `emitted`; keys that fail remain in `emitted` so a subsequent `ReleaseAll()` call can retry them. Returns any joined errors.
