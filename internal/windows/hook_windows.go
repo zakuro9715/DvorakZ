@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/internal/config"
@@ -19,7 +21,8 @@ import (
 const (
 	whKeyboardLL = 13
 
-	wmQuit = 0x0012
+	wmQuit          = 0x0012
+	wmTimerCallback = 0x8000 // WM_APP
 
 	inputKeyboard        = 1
 	keyeventfScancode    = 0x0008
@@ -110,10 +113,17 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{}, keyboard.WithErrorHandler(func(err error) {
-		debugf(debugOutput, "delayed SendInput failed: %v", err)
-	}))
+	dispatcher := &hookDispatcher{threadID: threadID}
+	simulated := keyboard.NewSimulatedKeyboard(
+		cfg,
+		output{},
+		keyboard.WithAfterFunc(dispatcher.AfterFunc),
+		keyboard.WithErrorHandler(func(err error) {
+			debugf(debugOutput, "delayed SendInput failed: %v", err)
+		}),
+	)
 	defer func() {
+		dispatcher.close()
 		if err := simulated.ReleaseAll(); err != nil {
 			debugf(debugOutput, "release simulated keys: %v", err)
 		}
@@ -123,10 +133,8 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	}
 
 	var msg message
-	if ctx.Done() != nil {
-		// Ensure WM_QUIT can be posted even when stop is already closed.
-		_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
-	}
+	// Ensure a thread message queue exists before PostThreadMessageW is called for timer callbacks or WM_QUIT.
+	_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
 	hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(callback), 0, 0)
 	if hook == 0 {
 		return fmt.Errorf("install low-level keyboard hook: %w", err)
@@ -146,8 +154,66 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 			return fmt.Errorf("read Windows message: %w", err)
 		case 0:
 			return nil
+		default:
+			if msg.Message == wmTimerCallback {
+				dispatcher.drain()
+			}
 		}
 	}
+}
+
+type hookDispatcher struct {
+	threadID uintptr
+	mu       sync.Mutex
+	closed   bool
+	posted   bool
+	queue    []func()
+}
+
+//nolint:ireturn // Matches keyboard.AfterFunc signature returning keyboard.Timer.
+func (d *hookDispatcher) AfterFunc(delay time.Duration, f func()) keyboard.Timer {
+	return time.AfterFunc(delay, func() {
+		d.enqueue(f)
+	})
+}
+
+func (d *hookDispatcher) enqueue(f func()) {
+	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		return
+	}
+	d.queue = append(d.queue, f)
+	shouldPost := !d.posted
+	d.posted = true
+	d.mu.Unlock()
+	if shouldPost {
+		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), d.threadID, wmTimerCallback, 0, 0)
+	}
+}
+
+func (d *hookDispatcher) drain() {
+	for {
+		d.mu.Lock()
+		if len(d.queue) == 0 {
+			d.posted = false
+			d.mu.Unlock()
+			return
+		}
+		batch := d.queue
+		d.queue = nil
+		d.mu.Unlock()
+		for _, fn := range batch {
+			fn()
+		}
+	}
+}
+
+func (d *hookDispatcher) close() {
+	d.mu.Lock()
+	d.closed = true
+	d.queue = nil
+	d.mu.Unlock()
 }
 
 func handleHookEvent(simulated *keyboard.SimulatedKeyboard, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {

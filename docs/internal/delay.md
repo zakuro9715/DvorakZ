@@ -141,7 +141,11 @@ flowchart TD
 
 ## Windows Hook Integration
 
-In [hook_windows.go](../../internal/windows/hook_windows.go), `Run` passes `keyboard.WithErrorHandler` to `NewSimulatedKeyboard` so asynchronous `SendInput` errors are written to `debugOutput` (`"delayed SendInput failed: %v"`). Because `handleHookEvent` returns as soon as `SimulatedKeyboard.Handle` schedules the timer and `defer simulated.ReleaseAll()` cancels all pending timers on exit, no hook-thread blocking or custom message-loop timer plumbing is required.
+In [hook_windows.go](../../internal/windows/hook_windows.go), `Run` uses `hookDispatcher` to marshal delayed timer callbacks onto the `WH_KEYBOARD_LL` hook thread's `GetMessageW` loop instead of running `resumePress` and `SendInput` directly on `time.AfterFunc` worker goroutines:
+
+- `hookDispatcher.AfterFunc` wraps `time.AfterFunc` so timer expiration only appends `f` to `hookDispatcher.queue` and coalesces `PostThreadMessageW(threadID, wmTimerCallback, 0, 0)` notifications (`wmTimerCallback = 0x8000`, `WM_APP`).
+- The hook thread drains `dispatcher.drain()` whenever `GetMessageW` receives `wmTimerCallback`, serializing `handleHookEvent`, `resumePress`, `SendInput`, and `ReleaseAll` on the single hook thread and preventing cross-thread lock contention or AB-BA deadlocks between `k.mu` and `SendInput`.
+- On shutdown, `defer` calls `dispatcher.close()` before `simulated.ReleaseAll()`, and `keyboard.WithErrorHandler` writes any delayed `SendInput` errors to `debugOutput` (`"delayed SendInput failed: %v"`).
 
 ---
 

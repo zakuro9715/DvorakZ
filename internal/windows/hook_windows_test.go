@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -307,5 +308,125 @@ func TestWatchUpdates(t *testing.T) {
 	case <-quit:
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for WM_QUIT")
+	}
+}
+
+func TestHookDispatcherCoalescesAndCloses(t *testing.T) {
+	posts := 0
+	stubProcedure(t, &procPostThreadMessageW, func(thread, msg, _, _ uintptr) uintptr {
+		if thread == threadID && msg == wmTimerCallback {
+			posts++
+		}
+		return 1
+	})
+
+	d := &hookDispatcher{threadID: threadID}
+	var order []int
+	d.enqueue(func() { order = append(order, 1) })
+	d.enqueue(func() { order = append(order, 2) })
+	if posts != 1 {
+		t.Fatalf("posts before drain = %d, want 1", posts)
+	}
+
+	d.drain()
+	if !slices.Equal(order, []int{1, 2}) {
+		t.Fatalf("order = %v, want [1 2]", order)
+	}
+
+	d.enqueue(func() { order = append(order, 3) })
+	if posts != 2 {
+		t.Fatalf("posts after second enqueue = %d, want 2", posts)
+	}
+	d.drain()
+	if !slices.Equal(order, []int{1, 2, 3}) {
+		t.Fatalf("order after second drain = %v, want [1 2 3]", order)
+	}
+
+	d.close()
+	d.enqueue(func() { order = append(order, 4) })
+	d.drain()
+	if posts != 2 || !slices.Equal(order, []int{1, 2, 3}) {
+		t.Errorf("after close: posts=%d order=%v, want 2 and [1 2 3]", posts, order)
+	}
+}
+
+func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
+	var log bytes.Buffer
+	var callback uintptr
+	timerPosted := make(chan struct{}, 1)
+
+	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
+	stubProcedure(t, &procPeekMessageW, func(_ *message, _, _, _, _ uintptr) uintptr { return 0 })
+	stubProcedure(t, &procSetWindowsHookExW, func(_, address, _, _ uintptr) uintptr {
+		callback = address
+		return hookID
+	})
+	stubProcedure(t, &procUnhookWindowsHookEx, func(_ uintptr) uintptr { return 1 })
+	stubProcedure(t, &procPostThreadMessageW, func(thread, msg, _, _ uintptr) uintptr {
+		if thread == threadID && msg == wmTimerCallback {
+			select {
+			case timerPosted <- struct{}{}:
+			default:
+			}
+		}
+		return 1
+	})
+
+	var sent []uint16
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
+		sent = append(sent, in.Ki.ScanCode)
+		if len(sent) == 3 {
+			// Fail delayed 'c' press to verify WithErrorHandler logging on the hook loop.
+			return 0
+		}
+		return 1
+	})
+
+	reads := 0
+	stubProcedure(t, &procGetMessageW, func(msg *message, _, _, _ uintptr) uintptr {
+		reads++
+		switch reads {
+		case 1:
+			down := keyboardHook{ScanCode: keys.A}
+			up := keyboardHook{ScanCode: keys.A, Flags: 0x80}
+			_, _, _ = syscall.SyscallN(callback, 0, wmKeyDown, uintptr(unsafe.Pointer(&down)))
+			_, _, _ = syscall.SyscallN(callback, 0, wmKeyUp, uintptr(unsafe.Pointer(&up)))
+			select {
+			case <-timerPosted:
+			case <-time.After(3 * time.Second):
+				t.Error("timed out waiting for wmTimerCallback post")
+				return 0
+			}
+			msg.Message = wmTimerCallback
+			return 1
+		default:
+			return 0
+		}
+	})
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	cfg := config.NewConfig("", config.NewLayer(
+		config.Actions{
+			"delayed": config.NewMultiAction(
+				config.NewSendKeysAction(b),
+				config.NewDelayAction(1*time.Millisecond),
+				config.NewSendKeysAction(c),
+			),
+		},
+		nil,
+		config.Remaps{keys.NewChord(a): config.NewActionBinding("delayed")},
+	), nil)
+
+	if err := Run(context.Background(), cfg, nil, &log); err != nil {
+		t.Fatalf("Run() = %v", err)
+	}
+	wantSent := []uint16{keys.B, keys.B, keys.C}
+	if !slices.Equal(sent, wantSent) {
+		t.Errorf("sent scancodes = %v, want %v", sent, wantSent)
+	}
+	if !strings.Contains(log.String(), "delayed SendInput failed") {
+		t.Errorf("missing delayed error log:\n%s", log.String())
 	}
 }
