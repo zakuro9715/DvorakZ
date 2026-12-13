@@ -75,24 +75,23 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())
 	if shouldReleaseSuppressed(key, plan) {
 		if err := k.releaseSuppressedPresses(); err != nil {
-			return PassThrough, err
+			return k.pressPassthrough(key), err
 		}
 	}
 	if plan.passthrough {
-		k.pressed[key] = &keyPress{passthrough: true}
-		return k.out.passThroughPress(key), nil
+		return k.pressPassthrough(key), nil
 	}
 
 	suppressed, err := k.out.suppressModifiers(plan.suppressMods)
 	if err != nil {
-		return PassThrough, errors.Join(err, k.out.unsuppressModifiers(suppressed))
+		return k.pressPassthrough(key), errors.Join(err, k.out.unsuppressModifiers(suppressed))
 	}
 
 	p := &keyPress{steps: plan.steps, suppressed: suppressed}
 	if err := k.runSteps(p, false); err != nil {
 		releaseErr := k.out.releaseKeys(p.held)
 		restoreErr := k.out.unsuppressModifiers(p.suppressed)
-		return PassThrough, errors.Join(err, releaseErr, restoreErr)
+		return k.pressPassthrough(key), errors.Join(err, releaseErr, restoreErr)
 	}
 	if plan.switchLayer != "" {
 		k.activeLayer = plan.switchLayer
@@ -103,6 +102,11 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 	}
 	k.pressed[key] = p
 	return Consume, nil
+}
+
+func (k *SimulatedKeyboard) pressPassthrough(key keys.Key) Disposition {
+	k.pressed[key] = &keyPress{passthrough: true}
+	return k.out.passThroughPress(key)
 }
 
 func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, error) {

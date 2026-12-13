@@ -543,12 +543,15 @@ C-b = "end"
 	if got, err := k.Handle(pressEvent(b)); got != keyboard.PassThrough || !errors.Is(err, releaseErr) {
 		t.Fatalf("b down = (%t, %v), want PassThrough with %v", got, err, releaseErr)
 	}
-	// b was never registered as pressed because auto-release failed before running b's plan.
+	// b was recorded as passthrough, so transient recovery keeps repeats and release in passthrough mode.
+	out.failures = nil
+	if got, err := k.Handle(pressEvent(b)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("b repeat = (%t, %v), want PassThrough", got, err)
+	}
 	if got, err := k.Handle(releaseEvent(b)); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("b up = (%t, %v), want PassThrough", got, err)
 	}
 	// End was never emitted; ReleaseAll recovers the failed home:up and restored ctrl:down.
-	out.failures = nil
 	if err := k.ReleaseAll(); err != nil {
 		t.Fatal(err)
 	}
@@ -786,5 +789,45 @@ C-S-a = "@macro"
 	}
 	if err := k.ReleaseAll(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPressOutputFailureKeepsPassthroughUntilRelease(t *testing.T) {
+	t.Parallel()
+
+	wantErr := errors.New("send failed")
+	a, b := key(keys.A), key(keys.B)
+	cfg := parseConfig(t, `
+[global.remaps]
+a = "b"
+`)
+	out := &recordingOutput{err: wantErr}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, wantErr)
+	}
+	// Even after the output error clears, autorepeat and release stay passthrough.
+	out.err = nil
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(a repeat) = (%t, %v), want PassThrough", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(a)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(a up) = (%t, %v), want PassThrough", got, err)
+	}
+	// A fresh press after release uses the remap normally.
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(second a down) = (%t, %v), want Consume", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(a)); got != keyboard.Consume || err != nil {
+		t.Fatalf("Handle(second a up) = (%t, %v), want Consume", got, err)
+	}
+	want := []keyboard.Event{
+		{Key: b, Kind: keyboard.Press}, // failed initial attempt
+		{Key: b, Kind: keyboard.Press}, // second fresh press
+		{Key: b, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
