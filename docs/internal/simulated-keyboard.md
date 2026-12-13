@@ -49,7 +49,7 @@ The `internal/keyboard` package separates concerns across four implementation fi
 | `activeLayer` | `string` | Explicitly switched base layer name; empty means fall back to `config.defaultLayer`. |
 | `toggledLayers` | `[]toggledLayer` | Stack of `{trigger keys.Key, layer string}` entries ordered by priority (top is last). |
 | `pressed` | `map[keys.Key]*keyPress` | Active physical presses mapped by trigger key. |
-| `inFlight` | `map[*keyPress]struct{}` | Presses with an active pending delay timer (including already-released presses finishing asynchronously). |
+| `inFlight` | `map[*keyPress]keys.Key` | Presses with an active pending delay timer mapped to their trigger key (including already-released presses finishing asynchronously). |
 | `out` | `outputState` | Stage 3 output sink, physical modifier mask, synthetic reference counts, suppression counts, and emitted key tracking. |
 | `afterFunc` | `AfterFunc` | Timer scheduler for `delay` steps (defaults to `defaultAfterFunc`, wrapping `time.AfterFunc`). |
 | `onError` | `func(error)` | Optional callback invoked (outside `mu`) when an asynchronous delayed step or deferred release fails. |
@@ -128,7 +128,7 @@ In summary:
 When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 
 1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())` compiles the binding under the current effective layer and logical modifiers.
-2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`hasKeyOutput(plan.steps)`), `k.releaseSuppressedPresses()` calls `releasePress` on any active `keyPress` in `k.pressed` that currently holds suppressed modifiers (`len(p.suppressed) > 0`), canceling its timer if running, releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. (Already-released `inFlight` macros are not in `k.pressed` and continue finishing asynchronously.) If `releaseSuppressedPresses` returns an error, `press` records the new key as passthrough via `pressPassthrough(key)` and returns that disposition (`PassThrough` unless the key is a suppressed modifier) with `err`.
+2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`hasKeyOutput(plan.steps)`), `k.releaseSuppressedPresses()` calls `releasePress` on any suppressing press (`len(p.suppressed) > 0`) in `k.pressed` or `k.inFlight`, canceling its timer if running, releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. (Non-suppressing `inFlight` macros continue finishing asynchronously.) If `releaseSuppressedPresses` returns an error, `press` records the new key as passthrough via `pressPassthrough(key)` and returns that disposition (`PassThrough` unless the key is a suppressed modifier) with `err`.
 3. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
 4. **Action or remap plan**:
    - `k.out.suppressModifiers(plan.suppressMods)` releases any OS-pressed modifiers in `plan.suppressMods` and increments `suppressed[key]`.

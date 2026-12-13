@@ -644,7 +644,7 @@ z = "@macro"
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
 	ctrl := key(keys.LeftCtrl)
-	a, b, x, y, z := key(keys.A), key(keys.B), key(keys.X), key(keys.Y), key(keys.Z)
+	a, b, c, x, y, z := key(keys.A), key(keys.B), key(keys.C), key(keys.X), key(keys.Y), key(keys.Z)
 	end := keys.Key{ScanCode: keys.End, Extended: true}
 
 	// Tap C-a: ctrl stays suppressed until delayed y finishes, then restores.
@@ -686,6 +686,30 @@ z = "@macro"
 	}
 	if !slices.Equal(out.events, wantRollover) {
 		t.Fatalf("rollover events = %v, want %v", out.events, wantRollover)
+	}
+
+	// Tap C-a then press unmapped c during delay: restores ctrl before c passes through and cancels y.
+	out.events = nil
+	_, _ = k.Handle(pressEvent(ctrl))
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+	clock.Advance(50 * time.Millisecond)
+	if got, err := k.Handle(pressEvent(c)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(c down during tapped C-a delay) = (%t, %v), want PassThrough", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(c)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("Handle(c up) = (%t, %v), want PassThrough", got, err)
+	}
+	clock.Advance(100 * time.Millisecond)
+	_, _ = k.Handle(releaseEvent(ctrl))
+	wantTappedRollover := []keyboard.Event{
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+	}
+	if !slices.Equal(out.events, wantTappedRollover) {
+		t.Fatalf("tapped C-a rollover events = %v, want %v", out.events, wantTappedRollover)
 	}
 
 	// Rapid double tap of z + ReleaseAll cancels both in-flight timers.

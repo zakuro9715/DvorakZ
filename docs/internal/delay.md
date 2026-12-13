@@ -79,7 +79,7 @@ Because a `delay` step adds an entry to `plan.steps` without emitting keys, `has
 
 `SimulatedKeyboard` adds three fields for asynchronous delays:
 
-- `inFlight map[*keyPress]struct{}`: Tracks every `keyPress` that currently has an active delay timer, including presses already removed from `k.pressed` on physical release (`releasePending`).
+- `inFlight map[*keyPress]keys.Key`: Tracks every `keyPress` that currently has an active delay timer by its trigger key, including presses already removed from `k.pressed` on physical release (`releasePending`).
 - `afterFunc AfterFunc`: Timer factory initialized to `defaultAfterFunc`.
 - `onError func(error)`: Optional error callback.
 
@@ -131,7 +131,7 @@ flowchart TD
    - **Initial press (`p.timer != nil && !p.repeating`)**: `release` removes the trigger from `k.pressed` (allowing a subsequent re-press to start an independent `keyPress`), sets `p.releasePending = true`, and returns `Consume, nil`. Remaining steps run to completion, then `releasePress` cleans up.
    - **Repeat cycle (`p.repeating == true`)**: If the user releases the key while a repeat cycle's `delay` is waiting, `release` calls `releasePress` immediately, canceling the repeat timer and releasing any held keys, toggles, or suppressed modifiers without waiting for the cooldown to expire.
 4. **Auto-repeat gating**: While `p.timer != nil`, incoming `Press` events for the already-held trigger key return `Consume, nil` immediately in `repeat`, preventing repeat queueing. Once the sequence finishes (`p.timer == nil`), the next OS repeat begins a new cycle.
-5. **Rollover auto-release**: `releaseSuppressedPresses` iterates `k.pressed` and calls `releasePress` on active suppressing presses, canceling their timers if paused on a delay. Already-released `inFlight` macros (no longer in `k.pressed`) continue finishing asynchronously.
+5. **Rollover auto-release**: `releaseSuppressedPresses` iterates both `k.pressed` and `k.inFlight` and calls `releasePress` on any suppressing press (`len(p.suppressed) > 0`), canceling its timer if paused on a delay and restoring suppressed modifiers before the incoming key executes. Non-suppressing `inFlight` macros (`len(p.suppressed) == 0`) continue finishing asynchronously.
 6. **`ReleaseAll()`**: Iterates both `k.inFlight` and `k.pressed`, calls `stopPressTimer` (calling `p.timer.Stop()`, clearing `p.timer`, and incrementing `p.timerGen`) and sets `p.released = true`, clears `k.inFlight`, `k.pressed`, and `k.toggledLayers`, and releases all `emitted` OS keys. Any timer callback that raced with `ReleaseAll` sees `p.released == true` after acquiring `k.mu` and exits safely.
 7. **Error handling**:
    - **Before the first delay**: `press` handles errors synchronously via `cancelTimer`, `releaseKeys`, `unsuppressModifiers`, and `pressPassthrough`.

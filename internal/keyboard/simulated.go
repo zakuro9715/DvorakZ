@@ -18,7 +18,7 @@ type SimulatedKeyboard struct {
 	activeLayer   string
 	toggledLayers []toggledLayer
 	pressed       map[keys.Key]*keyPress
-	inFlight      map[*keyPress]struct{}
+	inFlight      map[*keyPress]keys.Key
 	out           outputState
 	afterFunc     AfterFunc
 	onError       func(error)
@@ -53,7 +53,7 @@ func defaultAfterFunc(d time.Duration, f func()) Timer {
 func NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
 		pressed:   make(map[keys.Key]*keyPress),
-		inFlight:  make(map[*keyPress]struct{}),
+		inFlight:  make(map[*keyPress]keys.Key),
 		out:       newOutputState(output),
 		afterFunc: defaultAfterFunc,
 	}
@@ -219,6 +219,11 @@ func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
 			result = errors.Join(result, k.releasePress(trigger, p))
 		}
 	}
+	for p, trigger := range k.inFlight {
+		if len(p.suppressed) > 0 {
+			result = errors.Join(result, k.releasePress(trigger, p))
+		}
+	}
 	return result
 }
 
@@ -295,7 +300,7 @@ func (k *SimulatedKeyboard) cancelTimer(p *keyPress) {
 func (k *SimulatedKeyboard) scheduleResume(trigger keys.Key, p *keyPress, next int, repeat bool, d time.Duration) {
 	p.timerGen++
 	gen := p.timerGen
-	k.inFlight[p] = struct{}{}
+	k.inFlight[p] = trigger
 	p.timer = k.afterFunc(d, func() {
 		k.resumePress(trigger, p, next, repeat, gen)
 	})

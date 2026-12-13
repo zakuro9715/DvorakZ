@@ -11,10 +11,12 @@ C-d = "end"
 # C-a 100ms
 # ctrl:down a:down a:up 100ms ctrl:up
 # ctrl:down a:down 50ms d 100ms a:up ctrl:up
+# ctrl:down a:down a:up 50ms e 100ms ctrl:up
 # ctrl:down b:down b:up 100ms ctrl:up
 
 # Output:
 # ctrl x y
 # ctrl x y ctrl
 # ctrl x ctrl end ctrl
+# ctrl x ctrl:down e ctrl:up
 # ctrl:down c ctrl:up
