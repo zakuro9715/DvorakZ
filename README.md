@@ -55,7 +55,7 @@ Default task is `test`
 - update: Update go packages
 - lint: Run golangci-lint
 
-See [Taskfile.yml](./Taskfile.yml)
+See [Taskfile.yaml](Taskfile.yaml)
 
 ## Features
 

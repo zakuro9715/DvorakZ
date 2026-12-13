@@ -141,7 +141,7 @@ flowchart TD
 
 ## Windows Hook Integration
 
-In [hook_windows.go](../../internal/windows/hook_windows.go), `Run` uses `hookDispatcher` to marshal delayed timer callbacks onto the `WH_KEYBOARD_LL` hook thread's `GetMessageW` loop instead of running `resumePress` and `SendInput` directly on `time.AfterFunc` worker goroutines:
+In [/internal/windows/hook_windows.go](/internal/windows/hook_windows.go), `Run` uses `hookDispatcher` to marshal delayed timer callbacks onto the `WH_KEYBOARD_LL` hook thread's `GetMessageW` loop instead of running `resumePress` and `SendInput` directly on `time.AfterFunc` worker goroutines:
 
 - `hookDispatcher.AfterFunc` wraps `time.AfterFunc` so timer expiration only appends `f` to `hookDispatcher.queue` and coalesces `PostThreadMessageW(threadID, wmTimerCallback, 0, 0)` notifications (`wmTimerCallback = 0x8000`, `WM_APP`).
 - The hook thread drains `dispatcher.drain()` whenever `GetMessageW` receives `wmTimerCallback`, serializing `handleHookEvent`, `resumePress`, `SendInput`, and `ReleaseAll` on the single hook thread and preventing cross-thread lock contention or AB-BA deadlocks between `k.mu` and `SendInput`.
@@ -153,22 +153,22 @@ In [hook_windows.go](../../internal/windows/hook_windows.go), `Run` uses `hookDi
 
 Tests avoid wall-clock sleeps and flakiness via an injected synchronous clock in `testing/env`:
 
-- **[clock.go](../../testing/env/clock.go)**: `fakeClock` records entries with `(at, seq)` and executes due callbacks in exact timestamp and registration order inside `Advance(d)`, including chained timers scheduled during `Advance`, while checking `time.Duration` additions against `int64` overflow before mutating clock state.
-- **[dsl.go](../../testing/env/dsl.go)**: `parseInputSteps` and `parseDurationToken` recognize duration tokens parsed via `time.ParseDuration` (such as `100ms` or `1s`, rejecting non-positive or invalid values) in input sequences while keeping output expectations pure key events.
-- **[env.go](../../testing/env/env.go)**: `Environment` wires `clock.AfterFunc` via `keyboard.WithAfterFunc`, fails the test via `keyboard.WithErrorHandler` on async send errors, and exposes `Environment.Advance(d time.Duration)`.
+- **[/testing/env/clock.go](/testing/env/clock.go)**: `fakeClock` records entries with `(at, seq)` and executes due callbacks in exact timestamp and registration order inside `Advance(d)`, including chained timers scheduled during `Advance`, while checking `time.Duration` additions against `int64` overflow before mutating clock state.
+- **[/testing/env/dsl.go](/testing/env/dsl.go)**: `parseInputSteps` and `parseDurationToken` recognize duration tokens parsed via `time.ParseDuration` (such as `100ms` or `1s`, rejecting non-positive or invalid values) in input sequences while keeping output expectations pure key events.
+- **[/testing/env/env.go](/testing/env/env.go)**: `Environment` wires `clock.AfterFunc` via `keyboard.WithAfterFunc`, fails the test via `keyboard.WithErrorHandler` on async send errors, and exposes `Environment.Advance(d time.Duration)`.
 
 ---
 
 ## Related Files
 
-- [config.md](../config.md) — User-facing `delay` syntax and semantics
-- [simulated-keyboard.md](simulated-keyboard.md) — Full `SimulatedKeyboard` architecture and `outputState` invariants
-- [remaps-with-modifiers.md](remaps-with-modifiers.md) — Modifier suppression and rollover behavior
-- [testing.md](../testing.md) — Behavior test runner and `<N>ms` DSL documentation
-- [../../examples/delay.toml](../../examples/delay.toml) — Example configuration
-- [../../tests/delay-basic.toml](../../tests/delay-basic.toml) — Basic, shorthand, chained, and interleaved timing tests
-- [../../tests/delay-repeat.toml](../../tests/delay-repeat.toml) — Repeat gating and repeat-delay cancellation tests
-- [../../tests/delay-modifiers.toml](../../tests/delay-modifiers.toml) — Delayed modifier suppression, rollover, and hold exemption tests
-- [../../tests/delay-keys-and-layers.toml](../../tests/delay-keys-and-layers.toml) — Delayed `keys`, `layer-switch`, and `layer-toggle` tests
-- [../../tests/delay-reference.toml](../../tests/delay-reference.toml) — `@action` reference expansion with delays
-- [../../internal/config/tests/invalid-delay.toml](../../internal/config/tests/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values
+- [/docs/config.md](/docs/config.md) — User-facing `delay` syntax and semantics
+- [/docs/internal/simulated-keyboard.md](/docs/internal/simulated-keyboard.md) — Full `SimulatedKeyboard` architecture and `outputState` invariants
+- [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md) — Modifier suppression and rollover behavior
+- [/docs/testing.md](/docs/testing.md) — Behavior test runner and `<N>ms` DSL documentation
+- [/examples/delay.toml](/examples/delay.toml) — Example configuration
+- [/tests/delay-basic.toml](/tests/delay-basic.toml) — Basic, shorthand, chained, and interleaved timing tests
+- [/tests/delay-repeat.toml](/tests/delay-repeat.toml) — Repeat gating and repeat-delay cancellation tests
+- [/tests/delay-modifiers.toml](/tests/delay-modifiers.toml) — Delayed modifier suppression, rollover, and hold exemption tests
+- [/tests/delay-keys-and-layers.toml](/tests/delay-keys-and-layers.toml) — Delayed `keys`, `layer-switch`, and `layer-toggle` tests
+- [/tests/delay-reference.toml](/tests/delay-reference.toml) — `@action` reference expansion with delays
+- [/internal/config/tests/invalid-delay.toml](/internal/config/tests/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values

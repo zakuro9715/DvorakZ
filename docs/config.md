@@ -137,9 +137,9 @@ x = "y"
 
 See also
 
-- [tests/include-single.toml](../tests/include-single.toml)
-- [tests/include-multi.toml](../tests/include-multi.toml).
-- [tests/include-override.toml](../tests/include-override.toml).
+- [/tests/include-single.toml](/tests/include-single.toml)
+- [/tests/include-multi.toml](/tests/include-multi.toml).
+- [/tests/include-override.toml](/tests/include-override.toml).
 
 ## Resolve Flow.
 
@@ -172,7 +172,7 @@ When this config, `1` will be mappend to `0`.
 - `2` -> `y` by layer `def`.
 - `y` -> `0` by layer `remaps`.
 
-See also [tests/remaps-flow.toml](../tests/remaps-flow.toml).
+See also [/tests/remaps-flow.toml](/tests/remaps-flow.toml).
 
 ### Actions
 
@@ -198,7 +198,7 @@ act = { send-keys = 'b' }
 
 on Layer1, `0` sends `1` by global config. `1` sends `b` by layer1 config.
 
-See also [tests/action-lookup.toml](../tests/action-lookup.toml).
+See also [/tests/action-lookup.toml](/tests/action-lookup.toml).
 
 ## meta
 
@@ -308,9 +308,9 @@ M-c = "C-c"
 "ctrl+1" = "@to-layer1"
 ```
 
-See also [examples/remaps-with-modifiers.toml](../examples/remaps-with-modifiers.toml).
+See also [/examples/remaps-with-modifiers.toml](/examples/remaps-with-modifiers.toml).
 
-See [Remaps with Modifiers](internal/remaps-with-modifiers.md) for runtime details
+See [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md) for runtime details
 
 ### Base layer and layer stack
 
@@ -334,7 +334,7 @@ makes `layer3` active. Switching the base to `layer4` and releasing the
 `layer2` toggle leaves `layer3` active. Releasing the last toggle then
 activates `layer4`.
 
-See also [examples/base-layer-and-layer-stack.toml](../examples/base-layer-and-layer-stack.toml).
+See also [/examples/base-layer-and-layer-stack.toml](/examples/base-layer-and-layer-stack.toml).
 
 ## Actions
 
@@ -418,7 +418,7 @@ A multi-action can expand up to 4,096 steps from references. Repeated references
 Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
 Layer switches and toggles in a multi-action take effect after all key output succeeds.
 
-See [examples/multi.toml](../examples/multi.toml).
+See [/examples/multi.toml](/examples/multi.toml).
 
 ```toml
 [main.actions]
@@ -452,7 +452,7 @@ abc = { keys = 'a b c' }                   # a:down b:down c:down c:up b:up a:up
 hyper = { keys = ['ctrl', 'shift', 'alt'] }
 ```
 
-See also [examples/keys.toml](../examples/keys.toml)
+See also [/examples/keys.toml](/examples/keys.toml)
 
 #### send-keys
 
@@ -523,7 +523,7 @@ Push a layer by its table name to the [layer stack](#base-layer-and-layer-stack)
 toggle-layer = { layer-toggle = "layer" } # toggle layer while the trigger key is held
 ```
 
-See also [examples/layer-toggle.toml](../examples/layer-toggle.toml).
+See also [/examples/layer-toggle.toml](/examples/layer-toggle.toml).
 
 #### delay
 
@@ -538,4 +538,4 @@ with-delay = [{ send-keys = 'a' }, { delay = ['100ms'] }, { send-keys = 'b' }]
 shorthand = [{ send-keys = 'c' }, '10ms', { send-keys = 'd' }]
 ```
 
-See also [examples/delay.toml](../examples/delay.toml).
+See also [/examples/delay.toml](/examples/delay.toml).

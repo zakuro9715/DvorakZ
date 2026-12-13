@@ -45,7 +45,7 @@ need to stay held across tokens.
 ### Behavior Tests
 
 The reusable behavior test runner is provided by
-[`testing/behavior`](../testing/behavior/behavior.go). Pass it an `fs.FS`
+[/testing/behavior/behavior.go](/testing/behavior/behavior.go). Pass it an `fs.FS`
 containing TOML fixtures:
 
 ```go
@@ -82,7 +82,7 @@ remaps = { 'a' = 'b', 'b' = 'a' }
 
 ### Config Error Tests
 
-Add a `.toml` file to [`internal/config/tests`](../internal/config/tests).
+Add a `.toml` file to [/internal/config/tests](/internal/config/tests).
 Place the exact CLI output after `# Output:`, with each line
 prefixed by `# `. Preserve the output's indentation.
 
