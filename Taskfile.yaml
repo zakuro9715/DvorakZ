@@ -28,3 +28,7 @@ tasks:
     - genhtml -q lcov.info --o coverage
   pkgsite:
     - watchexec -r -e go -- go tool pkgsite
+  doc:
+    dir: website
+    cmds:
+      - pnpm run dev
