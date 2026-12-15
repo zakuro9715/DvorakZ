@@ -2578,3 +2578,13 @@ func TestParseActionAliasRejectsInvalidReferences(t *testing.T) {
 		})
 	}
 }
+
+func TestStringDefinitionTokensFallbackWithoutBracePosition(t *testing.T) {
+	p := validator{rootSource: &configSource{path: "config.toml", lines: []string{`def = "{unclosed"`}}}
+	if tokens := p.stringDefinitionTokens("{unclosed", "base.def"); tokens != nil {
+		t.Fatalf("stringDefinitionTokens() = %#v, want nil", tokens)
+	}
+	if len(p.issues) != 1 || !strings.Contains(p.issues[0].Error(), "unclosed {") {
+		t.Fatalf("issues = %#v, want single unclosed { error", p.issues)
+	}
+}
