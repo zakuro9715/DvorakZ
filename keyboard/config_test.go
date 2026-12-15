@@ -73,7 +73,7 @@ default = "base"
 [src]
 def = ["a"]
 [base]
-def = ["x"]
+def = [{ keys = "x" }]
 [global.remaps]
 h = ["g", { send-keys = "x" }]
 `)
@@ -84,7 +84,7 @@ h = ["g", { send-keys = "x" }]
 	// Mutating inline action slices in caller-owned config must not affect compiled snapshot.
 	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[0].Keys[0] = y
 	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[1].Keys[0] = z
-	cfg.Layers["base"].Definition[a] = config.NewInlineActionBinding(config.NewSendKeysAction(z))
+	cfg.Layers["base"].Definition[a].Action.Keys[0] = z
 
 	for _, ev := range []keyboard.Event{pressEvent(h), releaseEvent(h), pressEvent(a), releaseEvent(a)} {
 		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
