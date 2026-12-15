@@ -88,6 +88,12 @@ func (p *validator) parseRawAction(entry any, actionPath, name string, layers ma
 	case []any:
 		return p.parseMultiAction(entry, actionPath, name, layers)
 	case string:
+		if step, isRef, ok := p.parseActionReference(entry, actionPath); isRef {
+			if !ok {
+				return rawAction{invalid: true}
+			}
+			return rawAction{steps: []rawActionStep{step}}
+		}
 		act, ok := p.parseStringAction(entry, actionPath)
 		if !ok {
 			return rawAction{invalid: true}
@@ -117,14 +123,12 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 			}
 			steps = append(steps, rawActionStep{action: act})
 		case string:
-			refName, hasPrefix := strings.CutPrefix(elem, "@")
-			if hasPrefix {
-				if refName == "" {
-					p.reportContentf(elemPath, "undefined action %q", "")
+			if step, isRef, ok := p.parseActionReference(elem, elemPath); isRef {
+				if !ok {
 					invalid = true
 					continue
 				}
-				steps = append(steps, rawActionStep{ref: refName, refPath: elemPath})
+				steps = append(steps, step)
 				continue
 			}
 			act, ok := p.parseStringAction(elem, elemPath)
@@ -139,6 +143,18 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 		}
 	}
 	return rawAction{multi: true, steps: steps, invalid: invalid}
+}
+
+func (p *validator) parseActionReference(entry, path string) (rawActionStep, bool, bool) {
+	refName, hasPrefix := strings.CutPrefix(entry, "@")
+	if !hasPrefix {
+		return rawActionStep{}, false, false
+	}
+	if refName == "" {
+		p.reportContentf(path, "undefined action %q", "")
+		return rawActionStep{}, true, false
+	}
+	return rawActionStep{ref: refName, refPath: path}, true, true
 }
 
 func (p *validator) parseStringAction(entry, path string) (config.Action, bool) {
@@ -323,7 +339,7 @@ func (p *validator) reserveActionReference(name, path string, steps []config.Act
 }
 
 func (p *validator) storeResolvedAction(actions config.Actions, multi bool, steps []config.Action, path, name string) bool {
-	if !multi {
+	if !multi && len(steps) == 1 {
 		actions[name] = steps[0]
 		return true
 	}

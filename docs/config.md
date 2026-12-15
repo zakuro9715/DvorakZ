@@ -426,6 +426,7 @@ single = { send-keys = ["a b c"] }
 single-shorthand = { send-keys = "a b c" }
 zero = { noop = [] }
 zero-shorthand = "noop"
+alias = "@single"
 ```
 
 ##### Keys shorthand

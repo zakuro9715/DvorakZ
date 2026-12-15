@@ -2495,3 +2495,86 @@ func TestParseInlineActionsInDefRejectsInvalidConfigs(t *testing.T) {
 		})
 	}
 }
+
+func TestParseActionAliasReference(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+send = { send-keys = "a" }
+alias = "@send"
+alias2 = "@alias"
+ab = [{ send-keys = "a" }, { send-keys = "b" }]
+multi-alias = "@ab"
+shared = { send-keys = "g" }
+
+[base.actions]
+shared = { send-keys = "l" }
+from-global = "@send"
+from-local = "@shared"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	wantSend := config.NewSendKeysAction(key("a"))
+	for _, name := range []string{"alias", "alias2"} {
+		if got := loaded.Global.Actions[name]; !reflect.DeepEqual(got, wantSend) {
+			t.Errorf("global.actions[%q] = %#v, want %#v", name, got, wantSend)
+		}
+	}
+	wantMulti := config.NewMultiAction(config.NewSendKeysAction(key("a")), config.NewSendKeysAction(key("b")))
+	if got := loaded.Global.Actions["multi-alias"]; !reflect.DeepEqual(got, wantMulti) {
+		t.Errorf("global.actions[multi-alias] = %#v, want %#v", got, wantMulti)
+	}
+	if got := loaded.Layers["base"].Actions["from-global"]; !reflect.DeepEqual(got, wantSend) {
+		t.Errorf("base.actions[from-global] = %#v, want %#v", got, wantSend)
+	}
+	wantLocal := config.NewSendKeysAction(key("l"))
+	if got := loaded.Layers["base"].Actions["from-local"]; !reflect.DeepEqual(got, wantLocal) {
+		t.Errorf("base.actions[from-local] = %#v, want %#v", got, wantLocal)
+	}
+}
+
+func TestParseActionAliasRejectsInvalidReferences(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "empty reference",
+			data: "[global.actions]\nbad = \"@\"\n",
+			want: `undefined action ""`,
+		},
+		{
+			name: "missing reference",
+			data: "[global.actions]\nbad = \"@missing\"\n",
+			want: `undefined action "missing"`,
+		},
+		{
+			name: "global cannot alias layer action",
+			data: "[meta]\ndefault = \"base\"\n[base.actions]\nlocal = \"noop\"\n[global.actions]\nbad = \"@local\"\n",
+			want: `undefined action "local"`,
+		},
+		{
+			name: "self cycle",
+			data: "[global.actions]\na = \"@a\"\n",
+			want: `circular action reference "a"`,
+		},
+		{
+			name: "mutual cycle",
+			data: "[global.actions]\na = \"@b\"\nb = \"@a\"\n",
+			want: `circular action reference "a"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
