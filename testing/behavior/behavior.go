@@ -1,4 +1,4 @@
-// Package behavior runs TOML-backed keyboard behavior tests.
+// Package behavior runs TOML-backed keyboard behavior tests and benchmarks.
 //
 // Each fixture contains a DvorakZ configuration followed by commented Input
 // and Output sections using the event DSL from package env.
@@ -56,6 +56,29 @@ func Run(t *testing.T, fixtures fs.FS) error {
 				runMutation(t, f.path, f.config, func() (string, string) {
 					return f.input, mutateEvents(f.output, random)
 				})
+			})
+		})
+	}
+	return nil
+}
+
+// Bench discovers TOML fixtures in fixtures and benchmarks configuration parsing
+// and keyboard event handling for each fixture as sub-benchmarks.
+func Bench(b *testing.B, fixtures fs.FS) error {
+	b.Helper()
+
+	loaded, err := loadFixtures(fixtures)
+	if err != nil {
+		return err
+	}
+
+	for _, f := range loaded {
+		b.Run(f.path, func(b *testing.B) {
+			b.Run("config", func(b *testing.B) {
+				env.BenchConfig(b, f.path, []byte(f.config))
+			})
+			b.Run("keyboard", func(b *testing.B) {
+				env.New(b).ConfigSource(f.path, f.config).Bench(f.input)
 			})
 		})
 	}
