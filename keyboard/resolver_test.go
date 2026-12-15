@@ -366,3 +366,46 @@ func TestResolvePlanDelayActions(t *testing.T) {
 		t.Errorf("C-d delay-switch plan = %#v, want suppressMods=0 and switchLayer=nav", plan)
 	}
 }
+
+func TestResolveInlineActions(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	x := keys.Key{ScanCode: keys.X}
+	cfg := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(
+			nil,
+			nil,
+			config.Remaps{
+				keys.NewChord(a):                   config.NewInlineActionBinding(config.NewKeysAction(a)),
+				keys.NewChord(b, keys.ModLeftCtrl): config.NewInlineActionBinding(config.NewSendKeysAction(x)),
+				keys.NewChord(c): config.NewInlineActionBinding(config.NewMultiAction(
+					config.NewPassthroughAction(),
+					config.NewLayerSwitchAction("nav"),
+				)),
+				keys.NewChord(d): config.NewInlineActionBinding(config.NewKeysAction()),
+			},
+		),
+		map[string]config.Layer{
+			"base": {},
+			"nav":  {},
+		},
+	))
+
+	if plan := resolvePlan(cfg, "", a, 0); !plan.passthrough {
+		t.Errorf("identity inline keys plan = %#v, want passthrough", plan)
+	}
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || len(plan.steps) != 1 || !plan.steps[0].tap {
+		t.Errorf("C-b inline send-keys plan = %#v, want suppressMods=ModLeftCtrl and tap", plan)
+	}
+	if plan := resolvePlan(cfg, "", c, 0); plan.passthrough || plan.switchLayer != "nav" || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].keys, []keys.Key{c}) {
+		t.Errorf("c inline multi plan = %#v, want switchLayer=nav and passthrough step", plan)
+	}
+	if plan := resolvePlan(cfg, "", d, 0); !plan.passthrough {
+		t.Errorf("invalid inline keys plan = %#v, want passthrough", plan)
+	}
+}

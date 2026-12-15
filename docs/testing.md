@@ -91,7 +91,7 @@ prefixed by `# `. Preserve the output's indentation.
 remaps = { "1" = 2 }
 
 # Output:
-# [sample.toml:2, 18]: invalid remap destination: expected string, got number
+# [sample.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
 #    2 | remaps = { "1" = 2 }
 #      |                  ^
 ```

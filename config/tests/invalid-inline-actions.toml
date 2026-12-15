@@ -1,0 +1,53 @@
+[meta]
+default = 'base'
+
+[base.actions]
+local-pass = '_'
+
+[global.remaps]
+a = {}
+b = { noop = [], send-keys = 'a' }
+c = { unknown = [] }
+d = []
+e = [1, '@local-pass']
+f = '0ms'
+g = 'ctrl unknown'
+h = ['_', 'passthrough']
+
+[base.remaps]
+x = ['@missing']
+y = { layer-switch = 'missing' }
+# Output:
+# [invalid-inline-actions.toml:8, 5]: action "a" must contain exactly one action
+#    8 | a = {}
+#      |     ^^
+# [invalid-inline-actions.toml:9, 5]: action "b" must contain exactly one action
+#    9 | b = { noop = [], send-keys = 'a' }
+#      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# [invalid-inline-actions.toml:10, 7]: unsupported action in "c"
+#   10 | c = { unknown = [] }
+#      |       ^^^^^^^
+# [invalid-inline-actions.toml:11, 5]: action "d" must contain at least one action
+#   11 | d = []
+#      |     ^^
+# [invalid-inline-actions.toml:12, 6]: action "e" element at position 0 must be a TOML table or string
+#   12 | e = [1, '@local-pass']
+#      |      ^
+# [invalid-inline-actions.toml:12, 9]: undefined action "local-pass"
+#   12 | e = [1, '@local-pass']
+#      |         ^^^^^^^^^^^^^
+# [invalid-inline-actions.toml:13, 6]: delay must be greater than 0
+#   13 | f = '0ms'
+#      |      ^^^
+# [invalid-inline-actions.toml:14, 6]: unsupported key "unknown"
+#   14 | g = 'ctrl unknown'
+#      |      ^^^^^^^^^^^^
+# [invalid-inline-actions.toml:15, 5]: multi-action can contain only one passthrough step
+#   15 | h = ['_', 'passthrough']
+#      |     ^^^^^^^^^^^^^^^^^^^^
+# [invalid-inline-actions.toml:18, 6]: undefined action "missing"
+#   18 | x = ['@missing']
+#      |      ^^^^^^^^^^
+# [invalid-inline-actions.toml:19, 23]: layer-switch references undefined layer "missing"
+#   19 | y = { layer-switch = 'missing' }
+#      |                       ^^^^^^^

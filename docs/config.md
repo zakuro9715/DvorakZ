@@ -146,8 +146,8 @@ See also
 ### Remaps
 
 Each remap stage uses the key produced by the previous stage.
-Single-key remaps continue to the next stage, whereas matching an `@action` reference
-or a modifier-chord destination (e.g., `M-c = "C-c"`) short-circuits all remaining stages.
+Single-key remaps continue to the next stage, whereas matching an `@action` reference,
+an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c = "C-c"`) short-circuits all remaining stages.
 
 1. Global `def`
 2. Global `remaps`
@@ -326,6 +326,33 @@ global-action = { send-keys = '1' }
 [layer1.actions]
 layer-action = { send-keys = 'b' }
 ```
+
+### Inline Actions
+
+Actions can also be written inline as destination values in `[global.remaps]` and `[<layer>.remaps]`, without defining a named entry in `actions`.
+Inline tables, [multi-action](#multi) arrays, and action string [shorthands](#shorthand) (`'noop'`, `'passthrough'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
+Single-key strings (e.g., `'b'`) and modifier chords (e.g., `'C-c'`) remain regular key remaps.
+
+`@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
+
+```toml
+[meta]
+default = 'nav'
+
+[global.actions]
+shared = { send-keys = 'g' }
+
+[global.remaps]
+0 = { send-keys = '1' }
+1 = 'noop'
+2 = 'ctrl c'
+
+[nav.remaps]
+a = [{ send-keys = 'x' }, '10ms', '@shared']
+b = [{ layer-toggle = 'nav' }, '_']
+```
+
+See also [/tests/inline-actions.toml](/tests/inline-actions.toml).
 
 ### Lookup
 

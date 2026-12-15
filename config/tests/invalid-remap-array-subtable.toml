@@ -5,6 +5,6 @@ a = 'b'
 value = 'a'
 
 # Output:
-# [invalid-remap-array-subtable.toml:4, 16]: invalid remap destination: expected string, got table
-#    4 | [global.remaps.b]
-#      |                ^
+# [invalid-remap-array-subtable.toml:5, 1]: unsupported action in "b"
+#    5 | value = 'a'
+#      | ^^^^^

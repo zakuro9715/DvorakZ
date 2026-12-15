@@ -3,6 +3,6 @@ a = 'b'
 [[global.remaps]]
 b = false
 # Output:
-# [remap-array-table-error.toml:4, 5]: invalid remap destination: expected string, got boolean
+# [remap-array-table-error.toml:4, 5]: invalid remap destination: expected string, table, or array, got boolean
 #    4 | b = false
 #      |     ^^^^^

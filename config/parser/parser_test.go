@@ -712,7 +712,7 @@ emit = { send-keys = "b" }
 		t.Fatal("global action copied into layer")
 	}
 	for source, name := range map[string]string{"x": "emit", "y": "shared"} {
-		if got := layer.Definition[key(source)]; got != config.NewActionBinding(name) {
+		if got := layer.Definition[key(source)]; !reflect.DeepEqual(got, config.NewActionBinding(name)) {
 			t.Errorf("binding for %s = %#v, want @%s", source, got, name)
 		}
 	}
@@ -866,17 +866,17 @@ func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
 		{
 			name: "boolean destination",
 			data: "[global.remaps]\na = true\n",
-			want: "invalid remap destination: expected string, got boolean",
+			want: "invalid remap destination: expected string, table, or array, got boolean",
 		},
 		{
 			name: "array destination",
 			data: "[global.remaps]\na = []\n",
-			want: "invalid remap destination: expected string, got array",
+			want: `action "a" must contain at least one action`,
 		},
 		{
 			name: "table destination",
 			data: "[global.remaps]\na = {}\n",
-			want: "invalid remap destination: expected string, got table",
+			want: `action "a" must contain exactly one action`,
 		},
 		{
 			name: "source is not a table",
@@ -896,17 +896,17 @@ func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
 		{
 			name: "date-time destination",
 			data: "[global.remaps]\na = 2026-01-02T03:04:05Z\n",
-			want: "invalid remap destination: expected string, got date-time",
+			want: "invalid remap destination: expected string, table, or array, got date-time",
 		},
 		{
 			name: "date destination",
 			data: "[global.remaps]\na = 2026-01-02\n",
-			want: "invalid remap destination: expected string, got date",
+			want: "invalid remap destination: expected string, table, or array, got date",
 		},
 		{
 			name: "time destination",
 			data: "[global.remaps]\na = 03:04:05\n",
-			want: "invalid remap destination: expected string, got time",
+			want: "invalid remap destination: expected string, table, or array, got time",
 		},
 	}
 	for _, test := range tests {
@@ -1752,10 +1752,10 @@ d = "@layer-table-alias"
 	for _, name := range []string{"layer-pass", "layer-alias", "layer-short", "layer-table-alias"} {
 		assertPassthrough(loaded.Layers["base"].Actions, name)
 	}
-	if got := loaded.Layers["base"].Definition[key("a")]; got != config.NewActionBinding("layer-pass") {
+	if got := loaded.Layers["base"].Definition[key("a")]; !reflect.DeepEqual(got, config.NewActionBinding("layer-pass")) {
 		t.Errorf("base.def[a] = %#v, want @layer-pass", got)
 	}
-	if got := loaded.Layers["base"].Remaps[chord("c")]; got != config.NewActionBinding("layer-short") {
+	if got := loaded.Layers["base"].Remaps[chord("c")]; !reflect.DeepEqual(got, config.NewActionBinding("layer-short")) {
 		t.Errorf("base.remaps[c] = %#v, want @layer-short", got)
 	}
 }
@@ -1951,7 +1951,7 @@ RC-a = "down"
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Global.Remaps[chord("C-1")]; got != config.NewActionBinding("act") {
+	if got := loaded.Global.Remaps[chord("C-1")]; !reflect.DeepEqual(got, config.NewActionBinding("act")) {
 		t.Errorf("C-1 binding = %#v, want @act", got)
 	}
 	assertRemapDestination(t, loaded.Global.Remaps, "ctrl+2", "home")
@@ -2148,6 +2148,140 @@ func TestParseRejectsInvalidDelayActions(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := Parse([]byte("[global.actions]\n" + test.body + "\n"))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseInlineActionsInRemaps(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+shared = { send-keys = "g" }
+
+[global.remaps]
+a = { send-keys = "a b" }
+b = { keys = ["ctrl", "c"] }
+c = "noop"
+d = "passthrough"
+e = "_"
+f = "100ms"
+g = "ctrl c"
+h = ["ctrl c", "25ms", "@shared", { layer-switch = "nav" }]
+"ctrl+1" = { layer-toggle = "nav" }
+"{,}" = { noop = [] }
+i = "{,}"
+j = "C-c"
+k = "x"
+
+[base.actions]
+shared = { send-keys = "l" }
+
+[[base.remaps]]
+x = { passthrough = [] }
+y = ["@shared", { delay = "10ms" }, "_"]
+
+[nav]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	assertInline := func(remaps config.Remaps, src string, want config.Action) {
+		t.Helper()
+		got, ok := remaps[chord(src)]
+		if !ok {
+			t.Fatalf("missing remap %q", src)
+		}
+		if !reflect.DeepEqual(got, config.NewInlineActionBinding(want)) {
+			t.Fatalf("remaps[%q] = %#v, want %#v", src, got, config.NewInlineActionBinding(want))
+		}
+	}
+
+	assertInline(loaded.Global.Remaps, "a", config.NewSendKeysAction(key("a"), key("b")))
+	assertInline(loaded.Global.Remaps, "b", config.NewKeysAction(key("ctrl"), key("c")))
+	assertInline(loaded.Global.Remaps, "c", config.NewNoopAction())
+	assertInline(loaded.Global.Remaps, "d", config.NewPassthroughAction())
+	assertInline(loaded.Global.Remaps, "e", config.NewPassthroughAction())
+	assertInline(loaded.Global.Remaps, "f", config.NewDelayAction(100*time.Millisecond))
+	assertInline(loaded.Global.Remaps, "g", config.NewKeysAction(key("ctrl"), key("c")))
+	assertInline(loaded.Global.Remaps, "h", config.NewMultiAction(
+		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewDelayAction(25*time.Millisecond),
+		config.NewSendKeysAction(key("g")),
+		config.NewLayerSwitchAction("nav"),
+	))
+	assertInline(loaded.Global.Remaps, "ctrl+1", config.NewLayerToggleAction("nav"))
+	assertInline(loaded.Global.Remaps, ",", config.NewNoopAction())
+	assertRemapDestination(t, loaded.Global.Remaps, "i", ",")
+	assertRemapDestination(t, loaded.Global.Remaps, "j", "C-c")
+	assertRemapDestination(t, loaded.Global.Remaps, "k", "x")
+
+	assertInline(loaded.Layers["base"].Remaps, "x", config.NewPassthroughAction())
+	assertInline(loaded.Layers["base"].Remaps, "y", config.NewMultiAction(
+		config.NewSendKeysAction(key("l")),
+		config.NewDelayAction(10*time.Millisecond),
+		config.NewPassthroughAction(),
+	))
+}
+
+func TestParseInlineActionsRejectsInvalidConfigs(t *testing.T) {
+	repeatedSteps := strings.Repeat(`"@s", `, 2050)
+	overCostBody := "[global.actions]\ns = { keys = \"" + strings.Repeat("a ", 64) + "\" }\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n"
+
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "inline table error",
+			data: "[global.remaps]\na = { unknown = [] }\n",
+			want: `unsupported action in "a"`,
+		},
+		{
+			name: "invalid delay shorthand",
+			data: "[global.remaps]\na = \"0ms\"\n",
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "invalid multi-key shorthand",
+			data: "[global.remaps]\na = \"ctrl unknown\"\n",
+			want: `unsupported key "unknown"`,
+		},
+		{
+			name: "whitespace only destination",
+			data: "[global.remaps]\na = \"   \"\n",
+			want: `unsupported remap destination key "   "`,
+		},
+		{
+			name: "global inline multi cannot reference layer action",
+			data: "[meta]\ndefault = \"base\"\n[base.actions]\nlocal = \"noop\"\n[global.remaps]\na = [\"@local\"]\n",
+			want: `undefined action "local"`,
+		},
+		{
+			name: "inline multi duplicate passthrough",
+			data: "[global.remaps]\na = [\"_\", { passthrough = [] }]\n",
+			want: "multi-action can contain only one passthrough step",
+		},
+		{
+			name: "inline multi exceeds reference step limit",
+			data: "[global.actions]\ns = [{ send-keys = \"a\" }, { send-keys = \"b\" }]\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n",
+			want: `action "a" exceeds the limit of 4096 referenced steps`,
+		},
+		{
+			name: "inline multi exceeds config reference cost",
+			data: overCostBody,
+			want: "action references exceed the configuration limit of 65536 expanded steps and keys",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
 			if err == nil || !hasErrorMessage(err, test.want) {
 				t.Fatalf("Parse() error = %v, want %q", err, test.want)
 			}
