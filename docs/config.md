@@ -463,9 +463,9 @@ abcd = ["@ab", { send-keys = "c d" }]
 copy-and-nav = ["ctrl c", { layer-switch = "nav" }]
 ```
 
-```
+```toml
 [global.actions]
-toggle-and-send = [{ layer-toggle = "layer" }, _]
+toggle-and-send = [{ layer-toggle = "layer" }, '_']
 ```
 
 Limitations:
