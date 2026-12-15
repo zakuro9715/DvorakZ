@@ -70,6 +70,18 @@ func NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) 
 func (k *SimulatedKeyboard) ReleaseAll() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	return k.releaseAllLocked()
+}
+
+// Reset releases synthetic output, clears physical state, and restores the default layer.
+func (k *SimulatedKeyboard) Reset() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.activeLayer = ""
+	return k.releaseAllLocked()
+}
+
+func (k *SimulatedKeyboard) releaseAllLocked() error {
 	for p := range k.inFlight {
 		stopPressTimer(p)
 		p.released = true
