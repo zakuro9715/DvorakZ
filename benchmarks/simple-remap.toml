@@ -1,0 +1,11 @@
+[global.remaps]
+a = "b"
+b = "c"
+c = "d"
+d = "a"
+
+# Input:
+# a b c d e f
+
+# Output:
+# b c d a e f

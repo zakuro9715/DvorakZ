@@ -16,8 +16,12 @@ tasks:
     - golangci-lint run
   test:
     - go test ./... -cover
+  bench:
+    - go test -bench=. -benchmem -run='^$' ./benchmarks/... {{.CLI_ARGS}}
   tests:
     - go test ./tests/...
+  tests.bench:
+    - go test -bench=. -benchmem -run='^$' ./tests/... {{.CLI_ARGS}}
   examples:
     - go test ./examples/... -cover
   test.e2e:

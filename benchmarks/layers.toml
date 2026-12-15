@@ -1,0 +1,38 @@
+[meta]
+default = "base"
+
+[global.actions]
+toggle-nav = { layer-toggle = "nav" }
+toggle-sym = { layer-toggle = "sym" }
+switch-fn = { layer-switch = "fn" }
+switch-base = { layer-switch = "base" }
+
+[global.remaps]
+caps = "@toggle-nav"
+rctrl = "@toggle-sym"
+f1 = "@switch-fn"
+f2 = "@switch-base"
+
+[src]
+def = "h j k l 1 2 3 4"
+
+[base]
+
+[nav]
+def = "left down up right _ _ _ _"
+
+[sym]
+def = "_ _ _ _ - = [ ]"
+
+[fn]
+def = "f5 f6 f7 f8 f9 f10 f11 f12"
+
+# Input:
+# h j k l
+# caps:down h j k l rctrl:down 1 2 3 4 rctrl:up h caps:up
+# f1 h j 1 2 f2 h
+
+# Output:
+# h j k l
+# left down up right - = [ ] left
+# f5 f6 f9 f10 h

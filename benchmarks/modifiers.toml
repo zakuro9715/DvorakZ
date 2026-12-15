@@ -1,0 +1,15 @@
+[global.remaps]
+caps = "ctrl"
+M-a = "C-a"
+C-h = "bspc"
+C-S-a = "C-z"
+
+# Input:
+# M-a
+# caps:down h caps:up
+# ctrl:down shift:down a shift:up ctrl:up
+
+# Output:
+# alt:down alt:up C-a alt:down alt:up
+# ctrl:down ctrl:up bspc ctrl:down ctrl:up
+# ctrl:down shift:down shift:up z shift:down shift:up ctrl:up
