@@ -12,9 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/zakuro9715/DvorakZ/internal/config"
-	"github.com/zakuro9715/DvorakZ/internal/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {

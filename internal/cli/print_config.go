@@ -13,7 +13,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/zyedidia/highlight"
 
-	"github.com/zakuro9715/DvorakZ/internal/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 func printConfig(w io.Writer, path string) error {

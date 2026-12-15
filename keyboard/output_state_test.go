@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 type recordingSink struct {

@@ -4,7 +4,7 @@ package config
 import (
 	"time"
 
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 // Config contains the bindings and named actions for every configured layer.

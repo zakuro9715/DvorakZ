@@ -1,7 +1,7 @@
 // Package keyboard provides platform-independent keyboard remapping primitives.
 package keyboard
 
-import "github.com/zakuro9715/DvorakZ/internal/keys"
+import "github.com/zakuro9715/DvorakZ/keys"
 
 // EventKind describes a key transition.
 type EventKind uint8

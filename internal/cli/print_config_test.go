@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zakuro9715/DvorakZ/internal/config"
-	"github.com/zakuro9715/DvorakZ/internal/config/parser"
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 func TestPrintConfig(t *testing.T) {

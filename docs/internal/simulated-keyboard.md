@@ -2,7 +2,7 @@
 
 ## Overview
 
-`SimulatedKeyboard` (`internal/keyboard`) is DvorakZ's platform-independent keyboard remapping engine. It sits between OS-level or simulated input sources (such as `internal/windows` and `testing/env`) and an `Output` sink, deciding whether each physical key event should pass through to the operating system or be consumed and replaced with synthetic key events.
+`SimulatedKeyboard` ([/keyboard](/keyboard)) is DvorakZ's platform-independent keyboard remapping engine. It sits between OS-level or simulated input sources (such as `internal/windows` and `testing/env`) and an `Output` sink, deciding whether each physical key event should pass through to the operating system or be consumed and replaced with synthetic key events.
 
 ### Public API
 
@@ -13,7 +13,7 @@
 - `ReplaceConfig(cfg config.Config)` — compiles and atomically installs a new `config.Config` snapshot.
 - `ReleaseAll() error` — cancels any pending delayed timers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
 
-Core public types and options defined in [/internal/keyboard/event.go](/internal/keyboard/event.go) and [/internal/keyboard/options.go](/internal/keyboard/options.go):
+Core public types and options defined in [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go):
 
 | Type / Function | Definition |
 | --- | --- |
@@ -29,14 +29,14 @@ Core public types and options defined in [/internal/keyboard/event.go](/internal
 
 ## Code Organization and Four-Stage Pipeline
 
-The `internal/keyboard` package separates concerns across four implementation files (plus [/internal/keyboard/event.go](/internal/keyboard/event.go) and [/internal/keyboard/options.go](/internal/keyboard/options.go)):
+The [/keyboard](/keyboard) package separates concerns across four implementation files (plus [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go)):
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
-| [/internal/keyboard/config.go](/internal/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists, and `effectiveLayer`. |
-| [/internal/keyboard/resolver.go](/internal/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, 4-stage chord/binding lookup, `resolveChordDestination`, `compileAction`, and `computeSuppressMods`. |
-| [/internal/keyboard/simulated.go](/internal/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `press`/`repeat`/`release`, `ReleaseAll`, and layer stack management. |
-| [/internal/keyboard/output.go](/internal/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
+| [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists, and `effectiveLayer`. |
+| [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, 4-stage chord/binding lookup, `resolveChordDestination`, `compileAction`, and `computeSuppressMods`. |
+| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `press`/`repeat`/`release`, `ReleaseAll`, and layer stack management. |
+| [/keyboard/output.go](/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
 
 ### Internal State
 

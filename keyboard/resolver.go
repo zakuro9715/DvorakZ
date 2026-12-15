@@ -3,8 +3,8 @@ package keyboard
 import (
 	"time"
 
-	"github.com/zakuro9715/DvorakZ/internal/config"
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 type stage struct {
