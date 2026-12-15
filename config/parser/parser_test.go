@@ -2288,3 +2288,210 @@ func TestParseInlineActionsRejectsInvalidConfigs(t *testing.T) {
 		})
 	}
 }
+
+func TestParseInlineActionsInDef(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "arr"
+
+[src]
+def = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'a', 'b', 'c', 'd']
+
+[global.actions]
+shared = { send-keys = "g" }
+
+[global]
+def = [
+	{ send-keys = "z" },
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+]
+
+[arr]
+def = [
+	{ send-keys = "a b" },
+	{ keys = ["ctrl", "c"] },
+	{ _ = [] },
+	"noop",
+	"passthrough",
+	"100ms",
+	"ctrl c",
+	["ctrl c", "25ms", "@shared", { layer-switch = "nav" }],
+	{ layer-toggle = "nav" },
+	"_",
+	"{,}",
+	"x",
+	"@shared",
+	{ delay = "10ms" },
+]
+
+[arr.actions]
+shared = { send-keys = "l" }
+
+[str]
+def = "_ noop passthrough 50ms _ _ _ _ _ _ {,} x @shared _"
+
+[nav]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	assertDefInline := func(defs config.Bindings, src string, want config.Action) {
+		t.Helper()
+		got, ok := defs[key(src)]
+		if !ok {
+			t.Fatalf("missing def binding for %q", src)
+		}
+		if !reflect.DeepEqual(got, config.NewInlineActionBinding(want)) {
+			t.Fatalf("def[%q] = %#v, want %#v", src, got, config.NewInlineActionBinding(want))
+		}
+	}
+
+	assertDefInline(loaded.Global.Definition, "1", config.NewSendKeysAction(key("z")))
+	if _, ok := loaded.Global.Definition[key("2")]; ok {
+		t.Fatalf("global placeholder '_' should not add binding")
+	}
+
+	arrDef := loaded.Layers["arr"].Definition
+	assertDefInline(arrDef, "1", config.NewSendKeysAction(key("a"), key("b")))
+	assertDefInline(arrDef, "2", config.NewKeysAction(key("ctrl"), key("c")))
+	assertDefInline(arrDef, "3", config.NewPassthroughAction())
+	assertDefInline(arrDef, "4", config.NewNoopAction())
+	assertDefInline(arrDef, "5", config.NewPassthroughAction())
+	assertDefInline(arrDef, "6", config.NewDelayAction(100*time.Millisecond))
+	assertDefInline(arrDef, "7", config.NewKeysAction(key("ctrl"), key("c")))
+	assertDefInline(arrDef, "8", config.NewMultiAction(
+		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewDelayAction(25*time.Millisecond),
+		config.NewSendKeysAction(key("l")),
+		config.NewLayerSwitchAction("nav"),
+	))
+	assertDefInline(arrDef, "9", config.NewLayerToggleAction("nav"))
+	if _, ok := arrDef[key("0")]; ok {
+		t.Fatalf("array placeholder '_' should not add binding")
+	}
+	if got := arrDef[key("a")]; !reflect.DeepEqual(got, config.NewKeyBinding(key(","))) {
+		t.Fatalf("arr.def[a] = %#v, want ','", got)
+	}
+	if got := arrDef[key("b")]; !reflect.DeepEqual(got, config.NewKeyBinding(key("x"))) {
+		t.Fatalf("arr.def[b] = %#v, want 'x'", got)
+	}
+	if got := arrDef[key("c")]; !reflect.DeepEqual(got, config.NewActionBinding("shared")) {
+		t.Fatalf("arr.def[c] = %#v, want @shared", got)
+	}
+	assertDefInline(arrDef, "d", config.NewDelayAction(10*time.Millisecond))
+
+	strDef := loaded.Layers["str"].Definition
+	if _, ok := strDef[key("1")]; ok {
+		t.Fatalf("string placeholder '_' should not add binding")
+	}
+	assertDefInline(strDef, "2", config.NewNoopAction())
+	assertDefInline(strDef, "3", config.NewPassthroughAction())
+	assertDefInline(strDef, "4", config.NewDelayAction(50*time.Millisecond))
+	if got := strDef[key("a")]; !reflect.DeepEqual(got, config.NewKeyBinding(key(","))) {
+		t.Fatalf("str.def[a] = %#v, want ','", got)
+	}
+	if got := strDef[key("b")]; !reflect.DeepEqual(got, config.NewKeyBinding(key("x"))) {
+		t.Fatalf("str.def[b] = %#v, want 'x'", got)
+	}
+	if got := strDef[key("c")]; !reflect.DeepEqual(got, config.NewActionBinding("shared")) {
+		t.Fatalf("str.def[c] = %#v, want @shared", got)
+	}
+}
+
+func TestParseInlineActionsInDefRejectsInvalidConfigs(t *testing.T) {
+	repeatedSteps := strings.Repeat(`"@s", `, 2050)
+	tests := []struct {
+		name string
+		data string
+		want []string
+	}{
+		{
+			name: "inline table error",
+			data: "[src]\ndef = '1'\n[base]\ndef = [{ unknown = [] }]\n",
+			want: []string{`unsupported action in "base.def[0]"`},
+		},
+		{
+			name: "array invalid delay shorthand",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['0ms']\n",
+			want: []string{"delay must be greater than 0"},
+		},
+		{
+			name: "string invalid delay shorthand",
+			data: "[src]\ndef = '1'\n[base]\ndef = '0ms'\n",
+			want: []string{"delay must be greater than 0"},
+		},
+		{
+			name: "array invalid multi-key shorthand",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['ctrl unknown']\n",
+			want: []string{`unsupported key "unknown"`},
+		},
+		{
+			name: "array invalid brace escape",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['{bad']\n",
+			want: []string{"must be enclosed by one pair of braces"},
+		},
+		{
+			name: "chord remains rejected in def",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['C-a']\n",
+			want: []string{`unsupported layer key "C-a"`},
+		},
+		{
+			name: "global def multi cannot reference layer action",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['_']\n[base.actions]\nlocal = 'noop'\n[global]\ndef = [['@local']]\n",
+			want: []string{`undefined action "local"`},
+		},
+		{
+			name: "multi duplicate passthrough",
+			data: "[src]\ndef = '1'\n[base]\ndef = [['_', 'passthrough']]\n",
+			want: []string{"multi-action can contain only one passthrough step"},
+		},
+		{
+			name: "multi exceeds reference step limit",
+			data: "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + repeatedSteps[:len(repeatedSteps)-2] + "]]\n",
+			want: []string{`exceeds the limit of 4096 referenced steps`},
+		},
+		{
+			name: "length mismatch also validates array elements",
+			data: "[src]\ndef = '1 2'\n[base]\ndef = [{ unknown = [] }]\n",
+			want: []string{"different lengths", `unsupported action in "base.def[0]"`},
+		},
+		{
+			name: "empty array def",
+			data: "[src]\ndef = '1'\n[base]\ndef = []\n",
+			want: []string{"base.def must contain at least one key"},
+		},
+		{
+			name: "invalid element type",
+			data: "[src]\ndef = '1'\n[base]\ndef = [123]\n",
+			want: []string{"base.def[0] must be a string, table, or array"},
+		},
+		{
+			name: "invalid scalar def",
+			data: "[src]\ndef = '1'\n[base]\ndef = 123\n",
+			want: []string{"base.def must be a string or array"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			for _, want := range test.want {
+				if err == nil || !hasErrorMessage(err, want) {
+					t.Fatalf("Parse() error = %v, want %q", err, want)
+				}
+			}
+		})
+	}
+}

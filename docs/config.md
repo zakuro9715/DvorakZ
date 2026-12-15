@@ -231,9 +231,9 @@ If you don't need layer, you can omit it. If you don't define any layer, only gl
 
 ### def
 
-`def` is remap definition for `src` def.
+`def` is remap definition for `src` def. Each entry can be a target key, a `_` placeholder, an `@action-name` reference, or an [inline action](#inline-actions).
 
-```
+```toml
 [src]
 def = '1 2 3'
 [layer]
@@ -317,10 +317,13 @@ See also [/examples/base-layer-and-layer-stack.toml](/examples/base-layer-and-la
 Define named actions in `[global.actions]` or `[layer.actions]`, and reference them as `@action-name` in `def`, `remaps`, or [multi-actions](#multi).
 
 ```toml
+[src]
+def = '1 2 3'
 [global]
 remaps = { 0 = '@global-action' }
 [layer1]
 remaps = { a = '@layer-action' }
+def = '@layer-action @global-action _'
 [global.actions]
 global-action = { send-keys = '1' }
 [layer1.actions]
@@ -329,15 +332,22 @@ layer-action = { send-keys = 'b' }
 
 ### Inline Actions
 
-Actions can also be written inline as destination values in `[global.remaps]` and `[<layer>.remaps]`, without defining a named entry in `actions`.
-Inline tables, [multi-action](#multi) arrays, and action string [shorthands](#shorthand) (`'noop'`, `'passthrough'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
-Single-key strings (e.g., `'b'`) and modifier chords (e.g., `'C-c'`) remain regular key remaps.
+Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[global].def`, and `[<layer>].def`, without defining a named entry in `actions`.
+
+- In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
+- In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, and positive durations) are supported.
+- Single-key strings (e.g., `'b'`) remain regular key remaps, and modifier chords (e.g., `'C-c'`) in `remaps` remain chord remaps.
+
+In `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
 
 `@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
 
 ```toml
 [meta]
 default = 'nav'
+
+[src]
+def = '1 2 3'
 
 [global.actions]
 shared = { send-keys = 'g' }
@@ -347,12 +357,19 @@ shared = { send-keys = 'g' }
 1 = 'noop'
 2 = 'ctrl c'
 
+[nav]
+def = [
+    { send-keys = 'x' },
+    '_',
+    [{ layer-toggle = 'nav' }, '_'],
+]
+
 [nav.remaps]
 a = [{ send-keys = 'x' }, '10ms', '@shared']
 b = [{ layer-toggle = 'nav' }, '_']
 ```
 
-See also [/tests/inline-actions.toml](/tests/inline-actions.toml).
+See also [/tests/inline-actions.toml](/tests/inline-actions.toml) and [/tests/def-inline-actions.toml](/tests/def-inline-actions.toml).
 
 ### Lookup
 

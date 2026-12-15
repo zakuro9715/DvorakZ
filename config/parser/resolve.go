@@ -53,7 +53,7 @@ func (p *validator) parseLayer(
 	scope := config.NewActionScope(actions, globalActions)
 	var definition config.Bindings
 	if path != "global" || table["def"] != nil {
-		definition = p.layerDefinition(table["def"], path+".def", scope, source)
+		definition = p.layerDefinition(table["def"], path+".def", scope, source, definedLayers)
 	}
 	return config.NewLayer(actions, definition, p.remaps(table["remaps"], path+".remaps", scope, definedLayers))
 }
@@ -174,32 +174,93 @@ func (p *validator) source(raw map[string]any) []keys.Key {
 	return source
 }
 
-func (p *validator) layerDefinition(value any, path string, scope config.ActionScope, source []keys.Key) config.Bindings {
+func (p *validator) layerDefinition(
+	value any,
+	path string,
+	scope config.ActionScope,
+	source []keys.Key,
+	layers map[string]bool,
+) config.Bindings {
 	bindings := make(config.Bindings)
-	if value == nil {
+	switch value := value.(type) {
+	case nil:
 		for _, key := range source {
 			bindings[key] = config.NewKeyBinding(key)
 		}
 		return bindings
-	}
-	tokens := p.tokens(value, path)
-	if tokens == nil {
+	case string:
+		tokens := p.stringDefinitionTokens(value, path)
+		if tokens == nil {
+			return nil
+		}
+		aligned := p.checkDefinitionLength(path, source, len(tokens))
+		for i, token := range tokens {
+			if !token.escaped && token.value == "_" {
+				continue
+			}
+			if binding, ok := p.stringTokenBinding(token, indexPath(path, i), "layer", scope, false); ok && aligned {
+				bindings[source[i]] = binding
+			}
+		}
+		return bindings
+	case []any:
+		if len(value) == 0 {
+			p.reportValuef(path, "%s must contain at least one key", path)
+			return nil
+		}
+		aligned := p.checkDefinitionLength(path, source, len(value))
+		for i, entry := range value {
+			if binding, ok := p.defEntryBinding(entry, indexPath(path, i), scope, layers); ok && aligned {
+				bindings[source[i]] = binding
+			}
+		}
+		return bindings
+	default:
+		p.reportValuef(path, "%s must be a string or array", path)
 		return nil
 	}
-	aligned := source != nil && len(source) == len(tokens)
+}
+
+func (p *validator) checkDefinitionLength(path string, source []keys.Key, count int) bool {
+	aligned := source != nil && len(source) == count
 	if source != nil && !aligned {
-		p.reportValuef(path, "source and layer definitions have different lengths: %d and %d", len(source), len(tokens))
+		p.reportValuef(path, "source and layer definitions have different lengths: %d and %d", len(source), count)
 	}
-	for i, token := range tokens {
+	return aligned
+}
+
+func (p *validator) defEntryBinding(
+	raw any,
+	itemPath string,
+	scope config.ActionScope,
+	layers map[string]bool,
+) (config.Binding, bool) {
+	switch entry := raw.(type) {
+	case map[string]any:
+		act, ok := p.parseActionTable(entry, itemPath, itemPath, layers)
+		if !ok {
+			return config.Binding{}, false
+		}
+		return config.NewInlineActionBinding(act), true
+	case []any:
+		act, ok := p.resolveInlineMultiAction(entry, itemPath, itemPath, layers, scope)
+		if !ok {
+			return config.Binding{}, false
+		}
+		return config.NewInlineActionBinding(act), true
+	case string:
+		token, ok := p.literal(entry, itemPath)
+		if !ok {
+			return config.Binding{}, false
+		}
 		if !token.escaped && token.value == "_" {
-			continue
+			return config.Binding{}, false
 		}
-		binding, ok := p.binding(token, indexPath(path, i), "layer", scope, false)
-		if ok && aligned {
-			bindings[source[i]] = binding
-		}
+		return p.stringTokenBinding(token, itemPath, "layer", scope, false)
+	default:
+		p.reportf(itemPath, "%s must be a string, table, or array", itemPath)
+		return config.Binding{}, false
 	}
-	return bindings
 }
 
 func (p *validator) remaps(value any, path string, scope config.ActionScope, layers map[string]bool) config.Remaps {
@@ -280,27 +341,43 @@ func (p *validator) stringRemapBinding(destination, entry string, scope config.A
 		return config.Binding{}, false
 	}
 	token := definitionToken{value: keyName, escaped: keyName != destination}
+	return p.stringTokenBinding(token, entry, "remap destination", scope, true)
+}
+
+func (p *validator) stringTokenBinding(
+	token definitionToken,
+	path, context string,
+	scope config.ActionScope,
+	allowChord bool,
+) (config.Binding, bool) {
 	if token.escaped || strings.HasPrefix(token.value, "@") {
-		return p.binding(token, entry, "remap destination", scope, true)
+		return p.binding(token, path, context, scope, allowChord)
 	}
-	if act, ok := lookupNoArgumentAction(token.value); ok {
-		return config.NewInlineActionBinding(act), true
-	}
-	if isDelayShorthand(token.value) {
-		act, ok := p.parseDelayString(token.value, entry)
+	if act, matched, ok := p.inlineStringAction(token.value, path); matched {
 		if !ok {
 			return config.Binding{}, false
 		}
 		return config.NewInlineActionBinding(act), true
 	}
-	if strings.ContainsAny(token.value, " \t\r\n") && len(strings.Fields(token.value)) >= 2 {
-		resolved, ok := p.parseActionKeys([]actionArg{{value: token.value, path: entry}}, entry, keysActionName, "key")
-		if !ok {
-			return config.Binding{}, false
-		}
-		return config.NewInlineActionBinding(config.NewKeysAction(resolved...)), true
+	return p.binding(token, path, context, scope, allowChord)
+}
+
+func (p *validator) inlineStringAction(value, path string) (config.Action, bool, bool) {
+	if act, ok := lookupNoArgumentAction(value); ok {
+		return act, true, true
 	}
-	return p.binding(token, entry, "remap destination", scope, true)
+	if isDelayShorthand(value) {
+		act, ok := p.parseDelayString(value, path)
+		return act, true, ok
+	}
+	if strings.ContainsAny(value, " \t\r\n") && len(strings.Fields(value)) >= 2 {
+		resolved, ok := p.parseActionKeys([]actionArg{{value: value, path: path}}, path, keysActionName, "key")
+		if !ok {
+			return config.Action{}, true, false
+		}
+		return config.NewKeysAction(resolved...), true, true
+	}
+	return config.Action{}, false, false
 }
 
 func (p *validator) parseRemapSource(source definitionToken, entry string) (keys.Chord, bool) {

@@ -1,0 +1,53 @@
+# Verify inline actions in global.def and layer.def (array and string forms):
+# tables, multi-action arrays, string shorthands, delays, passthrough vs '_' placeholder,
+# layer switches/toggles, @action scoping, and stage short-circuiting.
+[meta]
+default = "base"
+
+[src]
+def = ["1", "2", "3", "4", "5", "6", "7", "8"]
+
+[global.actions]
+shared = { send-keys = "g" }
+
+[global]
+# "1" short-circuits global.remaps, base.def, and base.remaps.
+def = [{ send-keys = "z" }, "_", "_", "_", "_", "_", "_", "_"]
+remaps = { "1" = "x", "3" = "3" }
+
+[base]
+def = [
+	"x",
+	"noop",
+	{ _ = [] },
+	"_",
+	[{ send-keys = "k" }, "50ms", "@shared", { layer-switch = "alt" }],
+	[{ layer-toggle = "alt" }, "_"],
+	"ctrl c",
+	"passthrough",
+]
+
+[base.actions]
+shared = { send-keys = "l" }
+
+[base.remaps]
+# "2", "3", and "8" are short-circuited by base.def ("noop", { _ = [] }, "passthrough").
+"2" = { send-keys = "q" }
+"3" = { send-keys = "q" }
+"8" = { send-keys = "q" }
+# "4" passes through base.def placeholder "_" and is remapped here.
+"4" = "w"
+
+[alt]
+def = "noop noop passthrough 50ms _ _ _ _"
+remaps = { "3" = "q", "5" = "m", "6" = { layer-switch = "base" } }
+
+# Input:
+# 1 2 3 4 7 8
+# 6:down 5 6:up 5 50ms
+# 1 2 3 4 50ms 5 6 4
+
+# Output:
+# z 3 w C-c 8
+# 6:down m 6:up k l
+# z 3 m w

@@ -18,9 +18,9 @@ def = ['a', 2]
 # [invalid-definition-shapes.toml:9, 7]: empty-string.def must contain at least one key
 #    9 | def = ' '
 #      |       ^^^
-# [invalid-definition-shapes.toml:11, 7]: scalar.def must be a string or string array
+# [invalid-definition-shapes.toml:11, 7]: scalar.def must be a string or array
 #   11 | def = true
 #      |       ^^^^
-# [invalid-definition-shapes.toml:13, 13]: mixed.def[1] must be a string
+# [invalid-definition-shapes.toml:13, 13]: mixed.def[1] must be a string, table, or array
 #   13 | def = ['a', 2]
 #      |             ^

@@ -408,4 +408,21 @@ func TestResolveInlineActions(t *testing.T) {
 	if plan := resolvePlan(cfg, "", d, 0); !plan.passthrough {
 		t.Errorf("invalid inline keys plan = %#v, want passthrough", plan)
 	}
+
+	defCfg := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(nil, config.Bindings{
+			a: config.NewInlineActionBinding(config.NewSendKeysAction(x)),
+		}, config.Remaps{
+			keys.NewChord(a): config.NewKeyBinding(b),
+		}),
+		map[string]config.Layer{
+			"base": config.NewLayer(nil, config.Bindings{
+				a: config.NewKeyBinding(c),
+			}, nil),
+		},
+	))
+	if plan := resolvePlan(defCfg, "", a, 0); plan.passthrough || len(plan.steps) != 1 || !plan.steps[0].tap || !slices.Equal(plan.steps[0].keys, []keys.Key{x}) {
+		t.Errorf("global.def inline action plan = %#v, want tap x short-circuiting remaps", plan)
+	}
 }

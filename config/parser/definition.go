@@ -123,23 +123,27 @@ func (p *validator) literal(value, path string) (definitionToken, bool) {
 	return definitionToken{value: name, escaped: name != value}, true
 }
 
+func (p *validator) stringDefinitionTokens(value, path string) []definitionToken {
+	tokens, err := splitDefinition(value)
+	if err != nil {
+		if at := p.positions[path].brace; at != nil {
+			p.addFieldError(path, *at, err.Error())
+		} else {
+			p.reportValuef(path, "%v", err)
+		}
+		return nil
+	}
+	if len(tokens) == 0 {
+		p.reportValuef(path, "%s must contain at least one key", path)
+		return nil
+	}
+	return tokens
+}
+
 func (p *validator) tokens(value any, path string) []definitionToken {
 	switch value := value.(type) {
 	case string:
-		tokens, err := splitDefinition(value)
-		if err != nil {
-			if at := p.positions[path].brace; at != nil {
-				p.addFieldError(path, *at, err.Error())
-			} else {
-				p.reportValuef(path, "%v", err)
-			}
-			return nil
-		}
-		if len(tokens) == 0 {
-			p.reportValuef(path, "%s must contain at least one key", path)
-			return nil
-		}
-		return tokens
+		return p.stringDefinitionTokens(value, path)
 	case []any:
 		if len(value) == 0 {
 			p.reportValuef(path, "%s must contain at least one key", path)
