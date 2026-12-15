@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/zakuro9715/DvorakZ/internal/keyboard"
+	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 

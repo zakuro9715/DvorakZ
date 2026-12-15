@@ -2,7 +2,7 @@
 
 # Delay Action
 
-This document explains how the `delay` action is parsed, compiled, scheduled, canceled, and tested across `internal/config`, `internal/keyboard`, `internal/windows`, and `testing/env`.
+This document explains how the `delay` action is parsed, compiled, scheduled, canceled, and tested across `internal/config`, [/keyboard](/keyboard), `internal/windows`, and `testing/env`.
 
 ## Overview
 
@@ -45,12 +45,12 @@ Validation rules enforced by `parseDelayTarget` and `parseDelayString`:
 
 ## Compilation and Modifier Semantics
 
-### Step Representation and Compilation (`internal/keyboard/resolver.go`)
+### Step Representation and Compilation ([/keyboard/resolver.go](/keyboard/resolver.go))
 
 `actionStep` carries `delay time.Duration` alongside `keys []keys.Key` and `tap bool`:
 
 - In `appendActionSteps`, `case config.DelayAction:` rejects `action.Delay <= 0` (falling back to passthrough) and appends `actionStep{delay: action.Delay}`.
-- `cloneAction` (`internal/keyboard/config.go`) copies `config.Action` by value, preserving `action.Delay`.
+- `cloneAction` ([/keyboard/config.go](/keyboard/config.go)) copies `config.Action` by value, preserving `action.Delay`.
 - `isIdentityHold` requires `plan.steps[0].delay == 0` so delay steps are never misclassified as identity holds.
 
 ### Key-Output Detection and Modifier Suppression
@@ -65,7 +65,7 @@ Because a `delay` step adds an entry to `plan.steps` without emitting keys, `has
 
 ## Runtime Execution Model
 
-### Timer and Option Abstractions (`internal/keyboard/options.go`)
+### Timer and Option Abstractions ([/keyboard/options.go](/keyboard/options.go))
 
 | Symbol | Role |
 | --- | --- |
@@ -75,7 +75,7 @@ Because a `delay` step adds an entry to `plan.steps` without emitting keys, `has
 | `WithAfterFunc(fn)` | Overrides the scheduler (used by `testing/env` for deterministic simulation). |
 | `WithErrorHandler(fn)` | Registers an asynchronous error callback invoked outside `k.mu`. |
 
-### Internal State (`internal/keyboard/simulated.go`)
+### Internal State ([/keyboard/simulated.go](/keyboard/simulated.go))
 
 `SimulatedKeyboard` adds three fields for asynchronous delays:
 
