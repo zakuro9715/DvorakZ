@@ -38,4 +38,4 @@ Run `golangci-lint run` to check code style.
 ## Checklist
 
 - Run `task lint`.
-- Run `task test` and check coverage.
+- Run `task test` and check coverage target (100% for changed code)

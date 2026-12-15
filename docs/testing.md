@@ -4,8 +4,8 @@
 
 ### Coverage
 
-- Aim for at least 80% overall Go statement coverage.
-- Aim for at least 90% Go statement coverage on added or modified code in each pull requesat.
+- Aim for at least 90%+ overall Go statement coverage.
+- Aim for at 100% Go statement coverage on added or modified code in each pull requesat.
 
 ## Testing library
 
