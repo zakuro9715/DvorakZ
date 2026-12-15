@@ -40,7 +40,7 @@ need to stay held across tokens.
 
 - `/examples` contains testable examples. It's just a example.
 - `/tests` contains integration tests for the keyboard behavior with config. Cover as many cases as possible includes edge cases.
-- `/internal/config/tests` contains integration tests for config parsing and validation. Cover as many cases as possible includes edge cases.
+- [/config/tests](/config/tests) contains integration tests for config parsing and validation. Cover as many cases as possible includes edge cases.
 
 ### Behavior Tests
 
@@ -82,7 +82,7 @@ remaps = { 'a' = 'b', 'b' = 'a' }
 
 ### Config Error Tests
 
-Add a `.toml` file to [/internal/config/tests](/internal/config/tests).
+Add a `.toml` file to [/config/tests](/config/tests).
 Place the exact CLI output after `# Output:`, with each line
 prefixed by `# `. Preserve the output's indentation.
 

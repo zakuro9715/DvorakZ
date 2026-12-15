@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/zakuro9715/DvorakZ/internal/config"
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 

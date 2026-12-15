@@ -17,8 +17,8 @@ import (
 
 	urfavecli "github.com/urfave/cli/v3"
 
-	"github.com/zakuro9715/DvorakZ/internal/config"
-	"github.com/zakuro9715/DvorakZ/internal/config/parser"
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 // Runner starts the platform-specific remapping backend.

@@ -2,7 +2,7 @@
 
 # Delay Action
 
-This document explains how the `delay` action is parsed, compiled, scheduled, canceled, and tested across `internal/config`, [/keyboard](/keyboard), `internal/windows`, and `testing/env`.
+This document explains how the `delay` action is parsed, compiled, scheduled, canceled, and tested across [/config](/config), [/keyboard](/keyboard), `internal/windows`, and `testing/env`.
 
 ## Overview
 
@@ -19,13 +19,13 @@ Instead, `SimulatedKeyboard` remains a single mutex-guarded state machine and ha
 
 ## Configuration and Parsing
 
-### Model (`internal/config/config.go`)
+### Model ([/config/config.go](/config/config.go))
 
 - `config.DelayAction` is added to `ActionKind`.
 - `config.Action` stores `Delay time.Duration`.
 - `config.NewDelayAction(delay time.Duration)` constructs an `Action{Kind: DelayAction, Delay: delay}`.
 
-### TOML Parsing and Validation (`internal/config/parser/actions.go`)
+### TOML Parsing and Validation ([/config/parser/actions.go](/config/parser/actions.go))
 
 `delay` is parsed in three syntactic forms (both standalone in `[<layer>.actions]` and as elements inside multi-action arrays):
 
@@ -171,4 +171,4 @@ Tests avoid wall-clock sleeps and flakiness via an injected synchronous clock in
 - [/tests/delay-modifiers.toml](/tests/delay-modifiers.toml) — Delayed modifier suppression, rollover, and hold exemption tests
 - [/tests/delay-keys-and-layers.toml](/tests/delay-keys-and-layers.toml) — Delayed `keys`, `layer-switch`, and `layer-toggle` tests
 - [/tests/delay-reference.toml](/tests/delay-reference.toml) — `@action` reference expansion with delays
-- [/internal/config/tests/invalid-delay.toml](/internal/config/tests/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values
+- [/config/tests/invalid-delay.toml](/config/tests/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values

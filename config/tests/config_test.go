@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/internal/cli"
-	"github.com/zakuro9715/DvorakZ/internal/config"
 )
 
 func TestConfigErrors(t *testing.T) {

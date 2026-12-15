@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/zakuro9715/DvorakZ/internal/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 func TestParseCRLFDefinition(t *testing.T) {
