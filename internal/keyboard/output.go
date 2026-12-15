@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 // outputState tracks OS-visible key state and temporary modifier suppression.

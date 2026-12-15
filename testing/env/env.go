@@ -15,7 +15,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/config"
 	"github.com/zakuro9715/DvorakZ/internal/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 	"github.com/zakuro9715/DvorakZ/testing/diff"
 )
 

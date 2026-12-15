@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/e2e/windows/env"
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func TestWindowsRemap(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 type inputStep struct {

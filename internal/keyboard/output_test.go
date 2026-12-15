@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/internal/keyboard"
-	"github.com/zakuro9715/DvorakZ/internal/keys"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func TestPressOutputFailurePassesThroughWithoutPressedState(t *testing.T) {
