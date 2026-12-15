@@ -38,9 +38,9 @@ remaps = { m = { send-keys = "p" }, "9" = { layer-switch = "base" } }
 # Input:
 # 1 2 3 4 C-a M-1
 # w:down a b w:up b
-# q 50ms a b 9 b 1
+# q 49ms b 1ms a b 9 b 1
 
 # Output:
 # x y 3 4 C-c alt g z alt
 # w:down p n w:up r
-# k l p n r x y
+# k r l p n r x y
