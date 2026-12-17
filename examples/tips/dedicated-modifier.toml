@@ -1,0 +1,16 @@
+[global.actions]
+block = 'noop'
+
+[global.remaps]
+# Suppress Right Alt to the OS and use it strictly as a `RM-*` chord trigger.
+ralt = '@block'
+RM-h = 'left'
+RM-j = 'down'
+RM-k = 'up'
+RM-l = 'right'
+
+# Input:
+# h ralt:down h j k l ralt:up h
+
+# Output:
+# h left down up right h

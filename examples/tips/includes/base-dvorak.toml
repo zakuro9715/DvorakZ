@@ -1,0 +1,8 @@
+[src]
+def = 'r t y'
+
+[global]
+def = 'p y f'
+
+[global.remaps]
+caps = 'ctrl'

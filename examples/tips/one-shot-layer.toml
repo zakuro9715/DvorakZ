@@ -1,0 +1,18 @@
+[meta]
+default = 'symbols'
+
+[base]
+
+[symbols.actions]
+send-one = [{ send-keys = '1' }, { layer-switch = 'base' }]
+copy = ['ctrl c', { layer-switch = 'base' }]
+
+[symbols.remaps]
+a = '@send-one'
+c = '@copy'
+
+# Input:
+# a a
+
+# Output:
+# 1 a

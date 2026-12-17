@@ -93,8 +93,10 @@ Includes must refer to regular files. Each configuration load can read up to
 256 includes, counting repeated references. Configuration diagnostics can show
 source lines from included files. Use include declarations and files you trust.
 
-To publish several configuration files as one update, prepare the new includes
-under new paths, then atomically replace the root file that references them.
+Included files are read sequentially on each load and reload rather than as a
+single cross-file snapshot. To publish several configuration files as one
+update, prepare the new includes under new paths, then atomically replace the
+root file that references them.
 
 ### Example
 
@@ -205,15 +207,7 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-You can omit `[src]` when both `[global]` and all layers omit `def`. Use `remaps` to define mappings directly.
-
-```toml
-[meta]
-default = 'base'
-
-[base.remaps]
-a = 'b'
-```
+You can omit `[src]` when both `[global]` and all layers omit `def`. See [Minimal config without `[src]` or `def`](#minimal-config-without-src-or-def).
 
 ## Global
 
@@ -587,3 +581,170 @@ shorthand = [{ send-keys = 'c' }, '10ms', { send-keys = 'd' }]
 ```
 
 See also [/examples/delay.toml](/examples/delay.toml).
+
+## Tips
+
+### One-shot layer
+
+Combine a key output step with [`layer-switch`](#layer-switch) in a [multi-action](#multi) to return to the base layer automatically after one press:
+
+```toml
+[meta]
+default = 'symbols'
+
+[base]
+
+[symbols.actions]
+send-one = [{ send-keys = '1' }, { layer-switch = 'base' }]
+copy = ['ctrl c', { layer-switch = 'base' }]
+
+[symbols.remaps]
+a = '@send-one'
+c = '@copy'
+```
+
+See the runnable example in [/examples/tips/one-shot-layer.toml](/examples/tips/one-shot-layer.toml).
+
+See also [/tests/multi-action.toml](/tests/multi-action.toml).
+
+### Keep key behavior while toggling a layer
+
+Combine [`layer-toggle`](#layer-toggle) with `_` ([`passthrough`](#passthrough)) in a multi-action to keep the trigger key's normal behavior while also activating a layer for as long as the key is held:
+
+```toml
+[meta]
+default = 'base'
+
+[base]
+
+[nav]
+
+[global.actions]
+nav-while-held = [{ layer-toggle = 'nav' }, '_']
+
+[global.remaps]
+# Keep Left Ctrl working normally while activating `nav` while held.
+lctl = '@nav-while-held'
+```
+
+See the runnable example in [/examples/tips/toggle-layer-with-passthrough.toml](/examples/tips/toggle-layer-with-passthrough.toml).
+
+See also [/tests/layer-toggle-multi.toml](/tests/layer-toggle-multi.toml).
+
+### Lock in a key and skip later stages
+
+Because [`passthrough`](#passthrough) skips all remaining stages, you can use it in an earlier stage (such as `[global.remaps]` or `[<layer>].def`) to prevent later stages from remapping a key:
+
+```toml
+[global.actions]
+keep-key = 'passthrough'
+
+[global.remaps]
+# Keep `esc` unchanged across every layer, even if a layer remaps it.
+esc = '@keep-key'
+# Remap `a` -> `b` globally; `[layer].def` below locks it in as `b`.
+a = 'b'
+
+[src]
+def = 'a b'
+
+[layer]
+def = ['_', '@keep-key'] # `b` skips `[layer.remaps]`
+remaps = { esc = 'x', b = 'y' }
+```
+
+See the runnable example in [/examples/tips/skip-later-stages.toml](/examples/tips/skip-later-stages.toml).
+
+See also [/tests/passthrough-stages.toml](/tests/passthrough-stages.toml).
+
+### Dedicated modifier trigger without OS output
+
+Bind a modifier key to [`noop`](#noop) (or a non-output action such as `layer-toggle`) to suppress sending that modifier to the OS while still matching modifier chords internally:
+
+```toml
+[global.actions]
+block = 'noop'
+
+[global.remaps]
+# Suppress Right Alt to the OS and use it strictly as a `RM-*` chord trigger.
+ralt = '@block'
+RM-h = 'left'
+RM-j = 'down'
+RM-k = 'up'
+RM-l = 'right'
+```
+
+See the runnable example in [/examples/tips/dedicated-modifier.toml](/examples/tips/dedicated-modifier.toml).
+
+See also [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md).
+
+### Delayed macros and hold-delayed layer toggles
+
+Use [`delay`](#delay) in a multi-action to pause between `send-keys` sequences, or place a delay before [`layer-toggle`](#layer-toggle) so the layer only activates when the key is held longer than the delay (releasing early skips the toggle):
+
+```toml
+[meta]
+default = 'base'
+
+[base]
+
+[nav]
+
+[global.actions]
+quit = [{ send-keys = 'esc' }, '50ms', { send-keys = 'w q ret' }]
+nav-after-hold = ['200ms', { layer-toggle = 'nav' }]
+
+[global.remaps]
+# Pause between key sequences while an application responds.
+f13 = '@quit'
+# Activate `nav` only when held for at least 200ms.
+f14 = '@nav-after-hold'
+```
+
+See the runnable example in [/examples/tips/delayed-actions.toml](/examples/tips/delayed-actions.toml).
+
+See also [/tests/delay-basic.toml](/tests/delay-basic.toml) and [/tests/delay-keys-and-layers.toml](/tests/delay-keys-and-layers.toml).
+
+### Side-specific modifier overrides
+
+Modifier chords match more specific bindings first (more modifiers, then side-specific over side-agnostic), so a general rule and a side-specific override can coexist:
+
+```toml
+[global.remaps]
+C-a = 'home'  # Matches either Ctrl + a
+RC-a = 'end'  # Takes precedence for Right Ctrl + a
+```
+
+See the runnable example in [/examples/tips/side-specific-modifiers.toml](/examples/tips/side-specific-modifiers.toml).
+
+### Minimal config without `[src]` or `def`
+
+If you only need targeted remaps or modifier shortcuts rather than a full layout, omit `[src]` and `def` and define only `remaps`:
+
+```toml
+[global.remaps]
+caps = 'ctrl'
+C-a = 'home'
+C-e = 'end'
+```
+
+See the runnable example in [/examples/tips/minimal-config.toml](/examples/tips/minimal-config.toml).
+
+See also [/examples/no-def.toml](/examples/no-def.toml).
+
+### Modular configs and per-machine overrides
+
+Split shared layouts and keybinds into separate files with [`include`](#include), then override or reset individual bindings in the root file. Run `dvorakz --print-config` to inspect the merged result:
+
+```toml
+include = ["base-dvorak.toml", "emacs-nav.toml"]
+
+[global.actions]
+keep-caps = "passthrough"
+
+# Override a single binding on this machine to pass through unchanged.
+[global.remaps]
+caps = '@keep-caps'
+```
+
+See the runnable example in [/examples/tips/modular-config.toml](/examples/tips/modular-config.toml).
