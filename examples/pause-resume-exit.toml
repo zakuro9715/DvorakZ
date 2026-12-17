@@ -1,0 +1,19 @@
+[global.remaps]
+a = 'b'
+x = 'pause'
+y = 'resume'
+z = 'exit'
+
+# Input:
+# a
+# x a
+# y a
+# x x a
+# y y a
+
+# Output:
+# b
+# a
+# b
+# a
+# b
