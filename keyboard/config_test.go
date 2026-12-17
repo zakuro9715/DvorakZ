@@ -64,6 +64,46 @@ combo = ["d", { send-keys = "e" }]
 	}
 }
 
+func TestInlineActionSnapshotImmutability(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = ["a"]
+[base]
+def = [{ keys = "x" }]
+[global.remaps]
+h = ["g", { send-keys = "x" }]
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	a, g, h, x, y, z := key(keys.A), key(keys.G), key(keys.H), key(keys.X), key(keys.Y), key(keys.Z)
+
+	// Mutating inline action slices in caller-owned config must not affect compiled snapshot.
+	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[0].Keys[0] = y
+	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[1].Keys[0] = z
+	cfg.Layers["base"].Definition[a].Action.Keys[0] = z
+
+	for _, ev := range []keyboard.Event{pressEvent(h), releaseEvent(h), pressEvent(a), releaseEvent(a)} {
+		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Key: g, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: g, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
 func TestLayerSwitchReloadBehavior(t *testing.T) {
 	t.Parallel()
 
@@ -431,6 +471,17 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 				config.NewKeysAction(),
 			)},
 		},
+		{
+			name:    "invalid inline action",
+			binding: config.NewInlineActionBinding(config.NewKeysAction()),
+		},
+		{
+			name: "invalid inline multi action",
+			binding: config.NewInlineActionBinding(config.NewMultiAction(
+				config.NewPassthroughAction(),
+				config.NewPassthroughAction(),
+			)),
+		},
 	}
 
 	for _, tc := range tests {
@@ -439,7 +490,7 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 				"base",
 				config.NewLayer(tc.actions, nil, config.Remaps{keys.NewChord(one): tc.binding}),
 				map[string]config.Layer{
-					"base": config.NewLayer(nil, config.Bindings{a: config.NewKeyBinding(b)}, nil),
+					"base": config.NewLayer(nil, config.Bindings{a: tc.binding}, nil),
 				},
 			)
 			out := new(recordingOutput)

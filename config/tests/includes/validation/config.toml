@@ -4,9 +4,9 @@ include = "child.toml"
 b = 43
 
 # Output:
-# [includes/validation/child.toml:2, 5]: invalid remap destination: expected string, got number
+# [includes/validation/child.toml:2, 5]: invalid remap destination: expected string, table, or array, got number
 #    2 | a = 42
 #      |     ^^
-# [includes/validation/config.toml:4, 5]: invalid remap destination: expected string, got number
+# [includes/validation/config.toml:4, 5]: invalid remap destination: expected string, table, or array, got number
 #    4 | b = 43
 #      |     ^^

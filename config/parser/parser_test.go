@@ -712,7 +712,7 @@ emit = { send-keys = "b" }
 		t.Fatal("global action copied into layer")
 	}
 	for source, name := range map[string]string{"x": "emit", "y": "shared"} {
-		if got := layer.Definition[key(source)]; got != config.NewActionBinding(name) {
+		if got := layer.Definition[key(source)]; !reflect.DeepEqual(got, config.NewActionBinding(name)) {
 			t.Errorf("binding for %s = %#v, want @%s", source, got, name)
 		}
 	}
@@ -866,17 +866,17 @@ func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
 		{
 			name: "boolean destination",
 			data: "[global.remaps]\na = true\n",
-			want: "invalid remap destination: expected string, got boolean",
+			want: "invalid remap destination: expected string, table, or array, got boolean",
 		},
 		{
 			name: "array destination",
 			data: "[global.remaps]\na = []\n",
-			want: "invalid remap destination: expected string, got array",
+			want: `action "a" must contain at least one action`,
 		},
 		{
 			name: "table destination",
 			data: "[global.remaps]\na = {}\n",
-			want: "invalid remap destination: expected string, got table",
+			want: `action "a" must contain exactly one action`,
 		},
 		{
 			name: "source is not a table",
@@ -896,17 +896,17 @@ func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
 		{
 			name: "date-time destination",
 			data: "[global.remaps]\na = 2026-01-02T03:04:05Z\n",
-			want: "invalid remap destination: expected string, got date-time",
+			want: "invalid remap destination: expected string, table, or array, got date-time",
 		},
 		{
 			name: "date destination",
 			data: "[global.remaps]\na = 2026-01-02\n",
-			want: "invalid remap destination: expected string, got date",
+			want: "invalid remap destination: expected string, table, or array, got date",
 		},
 		{
 			name: "time destination",
 			data: "[global.remaps]\na = 03:04:05\n",
-			want: "invalid remap destination: expected string, got time",
+			want: "invalid remap destination: expected string, table, or array, got time",
 		},
 	}
 	for _, test := range tests {
@@ -1752,10 +1752,10 @@ d = "@layer-table-alias"
 	for _, name := range []string{"layer-pass", "layer-alias", "layer-short", "layer-table-alias"} {
 		assertPassthrough(loaded.Layers["base"].Actions, name)
 	}
-	if got := loaded.Layers["base"].Definition[key("a")]; got != config.NewActionBinding("layer-pass") {
+	if got := loaded.Layers["base"].Definition[key("a")]; !reflect.DeepEqual(got, config.NewActionBinding("layer-pass")) {
 		t.Errorf("base.def[a] = %#v, want @layer-pass", got)
 	}
-	if got := loaded.Layers["base"].Remaps[chord("c")]; got != config.NewActionBinding("layer-short") {
+	if got := loaded.Layers["base"].Remaps[chord("c")]; !reflect.DeepEqual(got, config.NewActionBinding("layer-short")) {
 		t.Errorf("base.remaps[c] = %#v, want @layer-short", got)
 	}
 }
@@ -1951,7 +1951,7 @@ RC-a = "down"
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	if got := loaded.Global.Remaps[chord("C-1")]; got != config.NewActionBinding("act") {
+	if got := loaded.Global.Remaps[chord("C-1")]; !reflect.DeepEqual(got, config.NewActionBinding("act")) {
 		t.Errorf("C-1 binding = %#v, want @act", got)
 	}
 	assertRemapDestination(t, loaded.Global.Remaps, "ctrl+2", "home")
@@ -2152,5 +2152,439 @@ func TestParseRejectsInvalidDelayActions(t *testing.T) {
 				t.Fatalf("Parse() error = %v, want %q", err, test.want)
 			}
 		})
+	}
+}
+
+func TestParseInlineActionsInRemaps(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+shared = { send-keys = "g" }
+
+[global.remaps]
+a = { send-keys = "a b" }
+b = { keys = ["ctrl", "c"] }
+c = "noop"
+d = "passthrough"
+e = "_"
+f = "100ms"
+g = "ctrl c"
+h = ["ctrl c", "25ms", "@shared", { layer-switch = "nav" }]
+"ctrl+1" = { layer-toggle = "nav" }
+"{,}" = { noop = [] }
+i = "{,}"
+j = "C-c"
+k = "x"
+
+[base.actions]
+shared = { send-keys = "l" }
+
+[[base.remaps]]
+x = { passthrough = [] }
+y = ["@shared", { delay = "10ms" }, "_"]
+
+[nav]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	assertInline := func(remaps config.Remaps, src string, want config.Action) {
+		t.Helper()
+		got, ok := remaps[chord(src)]
+		if !ok {
+			t.Fatalf("missing remap %q", src)
+		}
+		if !reflect.DeepEqual(got, config.NewInlineActionBinding(want)) {
+			t.Fatalf("remaps[%q] = %#v, want %#v", src, got, config.NewInlineActionBinding(want))
+		}
+	}
+
+	assertInline(loaded.Global.Remaps, "a", config.NewSendKeysAction(key("a"), key("b")))
+	assertInline(loaded.Global.Remaps, "b", config.NewKeysAction(key("ctrl"), key("c")))
+	assertInline(loaded.Global.Remaps, "c", config.NewNoopAction())
+	assertInline(loaded.Global.Remaps, "d", config.NewPassthroughAction())
+	assertInline(loaded.Global.Remaps, "e", config.NewPassthroughAction())
+	assertInline(loaded.Global.Remaps, "f", config.NewDelayAction(100*time.Millisecond))
+	assertInline(loaded.Global.Remaps, "g", config.NewKeysAction(key("ctrl"), key("c")))
+	assertInline(loaded.Global.Remaps, "h", config.NewMultiAction(
+		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewDelayAction(25*time.Millisecond),
+		config.NewSendKeysAction(key("g")),
+		config.NewLayerSwitchAction("nav"),
+	))
+	assertInline(loaded.Global.Remaps, "ctrl+1", config.NewLayerToggleAction("nav"))
+	assertInline(loaded.Global.Remaps, ",", config.NewNoopAction())
+	assertRemapDestination(t, loaded.Global.Remaps, "i", ",")
+	assertRemapDestination(t, loaded.Global.Remaps, "j", "C-c")
+	assertRemapDestination(t, loaded.Global.Remaps, "k", "x")
+
+	assertInline(loaded.Layers["base"].Remaps, "x", config.NewPassthroughAction())
+	assertInline(loaded.Layers["base"].Remaps, "y", config.NewMultiAction(
+		config.NewSendKeysAction(key("l")),
+		config.NewDelayAction(10*time.Millisecond),
+		config.NewPassthroughAction(),
+	))
+}
+
+func TestParseInlineActionsRejectsInvalidConfigs(t *testing.T) {
+	repeatedSteps := strings.Repeat(`"@s", `, 2050)
+	overCostBody := "[global.actions]\ns = { keys = \"" + strings.Repeat("a ", 64) + "\" }\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n"
+
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "inline table error",
+			data: "[global.remaps]\na = { unknown = [] }\n",
+			want: `unsupported action in "a"`,
+		},
+		{
+			name: "invalid delay shorthand",
+			data: "[global.remaps]\na = \"0ms\"\n",
+			want: "delay must be greater than 0",
+		},
+		{
+			name: "invalid multi-key shorthand",
+			data: "[global.remaps]\na = \"ctrl unknown\"\n",
+			want: `unsupported key "unknown"`,
+		},
+		{
+			name: "whitespace only destination",
+			data: "[global.remaps]\na = \"   \"\n",
+			want: `unsupported remap destination key "   "`,
+		},
+		{
+			name: "global inline multi cannot reference layer action",
+			data: "[meta]\ndefault = \"base\"\n[base.actions]\nlocal = \"noop\"\n[global.remaps]\na = [\"@local\"]\n",
+			want: `undefined action "local"`,
+		},
+		{
+			name: "inline multi duplicate passthrough",
+			data: "[global.remaps]\na = [\"_\", { passthrough = [] }]\n",
+			want: "multi-action can contain only one passthrough step",
+		},
+		{
+			name: "inline multi exceeds reference step limit",
+			data: "[global.actions]\ns = [{ send-keys = \"a\" }, { send-keys = \"b\" }]\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n",
+			want: `action "a" exceeds the limit of 4096 referenced steps`,
+		},
+		{
+			name: "inline multi exceeds config reference cost",
+			data: overCostBody,
+			want: "action references exceed the configuration limit of 65536 expanded steps and keys",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestParseInlineActionsInDef(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "arr"
+
+[src]
+def = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'a', 'b', 'c', 'd']
+
+[global.actions]
+shared = { send-keys = "g" }
+
+[global]
+def = [
+	{ send-keys = "z" },
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+	"_",
+]
+
+[arr]
+def = [
+	{ send-keys = "a b" },
+	{ keys = ["ctrl", "c"] },
+	{ _ = [] },
+	"noop",
+	"passthrough",
+	"100ms",
+	"ctrl c",
+	["ctrl c", "25ms", "@shared", { layer-switch = "nav" }],
+	{ layer-toggle = "nav" },
+	"_",
+	"{,}",
+	"x",
+	"@shared",
+	{ delay = "10ms" },
+]
+
+[arr.actions]
+shared = { send-keys = "l" }
+
+[str]
+def = "_ noop passthrough 50ms _ _ _ _ _ _ {,} x @shared _"
+
+[nav]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	assertDefInline := func(defs config.Bindings, src string, want config.Action) {
+		t.Helper()
+		got, ok := defs[key(src)]
+		if !ok {
+			t.Fatalf("missing def binding for %q", src)
+		}
+		if !reflect.DeepEqual(got, config.NewInlineActionBinding(want)) {
+			t.Fatalf("def[%q] = %#v, want %#v", src, got, config.NewInlineActionBinding(want))
+		}
+	}
+
+	assertDefInline(loaded.Global.Definition, "1", config.NewSendKeysAction(key("z")))
+	if _, ok := loaded.Global.Definition[key("2")]; ok {
+		t.Fatalf("global placeholder '_' should not add binding")
+	}
+
+	arrDef := loaded.Layers["arr"].Definition
+	assertDefInline(arrDef, "1", config.NewSendKeysAction(key("a"), key("b")))
+	assertDefInline(arrDef, "2", config.NewKeysAction(key("ctrl"), key("c")))
+	assertDefInline(arrDef, "3", config.NewPassthroughAction())
+	assertDefInline(arrDef, "4", config.NewNoopAction())
+	assertDefInline(arrDef, "5", config.NewPassthroughAction())
+	assertDefInline(arrDef, "6", config.NewDelayAction(100*time.Millisecond))
+	assertDefInline(arrDef, "7", config.NewKeysAction(key("ctrl"), key("c")))
+	assertDefInline(arrDef, "8", config.NewMultiAction(
+		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewDelayAction(25*time.Millisecond),
+		config.NewSendKeysAction(key("l")),
+		config.NewLayerSwitchAction("nav"),
+	))
+	assertDefInline(arrDef, "9", config.NewLayerToggleAction("nav"))
+	if _, ok := arrDef[key("0")]; ok {
+		t.Fatalf("array placeholder '_' should not add binding")
+	}
+	if got := arrDef[key("a")]; !reflect.DeepEqual(got, config.NewKeyBinding(key(","))) {
+		t.Fatalf("arr.def[a] = %#v, want ','", got)
+	}
+	if got := arrDef[key("b")]; !reflect.DeepEqual(got, config.NewKeyBinding(key("x"))) {
+		t.Fatalf("arr.def[b] = %#v, want 'x'", got)
+	}
+	if got := arrDef[key("c")]; !reflect.DeepEqual(got, config.NewActionBinding("shared")) {
+		t.Fatalf("arr.def[c] = %#v, want @shared", got)
+	}
+	assertDefInline(arrDef, "d", config.NewDelayAction(10*time.Millisecond))
+
+	strDef := loaded.Layers["str"].Definition
+	if _, ok := strDef[key("1")]; ok {
+		t.Fatalf("string placeholder '_' should not add binding")
+	}
+	assertDefInline(strDef, "2", config.NewNoopAction())
+	assertDefInline(strDef, "3", config.NewPassthroughAction())
+	assertDefInline(strDef, "4", config.NewDelayAction(50*time.Millisecond))
+	if got := strDef[key("a")]; !reflect.DeepEqual(got, config.NewKeyBinding(key(","))) {
+		t.Fatalf("str.def[a] = %#v, want ','", got)
+	}
+	if got := strDef[key("b")]; !reflect.DeepEqual(got, config.NewKeyBinding(key("x"))) {
+		t.Fatalf("str.def[b] = %#v, want 'x'", got)
+	}
+	if got := strDef[key("c")]; !reflect.DeepEqual(got, config.NewActionBinding("shared")) {
+		t.Fatalf("str.def[c] = %#v, want @shared", got)
+	}
+}
+
+func TestParseInlineActionsInDefRejectsInvalidConfigs(t *testing.T) {
+	repeatedSteps := strings.Repeat(`"@s", `, 2050)
+	tests := []struct {
+		name string
+		data string
+		want []string
+	}{
+		{
+			name: "inline table error",
+			data: "[src]\ndef = '1'\n[base]\ndef = [{ unknown = [] }]\n",
+			want: []string{`unsupported action in "base.def[0]"`},
+		},
+		{
+			name: "array invalid delay shorthand",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['0ms']\n",
+			want: []string{"delay must be greater than 0"},
+		},
+		{
+			name: "string invalid delay shorthand",
+			data: "[src]\ndef = '1'\n[base]\ndef = '0ms'\n",
+			want: []string{"delay must be greater than 0"},
+		},
+		{
+			name: "array invalid multi-key shorthand",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['ctrl unknown']\n",
+			want: []string{`unsupported key "unknown"`},
+		},
+		{
+			name: "array invalid brace escape",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['{bad']\n",
+			want: []string{"must be enclosed by one pair of braces"},
+		},
+		{
+			name: "chord remains rejected in def",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['C-a']\n",
+			want: []string{`unsupported layer key "C-a"`},
+		},
+		{
+			name: "global def multi cannot reference layer action",
+			data: "[src]\ndef = '1'\n[base]\ndef = ['_']\n[base.actions]\nlocal = 'noop'\n[global]\ndef = [['@local']]\n",
+			want: []string{`undefined action "local"`},
+		},
+		{
+			name: "multi duplicate passthrough",
+			data: "[src]\ndef = '1'\n[base]\ndef = [['_', 'passthrough']]\n",
+			want: []string{"multi-action can contain only one passthrough step"},
+		},
+		{
+			name: "multi exceeds reference step limit",
+			data: "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + repeatedSteps[:len(repeatedSteps)-2] + "]]\n",
+			want: []string{`exceeds the limit of 4096 referenced steps`},
+		},
+		{
+			name: "length mismatch also validates array elements",
+			data: "[src]\ndef = '1 2'\n[base]\ndef = [{ unknown = [] }]\n",
+			want: []string{"different lengths", `unsupported action in "base.def[0]"`},
+		},
+		{
+			name: "empty array def",
+			data: "[src]\ndef = '1'\n[base]\ndef = []\n",
+			want: []string{"base.def must contain at least one key"},
+		},
+		{
+			name: "invalid element type",
+			data: "[src]\ndef = '1'\n[base]\ndef = [123]\n",
+			want: []string{"base.def[0] must be a string, table, or array"},
+		},
+		{
+			name: "invalid scalar def",
+			data: "[src]\ndef = '1'\n[base]\ndef = 123\n",
+			want: []string{"base.def must be a string or array"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			for _, want := range test.want {
+				if err == nil || !hasErrorMessage(err, want) {
+					t.Fatalf("Parse() error = %v, want %q", err, want)
+				}
+			}
+		})
+	}
+}
+
+func TestParseActionAliasReference(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+send = { send-keys = "a" }
+alias = "@send"
+alias2 = "@alias"
+ab = [{ send-keys = "a" }, { send-keys = "b" }]
+multi-alias = "@ab"
+shared = { send-keys = "g" }
+
+[base.actions]
+shared = { send-keys = "l" }
+from-global = "@send"
+from-local = "@shared"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	wantSend := config.NewSendKeysAction(key("a"))
+	for _, name := range []string{"alias", "alias2"} {
+		if got := loaded.Global.Actions[name]; !reflect.DeepEqual(got, wantSend) {
+			t.Errorf("global.actions[%q] = %#v, want %#v", name, got, wantSend)
+		}
+	}
+	wantMulti := config.NewMultiAction(config.NewSendKeysAction(key("a")), config.NewSendKeysAction(key("b")))
+	if got := loaded.Global.Actions["multi-alias"]; !reflect.DeepEqual(got, wantMulti) {
+		t.Errorf("global.actions[multi-alias] = %#v, want %#v", got, wantMulti)
+	}
+	if got := loaded.Layers["base"].Actions["from-global"]; !reflect.DeepEqual(got, wantSend) {
+		t.Errorf("base.actions[from-global] = %#v, want %#v", got, wantSend)
+	}
+	wantLocal := config.NewSendKeysAction(key("l"))
+	if got := loaded.Layers["base"].Actions["from-local"]; !reflect.DeepEqual(got, wantLocal) {
+		t.Errorf("base.actions[from-local] = %#v, want %#v", got, wantLocal)
+	}
+}
+
+func TestParseActionAliasRejectsInvalidReferences(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "empty reference",
+			data: "[global.actions]\nbad = \"@\"\n",
+			want: `undefined action ""`,
+		},
+		{
+			name: "missing reference",
+			data: "[global.actions]\nbad = \"@missing\"\n",
+			want: `undefined action "missing"`,
+		},
+		{
+			name: "global cannot alias layer action",
+			data: "[meta]\ndefault = \"base\"\n[base.actions]\nlocal = \"noop\"\n[global.actions]\nbad = \"@local\"\n",
+			want: `undefined action "local"`,
+		},
+		{
+			name: "self cycle",
+			data: "[global.actions]\na = \"@a\"\n",
+			want: `circular action reference "a"`,
+		},
+		{
+			name: "mutual cycle",
+			data: "[global.actions]\na = \"@b\"\nb = \"@a\"\n",
+			want: `circular action reference "a"`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if err == nil || !hasErrorMessage(err, test.want) {
+				t.Fatalf("Parse() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestStringDefinitionTokensFallbackWithoutBracePosition(t *testing.T) {
+	p := validator{rootSource: &configSource{path: "config.toml", lines: []string{`def = "{unclosed"`}}}
+	if tokens := p.stringDefinitionTokens("{unclosed", "base.def"); tokens != nil {
+		t.Fatalf("stringDefinitionTokens() = %#v, want nil", tokens)
+	}
+	if len(p.issues) != 1 || !strings.Contains(p.issues[0].Error(), "unclosed {") {
+		t.Fatalf("issues = %#v, want single unclosed { error", p.issues)
 	}
 }

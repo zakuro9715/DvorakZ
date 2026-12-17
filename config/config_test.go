@@ -40,21 +40,32 @@ func TestNewLayer(t *testing.T) {
 
 func TestNewKeyBinding(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
-	if got := NewKeyBinding(a); got != (Binding{Kind: RemapKey, Destination: keys.NewChord(a)}) {
-		t.Errorf("NewKeyBinding(a) = %#v", got)
+	want := Binding{Kind: RemapKey, Destination: keys.NewChord(a)}
+	if got := NewKeyBinding(a); !reflect.DeepEqual(got, want) {
+		t.Errorf("NewKeyBinding(a) = %#v, want %#v", got, want)
 	}
 }
 
 func TestNewChordBinding(t *testing.T) {
 	ch := keys.NewChord(keys.Key{ScanCode: keys.A}, keys.ModLeftCtrl)
-	if got := NewChordBinding(ch); got != (Binding{Kind: RemapKey, Destination: ch}) {
-		t.Errorf("NewChordBinding(ch) = %#v", got)
+	want := Binding{Kind: RemapKey, Destination: ch}
+	if got := NewChordBinding(ch); !reflect.DeepEqual(got, want) {
+		t.Errorf("NewChordBinding(ch) = %#v, want %#v", got, want)
 	}
 }
 
 func TestNewActionBinding(t *testing.T) {
-	if got := NewActionBinding("act"); got != (Binding{Kind: ActionReference, ActionName: "act"}) {
-		t.Errorf("NewActionBinding(act) = %#v", got)
+	want := Binding{Kind: ActionReference, ActionName: "act"}
+	if got := NewActionBinding("act"); !reflect.DeepEqual(got, want) {
+		t.Errorf("NewActionBinding(act) = %#v, want %#v", got, want)
+	}
+}
+
+func TestNewInlineActionBinding(t *testing.T) {
+	act := NewSendKeysAction(keys.Key{ScanCode: keys.A})
+	want := Binding{Kind: InlineAction, Action: act}
+	if got := NewInlineActionBinding(act); !reflect.DeepEqual(got, want) {
+		t.Errorf("NewInlineActionBinding() = %#v, want %#v", got, want)
 	}
 }
 

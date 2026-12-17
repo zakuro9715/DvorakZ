@@ -88,6 +88,12 @@ func (p *validator) parseRawAction(entry any, actionPath, name string, layers ma
 	case []any:
 		return p.parseMultiAction(entry, actionPath, name, layers)
 	case string:
+		if step, isRef, ok := p.parseActionReference(entry, actionPath); isRef {
+			if !ok {
+				return rawAction{invalid: true}
+			}
+			return rawAction{steps: []rawActionStep{step}}
+		}
 		act, ok := p.parseStringAction(entry, actionPath)
 		if !ok {
 			return rawAction{invalid: true}
@@ -117,14 +123,12 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 			}
 			steps = append(steps, rawActionStep{action: act})
 		case string:
-			refName, hasPrefix := strings.CutPrefix(elem, "@")
-			if hasPrefix {
-				if refName == "" {
-					p.reportContentf(elemPath, "undefined action %q", "")
+			if step, isRef, ok := p.parseActionReference(elem, elemPath); isRef {
+				if !ok {
 					invalid = true
 					continue
 				}
-				steps = append(steps, rawActionStep{ref: refName, refPath: elemPath})
+				steps = append(steps, step)
 				continue
 			}
 			act, ok := p.parseStringAction(elem, elemPath)
@@ -139,6 +143,18 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string, lay
 		}
 	}
 	return rawAction{multi: true, steps: steps, invalid: invalid}
+}
+
+func (p *validator) parseActionReference(entry, path string) (rawActionStep, bool, bool) {
+	refName, hasPrefix := strings.CutPrefix(entry, "@")
+	if !hasPrefix {
+		return rawActionStep{}, false, false
+	}
+	if refName == "" {
+		p.reportContentf(path, "undefined action %q", "")
+		return rawActionStep{}, true, false
+	}
+	return rawActionStep{ref: refName, refPath: path}, true, true
 }
 
 func (p *validator) parseStringAction(entry, path string) (config.Action, bool) {
@@ -323,10 +339,18 @@ func (p *validator) reserveActionReference(name, path string, steps []config.Act
 }
 
 func (p *validator) storeResolvedAction(actions config.Actions, multi bool, steps []config.Action, path, name string) bool {
-	if !multi {
+	if !multi && len(steps) == 1 {
 		actions[name] = steps[0]
 		return true
 	}
+	if !p.validateMultiPassthrough(steps, joinPath(path, name)) {
+		return false
+	}
+	actions[name] = config.NewMultiAction(steps...)
+	return true
+}
+
+func (p *validator) validateMultiPassthrough(steps []config.Action, path string) bool {
 	var count int
 	for _, step := range steps {
 		if step.Kind == config.PassthroughAction {
@@ -334,11 +358,43 @@ func (p *validator) storeResolvedAction(actions config.Actions, multi bool, step
 		}
 	}
 	if count > 1 {
-		p.reportValuef(joinPath(path, name), "multi-action can contain only one passthrough step")
+		p.reportValuef(path, "multi-action can contain only one passthrough step")
 		return false
 	}
-	actions[name] = config.NewMultiAction(steps...)
 	return true
+}
+
+func (p *validator) resolveInlineMultiAction(
+	entries []any,
+	path, name string,
+	layers map[string]bool,
+	scope config.ActionScope,
+) (config.Action, bool) {
+	raw := p.parseMultiAction(entries, path, name, layers)
+	valid := !raw.invalid
+	flat := make([]config.Action, 0, len(raw.steps))
+	remaining := maxReferencedActionSteps
+	for _, step := range raw.steps {
+		if step.ref == "" {
+			flat = append(flat, step.action)
+			continue
+		}
+		target, ok := scope.Lookup(step.ref)
+		if !ok {
+			p.reportContentf(step.refPath, "undefined action %q", step.ref)
+			valid = false
+			continue
+		}
+		sub := actionSteps(target)
+		if !p.reserveActionReference(name, step.refPath, sub, &remaining) {
+			return config.Action{}, false
+		}
+		flat = append(flat, sub...)
+	}
+	if !valid || !p.validateMultiPassthrough(flat, path) {
+		return config.Action{}, false
+	}
+	return config.NewMultiAction(flat...), true
 }
 
 func actionSteps(action config.Action) []config.Action {

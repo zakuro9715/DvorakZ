@@ -70,6 +70,8 @@ func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeM
 			current = binding.Destination.Key
 		case config.ActionReference:
 			return resolveActionPlan(cfg.layers, s.actions, binding.ActionName, trigger, current, consumedMods)
+		case config.InlineAction:
+			return compileActionPlan(cfg.layers, binding.Action, trigger, current, consumedMods)
 		default:
 			return pressPlan{passthrough: true}
 		}
@@ -139,6 +141,15 @@ func resolveActionPlan(
 	if !ok {
 		return pressPlan{passthrough: true}
 	}
+	return compileActionPlan(layers, action, trigger, current, consumedMods)
+}
+
+func compileActionPlan(
+	layers map[string]compiledLayer,
+	action config.Action,
+	trigger, current keys.Key,
+	consumedMods keys.Modifiers,
+) pressPlan {
 	plan, ok := compileAction(layers, current, action)
 	if !ok {
 		return pressPlan{passthrough: true}

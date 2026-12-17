@@ -1,0 +1,46 @@
+# Verify inline actions in global and layer remaps: tables, multi-action arrays,
+# string shorthands, delays, passthrough, layer switches/toggles, @action scoping,
+# modifier-chord sources, and stage short-circuiting.
+[meta]
+default = "base"
+
+[src]
+def = ["1", "2", "3", "4", "a", "b"]
+
+[global.actions]
+shared = { send-keys = "g" }
+
+[global.remaps]
+1 = { send-keys = "x y" }
+2 = "noop"
+3 = "passthrough"
+4 = "_"
+"ctrl+a" = "ctrl c"
+"alt+1" = ["@shared", { send-keys = "z" }]
+
+[base]
+def = ["1", "2", "3", "4", "q", "r"]
+
+[base.actions]
+shared = { send-keys = "l" }
+
+[base.remaps]
+q = [{ send-keys = "k" }, "50ms", "@shared", { layer-switch = "alt" }]
+w = [{ layer-toggle = "alt" }, "_"]
+# Short-circuited by [global.remaps] "3" = "passthrough" and "4" = "_".
+"3" = { send-keys = "z" }
+"4" = { send-keys = "z" }
+
+[alt]
+def = ["1", "2", "3", "4", "m", "n"]
+remaps = { m = { send-keys = "p" }, "9" = { layer-switch = "base" } }
+
+# Input:
+# 1 2 3 4 C-a M-1
+# w:down a b w:up b
+# q 49ms b 1ms a b 9 b 1
+
+# Output:
+# x y 3 4 C-c alt g z alt
+# w:down p n w:up r
+# k r l p n r x y

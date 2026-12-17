@@ -146,8 +146,8 @@ See also
 ### Remaps
 
 Each remap stage uses the key produced by the previous stage.
-Single-key remaps continue to the next stage, whereas matching an `@action` reference
-or a modifier-chord destination (e.g., `M-c = "C-c"`) short-circuits all remaining stages.
+Single-key remaps continue to the next stage, whereas matching an `@action` reference,
+an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c = "C-c"`) short-circuits all remaining stages.
 
 1. Global `def`
 2. Global `remaps`
@@ -173,32 +173,6 @@ When this config, `1` will be mappend to `0`.
 - `y` -> `0` by layer `remaps`.
 
 See also [/tests/remaps-flow.toml](/tests/remaps-flow.toml).
-
-### Actions
-
-In Global config, Only global actions can be used.
-
-In Layer config, actions are searched in the following order.
-
-1. Current layer actions
-2. Global actions
-
-If layer action and global action have same name, layer action is used. Non-current layer actions are not searched.
-
-```
-[global]
-remaps = { 0 = '@act' }
-[layer1]
-remaps = { a = '@act' }
-[global.actions]
-act = { send-keys = '1' }
-[layer1.actios]
-act = { send-keys = 'b' }
-```
-
-on Layer1, `0` sends `1` by global config. `1` sends `b` by layer1 config.
-
-See also [/tests/action-lookup.toml](/tests/action-lookup.toml).
 
 ## meta
 
@@ -257,9 +231,9 @@ If you don't need layer, you can omit it. If you don't define any layer, only gl
 
 ### def
 
-`def` is remap definition for `src` def.
+`def` is remap definition for `src` def. Each entry can be a target key, a `_` placeholder, an `@action-name` reference, or an [inline action](#inline-actions).
 
-```
+```toml
 [src]
 def = '1 2 3'
 [layer]
@@ -338,60 +312,126 @@ See also [/examples/base-layer-and-layer-stack.toml](/examples/base-layer-and-la
 
 ## Actions
 
-### Basics
+### User-defined Actions
 
-Actions are defined in `[layer.actions]`. Defined action can be use by `@action-name` in remaps and def.
+Define named actions in `[global.actions]` or `[layer.actions]`, and reference them as `@action-name` in `def`, `remaps`, or [multi-actions](#multi).
 
-```
+```toml
 [src]
 def = '1 2 3'
-[layer]
-def = '@abc 2 3'
-remaps = { x = '@abc' }
-[layer.actions]
-# name = { action = [arg1, arg2, ...] }
-abc = { send-keys = ['abc'] }
-# single argument shorthand
-ab = { send-keys = 'ab' }
-# no-argument shorthand
-disable-key = 'noop'
-# multi
-abc-efg = [ { send-keys = ['abc'] }, { send-keys = ['efg'] } ]
-disable-and-send = [ 'noop', { send-keys = ['a', 'b', 'c'] } ]
-# delay
-abc-100ms-efg = [ { send-keys = ['abc'] }, { delay = ['100ms'] }, { send-keys = ['efg'] } ]
-# delay shorthand
-abc-10ms-efg = [ { send-keys = ['abc'] }, '10ms', { send-keys = ['efg'] } ]
+[global]
+remaps = { 0 = '@global-action' }
+[layer1]
+remaps = { a = '@layer-action' }
+def = '@layer-action @global-action _'
+[global.actions]
+global-action = { send-keys = '1' }
+[layer1.actions]
+layer-action = { send-keys = 'b' }
 ```
 
-### Features
+### Inline Actions
 
-#### Single-argument shorthand
+Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[global].def`, and `[<layer>].def`, without defining a named entry in `actions`.
 
-When an action takes a single non-array argument, `{ action = arg }` is shorthand for `{ action = [arg] }`.
+- In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
+- In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, and positive durations) are supported.
+- Single-key strings (e.g., `'b'`) remain regular key remaps, and modifier chords (e.g., `'C-c'`) in `remaps` remain chord remaps.
+
+In `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
+
+`@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
+
+```toml
+[meta]
+default = 'nav'
+
+[src]
+def = '1 2 3'
+
+[global.actions]
+shared = { send-keys = 'g' }
+
+[global.remaps]
+0 = { send-keys = '1' }
+1 = 'noop'
+2 = 'ctrl c'
+
+[nav]
+def = [
+    { send-keys = 'x' },
+    '_',
+    [{ layer-toggle = 'nav' }, '_'],
+]
+
+[nav.remaps]
+a = [{ send-keys = 'x' }, '10ms', '@shared']
+b = [{ layer-toggle = 'nav' }, '_']
+```
+
+See also [/tests/inline-actions.toml](/tests/inline-actions.toml) and [/tests/def-inline-actions.toml](/tests/def-inline-actions.toml).
+
+### Lookup
+
+Action references (`@action-name`) are resolved by where they are declared, not by runtime state such as the active layer or layer stack.
+
+- In `[global]` (`def`, `remaps`, and `actions`), lookup searches only `[global.actions]`.
+- In a layer (`def`, `remaps`, and `actions`), lookup searches that layer's `actions` first, then `[global.actions]`.
+
+If a layer and `[global]` define an action with the same name, the layer's action takes precedence for references declared in that layer. Actions defined in other layers are never searched.
+
+```toml
+[global]
+remaps = { 0 = '@act' }
+[layer1]
+remaps = { a = '@act', b = '@act0' }
+[global.actions]
+act0 = { send-keys = '0' }
+act = { send-keys = '1' }
+[layer1.actions]
+act = { send-keys = 'b' }
+```
+
+While `layer1` is active:
+
+- `0` sends `1` because `0 = '@act'` is declared in `[global]`, which only searches `[global.actions]`.
+- `a` sends `b` because `a = '@act'` is declared in `[layer1]`, where `[layer1.actions]` takes precedence over `[global.actions]`.
+- `b` sends `0` because `act0` is not in `[layer1.actions]`, so lookup falls back to `[global.actions]`.
+
+See also [/tests/action-lookup.toml](/tests/action-lookup.toml).
+
+### Syntax
+
+Action is defined following syntax:
+
+```toml
+{ action = ["arg1", "arg2", ...] } # full form
+{ action = "arg" }                 # single-argument shorthand
+"action"                           # zero-argument shorthand
+[step1, step2, ...]                # multi-action
+```
+
+#### Shorthand
+
+##### Single and zero arguments
+
+- *Single argument*: `{ action = "arg" }` is shorthand for `{ action = ["arg"] }`.
+- *Zero arguments*:
+    an action that takes no arguments (`noop`, `passthrough`, `_`, `@layer-action`)
+    can be written as its name string instead of `{ action = [] }`.
 
 ```toml
 [global.actions]
-send-abc = { send-keys = 'a b c' }
-to-dvorak = { layer-switch = 'dvorak' }
+single = { send-keys = ["a b c"] }
+single-shorthand = { send-keys = "a b c" }
+zero = { noop = [] }
+zero-shorthand = "noop"
+alias = "@single"
 ```
 
-#### No-argument shorthand
+##### Keys shorthand
 
-An action that takes no arguments can be written as its action name. The explicit empty-array form remains supported.
-
-```toml
-[global.actions]
-disable-key = 'noop'
-also-disable = { noop = [] }
-disable-and-send = ['noop', { send-keys = 'a' }]
-```
-
-Only action kinds that accept no arguments can use this shorthand.
-
-#### Keys shorthand
-
-A [`keys`](#keys) action can be written as a string.
+A [`keys`](#keys) action can be written directly as a key-names string.
 
 ```toml
 [global.actions]
@@ -399,9 +439,9 @@ abc = 'a b c'
 explicit = { keys = ['a', 'b', 'c'] }
 ```
 
-#### Delay shorthand
+##### Delay shorthand
 
-A [`delay`](#delay) action can be written as a positive duration string (using Go duration syntax such as `'100ms'`, `'1s'`, or `'1.5s'`).
+A [`delay`](#delay) action can be written directly as a positive duration string (using Go duration syntax such as `'100ms'`, `'1s'`, or `'1.5s'`).
 
 ```toml
 [global.actions]
@@ -412,13 +452,9 @@ seq = [{ send-keys = 'a' }, '10ms', { send-keys = 'b' }]
 
 #### Multi
 
-Call multiple actions in one action with an array.
-Each element can be an inline action table, an `@action-name` reference to another action in scope, a no-argument action name, a shorthand string for a `keys` action, or a shorthand duration string for a `delay` action.
-A multi-action can expand up to 4,096 steps from references. Repeated references count each time they appear.
-Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
-Layer switches and toggles in a multi-action take effect after all key output succeeds.
+Use an array to run multiple actions in sequence.
+Each element can be an inline action table, an `@action-name` reference in scope, or other shorthand like [`keys`](#keys), or [`delay`](#delay).
 
-See [/examples/multi.toml](/examples/multi.toml).
 
 ```toml
 [main.actions]
@@ -427,72 +463,83 @@ abcd = ["@ab", { send-keys = "c d" }]
 copy-and-nav = ["ctrl c", { layer-switch = "nav" }]
 ```
 
+```toml
+[global.actions]
+toggle-and-send = [{ layer-toggle = "layer" }, '_']
+```
+
+Limitations:
+- Layer switches and toggles in a multi-action take effect after all key output succeeds.
+- A multi-action can expand up to 4,096 steps from references (repeated references count each time they appear).
+- Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
+
+See also [/examples/multi.toml](/examples/multi.toml).
+
 ### Pre-defined Actions
 
-### noop
+#### noop
 
-It does nothing. Useful for disabling key
+Does nothing. Useful for disabling a key.
 
-```
-# disable `a` key.
+```toml
+[global]
 remaps = { a = '@disable-key' }
-actions { disable-key = { noop = [] } }
+[global.actions]
+disable-key = 'noop' # or { noop = [] }
 ```
 
 #### keys
 
-The `keys` action is similar to remaps and can also use multiple keys. It accepts a space-separated string or an array of key names.
+Presses and holds one or more keys, similar to `remaps`. Accepts a space-separated string or an array of key names.
 
 With multiple keys, pressing the trigger presses and holds all keys in order, auto-repeat repeats all keys in order, and releasing the trigger releases them in reverse order.
 
 ```toml
 [global.actions]
-copy = 'ctrl c'                           # ctrl:down c:down c:up ctrl:up
+copy = 'ctrl c'                            # ctrl:down c:down c:up ctrl:up
 abc = { keys = 'a b c' }                   # a:down b:down c:down c:up b:up a:up
 hyper = { keys = ['ctrl', 'shift', 'alt'] }
 ```
 
-See also [/examples/keys.toml](/examples/keys.toml)
+See also [/examples/keys.toml](/examples/keys.toml).
 
 #### send-keys
 
-Use [`keys`](#keys) to hold a key combination.
+Presses and releases each key in order, including modifiers. Accepts a space-separated string or an array of key names. Use [`keys`](#keys) instead when you want to hold a key combination.
 
-`send-keys` accepts a space-separated string or an array of key names. It presses and releases each key in order, including modifiers.
-
-```
-actions = { send-abc1 = { send-keys = 'a b c' } }
-actions = { send-abc2 = { send-keys = ['a', 'b', 'c'] } }
+```toml
+[global.actions]
+send-abc1 = { send-keys = 'a b c' }
+send-abc2 = { send-keys = ['a', 'b', 'c'] }
 modifier = { send-keys = ['ctrl', 'c'] } # ctrl:down ctrl:up c:down c:up
 ```
 
-When a key assigned to `send-keys` is held down, the press and release events continue to be sent repeatedly until the key is released.
+While the trigger key is held down, the sequence repeats until the key is released:
 
-```
+```toml
 [global.actions]
 abc = { send-keys = "a b c" }
-[global.remap]
+[global.remaps]
 a = "@abc"
 
-# When you hold down `a`, it will send `a:down a:up b:down b:up c:down c:up a:down a:up ...` until you release `a`.
+# Holding `a` sends `a:down a:up b:down b:up c:down c:up a:down a:up ...` until `a` is released.
 ```
-
 
 #### passthrough
 
-A `passthrough` action keeps the current key, including any remap applied by an earlier stage, and skips all subsequent stages.
-Use `_` as an alias for `passthrough`. Both names support the no-argument string shorthand.
+Keeps the current key, including any remap applied by an earlier stage, and skips all subsequent stages.
+Use `_` as an alias for `passthrough`. Both names support the zero-argument string shorthand.
 
 ```toml
+[global.actions]
 pass1 = { passthrough = [] }
 pass2 = { _ = [] }
 pass3 = 'passthrough'
 pass4 = '_'
 ```
 
-A multi-action can contain one `passthrough` step, including one expanded from an action reference.
-A tap emits the current key at that step. A physical press holds the key until the physical release.
-A repeat emits a repeat of that key at the same step.
+A multi-action can contain at most one `passthrough` step, including one expanded from an action reference.
+A tap emits the current key at that step, a physical press holds the key until physical release, and a repeat emits a repeat of that key at the same step.
 
 ```toml
 [global.actions]
@@ -504,22 +551,23 @@ keep-and-send = ['_', { send-keys = 'a b c' }]
 
 #### layer-switch
 
-Switch the base layer by its table name. While any `layer-toggle` keys are
+Switches the base layer by its table name. While any `layer-toggle` keys are
 held, the highest-priority toggle remains active. The new base layer becomes
 active when the last toggle key is released.
 
 ```toml
+[global.actions]
 switch-to-layer1 = { layer-switch = ['layer1'] }
 switch-to-layer2 = { layer-switch = ['layer2'] }
-switch-to-layer3 = { layer-switch = 'layer3' }  # single argument shorthand
+switch-to-layer3 = { layer-switch = 'layer3' } # single-argument shorthand
 ```
 
 #### layer-toggle
 
-Push a layer by its table name to the [layer stack](#base-layer-and-layer-stack) while the trigger key is held.
-
+Pushes a layer by its table name onto the [layer stack](#base-layer-and-layer-stack) while the trigger key is held.
 
 ```toml
+[global.actions]
 toggle-layer = { layer-toggle = "layer" } # toggle layer while the trigger key is held
 ```
 
@@ -527,7 +575,7 @@ See also [/examples/layer-toggle.toml](/examples/layer-toggle.toml).
 
 #### delay
 
-Pause execution before continuing to the next step in a multi-action.
+Pauses execution before continuing to the next step in a multi-action.
 `delay` takes a single positive duration string parsed with Go's `time.ParseDuration` (supported units: `ns`, `us`/`µs`, `ms`, `s`, `m`, `h`, such as `'100ms'` or `'1.5s'`, strictly greater than `0`).
 It can be written as `{ delay = ['100ms'] }`, `{ delay = '100ms' }`, or as the string shorthand `'100ms'`.
 

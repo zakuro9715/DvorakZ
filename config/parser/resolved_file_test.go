@@ -32,6 +32,42 @@ default = 'base'
 	}
 }
 
+func TestWriteResolvedFileInlineActions(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := writeIncludeFixture(t, dir, "config.toml", "[global.remaps]\na = 'noop'\nb = ['10ms', '_']\n\n[global.remaps.c]\nsend-keys = 'x'\n")
+
+	var output strings.Builder
+	if err := WriteResolvedFile(&output, path); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse([]byte(output.String()))
+	if err != nil {
+		t.Fatalf("re-parse resolved output error = %v\n%s", err, output.String())
+	}
+	if len(parsed.Global.Remaps) != 3 {
+		t.Fatalf("len(Global.Remaps) = %d, want 3", len(parsed.Global.Remaps))
+	}
+}
+
+func TestWriteResolvedFileInlineActionsInDef(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := writeIncludeFixture(t, dir, "config.toml", "[src]\ndef = '1 2 3'\n[base]\ndef = ['noop', { send-keys = 'x' }, ['10ms', '_']]\n")
+
+	var output strings.Builder
+	if err := WriteResolvedFile(&output, path); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse([]byte(output.String()))
+	if err != nil {
+		t.Fatalf("re-parse resolved output error = %v\n%s", err, output.String())
+	}
+	if len(parsed.Layers["base"].Definition) != 3 {
+		t.Fatalf("len(base.Definition) = %d, want 3", len(parsed.Layers["base"].Definition))
+	}
+}
+
 func TestWriteResolvedFileInvalidConfig(t *testing.T) {
 	t.Parallel()
 	path := writeIncludeFixture(t, t.TempDir(), "config.toml", "[global]\nunknown = true\n")

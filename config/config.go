@@ -56,6 +56,7 @@ const (
 	_ BindingKind = iota
 	RemapKey
 	ActionReference
+	InlineAction
 )
 
 // ActionKind identifies a named action operation.
@@ -79,6 +80,7 @@ type Binding struct {
 	Kind        BindingKind
 	Destination keys.Chord
 	ActionName  string
+	Action      Action
 }
 
 // NewKeyBinding constructs a remap binding targeting a single key.
@@ -94,6 +96,11 @@ func NewChordBinding(destination keys.Chord) Binding {
 // NewActionBinding constructs a binding referencing a named action.
 func NewActionBinding(actionName string) Binding {
 	return Binding{Kind: ActionReference, ActionName: actionName}
+}
+
+// NewInlineActionBinding constructs a binding containing an inline action.
+func NewInlineActionBinding(action Action) Binding {
+	return Binding{Kind: InlineAction, Action: action}
 }
 
 // Action describes a named keyboard operation.

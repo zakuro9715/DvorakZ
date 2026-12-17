@@ -1,38 +1,30 @@
 [global.remaps]
 "1" = 2
 a = false
-b = ['c']
-c = {key = 'd'}
 d = 2026-11-28T12:00:00Z
 e = 2026-11-28T12:00:00
 f = 2026-11-28
 g = 12:00:00
 h = 2.5
 # Output:
-# [non-string-remap-values.toml:2, 7]: invalid remap destination: expected string, got number
+# [non-string-remap-values.toml:2, 7]: invalid remap destination: expected string, table, or array, got number
 #    2 | "1" = 2
 #      |       ^
-# [non-string-remap-values.toml:3, 5]: invalid remap destination: expected string, got boolean
+# [non-string-remap-values.toml:3, 5]: invalid remap destination: expected string, table, or array, got boolean
 #    3 | a = false
 #      |     ^^^^^
-# [non-string-remap-values.toml:4, 5]: invalid remap destination: expected string, got array
-#    4 | b = ['c']
-#      |     ^^^^^
-# [non-string-remap-values.toml:5, 5]: invalid remap destination: expected string, got table
-#    5 | c = {key = 'd'}
-#      |     ^^^^^^^^^^^
-# [non-string-remap-values.toml:6, 5]: invalid remap destination: expected string, got date-time
-#    6 | d = 2026-11-28T12:00:00Z
+# [non-string-remap-values.toml:4, 5]: invalid remap destination: expected string, table, or array, got date-time
+#    4 | d = 2026-11-28T12:00:00Z
 #      |     ^^^^^^^^^^^^^^^^^^^^
-# [non-string-remap-values.toml:7, 5]: invalid remap destination: expected string, got date-time
-#    7 | e = 2026-11-28T12:00:00
+# [non-string-remap-values.toml:5, 5]: invalid remap destination: expected string, table, or array, got date-time
+#    5 | e = 2026-11-28T12:00:00
 #      |     ^^^^^^^^^^^^^^^^^^^
-# [non-string-remap-values.toml:8, 5]: invalid remap destination: expected string, got date
-#    8 | f = 2026-11-28
+# [non-string-remap-values.toml:6, 5]: invalid remap destination: expected string, table, or array, got date
+#    6 | f = 2026-11-28
 #      |     ^^^^^^^^^^
-# [non-string-remap-values.toml:9, 5]: invalid remap destination: expected string, got time
-#    9 | g = 12:00:00
+# [non-string-remap-values.toml:7, 5]: invalid remap destination: expected string, table, or array, got time
+#    7 | g = 12:00:00
 #      |     ^^^^^^^^
-# [non-string-remap-values.toml:10, 5]: invalid remap destination: expected string, got number
-#   10 | h = 2.5
+# [non-string-remap-values.toml:8, 5]: invalid remap destination: expected string, table, or array, got number
+#    8 | h = 2.5
 #      |     ^^^

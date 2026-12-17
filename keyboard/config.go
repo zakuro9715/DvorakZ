@@ -46,6 +46,21 @@ func cloneActions(actions config.Actions) config.Actions {
 	return cloned
 }
 
+func cloneBinding(binding config.Binding) config.Binding {
+	if binding.Kind == config.InlineAction {
+		binding.Action = cloneAction(binding.Action)
+	}
+	return binding
+}
+
+func cloneBindings(bindings config.Bindings) map[keys.Key]config.Binding {
+	cloned := maps.Clone(bindings)
+	for key, binding := range cloned {
+		cloned[key] = cloneBinding(binding)
+	}
+	return cloned
+}
+
 func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	if len(remaps) == 0 {
 		return nil
@@ -54,7 +69,7 @@ func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	for chord, binding := range remaps {
 		compiled[chord.Key] = append(compiled[chord.Key], chordBinding{
 			modifiers: chord.Modifiers,
-			binding:   binding,
+			binding:   cloneBinding(binding),
 		})
 	}
 	for key, list := range compiled {
@@ -76,7 +91,7 @@ func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 func compileLayer(layer config.Layer) compiledLayer {
 	return compiledLayer{
 		actions:    cloneActions(layer.Actions),
-		definition: maps.Clone(layer.Definition),
+		definition: cloneBindings(layer.Definition),
 		remaps:     compileRemaps(layer.Remaps),
 	}
 }

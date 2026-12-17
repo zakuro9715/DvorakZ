@@ -69,7 +69,7 @@ func TestEnvironmentLoadsConfigRelativeToTestSource(t *testing.T) {
 func TestConfigSourceReportsNamedDiagnostic(t *testing.T) {
 	tester := new(mockTestingT)
 	tester.On("Helper").Maybe()
-	tester.On("Fatalf", "\n%s", []any{`[case.toml:2, 16]: invalid remap destination: expected string, got number
+	tester.On("Fatalf", "\n%s", []any{`[case.toml:2, 16]: invalid remap destination: expected string, table, or array, got number
    2 | remaps = { a = 2 }
      |                ^`}).Once()
 
