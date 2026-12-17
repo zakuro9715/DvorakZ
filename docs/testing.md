@@ -27,6 +27,7 @@ a      # same as `key:down key:up`
 C-a    # same as `ctrl:down a:down a:up ctrl:up`
 0x30   # scan code in hex
 100ms  # advance simulated clock by duration (e.g. 100ms, 1s; input only)
+exit   # expect the keyboard to exit (last token in output only)
 
 a b c  # events are separated by space
 ```
@@ -35,6 +36,12 @@ Use the uppercase prefixes `C-` (Ctrl), `S-` (Shift), and `M-` (Alt)
 before a key tap. For example, `C-S-a` presses Ctrl and Shift,
 taps A, then releases Shift and Ctrl. Use explicit events for chords that
 need to stay held across tokens.
+
+Use `exit` at the end of an expected output to assert that the exit action
+ran. The environment stops processing input at that point and releases any
+synthetic keys still held. List those final releases before `exit` in
+alphabetical order by canonical key name. Use a new environment for another
+simulation after exit.
 
 ## Integration Tests
 
@@ -79,6 +86,16 @@ remaps = { 'a' = 'b', 'b' = 'a' }
 # b a c d
 ```
 
+```toml
+[global.remaps]
+a = [{ keys = 'b' }, '10ms', 'exit']
+
+# Input:
+# a:down 10ms
+
+# Output:
+# b:down b:up exit
+```
 
 ### Config Error Tests
 

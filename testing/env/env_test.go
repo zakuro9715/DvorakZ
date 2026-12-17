@@ -1,11 +1,14 @@
 package env
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/mock"
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 func TestEnvironmentSimulatesRemapsAndDSL(t *testing.T) {
@@ -159,4 +162,68 @@ func (*panicTestingT) Errorf(string, ...any) {}
 
 func (*panicTestingT) Fatalf(string, ...any) {
 	panic("test fatal")
+}
+
+func TestEnvironmentSimulatesExit(t *testing.T) {
+	t.Run("immediate", func(t *testing.T) {
+		New(t).Config("[global.remaps]\na = 'exit'\n").
+			Test("C-a b", "ctrl:down exit # stop inside the chord").
+			Simulate("b").Expect("ctrl:down exit")
+	})
+
+	t.Run("advance", func(t *testing.T) {
+		environment := New(t).Config(`
+[global.remaps]
+a = [{ keys = 'c b' }, '10ms', 'exit']
+x = ['20ms', { send-keys = 'y' }]
+`)
+		environment.Simulate("x a:down 9ms").Expect("c:down b:down")
+		environment.Advance(time.Millisecond).Expect("c:down b:down b:up c:up exit")
+		environment.Advance(time.Second).Simulate("z").Expect("c:down b:down b:up c:up exit")
+	})
+
+	t.Run("wait token", func(t *testing.T) {
+		New(t).Config("[global.remaps]\na = ['10ms', 'exit']\n").
+			Test("a 10ms b", "exit")
+	})
+}
+
+func TestEnvironmentExitMismatch(t *testing.T) {
+	for _, tc := range []struct {
+		name, action, expected, diff string
+	}{
+		{"missing exit", "noop", "exit", "- exit\n+ "},
+		{"unexpected exit", "exit", "", "- \n+ exit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tester := new(mockTestingT)
+			tester.On("Helper").Maybe()
+			tester.On("Errorf", "output events mismatch:\n%s", []any{tc.diff}).Once()
+			New(tester).DisableColor().Config(fmt.Sprintf("[global.remaps]\na = %q\n", tc.action)).
+				Test("a", tc.expected)
+			tester.AssertExpectations(t)
+		})
+	}
+}
+
+func TestEnvironmentReportsExitCleanupError(t *testing.T) {
+	tester := new(mockTestingT)
+	tester.On("Helper").Maybe()
+	tester.On("Fatalf", "release keys on exit: %v", mock.MatchedBy(func(args []any) bool {
+		return len(args) == 1 && fmt.Sprint(args[0]) == "release failed"
+	})).Once()
+
+	environment := New(tester)
+	environment.keyboard = keyboard.NewSimulatedKeyboard(config.Config{}, failOnRelease{})
+	environment.Config("[global.remaps]\na = [{ keys = 'b' }, 'exit']\n").Simulate("a")
+	tester.AssertExpectations(t)
+}
+
+type failOnRelease struct{}
+
+func (failOnRelease) Send(event keyboard.Event) error {
+	if event.Kind == keyboard.Release {
+		return errors.New("release failed")
+	}
+	return nil
 }

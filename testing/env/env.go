@@ -6,10 +6,12 @@ package env
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
+	"github.com/zakuro9715/DvorakZ/keys"
 	"github.com/zakuro9715/DvorakZ/testing/diff"
 )
 
@@ -22,6 +24,7 @@ type Environment struct {
 	config      config.Config
 	formatter   *diff.Formatter
 	color       bool
+	exited      bool
 	inputEvents []keyboard.Event
 	inputTokens []sourceToken
 }
@@ -57,10 +60,14 @@ func New(t testingT) *Environment {
 	return environment
 }
 
-// Advance moves the simulated clock forward by d, executing due delayed actions.
+// Advance moves the simulated clock forward by d, executing due delayed actions until exit.
 func (environment *Environment) Advance(d time.Duration) *Environment {
 	environment.t.Helper()
+	if environment.exited {
+		return environment
+	}
 	environment.clock.Advance(d)
+	environment.finishIfRequested()
 	return environment
 }
 
@@ -72,22 +79,23 @@ func (environment *Environment) DisableColor() *Environment {
 	return environment
 }
 
-// Simulate sends input events described by the DSL to the simulated keyboard.
+// Simulate sends input events described by the DSL to the simulated keyboard until exit.
 func (environment *Environment) Simulate(text string) *Environment {
 	environment.t.Helper()
+	if environment.exited {
+		return environment
+	}
 	for _, step := range parseInputSteps(environment.t, text) {
 		if step.wait > 0 {
-			environment.clock.Advance(step.wait)
+			environment.Advance(step.wait)
+			if environment.exited {
+				return environment
+			}
 			continue
 		}
 		start := len(environment.inputEvents)
-		environment.inputEvents = append(environment.inputEvents, step.events...)
-		environment.inputTokens = append(environment.inputTokens, sourceToken{
-			text:  step.token,
-			start: start,
-			end:   len(environment.inputEvents),
-		})
 		for _, event := range step.events {
+			environment.inputEvents = append(environment.inputEvents, event)
 			handled, err := environment.keyboard.Handle(event)
 			if err != nil {
 				environment.t.Fatalf("simulate event %#v: %v", event, err)
@@ -97,9 +105,36 @@ func (environment *Environment) Simulate(text string) *Environment {
 					environment.t.Fatalf("record passthrough event %#v: %v", event, err)
 				}
 			}
+			if environment.finishIfRequested() {
+				return environment
+			}
 		}
+		environment.inputTokens = append(environment.inputTokens, sourceToken{
+			text:  step.token,
+			start: start,
+			end:   len(environment.inputEvents),
+		})
 	}
 	return environment
+}
+
+func (environment *Environment) finishIfRequested() bool {
+	environment.t.Helper()
+	select {
+	case <-environment.keyboard.ExitRequested():
+		environment.exited = true
+		start := len(environment.output.events)
+		if err := environment.keyboard.ReleaseAll(); err != nil {
+			environment.t.Fatalf("release keys on exit: %v", err)
+		}
+		// ReleaseAll does not guarantee an order for the remaining held keys.
+		slices.SortFunc(environment.output.events[start:], func(a, b keyboard.Event) int {
+			return strings.Compare(keys.Name(a.Key), keys.Name(b.Key))
+		})
+		return true
+	default:
+		return false
+	}
 }
 
 // Test simulates input events and checks the recorded output.
@@ -108,19 +143,20 @@ func (environment *Environment) Test(input, expected string) *Environment {
 	return environment.Simulate(input).expect(expected)
 }
 
-// Expect checks that the recorded output matches events described by the DSL.
+// Expect checks that recorded events and exit status match the output DSL.
 func (environment *Environment) Expect(text string) {
 	environment.t.Helper()
 	environment.expect(text)
 }
 
 func (environment *Environment) expect(text string) *Environment {
-	want := parseEvents(environment.t, text)
-	if !slices.Equal(environment.output.events, want) {
-		difference := environment.formatter.FormatUnified(
-			stripComments(text),
-			formatEvents(environment.output.events, environment.inputEvents, environment.inputTokens),
-		)
+	want, wantExit := parseExpectedOutput(environment.t, text)
+	if environment.exited != wantExit || !slices.Equal(environment.output.events, want) {
+		actual := formatEvents(environment.output.events, environment.inputEvents, environment.inputTokens)
+		if environment.exited {
+			actual = strings.TrimSpace(actual + " " + exitToken)
+		}
+		difference := environment.formatter.FormatUnified(stripComments(text), actual)
 		environment.t.Errorf("output events mismatch:\n%s", difference)
 	}
 

@@ -21,19 +21,26 @@ type sourceToken struct {
 	start, end int
 }
 
+const exitToken = "exit"
+
 var modifierNames = map[string]string{
 	"C": "ctrl",
 	"S": "shift",
 	"M": "alt",
 }
 
-func parseEvents(t testingT, text string) []keyboard.Event {
+func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 	t.Helper()
-	var events []keyboard.Event
-	for token := range strings.FieldsSeq(stripComments(text)) {
+	tokens := strings.Fields(stripComments(text))
+	exit := len(tokens) > 0 && tokens[len(tokens)-1] == exitToken
+	if exit {
+		tokens = tokens[:len(tokens)-1]
+	}
+	events := make([]keyboard.Event, 0, len(tokens))
+	for _, token := range tokens {
 		events = append(events, parseEventToken(t, token)...)
 	}
-	return events
+	return events, exit
 }
 
 func parseInputSteps(t testingT, text string) []inputStep {

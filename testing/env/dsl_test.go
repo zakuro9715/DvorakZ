@@ -11,27 +11,27 @@ ctrl:down minus ctrl:up browser-back
 	New(t).Test("ctrl:down a ctrl:up", "C-a")
 }
 
-func TestParseEventsRejectsInvalidTokens(t *testing.T) {
-	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a"} {
+func TestParseExpectedOutputRejectsInvalidTokens(t *testing.T) {
+	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "exit a", "exit exit"} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {
 				if recover() == nil {
-					t.Fatal("parseEvents did not reject invalid input")
+					t.Fatal("parseExpectedOutput accepted an invalid token")
 				}
 			}()
-			parseEvents(&testingT, input)
+			parseExpectedOutput(&testingT, input)
 		})
 	}
 }
 
 func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {
-	for _, input := range []string{"0ms", "-5ms", "-.5s", "99999999999999h", "10mms", "-s"} {
+	for _, input := range []string{"0ms", "-5ms", "-.5s", "99999999999999h", "10mms", "-s", "exit"} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {
 				if recover() == nil {
-					t.Fatalf("parseInputSteps(%q) did not reject invalid delay", input)
+					t.Fatalf("parseInputSteps accepted invalid input %q", input)
 				}
 			}()
 			parseInputSteps(&testingT, input)
