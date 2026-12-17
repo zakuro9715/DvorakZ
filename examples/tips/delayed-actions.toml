@@ -1,0 +1,27 @@
+[meta]
+default = 'base'
+
+[base]
+
+[nav.remaps]
+a = 'b'
+
+[global.actions]
+quit = [{ send-keys = 'esc' }, '50ms', { send-keys = 'w q ret' }]
+nav-after-hold = ['200ms', { layer-toggle = 'nav' }]
+
+[global.remaps]
+# Pause between key sequences while an application responds.
+f13 = '@quit'
+# Activate `nav` only when held for at least 200ms.
+f14 = '@nav-after-hold'
+
+# Input:
+# f13 49ms a 1ms
+# f14:down 199ms a f14:up 1ms a
+# f14:down 200ms a f14:up a
+
+# Output:
+# esc a w q ret
+# a a
+# b a

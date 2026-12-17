@@ -1,0 +1,13 @@
+[global.remaps]
+caps = 'ctrl'
+C-a = 'home'
+C-e = 'end'
+
+# Input:
+# caps
+# C-a C-e
+
+# Output:
+# ctrl
+# ctrl:down ctrl:up home ctrl:down ctrl:up
+# ctrl:down ctrl:up end ctrl:down ctrl:up

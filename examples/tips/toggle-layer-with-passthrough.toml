@@ -1,0 +1,20 @@
+[meta]
+default = 'base'
+
+[base]
+
+[nav.remaps]
+a = 'b'
+
+[global.actions]
+nav-while-held = [{ layer-toggle = 'nav' }, '_']
+
+[global.remaps]
+# Keep Left Ctrl working normally while activating `nav` while held.
+lctl = '@nav-while-held'
+
+# Input:
+# a lctl:down a lctl:up a
+
+# Output:
+# a lctl:down b lctl:up a

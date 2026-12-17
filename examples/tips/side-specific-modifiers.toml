@@ -1,0 +1,11 @@
+[global.remaps]
+C-a = 'home'  # Matches either Ctrl + a
+RC-a = 'end'  # Takes precedence for Right Ctrl + a
+
+# Input:
+# lctl:down a lctl:up
+# rctl:down a rctl:up
+
+# Output:
+# lctl:down lctl:up home lctl:down lctl:up
+# rctl:down rctl:up end rctl:down rctl:up

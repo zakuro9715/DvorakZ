@@ -1,0 +1,14 @@
+include = ["includes/base-dvorak.toml", "includes/emacs-nav.toml"]
+
+[global.actions]
+keep-caps = "passthrough"
+
+# Override a single binding on this machine to pass through unchanged.
+[global.remaps]
+caps = '@keep-caps'
+
+# Input:
+# caps r C-a
+
+# Output:
+# caps p ctrl:down ctrl:up home ctrl:down ctrl:up
