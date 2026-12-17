@@ -93,8 +93,10 @@ Includes must refer to regular files. Each configuration load can read up to
 256 includes, counting repeated references. Configuration diagnostics can show
 source lines from included files. Use include declarations and files you trust.
 
-To publish several configuration files as one update, prepare the new includes
-under new paths, then atomically replace the root file that references them.
+Included files are read sequentially on each load and reload rather than as a
+single cross-file snapshot. To publish several configuration files as one
+update, prepare the new includes under new paths, then atomically replace the
+root file that references them.
 
 ### Example
 
@@ -205,15 +207,7 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-You can omit `[src]` when both `[global]` and all layers omit `def`. Use `remaps` to define mappings directly.
-
-```toml
-[meta]
-default = 'base'
-
-[base.remaps]
-a = 'b'
-```
+You can omit `[src]` when both `[global]` and all layers omit `def`. See [Minimal config without `[src]` or `def`](#minimal-config-without-src-or-def).
 
 ## Global
 
