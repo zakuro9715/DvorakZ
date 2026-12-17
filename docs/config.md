@@ -469,6 +469,10 @@ Limitations:
 
 See also [/examples/multi.toml](/examples/multi.toml).
 
+### Pause / Resume / Exit
+
+Use [`pause`](#pause), [`resume`](#resume), and [`exit`](#exit) to control DvorakZ.
+
 ### Pre-defined Actions
 
 #### noop
@@ -581,6 +585,24 @@ shorthand = [{ send-keys = 'c' }, '10ms', { send-keys = 'd' }]
 ```
 
 See also [/examples/delay.toml](/examples/delay.toml).
+
+#### pause
+
+Pause DvorakZ until resumed. If already paused, it does nothing.
+
+See [Pause / Resume / Exit](#pause--resume--exit) for details.
+
+#### resume
+
+Resume if DvorakZ is paused, otherwise do nothing.
+
+See [Pause / Resume / Exit](#pause--resume--exit) for details.
+
+#### exit
+
+Exit DvorakZ immediately.
+
+See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 ## Tips
 
