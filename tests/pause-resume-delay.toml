@@ -1,0 +1,11 @@
+[global.remaps]
+a = ['10ms', { send-keys = 'b' }, 'pause', '10ms', { send-keys = 'c' }]
+x = ['20ms', { send-keys = 'y' }]
+r = 'resume'
+s = ['pause', { send-keys = 'd' }, '10ms', 'resume', { send-keys = 'e' }]
+
+# Input:
+# x a 10ms 20ms x r x 20ms s x 10ms x 20ms
+
+# Output:
+# b y c x y d x e y

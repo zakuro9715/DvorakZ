@@ -174,3 +174,12 @@ func TestActionScopeLookup(t *testing.T) {
 		})
 	}
 }
+
+func TestNewPauseAndResumeActions(t *testing.T) {
+	if got := NewPauseAction(); got.Kind != PauseAction {
+		t.Errorf("NewPauseAction() = %#v", got)
+	}
+	if got := NewResumeAction(); got.Kind != ResumeAction {
+		t.Errorf("NewResumeAction() = %#v", got)
+	}
+}

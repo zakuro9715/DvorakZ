@@ -14,10 +14,10 @@ type stage struct {
 }
 
 type actionStep struct {
-	keys  []keys.Key
-	tap   bool
-	delay time.Duration
-	exit  bool
+	keys    []keys.Key
+	tap     bool
+	delay   time.Duration
+	control config.ActionKind
 }
 
 func hasKeyOutput(steps []actionStep) bool {
@@ -131,6 +131,25 @@ func lookupStage(s stage, key keys.Key, activeMods keys.Modifiers) (config.Bindi
 	return binding, 0, ok
 }
 
+func pausedAction(global compiledLayer, trigger keys.Key, mods keys.Modifiers) config.ActionKind {
+	if mod, ok := keys.ModifierOf(trigger); ok {
+		mods &^= mod
+	}
+	for _, entry := range global.remaps[trigger] {
+		if _, ok := mods.Match(entry.modifiers); !ok {
+			continue
+		}
+		action := entry.binding.Action
+		if entry.binding.Kind == config.ActionReference {
+			action = global.actions[entry.binding.ActionName]
+		}
+		if action.Kind == config.PauseAction || action.Kind == config.ResumeAction || action.Kind == config.ExitAction {
+			return action.Kind
+		}
+	}
+	return 0
+}
+
 func resolveActionPlan(
 	layers map[string]compiledLayer,
 	scope config.ActionScope,
@@ -206,8 +225,11 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 	switch action.Kind {
 	case config.NoopAction:
 		return true
+	case config.PauseAction, config.ResumeAction:
+		plan.steps = append(plan.steps, actionStep{control: action.Kind})
+		return true
 	case config.ExitAction:
-		plan.steps = append(plan.steps, actionStep{exit: true})
+		plan.steps = append(plan.steps, actionStep{control: action.Kind})
 		plan.switchLayer = ""
 		plan.toggleLayer = ""
 		return true
@@ -253,7 +275,7 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 			if !appendActionSteps(layers, current, sub, plan, passthroughCount) {
 				return false
 			}
-			if len(plan.steps) > 0 && plan.steps[len(plan.steps)-1].exit {
+			if len(plan.steps) > 0 && plan.steps[len(plan.steps)-1].control == config.ExitAction {
 				break
 			}
 		}

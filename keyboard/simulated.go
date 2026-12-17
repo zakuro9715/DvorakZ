@@ -23,6 +23,7 @@ type SimulatedKeyboard struct {
 	afterFunc     AfterFunc
 	onError       func(error)
 	exitRequested chan struct{}
+	paused        bool
 }
 
 type toggledLayer struct {
@@ -137,6 +138,9 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 	if p, ok := k.pressed[key]; ok {
 		return k.repeat(key, p)
 	}
+	if k.paused {
+		return k.pressWhilePaused(key), nil
+	}
 	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())
 	if shouldReleaseSuppressed(key, plan) {
 		if err := k.releaseSuppressedPresses(); err != nil {
@@ -158,18 +162,33 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 		switchLayer: plan.switchLayer,
 		toggleLayer: plan.toggleLayer,
 	}
-	paused, err := k.runStepsFrom(key, p, 0, false)
+	waiting, err := k.runStepsFrom(key, p, 0, false)
 	if err != nil {
 		k.cancelTimer(p)
 		releaseErr := k.out.releaseKeys(p.held)
 		restoreErr := k.out.unsuppressModifiers(p.suppressed)
 		return k.pressPassthrough(key), errors.Join(err, releaseErr, restoreErr)
 	}
-	if !paused {
+	if !waiting {
 		k.commitLayers(key, p)
 	}
 	k.pressed[key] = p
 	return Consume, nil
+}
+
+func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) Disposition {
+	action := pausedAction(k.config.global, key, k.out.physicalMods)
+	if action == 0 {
+		return k.pressPassthrough(key)
+	}
+	if action == config.ResumeAction {
+		k.paused = false
+	}
+	if action == config.ExitAction {
+		close(k.exitRequested)
+	}
+	k.pressed[key] = &keyPress{released: true}
+	return Consume
 }
 
 func (k *SimulatedKeyboard) pressPassthrough(key keys.Key) Disposition {
@@ -184,7 +203,7 @@ func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, erro
 	if p.passthrough {
 		return k.out.passThroughRepeat(key), nil
 	}
-	if p.timer != nil {
+	if k.paused || p.timer != nil {
 		return Consume, nil
 	}
 	p.repeating = true
@@ -288,9 +307,17 @@ func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) {
 func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start int, repeat bool) (bool, error) {
 	for i := start; i < len(p.steps); i++ {
 		step := p.steps[i]
-		if step.exit {
+		if step.control == config.ExitAction {
 			close(k.exitRequested)
 			return false, nil
+		}
+		if step.control == config.PauseAction {
+			k.paused = true
+			continue
+		}
+		if step.control == config.ResumeAction {
+			k.paused = false
+			continue
 		}
 		if step.delay > 0 {
 			k.scheduleResume(trigger, p, i+1, repeat, step.delay)

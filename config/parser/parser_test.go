@@ -1490,3 +1490,65 @@ func TestParseExitRejectsArguments(t *testing.T) {
 		t.Fatalf("Parse() error = %v, want exit argument error", err)
 	}
 }
+
+func TestParsePauseAndResumeActions(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Parse([]byte(`
+[src]
+def = "1 2"
+
+[global]
+def = "pause resume"
+
+[global.actions]
+stop = { pause = [] }
+start = "resume"
+alias = "@start"
+macro = ["10ms", "resume", "@stop"]
+
+[global.remaps]
+a = "pause"
+b = { resume = [] }
+c = "@alias"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pause := config.NewPauseAction()
+	resume := config.NewResumeAction()
+	for name, want := range map[string]config.Action{
+		"stop": pause, "start": resume, "alias": resume,
+		"macro": config.NewMultiAction(config.NewDelayAction(10*time.Millisecond), resume, pause),
+	} {
+		if got := cfg.Global.Actions[name]; !reflect.DeepEqual(got, want) {
+			t.Errorf("action %q = %#v, want %#v", name, got, want)
+		}
+	}
+	for name, want := range map[string]config.Binding{
+		"a": config.NewInlineActionBinding(pause),
+		"b": config.NewInlineActionBinding(resume),
+		"c": config.NewActionBinding("alias"),
+	} {
+		if got := cfg.Global.Remaps[keys.NewChord(key(name))]; !reflect.DeepEqual(got, want) {
+			t.Errorf("remap %q = %#v, want %#v", name, got, want)
+		}
+	}
+	for name, want := range map[string]config.Action{"1": pause, "2": resume} {
+		if got := cfg.Global.Definition[key(name)]; !reflect.DeepEqual(got, config.NewInlineActionBinding(want)) {
+			t.Errorf("def %q = %#v, want inline %#v", name, got, want)
+		}
+	}
+}
+
+func TestParsePauseAndResumeRejectArguments(t *testing.T) {
+	for _, name := range []string{"pause", "resume"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse([]byte("[global.remaps]\na = { " + name + " = ['unexpected'] }\n"))
+			if err == nil || !strings.Contains(err.Error(), name+" action does not accept arguments") {
+				t.Fatalf("Parse() error = %v, want %s argument error", err, name)
+			}
+		})
+	}
+}

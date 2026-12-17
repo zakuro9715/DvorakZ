@@ -198,6 +198,10 @@ func lookupNoArgumentAction(name string) (config.Action, bool) {
 		return config.NewNoopAction(), true
 	case "exit":
 		return config.NewExitAction(), true
+	case "pause":
+		return config.NewPauseAction(), true
+	case "resume":
+		return config.NewResumeAction(), true
 	case "passthrough", "_":
 		return config.NewPassthroughAction(), true
 	default:
@@ -218,7 +222,7 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 	kindPath := joinPath(path, kind)
 	args := normalizeActionArgs(value, kindPath)
 	switch kind {
-	case "noop", "exit":
+	case "noop", "exit", "pause", "resume":
 		if len(args) != 0 {
 			p.reportValuef(kindPath, "%s action does not accept arguments", kind)
 			return config.Action{}, false
