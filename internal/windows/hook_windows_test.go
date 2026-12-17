@@ -433,3 +433,61 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 		t.Errorf("missing delayed error log:\n%s", log.String())
 	}
 }
+
+func TestRunExitsOnExitAction(t *testing.T) {
+	var callback uintptr
+	var unhooked bool
+	var sent []keyboardInput
+	quit := make(chan struct{}, 1)
+
+	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
+	stubProcedure(t, &procPeekMessageW, func(_ *message, _, _, _, _ uintptr) uintptr { return 0 })
+	stubProcedure(t, &procSetWindowsHookExW, func(_, address, _, _ uintptr) uintptr {
+		callback = address
+		return hookID
+	})
+	stubProcedure(t, &procUnhookWindowsHookEx, func(handle uintptr) uintptr {
+		unhooked = handle == hookID
+		return 1
+	})
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
+		sent = append(sent, in.Ki)
+		return 1
+	})
+	stubProcedure(t, &procPostThreadMessageW, func(thread, msg, _, _ uintptr) uintptr {
+		if thread != threadID || msg != wmQuit {
+			t.Errorf("unexpected message %#x to thread %d", msg, thread)
+		}
+		quit <- struct{}{}
+		return 1
+	})
+	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
+		down := keyboardHook{ScanCode: keys.A}
+		if got, _, _ := syscall.SyscallN(callback, 0, wmKeyDown, uintptr(unsafe.Pointer(&down))); got != 1 {
+			t.Errorf("exit trigger disposition = %d, want consumed", got)
+		}
+		select {
+		case <-quit:
+		case <-time.After(3 * time.Second):
+			t.Error("timed out waiting for WM_QUIT")
+		}
+		return 0
+	})
+
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(keys.Key{ScanCode: keys.A}): config.NewInlineActionBinding(config.NewMultiAction(
+			config.NewKeysAction(keys.Key{ScanCode: keys.B}),
+			config.NewExitAction(),
+		)),
+	}), nil)
+	if err := Run(context.Background(), cfg, nil, nil); err != nil {
+		t.Fatalf("Run() = %v", err)
+	}
+	want := []keyboardInput{
+		{ScanCode: keys.B, Flags: keyeventfScancode, ExtraInfo: injectionMarker},
+		{ScanCode: keys.B, Flags: keyeventfScancode | keyeventfKeyUp, ExtraInfo: injectionMarker},
+	}
+	if !unhooked || !slices.Equal(sent, want) {
+		t.Errorf("unhooked = %t, sent = %v, want true and %v", unhooked, sent, want)
+	}
+}

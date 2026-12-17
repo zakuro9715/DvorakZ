@@ -328,8 +328,8 @@ layer-action = { send-keys = 'b' }
 
 Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[global].def`, and `[<layer>].def`, without defining a named entry in `actions`.
 
-- In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
-- In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, and positive durations) are supported.
+- In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'exit'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
+- In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, `'exit'`, and positive durations) are supported.
 - Single-key strings (e.g., `'b'`) remain regular key remaps, and modifier chords (e.g., `'C-c'`) in `remaps` remain chord remaps.
 
 In `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
@@ -411,7 +411,7 @@ Action is defined following syntax:
 
 - *Single argument*: `{ action = "arg" }` is shorthand for `{ action = ["arg"] }`.
 - *Zero arguments*:
-    an action that takes no arguments (`noop`, `passthrough`, `_`, `@layer-action`)
+    an action that takes no arguments (`noop`, `passthrough`, `exit`, `_`, `@layer-action`)
     can be written as its name string instead of `{ action = [] }`.
 
 ```toml
@@ -600,7 +600,12 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 #### exit
 
-Exit DvorakZ immediately.
+Exit DvorakZ immediately with status 0.
+
+```toml
+[global.remaps]
+'C-S-q' = 'exit'
+```
 
 See [Pause / Resume / Exit](#pause--resume--exit) for details.
 

@@ -1,0 +1,8 @@
+[global.remaps]
+a = [{ keys = 'c b' }, '10ms', 'exit', { send-keys = 'd' }]
+
+# Input:
+# a:down 10ms x
+
+# Output:
+# c:down b:down b:up c:up exit

@@ -17,6 +17,7 @@ type actionStep struct {
 	keys  []keys.Key
 	tap   bool
 	delay time.Duration
+	exit  bool
 }
 
 func hasKeyOutput(steps []actionStep) bool {
@@ -205,6 +206,11 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 	switch action.Kind {
 	case config.NoopAction:
 		return true
+	case config.ExitAction:
+		plan.steps = append(plan.steps, actionStep{exit: true})
+		plan.switchLayer = ""
+		plan.toggleLayer = ""
+		return true
 	case config.PassthroughAction:
 		*passthroughCount++
 		if *passthroughCount > 1 {
@@ -246,6 +252,9 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 		for _, sub := range action.Actions {
 			if !appendActionSteps(layers, current, sub, plan, passthroughCount) {
 				return false
+			}
+			if len(plan.steps) > 0 && plan.steps[len(plan.steps)-1].exit {
+				break
 			}
 		}
 		return true

@@ -1073,3 +1073,84 @@ a = "c"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestExitAction(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.remaps]
+a = "exit"
+b = ["c", "10ms", "@quit", { send-keys = "d" }]
+x = ["20ms", { send-keys = "y" }]
+z = { send-keys = "w" }
+
+[global.actions]
+quit = "exit"
+`)
+	for _, tc := range []struct {
+		name    string
+		trigger keys.Key
+		delayed bool
+		tap     bool
+		want    []keyboard.Event
+	}{
+		{name: "direct", trigger: key(keys.A)},
+		{
+			name:    "delayed macro",
+			trigger: key(keys.B),
+			delayed: true,
+			want:    []keyboard.Event{pressEvent(key(keys.C)), releaseEvent(key(keys.C))},
+		},
+		{
+			name:    "released before delayed exit",
+			trigger: key(keys.B),
+			delayed: true,
+			tap:     true,
+			want:    []keyboard.Event{pressEvent(key(keys.C)), releaseEvent(key(keys.C))},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := new(testClock)
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+			check := func(event keyboard.Event, want keyboard.Disposition) {
+				t.Helper()
+				if got, err := k.Handle(event); got != want || err != nil {
+					t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", event, got, err, want)
+				}
+			}
+
+			check(pressEvent(key(keys.X)), keyboard.Consume)
+			check(pressEvent(tc.trigger), keyboard.Consume)
+			if tc.tap {
+				check(releaseEvent(tc.trigger), keyboard.Consume)
+			}
+			if tc.delayed {
+				select {
+				case <-k.ExitRequested():
+					t.Fatal("exit requested before delay elapsed")
+				default:
+				}
+				clock.Advance(10 * time.Millisecond)
+			}
+			select {
+			case <-k.ExitRequested():
+			default:
+				t.Fatal("exit was not requested")
+			}
+
+			if !tc.tap {
+				check(pressEvent(tc.trigger), keyboard.Consume)
+				check(releaseEvent(tc.trigger), keyboard.Consume)
+			}
+			check(pressEvent(key(keys.Z)), keyboard.PassThrough)
+			clock.Advance(20 * time.Millisecond)
+			if err := k.ReleaseAll(); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(out.events, tc.want) {
+				t.Fatalf("output = %v, want %v", out.events, tc.want)
+			}
+		})
+	}
+}

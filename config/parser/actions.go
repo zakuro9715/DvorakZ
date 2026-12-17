@@ -196,6 +196,8 @@ func lookupNoArgumentAction(name string) (config.Action, bool) {
 	switch name {
 	case "noop":
 		return config.NewNoopAction(), true
+	case "exit":
+		return config.NewExitAction(), true
 	case "passthrough", "_":
 		return config.NewPassthroughAction(), true
 	default:
@@ -216,12 +218,12 @@ func (p *validator) parseActionTable(body map[string]any, path, actionName strin
 	kindPath := joinPath(path, kind)
 	args := normalizeActionArgs(value, kindPath)
 	switch kind {
-	case "noop":
+	case "noop", "exit":
 		if len(args) != 0 {
-			p.reportValuef(kindPath, "noop action does not accept arguments")
+			p.reportValuef(kindPath, "%s action does not accept arguments", kind)
 			return config.Action{}, false
 		}
-		return config.NewNoopAction(), true
+		return lookupNoArgumentAction(kind)
 	case keysActionName:
 		resolved, ok := p.parseActionKeys(args, kindPath, keysActionName, "key")
 		if !ok {

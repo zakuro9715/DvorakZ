@@ -106,7 +106,7 @@ func (o output) Send(event keyboard.Event) error {
 	return nil
 }
 
-// Run intercepts and remaps key events until stop is closed.
+// Run intercepts and remaps key events until the context is canceled or exit is requested.
 func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -242,18 +242,17 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, debugOutput io.Write
 }
 
 func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *keyboard.SimulatedKeyboard, threadID uintptr) func() {
-	if ctx.Done() == nil && updates == nil {
-		return func() {}
-	}
 	done := make(chan struct{})
 	joined := make(chan struct{})
 	go func() {
 		defer close(joined)
+	watch:
 		for {
 			select {
 			case <-ctx.Done():
-				_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmQuit, 0, 0)
-				return
+				break watch
+			case <-simulated.ExitRequested():
+				break watch
 			case <-done:
 				return
 			case cfg, ok := <-updates:
@@ -264,6 +263,7 @@ func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *
 				}
 			}
 		}
+		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmQuit, 0, 0)
 	}()
 	return func() { close(done); <-joined }
 }

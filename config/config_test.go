@@ -75,6 +75,12 @@ func TestNewNoopAction(t *testing.T) {
 	}
 }
 
+func TestNewExitAction(t *testing.T) {
+	if got := NewExitAction(); !reflect.DeepEqual(got, Action{Kind: ExitAction}) {
+		t.Errorf("NewExitAction() = %#v", got)
+	}
+}
+
 func TestNewPassthroughAction(t *testing.T) {
 	if got := NewPassthroughAction(); !reflect.DeepEqual(got, Action{Kind: PassthroughAction}) {
 		t.Errorf("NewPassthroughAction() = %#v", got)
