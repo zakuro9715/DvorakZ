@@ -128,38 +128,6 @@ disable = { noop = [] }
 	assertNoopReference(t, loaded.Layers["base"].Remaps[chord("z")], loaded.Layers["base"].Actions)
 }
 
-func TestParseNonDefaultLayerRemapsAreValidated(t *testing.T) {
-	_, err := Parse([]byte(`
-[meta]
-default = "base"
-
-[src]
-def = ["a"]
-
-[base]
-def = ["a"]
-
-[other]
-def = ["a"]
-
-[other.remaps]
-invalid = "ctrl"
-`))
-	if err == nil || !hasErrorMessage(err, `unsupported remap source key "invalid"`) {
-		t.Fatalf("Parse() error = %v, want unsupported layer remap key error", err)
-	}
-}
-
-func TestParseRejectsScalarRemaps(t *testing.T) {
-	_, err := Parse([]byte(`
-[global]
-remaps = "invalid"
-`))
-	if err == nil || !hasErrorMessage(err, "[global].remaps must be a TOML table or table array") {
-		t.Fatalf("Parse() error = %v, want invalid remaps type error", err)
-	}
-}
-
 func TestParseGlobalNoopActionReference(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
@@ -188,38 +156,6 @@ paste = { send-keys = "ctrl v" }
 	}
 	assertSequence(t, loaded.Global.Actions[loaded.Global.Remaps[chord("x")].ActionName], "ctrl", "c")
 	assertSequence(t, loaded.Global.Actions[loaded.Global.Remaps[chord("y")].ActionName], "ctrl", "v")
-}
-
-func TestParseRejectsInvalidSendKeysAction(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "invalid argument type",
-			data: "[global.actions]\ncopy = { send-keys = 1 }\n[global.remaps]\nx = '@copy'\n",
-			want: "send-keys argument at position 0 must be a string",
-		},
-		{
-			name: "empty argument",
-			data: "[global.actions]\ncopy = { send-keys = '' }\n[global.remaps]\nx = '@copy'\n",
-			want: "send-keys must contain at least one key",
-		},
-		{
-			name: "unknown key",
-			data: "[global.actions]\ncopy = { send-keys = ['unknown'] }\n[global.remaps]\nx = '@copy'\n",
-			want: `unsupported send-keys key "unknown"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
 }
 
 func TestParseLayerNoopActionReference(t *testing.T) {
@@ -256,42 +192,6 @@ copy = { send-keys = "ctrl c" }
 	assertSequence(t, loaded.Layers["base"].Actions[loaded.Layers["base"].Definition[key("a")].ActionName], "ctrl", "c")
 }
 
-func TestParseRejectsUnknownAction(t *testing.T) {
-	_, err := Parse([]byte(`
-[global]
-remaps = [{ caps = "@missing" }]
-`))
-	if err == nil || !hasErrorMessage(err, `undefined action "missing"`) {
-		t.Fatalf("Parse() error = %v, want undefined action error", err)
-	}
-}
-
-func TestParseFormatsDiagnosticWithSourceLine(t *testing.T) {
-	_, err := Parse([]byte("[global]\nhotkey = 'abc'\n"))
-	issues, ok := validationIssues(err)
-	if !ok || len(issues) != 1 {
-		t.Fatalf("Parse() error = %v, want one structured error", err)
-	}
-	if got := issues[0]; got.Location().Text != "hotkey = 'abc'" || got.Location().Line != 2 || got.Location().Column != 1 {
-		t.Fatalf("error = %#v, want source and position", got)
-	}
-}
-
-func TestParseCollectsUnsupportedGlobalFields(t *testing.T) {
-	_, err := Parse([]byte("[global]\nhotkeys = []\naliases = []\n"))
-	if err == nil {
-		t.Fatal("Parse() error = nil, want unsupported field errors")
-	}
-	for _, want := range []string{
-		`unsupported [global] field "hotkeys"`,
-		`unsupported [global] field "aliases"`,
-	} {
-		if !hasErrorMessage(err, want) {
-			t.Errorf("Parse() error = %v, want %q", err, want)
-		}
-	}
-}
-
 func TestParseReportsTomlSyntaxErrorPosition(t *testing.T) {
 	_, err := Parse([]byte("[global]\nremaps = [{ caps = \"ctrl\" }\n"))
 	syntax, ok := errors.AsType[*SyntaxError](err)
@@ -300,89 +200,6 @@ func TestParseReportsTomlSyntaxErrorPosition(t *testing.T) {
 	}
 	if at := syntax.Location(); at.Line != 2 || at.Column < 1 || syntax.Error() == "" {
 		t.Errorf("syntax error at %#v = %q, want line 2 and a message", at, syntax.Error())
-	}
-}
-
-func TestParseRejectsUnknownKey(t *testing.T) {
-	_, err := Parse([]byte("[global]\nremaps = [{ not-a-key = 'ctrl' }]\n"))
-	if err == nil || !hasErrorMessage(err, `unsupported remap source key "not-a-key"`) {
-		t.Fatalf("Parse() error = %v, want unsupported key error", err)
-	}
-}
-
-func TestParseRejectsInvalidRemapValue(t *testing.T) {
-	_, err := Parse([]byte("[global]\nremaps = [{ caps = 1 }]\n"))
-	if err == nil || !hasErrorMessage(err, "invalid remap destination") {
-		t.Fatalf("Parse() error = %v, want remap destination error", err)
-	}
-}
-
-func TestParseCollectsAllRemapErrorsWithPositions(t *testing.T) {
-	_, err := Parse([]byte("[global]\nremaps = [{ caps = 1, bad = 'invalid' }, { nope = 'ctrl' }]\n"))
-	issues, ok := validationIssues(err)
-	if !ok {
-		t.Fatalf("Parse() error type = %T, want *DiagnosticReport", err)
-	}
-	if len(issues) != 3 {
-		t.Fatalf("field error count = %d, want 3: %v", len(issues), issues)
-	}
-	for index, want := range []struct {
-		column int
-		text   string
-	}{
-		{column: 20, text: "invalid remap destination"},
-		{column: 23, text: `unsupported remap source key "bad"`},
-		{column: 44, text: `unsupported remap source key "nope"`},
-	} {
-		got := issues[index]
-		if got.Location().Line != 2 || got.Location().Column != want.column {
-			t.Errorf("diagnostic[%d] position = %d:%d, want 2:%d", index, got.Location().Line, got.Location().Column, want.column)
-		}
-		if !strings.Contains(got.Error(), want.text) {
-			t.Errorf("diagnostic[%d] message = %q, want %q", index, got.Error(), want.text)
-		}
-	}
-	if issues[0].Location().Column != 20 || issues[2].Location().Column != 44 {
-		t.Errorf("errors = %#v, want all positions", issues)
-	}
-}
-
-func TestParseCollectsIndependentLayerErrors(t *testing.T) {
-	_, err := Parse([]byte(`
-[meta]
-default = "default"
-
-[src]
-def = ["invalid"]
-
-[default]
-def = ["also-invalid"]
-
-[other]
-extra = true
-`))
-	issues, ok := validationIssues(err)
-	if !ok {
-		t.Fatalf("Parse() error type = %T, want *DiagnosticReport", err)
-	}
-	if len(issues) != 3 {
-		t.Fatalf("field error count = %d, want 3: %v", len(issues), issues)
-	}
-	for _, want := range []string{
-		`unsupported source layer key "invalid"`,
-		`unsupported layer key "also-invalid"`,
-		`unsupported [other] field "extra"`,
-	} {
-		found := false
-		for _, diagnostic := range issues {
-			if strings.Contains(diagnostic.Error(), want) {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("errors = %#v, want %q", issues, want)
-		}
 	}
 }
 
@@ -423,29 +240,6 @@ def = ["a", "b"]
 	assertDestination(t, loaded.Layers["qwerty"].Definition, "a", "a")
 }
 
-func TestParseStaticDefaultLayerReportsInvalidSourceOnce(t *testing.T) {
-	_, err := Parse([]byte(`
-[src]
-def = ["invalid"]
-
-[qwerty]
-`))
-	issues, ok := validationIssues(err)
-	if !ok {
-		t.Fatalf("Parse() error type = %T, want *DiagnosticReport", err)
-	}
-	if len(issues) != 1 {
-		t.Fatalf("len(errors) = %d, want 1: %#v", len(issues), issues)
-	}
-	got := issues[0]
-	if got.Error() != `unsupported source layer key "invalid"` {
-		t.Errorf("error message = %q, want source-layer error", got.Error())
-	}
-	if got.Location().Line != 3 || got.Location().Column != 8 {
-		t.Errorf("error position = %d:%d, want 3:8", got.Location().Line, got.Location().Column)
-	}
-}
-
 func TestParseBraceEscapedKeyDefinitions(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
@@ -463,74 +257,6 @@ def = "{,}|{'}"
 	assertDestination(t, loaded.Layers["symbols"].Definition, "a", ",")
 	assertDestination(t, loaded.Layers["symbols"].Definition, "b", "'")
 	assertRemapDestination(t, loaded.Global.Remaps, ",", ".")
-}
-
-func TestParseRejectsMalformedBraceEscapes(t *testing.T) {
-	for _, definition := range []string{"{,", "}", "{}", "{a{}}"} {
-		t.Run(definition, func(t *testing.T) {
-			_, err := Parse([]byte("[src]\ndef = ['a']\n[layer]\ndef = '" + definition + "'\n"))
-			if err == nil {
-				t.Fatalf("Parse() error = %v, want brace error", err)
-			}
-		})
-	}
-}
-
-func TestParseRejectsInvalidStaticLayer(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "multiple layers without meta",
-			data: "[base]\n[other]\n",
-			want: "[meta].default is required when multiple layers are defined",
-		},
-		{
-			name: "multiple layers without default",
-			data: "[meta]\n[base]\n[other]\n",
-			want: "[meta].default is required when multiple layers are defined",
-		},
-		{
-			name: "undefined default layer",
-			data: "[meta]\ndefault = 'missing'\n[src]\ndef = ['a']\n",
-			want: `undefined layer "missing"`,
-		},
-		{
-			name: "ampersand does not select a different default layer",
-			data: "[meta]\ndefault = '&base'\n[src]\ndef = ['a']\n[base]\n",
-			want: `undefined layer "&base"`,
-		},
-		{
-			name: "non-string default layer name",
-			data: "[meta]\ndefault = 1\n[base]\n",
-			want: "[meta].default must be a non-empty string layer name",
-		},
-		{
-			name: "empty default layer name",
-			data: "[meta]\ndefault = ''\n[src]\ndef = ['a']\n[base]\n",
-			want: "[meta].default must be a non-empty string layer name",
-		},
-		{
-			name: "mismatched definitions",
-			data: "[src]\ndef = ['a']\n[layer]\ndef = ['a', 'b']\n",
-			want: "different lengths",
-		},
-		{
-			name: "invalid destination key",
-			data: "[src]\ndef = ['a']\n[layer]\ndef = ['invalid']\n",
-			want: `unsupported layer key "invalid"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
 }
 
 func hasErrorMessage(err error, want string) bool {
@@ -589,61 +315,6 @@ func assertSequence(t *testing.T, binding config.Action, names ...string) {
 	if binding.Kind != config.SendKeysAction || !slices.Equal(binding.Keys, want) {
 		t.Errorf("binding = %#v, want send-keys %v", binding, names)
 	}
-}
-
-func TestParseValidatesNonDefaultDefinitions(t *testing.T) {
-	_, err := Parse([]byte(`
-[meta]
-default = "base"
-[src]
-def = ["a", "b"]
-[base]
-[other]
-def = ["invalid"]
-`))
-	for _, want := range []string{"different lengths", "unsupported layer key"} {
-		if !hasErrorMessage(err, want) {
-			t.Errorf("Parse() = %v, want %q", err, want)
-		}
-	}
-}
-
-func TestParseRejectsReservedDefaultAndDuplicateKeys(t *testing.T) {
-	_, err := Parse([]byte(`
-[meta]
-default = "global"
-[src]
-def = ["a", "A"]
-[global.remaps]
-a = "b"
-A = "c"
-`))
-	for _, want := range []string{"undefined layer", "duplicate source layer key", "duplicate remap source key"} {
-		if !hasErrorMessage(err, want) {
-			t.Errorf("Parse() = %v, want %q", err, want)
-		}
-	}
-}
-
-func TestParseDiagnosticPathsDistinguishQuotedKeys(t *testing.T) {
-	_, err := Parse([]byte(`
-[global.actions]
-"a.b" = { noop = [1] }
-a.b = { noop = [] }
-`))
-	issues, ok := validationIssues(err)
-	if !ok {
-		t.Fatalf("Parse() = %v, want diagnostics", err)
-	}
-	for _, item := range issues {
-		if strings.Contains(item.Error(), "does not accept arguments") {
-			if item.Location().Line != 3 {
-				t.Fatalf("diagnostic = %#v, want line 3", item)
-			}
-			return
-		}
-	}
-	t.Fatal("missing diagnostic for quoted action name")
 }
 
 func TestParseRemapArrayTableOverwritesActions(t *testing.T) {
@@ -732,193 +403,6 @@ func TestLoadFileReadsAndParsesConfiguration(t *testing.T) {
 	assertRemapDestination(t, loaded.Global.Remaps, "a", "b")
 }
 
-func TestParseRejectsInvalidActionDefinitions(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want string
-	}{
-		{
-			name: "action is not a table, array, or string",
-			body: `bad = 1`,
-			want: `action "bad" must be a TOML table, array, or string`,
-		},
-		{
-			name: "unsupported key string",
-			body: `bad = "invalid"`,
-			want: `unsupported key "invalid"`,
-		},
-		{
-			name: "signed single-char key string not treated as delay",
-			body: `bad = "-s"`,
-			want: `unsupported key "-s"`,
-		},
-		{
-			name: "empty string action",
-			body: `bad = ""`,
-			want: `keys must contain at least one key`,
-		},
-		{
-			name: "multiple actions",
-			body: `bad = { noop = [], send-keys = "a" }`,
-			want: `action "bad" must contain exactly one action`,
-		},
-		{
-			name: "noop arguments",
-			body: `bad = { noop = [1] }`,
-			want: "noop action does not accept arguments",
-		},
-		{
-			name: "passthrough arguments",
-			body: `bad = { passthrough = [1] }`,
-			want: "passthrough action does not accept arguments",
-		},
-		{
-			name: "passthrough alias arguments",
-			body: `bad = { _ = [1] }`,
-			want: "passthrough action does not accept arguments",
-		},
-		{
-			name: "unsupported action",
-			body: `bad = { unsupported = [] }`,
-			want: `unsupported action in "bad"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte("[global.actions]\n" + test.body + "\n[global.remaps]\nx = '@bad'\n"))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
-func TestParseRejectsNonStringSendKeysArgument(t *testing.T) {
-	_, err := Parse([]byte(`[global.actions]
-	copy = { send-keys = ["ctrl", 1] }
-	[global.remaps]
-	x = "@copy"
-	`))
-	if err == nil || !hasErrorMessage(err, "send-keys argument at position 1 must be a string") {
-		t.Fatalf("Parse() error = %v, want non-string send-keys argument error", err)
-	}
-}
-
-func TestParseRejectsInvalidDefinitionValues(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "empty source definition",
-			data: "[src]\ndef = []\n[base]\ndef = ['a']\n",
-			want: "src.def must contain at least one key",
-		},
-		{
-			name: "non-string source definition",
-			data: "[src]\ndef = 1\n[base]\ndef = ['a']\n",
-			want: "src.def must be a string or string array",
-		},
-		{
-			name: "non-string array item",
-			data: "[src]\ndef = ['a', 1]\n[base]\ndef = ['a', 'b']\n",
-			want: "src.def[1] must be a string",
-		},
-		{
-			name: "missing source definition",
-			data: "[src]\n[base]\n",
-			want: "[src].def is required",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
-func TestParseRejectsInvalidTablesAndRemapEntries(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "global is not a table",
-			data: "global = []\n",
-			want: "[global] must be a TOML table",
-		},
-		{
-			name: "meta is not a table",
-			data: "meta = []\n[src]\ndef = ['a']\n",
-			want: "[meta] must be a TOML table",
-		},
-		{
-			name: "invalid remap entry",
-			data: "[global]\nremaps = [1]\n",
-			want: "global.remaps[0] must be a TOML table",
-		},
-		{
-			name: "boolean destination",
-			data: "[global.remaps]\na = true\n",
-			want: "invalid remap destination: expected string, table, or array, got boolean",
-		},
-		{
-			name: "array destination",
-			data: "[global.remaps]\na = []\n",
-			want: `action "a" must contain at least one action`,
-		},
-		{
-			name: "table destination",
-			data: "[global.remaps]\na = {}\n",
-			want: `action "a" must contain exactly one action`,
-		},
-		{
-			name: "source is not a table",
-			data: "src = []\n",
-			want: "[src] must be a TOML table",
-		},
-		{
-			name: "malformed remap source",
-			data: "[global.remaps]\n\"{a\" = 'b'\n",
-			want: "must be enclosed by one pair of braces",
-		},
-		{
-			name: "malformed remap destination",
-			data: "[global.remaps]\na = '{b'\n",
-			want: "must be enclosed by one pair of braces",
-		},
-		{
-			name: "date-time destination",
-			data: "[global.remaps]\na = 2026-01-02T03:04:05Z\n",
-			want: "invalid remap destination: expected string, table, or array, got date-time",
-		},
-		{
-			name: "date destination",
-			data: "[global.remaps]\na = 2026-01-02\n",
-			want: "invalid remap destination: expected string, table, or array, got date",
-		},
-		{
-			name: "time destination",
-			data: "[global.remaps]\na = 03:04:05\n",
-			want: "invalid remap destination: expected string, table, or array, got time",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
 func TestParseResolvesEscapedDefinitionKey(t *testing.T) {
 	loaded, err := Parse([]byte(`[src]
 def = ["a"]
@@ -1004,114 +488,6 @@ def = ["d"]
 	assertLayerSwitch(loaded.Layers["alt"].Actions, "to-base", "base")
 }
 
-func TestParseRejectsInvalidLayerSwitchAction(t *testing.T) {
-	base := "[src]\ndef = ['a']\n[base]\n"
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "non-string non-array boolean",
-			data: base + "[global.actions]\nsw = { layer-switch = true }\n",
-			want: "layer-switch argument must be a string",
-		},
-		{
-			name: "non-string non-array number",
-			data: base + "[global.actions]\nsw = { layer-switch = 1 }\n",
-			want: "layer-switch argument must be a string",
-		},
-		{
-			name: "non-string non-array table",
-			data: base + "[global.actions]\nsw = { layer-switch = {} }\n",
-			want: "layer-switch argument must be a string",
-		},
-		{
-			name: "empty array",
-			data: base + "[global.actions]\nsw = { layer-switch = [] }\n",
-			want: "layer-switch must contain exactly one layer",
-		},
-		{
-			name: "multiple layers in array",
-			data: base + "[global.actions]\nsw = { layer-switch = ['base', 'alt'] }\n",
-			want: "layer-switch must contain exactly one layer",
-		},
-		{
-			name: "non-string array element",
-			data: base + "[global.actions]\nsw = { layer-switch = [1] }\n",
-			want: "layer-switch argument must be a string",
-		},
-		{
-			name: "empty string",
-			data: base + "[global.actions]\nsw = { layer-switch = '' }\n",
-			want: "layer-switch must specify a layer name",
-		},
-		{
-			name: "ampersand only string",
-			data: base + "[global.actions]\nsw = { layer-switch = '&' }\n",
-			want: `layer-switch references undefined layer "&"`,
-		},
-		{
-			name: "empty string in array",
-			data: base + "[global.actions]\nsw = { layer-switch = [''] }\n",
-			want: "layer-switch must specify a layer name",
-		},
-		{
-			name: "ampersand does not select a different layer",
-			data: base + "[global.actions]\nsw = { layer-switch = ['&base'] }\n",
-			want: `layer-switch references undefined layer "&base"`,
-		},
-		{
-			name: "undefined layer",
-			data: base + "[global.actions]\nsw = { layer-switch = 'missing' }\n",
-			want: `layer-switch references undefined layer "missing"`,
-		},
-		{
-			name: "at-sign prefix is rejected as undefined",
-			data: base + "[global.actions]\nsw = { layer-switch = '@base' }\n",
-			want: `layer-switch references undefined layer "@base"`,
-		},
-		{
-			name: "reserved src",
-			data: base + "[global.actions]\nsw = { layer-switch = 'src' }\n",
-			want: `layer-switch references undefined layer "src"`,
-		},
-		{
-			name: "reserved global",
-			data: base + "[global.actions]\nsw = { layer-switch = 'global' }\n",
-			want: `layer-switch references undefined layer "global"`,
-		},
-		{
-			name: "reserved meta",
-			data: base + "[global.actions]\nsw = { layer-switch = 'meta' }\n",
-			want: `layer-switch references undefined layer "meta"`,
-		},
-		{
-			name: "non-table top-level section",
-			data: base + "notlayer = 123\n[global.actions]\nsw = { layer-switch = 'notlayer' }\n",
-			want: `layer-switch references undefined layer "notlayer"`,
-		},
-		{
-			name: "global-only config",
-			data: "[global.actions]\nsw = { layer-switch = 'base' }\n[global.remaps]\na = '@sw'\n",
-			want: `layer-switch references undefined layer "base"`,
-		},
-		{
-			name: "layer action referencing undefined layer",
-			data: base + "[base.actions]\nsw = { layer-switch = ['missing'] }\n",
-			want: `layer-switch references undefined layer "missing"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
 func TestParseLayerOmitsDefinitionWithSource(t *testing.T) {
 	t.Run("default layer inherits source without remaps", func(t *testing.T) {
 		loaded, err := Parse([]byte(`
@@ -1170,30 +546,6 @@ h = "left"
 		t.Errorf("nav.Definition = %#v, want empty", loaded.Layers["nav"].Definition)
 	}
 	assertRemapDestination(t, loaded.Layers["nav"].Remaps, "h", "left")
-}
-
-func TestParseRejectsDefinitionWithoutSource(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-	}{
-		{
-			name: "explicit definition",
-			data: "[base]\ndef = ['a']\n",
-		},
-		{
-			name: "global definition",
-			data: "[global]\ndef = ['a']\n",
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, "layer definition requires [src]") {
-				t.Fatalf("Parse() error = %v, want missing [src] error", err)
-			}
-		})
-	}
 }
 
 func TestParseAllowsConfigWithoutMappings(t *testing.T) {
@@ -1338,91 +690,6 @@ overflow = ["@full", "@leaf"]
 	}
 }
 
-func TestParseRejectsInvalidMultiAction(t *testing.T) {
-	base := "[src]\ndef = ['a']\n[base]\n"
-	tests := []struct {
-		name   string
-		data   string
-		want   []string
-		forbid []string
-	}{
-		{
-			name: "empty array",
-			data: "[global.actions]\ncombo = []\n",
-			want: []string{`action "combo" must contain at least one action`},
-		},
-		{
-			name: "invalid element types",
-			data: "[global.actions]\ncombo = [1, true, []]\n",
-			want: []string{
-				`action "combo" element at position 0 must be a TOML table or string`,
-				`action "combo" element at position 1 must be a TOML table or string`,
-				`action "combo" element at position 2 must be a TOML table or string`,
-			},
-		},
-		{
-			name: "invalid key string and empty ref",
-			data: "[global.actions]\ncombo = ['copy', '@']\n",
-			want: []string{
-				`unsupported key "copy"`,
-				`undefined action ""`,
-			},
-		},
-		{
-			name: "undefined reference and sibling error both reported",
-			data: "[global.actions]\ncombo = [{ send-keys = [] }, '@missing']\n",
-			want: []string{
-				"send-keys must contain at least one key",
-				`undefined action "missing"`,
-			},
-		},
-		{
-			name: "duplicate passthrough after expansion",
-			data: "[global.actions]\npass = ['_']\ncombo = ['@pass', { passthrough = [] }]\n",
-			want: []string{"multi-action can contain only one passthrough step"},
-		},
-		{
-			name: "self cycle",
-			data: "[global.actions]\na = ['@a']\n",
-			want: []string{`circular action reference "a"`},
-		},
-		{
-			name: "indirect cycle into mutual cycle",
-			data: "[global.actions]\na = ['@b']\nb = ['@c']\nc = ['@b']\n",
-			want: []string{`circular action reference "b"`},
-		},
-		{
-			name: "layer local self cycle shadows global",
-			data: base + "[global.actions]\nemit = { send-keys = 'a' }\n[base.actions]\nemit = ['@emit']\n",
-			want: []string{`circular action reference "emit"`},
-		},
-		{
-			name:   "invalid local action referenced by another local action does not fall back to global or report undefined",
-			data:   base + "[global.actions]\nshared = { send-keys = 'a' }\n[base.actions]\nshared = { send-keys = [] }\ncombo = ['@shared']\n",
-			want:   []string{"send-keys must contain at least one key"},
-			forbid: []string{`undefined action "shared"`},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil {
-				t.Fatalf("Parse() error = nil, want %v", test.want)
-			}
-			for _, want := range test.want {
-				if !hasErrorMessage(err, want) {
-					t.Errorf("Parse() error = %v, want %q", err, want)
-				}
-			}
-			for _, forbid := range test.forbid {
-				if hasErrorMessage(err, forbid) {
-					t.Errorf("Parse() error = %v, must not contain %q", err, forbid)
-				}
-			}
-		})
-	}
-}
-
 func TestParseSingleArgumentShorthandEquivalence(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [meta]
@@ -1487,16 +754,6 @@ combo = ["noop", { send-keys = "a" }]
 	}
 	if combo.Actions[0].Kind != config.NoopAction || combo.Actions[1].Kind != config.SendKeysAction {
 		t.Errorf("combo actions = %#v, want noop followed by send-keys", combo.Actions)
-	}
-}
-
-func TestParseRejectsUnsupportedStringAction(t *testing.T) {
-	_, err := Parse([]byte(`
-[global.actions]
-unknown = "not-an-action"
-`))
-	if err == nil || !hasErrorMessage(err, `unsupported key "not-an-action"`) {
-		t.Fatalf("Parse() error = %v, want unsupported key error", err)
 	}
 }
 
@@ -1568,58 +825,6 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 	}
 }
 
-func TestParseRejectsInvalidKeysAction(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "empty shorthand string",
-			data: "[global.actions]\nabc = ''\n",
-			want: "keys must contain at least one key",
-		},
-		{
-			name: "whitespace shorthand string",
-			data: "[global.actions]\nabc = '   '\n",
-			want: "keys must contain at least one key",
-		},
-		{
-			name: "empty table array",
-			data: "[global.actions]\nabc = { keys = [] }\n",
-			want: "keys must contain at least one key",
-		},
-		{
-			name: "non-string table argument",
-			data: "[global.actions]\nabc = { keys = 1 }\n",
-			want: "keys argument at position 0 must be a string",
-		},
-		{
-			name: "non-string array element",
-			data: "[global.actions]\nabc = { keys = ['a', 1] }\n",
-			want: "keys argument at position 1 must be a string",
-		},
-		{
-			name: "unknown key in table",
-			data: "[global.actions]\nabc = { keys = ['a', 'unknown'] }\n",
-			want: `unsupported key "unknown"`,
-		},
-		{
-			name: "unknown key in multi inline string",
-			data: "[global.actions]\ncombo = ['a unknown']\n",
-			want: `unsupported key "unknown"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
 func TestParseShorthandDiagnosticLocations(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -1680,18 +885,6 @@ unused = [` + strings.Repeat(`"@long",`, 9) + `]
 	}
 	if got := issues[0]; got.Field() != "base.actions.unused[8]" || !strings.Contains(got.Error(), "configuration limit") {
 		t.Errorf("validation error = %q at %q, want configuration limit error at the ninth local reference", got.Error(), got.Field())
-	}
-}
-
-func TestParseRejectsSourceReference(t *testing.T) {
-	for _, definition := range []string{"#src", " #src "} {
-		t.Run(definition, func(t *testing.T) {
-			data := "[src]\ndef = ['a']\n[base]\ndef = '" + definition + "'\n"
-			_, err := Parse([]byte(data))
-			if err == nil || !hasErrorMessage(err, "base.def must contain at least one key") {
-				t.Fatalf("Parse() error = %v, want empty definition error", err)
-			}
-		})
 	}
 }
 
@@ -1831,99 +1024,6 @@ def = ["c"]
 	}
 }
 
-func TestParseRejectsInvalidLayerToggleAction(t *testing.T) {
-	base := "[meta]\ndefault = 'base'\n[src]\ndef = ['a']\n[base]\n"
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "non-string non-array boolean",
-			data: base + "[global.actions]\ntg = { layer-toggle = true }\n",
-			want: "layer-toggle argument must be a string",
-		},
-		{
-			name: "non-string non-array number",
-			data: base + "[global.actions]\ntg = { layer-toggle = 1 }\n",
-			want: "layer-toggle argument must be a string",
-		},
-		{
-			name: "non-string non-array table",
-			data: base + "[global.actions]\ntg = { layer-toggle = {} }\n",
-			want: "layer-toggle argument must be a string",
-		},
-		{
-			name: "empty array",
-			data: base + "[global.actions]\ntg = { layer-toggle = [] }\n",
-			want: "layer-toggle must contain exactly one layer",
-		},
-		{
-			name: "multiple layers in array",
-			data: base + "[global.actions]\ntg = { layer-toggle = ['base', 'alt'] }\n",
-			want: "layer-toggle must contain exactly one layer",
-		},
-		{
-			name: "non-string array element",
-			data: base + "[global.actions]\ntg = { layer-toggle = [1] }\n",
-			want: "layer-toggle argument must be a string",
-		},
-		{
-			name: "empty string",
-			data: base + "[global.actions]\ntg = { layer-toggle = '' }\n",
-			want: "layer-toggle must specify a layer name",
-		},
-		{
-			name: "empty string in array",
-			data: base + "[global.actions]\ntg = { layer-toggle = [''] }\n",
-			want: "layer-toggle must specify a layer name",
-		},
-		{
-			name: "ampersand only string",
-			data: base + "[global.actions]\ntg = { layer-toggle = '&' }\n",
-			want: `layer-toggle references undefined layer "&"`,
-		},
-		{
-			name: "ampersand prefix is rejected as undefined",
-			data: base + "[global.actions]\ntg = { layer-toggle = '&base' }\n",
-			want: `layer-toggle references undefined layer "&base"`,
-		},
-		{
-			name: "undefined layer",
-			data: base + "[global.actions]\ntg = { layer-toggle = 'missing' }\n",
-			want: `layer-toggle references undefined layer "missing"`,
-		},
-		{
-			name: "at-sign prefix is rejected as undefined",
-			data: base + "[global.actions]\ntg = { layer-toggle = '@base' }\n",
-			want: `layer-toggle references undefined layer "@base"`,
-		},
-		{
-			name: "reserved src",
-			data: base + "[global.actions]\ntg = { layer-toggle = 'src' }\n",
-			want: `layer-toggle references undefined layer "src"`,
-		},
-		{
-			name: "reserved global",
-			data: base + "[global.actions]\ntg = { layer-toggle = 'global' }\n",
-			want: `layer-toggle references undefined layer "global"`,
-		},
-		{
-			name: "reserved meta",
-			data: base + "[global.actions]\ntg = { layer-toggle = 'meta' }\n",
-			want: `layer-toggle references undefined layer "meta"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
-	}
-}
-
 func TestParseInfersDefaultLayer(t *testing.T) {
 	loaded, err := Parse([]byte("[meta]\n[base.remaps]\na = 'b'\n"))
 	if err != nil {
@@ -1987,43 +1087,6 @@ a = "C-S-z"
 	assertRemapDestination(t, loaded.Global.Remaps, "a", "C-S-z")
 	assertRemapDestination(t, loaded.Global.Remaps, "1", "rctrl+kp+")
 	assertRemapDestination(t, loaded.Global.Remaps, "2", "-")
-
-	_, err = Parse([]byte(`
-[src]
-def = ["a"]
-[base]
-def = ["C-a"]
-`))
-	if err == nil || !hasErrorMessage(err, `unsupported layer key "C-a"`) {
-		t.Fatalf("Parse() error = %v, want unsupported layer key error", err)
-	}
-}
-
-func TestParseRejectsInvalidRemapModifierChords(t *testing.T) {
-	_, err := Parse([]byte(`
-[global.remaps]
-C-ctrl-a = "b"
-C-LC-a = "b"
-C-ctrl = "b"
-C-rctl = "b"
-1 = "C-ctrl-b"
-2 = "C-ctrl"
-`))
-	if err == nil {
-		t.Fatal("Parse() error = nil, want modifier chord validation errors")
-	}
-	for _, want := range []string{
-		`duplicate modifier in remap source key "C-ctrl-a"`,
-		`duplicate modifier in remap source key "C-LC-a"`,
-		`remap source key "C-ctrl" cannot modify itself`,
-		`remap source key "C-rctl" cannot modify itself`,
-		`duplicate modifier in remap destination key "C-ctrl-b"`,
-		`remap destination key "C-ctrl" cannot modify itself`,
-	} {
-		if !hasErrorMessage(err, want) {
-			t.Errorf("Parse() error = %v, want %q", err, want)
-		}
-	}
 }
 
 func TestParseDelayActions(t *testing.T) {
@@ -2075,83 +1138,6 @@ combo = [{ send-keys = "a" }, "10ms", "@shorthand", { send-keys = "b" }]
 	)
 	if got := loaded.Global.Actions["combo"]; !reflect.DeepEqual(got, wantCombo) {
 		t.Errorf("action %q = %#v, want %#v", "combo", got, wantCombo)
-	}
-}
-
-func TestParseRejectsInvalidDelayActions(t *testing.T) {
-	tests := []struct {
-		name string
-		body string
-		want string
-	}{
-		{
-			name: "empty array",
-			body: `bad = { delay = [] }`,
-			want: "delay must contain exactly one duration",
-		},
-		{
-			name: "multiple durations",
-			body: `bad = { delay = ["10ms", "20ms"] }`,
-			want: "delay must contain exactly one duration",
-		},
-		{
-			name: "numeric argument",
-			body: `bad = { delay = 100 }`,
-			want: "delay argument must be a string",
-		},
-		{
-			name: "numeric element argument",
-			body: `bad = { delay = [100] }`,
-			want: "delay argument must be a string",
-		},
-		{
-			name: "missing unit",
-			body: `bad = { delay = "100" }`,
-			want: `invalid delay duration "100"`,
-		},
-		{
-			name: "invalid unit",
-			body: `bad = { delay = ["10msx"] }`,
-			want: `invalid delay duration "10msx"`,
-		},
-		{
-			name: "zero delay",
-			body: `bad = { delay = "0ms" }`,
-			want: "delay must be greater than 0",
-		},
-		{
-			name: "negative delay",
-			body: `bad = { delay = ["-10ms"] }`,
-			want: "delay must be greater than 0",
-		},
-		{
-			name: "shorthand zero",
-			body: `bad = "0ms"`,
-			want: "delay must be greater than 0",
-		},
-		{
-			name: "shorthand negative leading-dot",
-			body: `bad = "-.5s"`,
-			want: "delay must be greater than 0",
-		},
-		{
-			name: "multi shorthand negative",
-			body: `bad = [{ send-keys = "a" }, "-5ms"]`,
-			want: "delay must be greater than 0",
-		},
-		{
-			name: "overflow duration",
-			body: `bad = "99999999999999h"`,
-			want: `invalid delay duration "99999999999999h"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte("[global.actions]\n" + test.body + "\n"))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
 	}
 }
 
@@ -2229,7 +1215,7 @@ y = ["@shared", { delay = "10ms" }, "_"]
 	))
 }
 
-func TestParseInlineActionsRejectsInvalidConfigs(t *testing.T) {
+func TestParseInlineRemapActionReferenceBudget(t *testing.T) {
 	repeatedSteps := strings.Repeat(`"@s", `, 2050)
 	overCostBody := "[global.actions]\ns = { keys = \"" + strings.Repeat("a ", 64) + "\" }\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n"
 
@@ -2238,36 +1224,6 @@ func TestParseInlineActionsRejectsInvalidConfigs(t *testing.T) {
 		data string
 		want string
 	}{
-		{
-			name: "inline table error",
-			data: "[global.remaps]\na = { unknown = [] }\n",
-			want: `unsupported action in "a"`,
-		},
-		{
-			name: "invalid delay shorthand",
-			data: "[global.remaps]\na = \"0ms\"\n",
-			want: "delay must be greater than 0",
-		},
-		{
-			name: "invalid multi-key shorthand",
-			data: "[global.remaps]\na = \"ctrl unknown\"\n",
-			want: `unsupported key "unknown"`,
-		},
-		{
-			name: "whitespace only destination",
-			data: "[global.remaps]\na = \"   \"\n",
-			want: `unsupported remap destination key "   "`,
-		},
-		{
-			name: "global inline multi cannot reference layer action",
-			data: "[meta]\ndefault = \"base\"\n[base.actions]\nlocal = \"noop\"\n[global.remaps]\na = [\"@local\"]\n",
-			want: `undefined action "local"`,
-		},
-		{
-			name: "inline multi duplicate passthrough",
-			data: "[global.remaps]\na = [\"_\", { passthrough = [] }]\n",
-			want: "multi-action can contain only one passthrough step",
-		},
 		{
 			name: "inline multi exceeds reference step limit",
 			data: "[global.actions]\ns = [{ send-keys = \"a\" }, { send-keys = \"b\" }]\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n",
@@ -2411,88 +1367,13 @@ def = "_ noop passthrough 50ms _ _ _ _ _ _ {,} x @shared _"
 	}
 }
 
-func TestParseInlineActionsInDefRejectsInvalidConfigs(t *testing.T) {
-	repeatedSteps := strings.Repeat(`"@s", `, 2050)
-	tests := []struct {
-		name string
-		data string
-		want []string
-	}{
-		{
-			name: "inline table error",
-			data: "[src]\ndef = '1'\n[base]\ndef = [{ unknown = [] }]\n",
-			want: []string{`unsupported action in "base.def[0]"`},
-		},
-		{
-			name: "array invalid delay shorthand",
-			data: "[src]\ndef = '1'\n[base]\ndef = ['0ms']\n",
-			want: []string{"delay must be greater than 0"},
-		},
-		{
-			name: "string invalid delay shorthand",
-			data: "[src]\ndef = '1'\n[base]\ndef = '0ms'\n",
-			want: []string{"delay must be greater than 0"},
-		},
-		{
-			name: "array invalid multi-key shorthand",
-			data: "[src]\ndef = '1'\n[base]\ndef = ['ctrl unknown']\n",
-			want: []string{`unsupported key "unknown"`},
-		},
-		{
-			name: "array invalid brace escape",
-			data: "[src]\ndef = '1'\n[base]\ndef = ['{bad']\n",
-			want: []string{"must be enclosed by one pair of braces"},
-		},
-		{
-			name: "chord remains rejected in def",
-			data: "[src]\ndef = '1'\n[base]\ndef = ['C-a']\n",
-			want: []string{`unsupported layer key "C-a"`},
-		},
-		{
-			name: "global def multi cannot reference layer action",
-			data: "[src]\ndef = '1'\n[base]\ndef = ['_']\n[base.actions]\nlocal = 'noop'\n[global]\ndef = [['@local']]\n",
-			want: []string{`undefined action "local"`},
-		},
-		{
-			name: "multi duplicate passthrough",
-			data: "[src]\ndef = '1'\n[base]\ndef = [['_', 'passthrough']]\n",
-			want: []string{"multi-action can contain only one passthrough step"},
-		},
-		{
-			name: "multi exceeds reference step limit",
-			data: "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + repeatedSteps[:len(repeatedSteps)-2] + "]]\n",
-			want: []string{`exceeds the limit of 4096 referenced steps`},
-		},
-		{
-			name: "length mismatch also validates array elements",
-			data: "[src]\ndef = '1 2'\n[base]\ndef = [{ unknown = [] }]\n",
-			want: []string{"different lengths", `unsupported action in "base.def[0]"`},
-		},
-		{
-			name: "empty array def",
-			data: "[src]\ndef = '1'\n[base]\ndef = []\n",
-			want: []string{"base.def must contain at least one key"},
-		},
-		{
-			name: "invalid element type",
-			data: "[src]\ndef = '1'\n[base]\ndef = [123]\n",
-			want: []string{"base.def[0] must be a string, table, or array"},
-		},
-		{
-			name: "invalid scalar def",
-			data: "[src]\ndef = '1'\n[base]\ndef = 123\n",
-			want: []string{"base.def must be a string or array"},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			for _, want := range test.want {
-				if err == nil || !hasErrorMessage(err, want) {
-					t.Fatalf("Parse() error = %v, want %q", err, want)
-				}
-			}
-		})
+func TestParseInlineDefinitionActionReferenceBudget(t *testing.T) {
+	steps := strings.Repeat(`"@s", `, 2049) + `"@s"`
+	data := "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + steps + "]]\n"
+	_, err := Parse([]byte(data))
+	const want = "exceeds the limit of 4096 referenced steps"
+	if !hasErrorMessage(err, want) {
+		t.Fatalf("Parse() error = %v, want %q", err, want)
 	}
 }
 
@@ -2534,48 +1415,6 @@ from-local = "@shared"
 	wantLocal := config.NewSendKeysAction(key("l"))
 	if got := loaded.Layers["base"].Actions["from-local"]; !reflect.DeepEqual(got, wantLocal) {
 		t.Errorf("base.actions[from-local] = %#v, want %#v", got, wantLocal)
-	}
-}
-
-func TestParseActionAliasRejectsInvalidReferences(t *testing.T) {
-	tests := []struct {
-		name string
-		data string
-		want string
-	}{
-		{
-			name: "empty reference",
-			data: "[global.actions]\nbad = \"@\"\n",
-			want: `undefined action ""`,
-		},
-		{
-			name: "missing reference",
-			data: "[global.actions]\nbad = \"@missing\"\n",
-			want: `undefined action "missing"`,
-		},
-		{
-			name: "global cannot alias layer action",
-			data: "[meta]\ndefault = \"base\"\n[base.actions]\nlocal = \"noop\"\n[global.actions]\nbad = \"@local\"\n",
-			want: `undefined action "local"`,
-		},
-		{
-			name: "self cycle",
-			data: "[global.actions]\na = \"@a\"\n",
-			want: `circular action reference "a"`,
-		},
-		{
-			name: "mutual cycle",
-			data: "[global.actions]\na = \"@b\"\nb = \"@a\"\n",
-			want: `circular action reference "a"`,
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
-			if err == nil || !hasErrorMessage(err, test.want) {
-				t.Fatalf("Parse() error = %v, want %q", err, test.want)
-			}
-		})
 	}
 }
 

@@ -1,0 +1,7 @@
+[src]
+def = ['invalid']
+[qwerty]
+# Output:
+# [invalid-inferred-source.toml:2, 8]: unsupported source layer key "invalid"
+#    2 | def = ['invalid']
+#      |        ^^^^^^^^^

@@ -1,7 +1,7 @@
 [global]
 hotkeys = []
 remaps = [{ unknown = 'ctrl' }]
-
+aliases = []
 # Output:
 # [multiple-validation-errors.toml:2, 1]: unsupported [global] field "hotkeys"
 #    2 | hotkeys = []
@@ -9,3 +9,6 @@ remaps = [{ unknown = 'ctrl' }]
 # [multiple-validation-errors.toml:3, 13]: unsupported remap source key "unknown"
 #    3 | remaps = [{ unknown = 'ctrl' }]
 #      |             ^^^^^^^
+# [multiple-validation-errors.toml:4, 1]: unsupported [global] field "aliases"
+#    4 | aliases = []
+#      | ^^^^^^^

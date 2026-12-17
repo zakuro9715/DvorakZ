@@ -11,6 +11,8 @@ X-a = 'b'
 2 = 'C-ctrl'
 3 = 'C-'
 4 = 'X-a'
+C-LC-a = 'b'
+C-rctl = 'b'
 # Output:
 # [invalid-remap-modifiers.toml:3, 1]: duplicate remap source key "ctrl+a"
 #    3 | "ctrl+a" = 'c'
@@ -42,3 +44,9 @@ X-a = 'b'
 # [invalid-remap-modifiers.toml:13, 6]: unsupported remap destination key "X-a"
 #   13 | 4 = 'X-a'
 #      |      ^^^
+# [invalid-remap-modifiers.toml:14, 1]: duplicate modifier in remap source key "C-LC-a"
+#   14 | C-LC-a = 'b'
+#      | ^^^^^^
+# [invalid-remap-modifiers.toml:15, 1]: remap source key "C-rctl" cannot modify itself
+#   15 | C-rctl = 'b'
+#      | ^^^^^^
