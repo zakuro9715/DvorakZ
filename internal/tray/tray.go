@@ -3,6 +3,7 @@ package tray
 
 import (
 	_ "embed"
+	"runtime"
 	"sync"
 
 	"github.com/getlantern/systray"
@@ -58,13 +59,18 @@ func start(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit
 	var controls menu
 	var once sync.Once
 
-	go run(func() {
-		controls = setup()
-		controls.update()
-		close(ready)
-	}, func() {
-		close(done)
-	})
+	go func() {
+		// Windows dispatches window messages on the thread that created the window.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		run(func() {
+			controls = setup()
+			controls.update()
+			close(ready)
+		}, func() {
+			close(done)
+		})
+	}()
 	<-ready
 	go func() {
 		for {
