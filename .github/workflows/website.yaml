@@ -4,15 +4,7 @@ on:
   push:
     branches:
       - main
-    paths:
-      - ".github/workflows/website.yaml"
-      - "docs/**"
-      - "website/**"
   pull_request:
-    paths:
-      - ".github/workflows/website.yaml"
-      - "docs/**"
-      - "website/**"
 
 permissions:
   contents: read
@@ -29,6 +21,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: ./.github/actions/setup
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

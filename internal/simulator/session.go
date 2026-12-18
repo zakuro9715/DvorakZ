@@ -1,0 +1,534 @@
+// Package simulator provides a platform-independent simulation session around keyboard.SimulatedKeyboard.
+package simulator
+
+import (
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/keyboard"
+	"github.com/zakuro9715/DvorakZ/keys"
+)
+
+// EventSource identifies where a logged simulator event originated.
+type EventSource string
+
+// EventSource values classify logged simulator events.
+const (
+	SourceInput       EventSource = "input"
+	SourceSynthetic   EventSource = "synthetic"
+	SourcePassthrough EventSource = "passthrough"
+	SourceControl     EventSource = "control"
+)
+
+const (
+	eventKindPress   = "press"
+	eventKindRelease = "release"
+	eventKindExit    = "exit"
+	eventKindError   = "error"
+
+	dispositionConsume     = "consume"
+	dispositionPassthrough = "passthrough"
+)
+
+// LogEvent represents one input, output, or control event recorded by the simulator.
+type LogEvent struct {
+	Seq         uint64      `json:"seq"`
+	Source      EventSource `json:"source"`
+	Key         string      `json:"key,omitempty"`
+	Kind        string      `json:"kind"`
+	Disposition string      `json:"disposition,omitempty"`
+	Repeat      bool        `json:"repeat,omitempty"`
+	Message     string      `json:"message,omitempty"`
+}
+
+// StateSnapshot is the JSON-serializable view of keyboard engine state.
+type StateSnapshot struct {
+	DefaultLayer    string   `json:"defaultLayer"`
+	BaseLayer       string   `json:"baseLayer"`
+	ActiveLayer     string   `json:"activeLayer"`
+	ToggledLayers   []string `json:"toggledLayers"`
+	Layers          []string `json:"layers"`
+	Paused          bool     `json:"paused"`
+	Exited          bool     `json:"exited"`
+	ActiveModifiers []string `json:"activeModifiers"`
+}
+
+// Update carries the latest engine state, previews, pressed keys, and newly emitted events.
+type Update struct {
+	State           StateSnapshot          `json:"state"`
+	Bindings        map[string]BindingInfo `json:"bindings"`
+	PhysicalPressed []string               `json:"physicalPressed"`
+	OutputPressed   []string               `json:"outputPressed"`
+	Events          []LogEvent             `json:"events"`
+}
+
+// ConfigResult reports the outcome of loading a TOML configuration string.
+type ConfigResult struct {
+	OK          bool         `json:"ok"`
+	Error       string       `json:"error,omitempty"`
+	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
+	Update      *Update      `json:"update,omitempty"`
+}
+
+// Option configures a Session.
+type Option func(*Session)
+
+// WithAfterFunc overrides the timer scheduler used by the underlying SimulatedKeyboard.
+func WithAfterFunc(fn keyboard.AfterFunc) Option {
+	return func(s *Session) {
+		if fn != nil {
+			s.baseAfter = fn
+		}
+	}
+}
+
+// WithOnUpdate registers a callback invoked after asynchronous timer completions.
+func WithOnUpdate(fn func(Update)) Option {
+	return func(s *Session) {
+		s.onUpdate = fn
+	}
+}
+
+// Session manages a SimulatedKeyboard instance, key state tracking, and event logging.
+// s.mu is strictly a leaf lock: Session never calls SimulatedKeyboard methods while holding s.mu.
+type Session struct {
+	mu              sync.Mutex
+	cfg             config.Config
+	kb              *keyboard.SimulatedKeyboard
+	baseAfter       keyboard.AfterFunc
+	onUpdate        func(Update)
+	previewKeys     []previewTarget
+	physicalPressed map[keys.Key]bool
+	outputPressed   map[keys.Key]bool
+	pendingEvents   []LogEvent
+	seq             uint64
+	exitRecorded    bool
+}
+
+type previewTarget struct {
+	name string
+	key  keys.Key
+}
+
+type sessionOutput struct {
+	session *Session
+	owner   *keyboard.SimulatedKeyboard
+	sendErr error
+}
+
+func (o *sessionOutput) Send(event keyboard.Event) error {
+	if o.sendErr != nil {
+		return o.sendErr
+	}
+	o.session.recordSynthetic(o.owner, event)
+	return nil
+}
+
+// NewSession creates a simulator session initialized with an empty configuration.
+func NewSession(opts ...Option) *Session {
+	s := &Session{
+		baseAfter: func(d time.Duration, f func()) keyboard.Timer {
+			return time.AfterFunc(d, f)
+		},
+		physicalPressed: make(map[keys.Key]bool),
+		outputPressed:   make(map[keys.Key]bool),
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	s.kb = s.newKeyboard(config.Config{})
+	return s
+}
+
+func (s *Session) newKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
+	out := &sessionOutput{session: s}
+	return s.newKeyboardWithOutput(cfg, out)
+}
+
+func (s *Session) newKeyboardWithOutput(cfg config.Config, out *sessionOutput) *keyboard.SimulatedKeyboard {
+	var origin *keyboard.SimulatedKeyboard
+	afterFn := func(d time.Duration, f func()) keyboard.Timer {
+		return s.baseAfter(d, func() {
+			f()
+			s.onAsyncTick(origin)
+		})
+	}
+	errFn := func(err error) {
+		s.onAsyncError(origin, err)
+	}
+	kb := keyboard.NewSimulatedKeyboard(
+		cfg,
+		out,
+		keyboard.WithAfterFunc(afterFn),
+		keyboard.WithErrorHandler(errFn),
+	)
+	out.owner = kb
+	origin = kb
+	return kb
+}
+
+// SetOnUpdate replaces the callback invoked when asynchronous delayed actions complete.
+func (s *Session) SetOnUpdate(fn func(Update)) {
+	s.mu.Lock()
+	s.onUpdate = fn
+	s.mu.Unlock()
+}
+
+// SetPreviewKeys configures the list of canonical key names included in Update.Bindings.
+func (s *Session) SetPreviewKeys(names []string) Update {
+	targets := make([]previewTarget, 0, len(names))
+	for _, name := range names {
+		if key, ok := keys.Lookup(name); ok {
+			targets = append(targets, previewTarget{name: name, key: key})
+		}
+	}
+	s.mu.Lock()
+	s.previewKeys = targets
+	kb := s.kb
+	s.mu.Unlock()
+	return s.drainUpdate(kb)
+}
+
+// LoadConfig parses and validates TOML configuration text and applies it to the engine.
+func (s *Session) LoadConfig(source string) ConfigResult {
+	cfg, err := parser.ParseFile("config.toml", []byte(source))
+	if err != nil {
+		msg, diags := formatConfigError(err)
+		return ConfigResult{
+			OK:          false,
+			Error:       msg,
+			Diagnostics: diags,
+		}
+	}
+
+	s.mu.Lock()
+	s.cfg = cfg
+	kb := s.kb
+	s.mu.Unlock()
+
+	if kb.State().Exited {
+		kb = s.replaceKeyboard(cfg)
+	} else {
+		kb.ReplaceConfig(cfg)
+	}
+
+	update := s.drainUpdate(kb)
+	return ConfigResult{OK: true, Update: &update}
+}
+
+// HandleKey processes a physical press or release event for keyName and returns the updated state.
+func (s *Session) HandleKey(keyName string, kind keyboard.EventKind) (Update, error) {
+	key, ok := keys.Lookup(keyName)
+	if !ok {
+		return Update{}, fmt.Errorf("unknown key %q", keyName)
+	}
+	canonical := keys.Name(key)
+	kindStr := eventKindString(kind)
+
+	s.mu.Lock()
+	kb := s.kb
+	repeat := kind == keyboard.Press && s.physicalPressed[key]
+	if kind == keyboard.Press {
+		s.physicalPressed[key] = true
+	} else {
+		delete(s.physicalPressed, key)
+	}
+	s.seq++
+	inputSeq := s.seq
+	inputIndex := len(s.pendingEvents)
+	s.pendingEvents = append(s.pendingEvents, LogEvent{
+		Seq:    inputSeq,
+		Source: SourceInput,
+		Key:    canonical,
+		Kind:   kindStr,
+		Repeat: repeat,
+	})
+	s.mu.Unlock()
+
+	disp, err := kb.Handle(keyboard.Event{Key: key, Kind: kind})
+
+	s.mu.Lock()
+	if s.kb == kb && inputIndex < len(s.pendingEvents) && s.pendingEvents[inputIndex].Seq == inputSeq {
+		s.pendingEvents[inputIndex].Disposition = dispositionString(disp)
+	}
+	if s.kb == kb {
+		if err != nil {
+			s.appendEventLocked(LogEvent{
+				Source:  SourceControl,
+				Kind:    eventKindError,
+				Message: err.Error(),
+			})
+		}
+		if disp == keyboard.PassThrough {
+			applyKeyTransition(s.outputPressed, key, kind)
+			s.appendEventLocked(LogEvent{
+				Source: SourcePassthrough,
+				Key:    canonical,
+				Kind:   kindStr,
+			})
+		}
+	}
+	s.mu.Unlock()
+
+	s.handleExitIfNeeded(kb)
+	return s.drainUpdate(kb), nil
+}
+
+// ReleaseAll releases all held synthetic keys and clears physical press tracking.
+func (s *Session) ReleaseAll() Update {
+	s.mu.Lock()
+	kb := s.kb
+	s.mu.Unlock()
+
+	err := kb.ReleaseAll()
+
+	s.mu.Lock()
+	if s.kb == kb {
+		clear(s.physicalPressed)
+		clear(s.outputPressed)
+		if err != nil {
+			s.appendEventLocked(LogEvent{
+				Source:  SourceControl,
+				Kind:    eventKindError,
+				Message: err.Error(),
+			})
+		}
+	}
+	s.mu.Unlock()
+	return s.drainUpdate(kb)
+}
+
+// Reset creates a fresh keyboard engine using the current active configuration.
+func (s *Session) Reset() Update {
+	s.mu.Lock()
+	cfg := s.cfg
+	s.mu.Unlock()
+
+	kb := s.replaceKeyboard(cfg)
+	return s.drainUpdate(kb)
+}
+
+// Snapshot returns the current simulator state and binding previews without draining events.
+func (s *Session) Snapshot() Update {
+	s.mu.Lock()
+	kb := s.kb
+	s.mu.Unlock()
+	return s.buildUpdate(kb, false)
+}
+
+func (s *Session) replaceKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
+	s.mu.Lock()
+	old := s.kb
+	s.mu.Unlock()
+
+	if old != nil {
+		_ = old.ReleaseAll()
+	}
+
+	next := s.newKeyboard(cfg)
+
+	s.mu.Lock()
+	s.kb = next
+	clear(s.physicalPressed)
+	clear(s.outputPressed)
+	s.pendingEvents = nil
+	s.exitRecorded = false
+	s.mu.Unlock()
+	return next
+}
+
+func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyboard.Event) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.kb != origin {
+		return
+	}
+	applyKeyTransition(s.outputPressed, event.Key, event.Kind)
+	s.appendEventLocked(LogEvent{
+		Source: SourceSynthetic,
+		Key:    keys.Name(event.Key),
+		Kind:   eventKindString(event.Kind),
+	})
+}
+
+func (s *Session) onAsyncTick(origin *keyboard.SimulatedKeyboard) {
+	s.mu.Lock()
+	active := s.kb == origin
+	s.mu.Unlock()
+	if !active {
+		return
+	}
+
+	s.handleExitIfNeeded(origin)
+	update := s.drainUpdate(origin)
+
+	s.mu.Lock()
+	cb := s.onUpdate
+	s.mu.Unlock()
+	if cb != nil {
+		cb(update)
+	}
+}
+
+func (s *Session) onAsyncError(origin *keyboard.SimulatedKeyboard, err error) {
+	s.mu.Lock()
+	if s.kb != origin {
+		s.mu.Unlock()
+		return
+	}
+	s.appendEventLocked(LogEvent{
+		Source:  SourceControl,
+		Kind:    eventKindError,
+		Message: err.Error(),
+	})
+	cb := s.onUpdate
+	s.mu.Unlock()
+
+	if cb != nil {
+		cb(s.drainUpdate(origin))
+	}
+}
+
+func (s *Session) handleExitIfNeeded(kb *keyboard.SimulatedKeyboard) {
+	select {
+	case <-kb.ExitRequested():
+	default:
+		return
+	}
+
+	s.mu.Lock()
+	if s.kb != kb || s.exitRecorded {
+		s.mu.Unlock()
+		return
+	}
+	s.exitRecorded = true
+	s.mu.Unlock()
+
+	err := kb.ReleaseAll()
+
+	s.mu.Lock()
+	if s.kb == kb {
+		clear(s.physicalPressed)
+		clear(s.outputPressed)
+		if err != nil {
+			s.appendEventLocked(LogEvent{
+				Source:  SourceControl,
+				Kind:    eventKindError,
+				Message: err.Error(),
+			})
+		}
+		s.appendEventLocked(LogEvent{
+			Source: SourceControl,
+			Kind:   eventKindExit,
+		})
+	}
+	s.mu.Unlock()
+}
+
+func (s *Session) drainUpdate(kb *keyboard.SimulatedKeyboard) Update {
+	return s.buildUpdate(kb, true)
+}
+
+func (s *Session) buildUpdate(kb *keyboard.SimulatedKeyboard, drain bool) Update {
+	state := kb.State()
+
+	s.mu.Lock()
+	targets := slices.Clone(s.previewKeys)
+	s.mu.Unlock()
+
+	bindings := make(map[string]BindingInfo, len(targets))
+	for _, target := range targets {
+		bindings[target.name] = formatBindingPreview(kb.Preview(target.key))
+	}
+
+	s.mu.Lock()
+	physical := sortedKeyNames(s.physicalPressed)
+	output := sortedKeyNames(s.outputPressed)
+	var events []LogEvent
+	if drain && len(s.pendingEvents) > 0 {
+		events = s.pendingEvents
+		s.pendingEvents = nil
+	} else {
+		events = []LogEvent{}
+	}
+	s.mu.Unlock()
+
+	return Update{
+		State:           toStateSnapshot(state),
+		Bindings:        bindings,
+		PhysicalPressed: physical,
+		OutputPressed:   output,
+		Events:          events,
+	}
+}
+
+func (s *Session) appendEventLocked(ev LogEvent) {
+	s.seq++
+	ev.Seq = s.seq
+	s.pendingEvents = append(s.pendingEvents, ev)
+}
+
+func toStateSnapshot(st keyboard.State) StateSnapshot {
+	toggled := st.ToggledLayers
+	if toggled == nil {
+		toggled = []string{}
+	}
+	layers := st.Layers
+	if layers == nil {
+		layers = []string{}
+	}
+	modKeys := st.ActiveModifiers.Keys()
+	mods := make([]string, len(modKeys))
+	for i, key := range modKeys {
+		mods[i] = keys.Name(key)
+	}
+	return StateSnapshot{
+		DefaultLayer:    st.DefaultLayer,
+		BaseLayer:       st.BaseLayer,
+		ActiveLayer:     st.ActiveLayer,
+		ToggledLayers:   toggled,
+		Layers:          layers,
+		Paused:          st.Paused,
+		Exited:          st.Exited,
+		ActiveModifiers: mods,
+	}
+}
+
+func sortedKeyNames(pressed map[keys.Key]bool) []string {
+	names := make([]string, 0, len(pressed))
+	for key, down := range pressed {
+		if down {
+			names = append(names, keys.Name(key))
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func applyKeyTransition(pressed map[keys.Key]bool, key keys.Key, kind keyboard.EventKind) {
+	if kind == keyboard.Press {
+		pressed[key] = true
+		return
+	}
+	delete(pressed, key)
+}
+
+func eventKindString(kind keyboard.EventKind) string {
+	if kind == keyboard.Press {
+		return eventKindPress
+	}
+	return eventKindRelease
+}
+
+func dispositionString(disp keyboard.Disposition) string {
+	if disp == keyboard.Consume {
+		return dispositionConsume
+	}
+	return dispositionPassthrough
+}
