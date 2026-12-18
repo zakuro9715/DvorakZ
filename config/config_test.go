@@ -9,14 +9,14 @@ import (
 )
 
 func TestNewConfig(t *testing.T) {
-	global := NewLayer(Actions{"nop": NewNoopAction()}, nil, nil)
+	global := NewLayer(Actions{"nop": NewNoopAction()}, nil, nil, nil)
 
 	nilLayers := NewConfig("", global, nil)
 	if nilLayers.Layers == nil || len(nilLayers.Layers) != 0 {
 		t.Errorf("NewConfig(..., nil) Layers = %#v, want non-nil empty map", nilLayers.Layers)
 	}
 
-	layers := map[string]Layer{"base": NewLayer(nil, nil, nil)}
+	layers := map[string]Layer{"base": NewLayer(nil, nil, nil, nil)}
 	got := NewConfig("base", global, layers)
 	want := Config{DefaultLayer: "base", Global: global, Layers: layers}
 	if !reflect.DeepEqual(got, want) {
@@ -30,11 +30,29 @@ func TestNewLayer(t *testing.T) {
 	actions := Actions{"nop": NewNoopAction()}
 	def := Bindings{a: NewKeyBinding(b)}
 	remaps := Remaps{keys.NewChord(a): NewKeyBinding(b)}
+	taps := Taps{NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, NewKeyBinding(b), true, 150*time.Millisecond)}
 
-	got := NewLayer(actions, def, remaps)
-	want := Layer{Actions: actions, Definition: def, Remaps: remaps}
+	got := NewLayer(actions, def, remaps, taps)
+	want := Layer{Actions: actions, Definition: def, Remaps: remaps, Taps: taps}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("NewLayer() = %#v, want %#v", got, want)
+	}
+}
+
+func TestNewTapBinding(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	seq := []keys.Chord{keys.NewChord(a), keys.NewChord(a)}
+	target := NewKeyBinding(b)
+
+	explicit := NewTapBinding(seq, target, false, 300*time.Millisecond)
+	if explicit.Timeout != 300*time.Millisecond || explicit.Mute {
+		t.Errorf("explicit NewTapBinding() = %#v", explicit)
+	}
+
+	defaulted := NewTapBinding(seq, target, true, 0)
+	if defaulted.Timeout != DefaultTapTimeout || !defaulted.Mute {
+		t.Errorf("defaulted NewTapBinding() = %#v, want timeout=%v", defaulted, DefaultTapTimeout)
 	}
 }
 

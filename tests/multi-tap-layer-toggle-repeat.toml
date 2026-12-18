@@ -1,0 +1,23 @@
+[meta]
+default = "first"
+
+[global.remaps]
+a = { layer-toggle = "first" }
+b = { layer-toggle = "second" }
+c = ["10ms", { layer-toggle = "first" }]
+d = { layer-toggle = "second" }
+
+[first]
+
+[second.taps]
+"x x" = "y"
+
+# Input:
+# a:down b:down x a:down x b:up a:up
+# c:down 10ms b:down x c:down 10ms x b:up c:up
+# b:down d:down x b:down x d:up b:up
+
+# Output:
+# x x
+# x x
+# y

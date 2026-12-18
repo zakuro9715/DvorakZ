@@ -505,14 +505,22 @@ func (p *validator) parseDelayTarget(args []actionArg, path string) (config.Acti
 }
 
 func (p *validator) parseDelayString(raw, path string) (config.Action, bool) {
-	d, err := time.ParseDuration(raw)
-	if err != nil {
-		p.reportContentf(path, "invalid delay duration %q", raw)
-		return config.Action{}, false
-	}
-	if d <= 0 {
-		p.reportContentf(path, "delay must be greater than 0")
+	d, ok := p.parsePositiveDuration(raw, path, "delay")
+	if !ok {
 		return config.Action{}, false
 	}
 	return config.NewDelayAction(d), true
+}
+
+func (p *validator) parsePositiveDuration(raw, path, label string) (time.Duration, bool) {
+	d, err := time.ParseDuration(raw)
+	if err != nil {
+		p.reportContentf(path, "invalid %s duration %q", label, raw)
+		return 0, false
+	}
+	if d <= 0 {
+		p.reportContentf(path, "%s must be greater than 0", label)
+		return 0, false
+	}
+	return d, true
 }

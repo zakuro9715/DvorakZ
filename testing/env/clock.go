@@ -65,6 +65,10 @@ func (c *fakeClock) AfterFunc(d time.Duration, f func()) keyboard.Timer {
 	return &fakeTimer{entry: entry}
 }
 
+func (c *fakeClock) Now() time.Time {
+	return time.Time{}.Add(c.now)
+}
+
 func (c *fakeClock) Advance(d time.Duration) {
 	if d <= 0 {
 		return

@@ -11,6 +11,9 @@ type Timer interface {
 // Implementations must not invoke f synchronously before AfterFunc returns.
 type AfterFunc func(d time.Duration, f func()) Timer
 
+// NowFunc returns the current time used to measure multi-tap intervals.
+type NowFunc func() time.Time
+
 // OptionFunc configures a SimulatedKeyboard.
 type OptionFunc func(*SimulatedKeyboard)
 
@@ -19,6 +22,15 @@ func WithAfterFunc(fn AfterFunc) OptionFunc {
 	return func(k *SimulatedKeyboard) {
 		if fn != nil {
 			k.afterFunc = fn
+		}
+	}
+}
+
+// WithNowFunc overrides the clock source used for multi-tap timeout checks.
+func WithNowFunc(fn NowFunc) OptionFunc {
+	return func(k *SimulatedKeyboard) {
+		if fn != nil {
+			k.nowFunc = fn
 		}
 	}
 }

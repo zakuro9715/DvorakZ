@@ -24,7 +24,7 @@ func TestResolvePlanFourStagesAndConsumedModifiers(t *testing.T) {
 		config.NewLayer(nil, nil, config.Remaps{
 			keys.NewChord(a, keys.ModLeftCtrl): config.NewKeyBinding(x),
 			keys.NewChord(b):                   config.NewKeyBinding(y),
-		}),
+		}, nil),
 		map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, config.Remaps{
 				// Should NOT match after global.remaps consumed ModLeftCtrl.
@@ -33,7 +33,7 @@ func TestResolvePlanFourStagesAndConsumedModifiers(t *testing.T) {
 				keys.NewChord(x): config.NewKeyBinding(z),
 				// Should match because global.remaps y did not consume ModLeftCtrl.
 				keys.NewChord(y, keys.ModLeftCtrl): config.NewKeyBinding(home),
-			}),
+			}, nil),
 		},
 	))
 
@@ -63,7 +63,7 @@ func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
 			keys.NewChord(a, keys.ModLeftCtrl):                    config.NewKeyBinding(c),
 			keys.NewChord(a, keys.ModLeftShift):                   config.NewKeyBinding(d),
 			keys.NewChord(a, keys.ModLeftCtrl, keys.ModLeftShift): config.NewKeyBinding(homeKey()),
-		}),
+		}, nil),
 		nil,
 	))
 
@@ -78,7 +78,7 @@ func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
 		config.NewLayer(nil, nil, config.Remaps{
 			keys.NewChord(a, keys.ModLeftShift): config.NewKeyBinding(d),
 			keys.NewChord(a, keys.ModLeftCtrl):  config.NewKeyBinding(c),
-		}),
+		}, nil),
 		nil,
 	))
 	planTie := resolvePlan(cfgTie, "", a, keys.ModLeftCtrl|keys.ModLeftShift)
@@ -116,8 +116,9 @@ func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
 				// Self-modifier cannot match its own bit, so holding ctrl cannot match C-ctrl.
 				keys.NewChord(ctrl, keys.ModLeftCtrl): config.NewKeyBinding(a),
 			},
+			nil,
 		),
-		map[string]config.Layer{"base": config.NewLayer(nil, nil, nil)},
+		map[string]config.Layer{"base": config.NewLayer(nil, nil, nil, nil)},
 	))
 
 	// C-a = "a" must NOT collapse to passthrough; it must suppress ModLeftCtrl.
@@ -147,6 +148,10 @@ func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
 	if plan := resolvePlan(cfg, "", ctrl, keys.ModLeftCtrl); !plan.passthrough {
 		t.Errorf("ctrl with ModLeftCtrl = %#v, want passthrough", plan)
 	}
+	// Zero key resolves to passthrough.
+	if plan := resolvePlan(cfg, "", keys.Key{}, 0); !plan.passthrough {
+		t.Errorf("zero key = %#v, want passthrough", plan)
+	}
 }
 
 func TestResolvePlanChordDestination(t *testing.T) {
@@ -171,7 +176,7 @@ func TestResolvePlanChordDestination(t *testing.T) {
 			keys.NewChord(d):                   config.NewChordBinding(keys.NewChord(keys.Key{}, keys.ModLeftCtrl)),
 			keys.NewChord(e, keys.ModLeftCtrl): config.NewKeyBinding(keys.Key{}),
 			keys.NewChord(f):                   config.NewKeyBinding(keys.Key{}),
-		}),
+		}, nil),
 		map[string]config.Layer{
 			"base": config.NewLayer(
 				nil,
@@ -182,6 +187,7 @@ func TestResolvePlanChordDestination(t *testing.T) {
 				config.Remaps{
 					keys.NewChord(x): config.NewKeyBinding(b),
 				},
+				nil,
 			),
 		},
 	))
@@ -249,6 +255,7 @@ func TestResolvePlanMultiActionSuppression(t *testing.T) {
 				keys.NewChord(a, keys.ModLeftCtrl): config.NewActionBinding("tap-then-hold"),
 				keys.NewChord(b, keys.ModLeftCtrl): config.NewActionBinding("hold-then-tap"),
 			},
+			nil,
 		),
 		nil,
 	))
@@ -278,7 +285,7 @@ func TestResolvePlanSideAgnosticModifiers(t *testing.T) {
 			keys.NewChord(a, keys.ModCtrl, keys.ModShift):     config.NewKeyBinding(b),
 			keys.NewChord(a, keys.ModLeftCtrl, keys.ModShift): config.NewKeyBinding(home),
 			keys.NewChord(b, keys.ModCtrl):                    config.NewChordBinding(keys.NewChord(a, keys.ModCtrl)),
-		}),
+		}, nil),
 		nil,
 	))
 
@@ -310,7 +317,7 @@ func TestResolvePlanSideAgnosticModifiers(t *testing.T) {
 	// Holding both physical Ctrl keys against C-a consumes and suppresses both.
 	bothCfg := compileConfig(config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(a, keys.ModCtrl): config.NewKeyBinding(home),
-	}), nil))
+	}, nil), nil))
 	if plan := resolvePlan(bothCfg, "", a, keys.ModLeftCtrl|keys.ModRightCtrl); plan.suppressMods != (keys.ModLeftCtrl | keys.ModRightCtrl) {
 		t.Errorf("resolvePlan(a, both Ctrls) suppressMods = %#x, want both", plan.suppressMods)
 	}
@@ -346,6 +353,7 @@ func TestResolvePlanDelayActions(t *testing.T) {
 				keys.NewChord(c, keys.ModLeftCtrl): config.NewActionBinding("tap-delay-hold"),
 				keys.NewChord(d, keys.ModLeftCtrl): config.NewActionBinding("delay-switch"),
 			},
+			nil,
 		),
 		map[string]config.Layer{
 			"base": {},
@@ -389,6 +397,7 @@ func TestResolveInlineActions(t *testing.T) {
 				)),
 				keys.NewChord(d): config.NewInlineActionBinding(config.NewKeysAction()),
 			},
+			nil,
 		),
 		map[string]config.Layer{
 			"base": {},
@@ -415,11 +424,11 @@ func TestResolveInlineActions(t *testing.T) {
 			a: config.NewInlineActionBinding(config.NewSendKeysAction(keys.NewChord(x))),
 		}, config.Remaps{
 			keys.NewChord(a): config.NewKeyBinding(b),
-		}),
+		}, nil),
 		map[string]config.Layer{
 			"base": config.NewLayer(nil, config.Bindings{
 				a: config.NewKeyBinding(c),
-			}, nil),
+			}, nil, nil),
 		},
 	))
 	if plan := resolvePlan(defCfg, "", a, 0); plan.passthrough || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].taps, []keys.Chord{keys.NewChord(x)}) {
@@ -467,6 +476,7 @@ func TestResolvePlanTapSuppressionCommonMods(t *testing.T) {
 				keys.NewChord(d, keys.ModLeftShift): config.NewActionBinding("tap-delay-hold-upper"),
 				keys.NewChord(e, keys.ModLeftShift): config.NewActionBinding("tap-hold-lower"),
 			},
+			nil,
 		),
 		nil,
 	))

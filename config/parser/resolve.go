@@ -15,7 +15,7 @@ import (
 )
 
 func (p *validator) resolve(raw map[string]any) config.Config {
-	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil), nil)
+	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil, nil), nil)
 	definedLayers := layerNames(raw)
 	var source []keys.Key
 	if raw["src"] != nil || hasDefinition(raw) {
@@ -23,7 +23,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	}
 
 	if value, ok := raw["global"]; ok {
-		if table := p.table(value, "global", "def", "actions", "remaps"); table != nil {
+		if table := p.table(value, "global", "def", "actions", "remaps", "taps"); table != nil {
 			loaded.Global = p.parseLayer(table, "global", source, definedLayers, nil)
 		}
 	}
@@ -33,7 +33,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 			continue
 		}
 		path := joinPath("", name)
-		if table := p.table(raw[name], path, "def", "actions", "remaps"); table != nil {
+		if table := p.table(raw[name], path, "def", "actions", "remaps", "taps"); table != nil {
 			loaded.Layers[name] = p.parseLayer(table, path, source, definedLayers, loaded.Global.Actions)
 		}
 	}
@@ -55,7 +55,9 @@ func (p *validator) parseLayer(
 	if path != "global" || table["def"] != nil {
 		definition = p.layerDefinition(table["def"], path+".def", scope, source, definedLayers)
 	}
-	return config.NewLayer(actions, definition, p.remaps(table["remaps"], path+".remaps", scope, definedLayers))
+	remaps := p.remaps(table["remaps"], path+".remaps", scope, definedLayers)
+	taps := p.taps(table["taps"], path+".taps", scope, definedLayers)
+	return config.NewLayer(actions, definition, remaps, taps)
 }
 
 func isReservedSection(name string) bool {

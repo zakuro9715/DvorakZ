@@ -1,0 +1,34 @@
+[meta]
+default = "main"
+
+[main.taps]
+"a a a" = "3"
+"j k" = "tab"
+"b b" = { to = "2", timeout = "150ms" }
+
+# Input:
+# # 3-tap match within default 200ms timeout
+# a 100ms a 100ms a
+# # Miss due to 250ms gap after 2 taps -> flushes a a
+# a 100ms a 250ms
+# # Distinct sequence j k -> tab
+# j 50ms k
+# # Interrupted by another key: a -> x flushes a then sends x
+# a x
+# # Rollover typing: j:down k:down j:up k:up
+# j:down k:down j:up k:up
+# # Rollover interrupt: j:down x:down j:up x:up -> flushes j:down then x:down, j:up, x:up
+# j:down x:down j:up x:up
+# # Custom timeout hit and miss
+# b 140ms b
+# b 160ms b 200ms
+
+# Output:
+# 3
+# a a
+# tab
+# a x
+# tab
+# j:down x:down j:up x:up
+# 2
+# b b

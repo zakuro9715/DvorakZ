@@ -1,0 +1,47 @@
+[meta]
+default = "main"
+
+[main.taps]
+# Overlapping prefixes with mixed mute and mixed timeouts
+"a a" = { to = "2", mute = true, timeout = "200ms" }
+"a a a" = { to = "3", mute = true, timeout = "300ms" }
+"a a a a" = { to = "4", mute = true, timeout = "150ms" }
+
+# Unmuted sequence
+"c c c" = { to = "3", mute = false, timeout = "250ms" }
+
+# Shared prefix with mixed mute: "x y" is unmuted, "x z" is muted
+"x y" = { to = "1", mute = false, timeout = "200ms" }
+"x z" = { to = "2", mute = true, timeout = "200ms" }
+
+# Input:
+# # 2 taps of a, wait past 300ms -> fires "a a" (2)
+# a 100ms a 350ms
+# # 3 taps of a with 250ms gaps -> "a a a" (300ms) is valid, "a a a a" (150ms) expired so fires immediately on 3rd tap
+# a 250ms a 250ms a
+# # 4 taps of a within 150ms gaps -> fires "a a a a" (4)
+# a 100ms a 100ms a 100ms a
+# # 3 taps of a within 100ms gaps, then wait 200ms -> fires "a a a" (3)
+# a 100ms a 100ms a 200ms
+# # 2 taps of a with 100ms gap interrupted by z -> fires "a a" (2) then z
+# a 100ms a z
+# # Unmuted c c c -> c c 3
+# c 100ms c 100ms c
+# # Unmuted incomplete -> c c (only 2 taps, timed out, nothing extra flushed)
+# c 100ms c 300ms
+# # Shared prefix mixed mute: x is buffered because "x z" has mute=true
+# x 50ms y
+# x 50ms z
+# x 250ms
+
+# Output:
+# 2
+# 3
+# 4
+# 3
+# 2 z
+# c c 3
+# c c
+# x 1
+# 2
+# x

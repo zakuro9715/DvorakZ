@@ -7,6 +7,9 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
+// DefaultTapTimeout is the default timeout between consecutive taps in a multi-tap sequence.
+const DefaultTapTimeout = 200 * time.Millisecond
+
 // Config contains the bindings and named actions for every configured layer.
 type Config struct {
 	DefaultLayer string
@@ -32,19 +35,45 @@ type Bindings map[keys.Key]Binding
 // Remaps associates input chords with their transformations in a remaps stage.
 type Remaps map[keys.Chord]Binding
 
-// Layer contains a definition, remaps, and named actions.
+// TapBinding describes a multi-tap key sequence and its target binding.
+type TapBinding struct {
+	Sequence []keys.Chord
+	Target   Binding
+	Mute     bool
+	Timeout  time.Duration
+}
+
+// Taps associates multi-tap sequences with their target bindings in one stage.
+type Taps []TapBinding
+
+// NewTapBinding constructs a TapBinding, defaulting non-positive timeouts to DefaultTapTimeout.
+func NewTapBinding(sequence []keys.Chord, target Binding, mute bool, timeout time.Duration) TapBinding {
+	if timeout <= 0 {
+		timeout = DefaultTapTimeout
+	}
+	return TapBinding{
+		Sequence: sequence,
+		Target:   target,
+		Mute:     mute,
+		Timeout:  timeout,
+	}
+}
+
+// Layer contains a definition, remaps, taps, and named actions.
 type Layer struct {
 	Actions    Actions
 	Definition Bindings
 	Remaps     Remaps
+	Taps       Taps
 }
 
-// NewLayer constructs a Layer from actions, definition bindings, and remaps.
-func NewLayer(actions Actions, definition Bindings, remaps Remaps) Layer {
+// NewLayer constructs a Layer from actions, definition bindings, remaps, and taps.
+func NewLayer(actions Actions, definition Bindings, remaps Remaps, taps Taps) Layer {
 	return Layer{
 		Actions:    actions,
 		Definition: definition,
 		Remaps:     remaps,
+		Taps:       taps,
 	}
 }
 

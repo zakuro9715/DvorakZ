@@ -146,8 +146,10 @@ x = "y"
 
 1. グローバルの `def`
 2. グローバルの `remaps`
-3. レイヤーの `def`
-4. レイヤーの `remaps`
+3. グローバルの `taps`
+4. レイヤーの `def`
+5. レイヤーの `remaps`
+6. レイヤーの `taps`
 
 ```toml
 [src]
@@ -203,7 +205,7 @@ def = 'a b c'
 
 ## グローバル
 
-`[global]` はレイヤーから独立した仕組みです。レイヤーと同じ設定項目（`def`、`remaps`、`actions` など）を持ち、レイヤーから独立して動作するため、すべてのレイヤーに影響します。
+`[global]` はレイヤーから独立した仕組みです。レイヤーと同じ設定項目（`def`、`remaps`、`taps`、`actions` など）を持ち、レイヤーから独立して動作するため、すべてのレイヤーに影響します。
 
 設定については[レイヤー](#layers)を参照してください。
 
@@ -305,6 +307,28 @@ z = "Z"
 ```
 
 [/examples/capital-letters.toml](/examples/capital-letters.toml) も参照してください。
+
+### マルチタップ
+
+`taps` は、タイムアウト内に入力された 2 個以上のスペース区切りのキー（または修飾キーの組み合わせ）の並びを、キーやアクションに割り当てます。
+ルールは `[global.taps]` または `[<layer>.taps]` に定義します。
+
+```toml
+[layer.taps]
+"a a a" = "3"                                              # 既定値: mute = true, timeout = "200ms"
+"j k" = "esc"
+"b b b" = { to = "3", mute = true }                        # b b b -> 3
+"c c c" = { to = "3", mute = false, timeout = "300ms" }    # c c c -> c c 3
+"C-x C-s" = { to = "@save", timeout = "500ms" }
+```
+
+- `to`（オプションテーブルでは必須）: 出力先のキー、修飾キーの組み合わせ、`@action`、またはインラインアクション（`remaps` と同じ構文）。
+- `mute`（既定値 `true`）: シーケンスが完了するかタイムアウトまたは割り込みが起きるまで先頭のキー出力を保留します。`false` の場合、先頭のキーは即座に出力され、最後のタップのみが `to` を実行します。
+- `timeout`（既定値 `"200ms"`）: 連続するタップ間の最大押下間隔（press-to-press、`d > 0`）。
+
+[/examples/multi-tap.toml](/examples/multi-tap.toml) も参照してください。
+
+実行時の詳細は [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) を参照してください。
 
 <a id="base-layer-and-layer-stack"></a>
 

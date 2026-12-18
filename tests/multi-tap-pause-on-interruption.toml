@@ -1,0 +1,35 @@
+[meta]
+default = "base"
+
+[global.taps]
+"a a" = "pause"
+"a a a" = "x"
+"a a t u" = "x"
+
+[global.remaps]
+c = "d"
+e = { keys = "f" }
+r = "resume"
+
+[base.taps]
+"b b" = "pause"
+"b b b" = "x"
+
+[base.remaps]
+g = "h"
+i = { keys = "j" }
+t = "z"
+
+# Input:
+# a a c c r
+# a a e e r
+# b b g g r
+# b b i i r
+# a a t c r
+
+# Output:
+# c c
+# e e
+# g g
+# i i
+# z c

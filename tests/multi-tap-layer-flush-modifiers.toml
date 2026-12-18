@@ -1,0 +1,16 @@
+[meta]
+default = "base"
+
+[base.taps]
+"a a" = "ctrl"
+"a a b" = "c"
+
+[base.remaps]
+x = { keys = "z" }
+C-x = "y"
+
+# Input:
+# a a:down x:down a:up x:up
+
+# Output:
+# ctrl y

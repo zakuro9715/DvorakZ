@@ -53,6 +53,39 @@ func parseConfig(t *testing.T, text string) config.Config {
 	return cfg
 }
 
+func TestZeroKeyPressReleasesSuppressedRemap(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "b"
+`)
+	ctrl, a, b := key(keys.LeftCtrl), key(keys.A), key(keys.B)
+	failure := errors.New("release failed")
+	for name, releaseErr := range map[string]error{
+		"release":       nil,
+		"release error": failure,
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := &recordingOutput{err: releaseErr, failAt: 3}
+			k := keyboard.NewSimulatedKeyboard(cfg, out)
+			if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+				t.Fatalf("Ctrl press = (%t, %v), want PassThrough, nil", got, err)
+			}
+			if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+				t.Fatalf("Ctrl+A press = (%t, %v), want Consume, nil", got, err)
+			}
+			if got, err := k.Handle(pressEvent(keys.Key{})); got != keyboard.PassThrough || !errors.Is(err, releaseErr) {
+				t.Fatalf("zero-key press = (%t, %v), want PassThrough, %v", got, err, releaseErr)
+			}
+			want := []keyboard.Event{releaseEvent(ctrl), pressEvent(b), releaseEvent(b), pressEvent(ctrl)}
+			if !slices.Equal(out.events, want) {
+				t.Fatalf("output = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
+
 func TestBasicRemapRepeatUnpressedAndUnknownEvents(t *testing.T) {
 	t.Parallel()
 
@@ -108,7 +141,7 @@ func TestHeldPassthroughStaysPassthroughAcrossReload(t *testing.T) {
 	t.Parallel()
 
 	out := new(recordingOutput)
-	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", config.NewLayer(nil, nil, nil), nil), out)
+	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", config.NewLayer(nil, nil, nil, nil), nil), out)
 	a := key(keys.A)
 
 	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || err != nil {
@@ -1030,6 +1063,64 @@ a = "d"
 	}
 }
 
+func TestToggleRepeatReportsTapFlushError(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "first"
+
+[global.remaps]
+a = { layer-toggle = "first" }
+b = { layer-toggle = "second" }
+c = ["10ms", { layer-toggle = "first" }]
+
+[first]
+
+[second.taps]
+"x x" = "y"
+`)
+	failure := errors.New("tap flush failed")
+	for _, tc := range []struct {
+		name  string
+		key   keys.Key
+		delay time.Duration
+	}{
+		{name: "immediate", key: key(keys.A)},
+		{name: "delayed", key: key(keys.C), delay: 10 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := new(testClock)
+			out := &recordingOutput{err: failure, failAt: 1}
+			var asyncErr error
+			k := keyboard.NewSimulatedKeyboard(cfg, out,
+				keyboard.WithAfterFunc(clock.AfterFunc),
+				keyboard.WithErrorHandler(func(err error) { asyncErr = err }),
+			)
+			if _, err := k.Handle(pressEvent(tc.key)); err != nil {
+				t.Fatal(err)
+			}
+			clock.Advance(tc.delay)
+			x := key(keys.X)
+			for _, event := range []keyboard.Event{pressEvent(key(keys.B)), pressEvent(x), releaseEvent(x)} {
+				if _, err := k.Handle(event); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			_, repeatErr := k.Handle(pressEvent(tc.key))
+			clock.Advance(tc.delay)
+			if tc.delay == 0 {
+				if !errors.Is(repeatErr, failure) || asyncErr != nil {
+					t.Fatalf("repeat error = %v, async error = %v, want %v, nil", repeatErr, asyncErr, failure)
+				}
+			} else if repeatErr != nil || !errors.Is(asyncErr, failure) {
+				t.Fatalf("repeat error = %v, async error = %v, want nil, %v", repeatErr, asyncErr, failure)
+			}
+		})
+	}
+}
+
 func TestResetRestoresDefaultLayer(t *testing.T) {
 	t.Parallel()
 
@@ -1534,7 +1625,7 @@ func TestExternalControlsShareKeyboardState(t *testing.T) {
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(pause):  config.NewInlineActionBinding(config.NewPauseAction()),
 		keys.NewChord(resume): config.NewInlineActionBinding(config.NewResumeAction()),
-	}), nil)
+	}, nil), nil)
 	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	if _, err := k.Handle(pressEvent(pause)); err != nil || !k.Paused() {
 		t.Fatalf("configured pause: paused = %t, error = %v", k.Paused(), err)

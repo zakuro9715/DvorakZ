@@ -1,0 +1,13 @@
+[global.taps]
+"a b c" = "z"
+"b d" = { to = "y", mute = false }
+"e f g" = "z"
+"f h" = { to = "y", mute = false, timeout = "50ms" }
+
+# Input:
+# a b:down x b:down b:up
+# e f:down 60ms x f:down f:up
+
+# Output:
+# a b:down x b:down b:up
+# e f:down x f:down f:up

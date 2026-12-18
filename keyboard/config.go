@@ -18,6 +18,7 @@ type compiledLayer struct {
 	actions    config.Actions
 	definition map[keys.Key]config.Binding
 	remaps     map[keys.Key][]chordBinding
+	taps       *tapNode
 }
 
 type compiledConfig struct {
@@ -93,6 +94,7 @@ func compileLayer(layer config.Layer) compiledLayer {
 		actions:    cloneActions(layer.Actions),
 		definition: cloneBindings(layer.Definition),
 		remaps:     compileRemaps(layer.Remaps),
+		taps:       compileTaps(layer.Taps),
 	}
 }
 
@@ -113,6 +115,8 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	compiled := compileConfig(cfg)
 
 	k.mu.Lock()
+	k.cancelTapTracker(&k.globalTap)
+	k.cancelTapTracker(&k.layerTap)
 	k.config = compiled
 	if k.activeLayer != "" {
 		if _, ok := compiled.layers[k.activeLayer]; !ok {

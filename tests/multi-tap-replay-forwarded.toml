@@ -1,0 +1,13 @@
+[global.taps]
+"a b c" = { to = "d", mute = false }
+"b d" = "c"
+
+# Input:
+# a b x
+# a b 250ms
+# a b d
+
+# Output:
+# a b x
+# a b
+# a b c
