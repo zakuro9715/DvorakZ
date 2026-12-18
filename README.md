@@ -9,6 +9,11 @@
   A keyboard remaper, not only dvorak.
 </p>
 
+
+<p align="center">
+    Try it out in the <strong><a href="https://zakuro9715.github.io/DvorakZ/simulator.html" target="_blank">Simulator</a></strong>
+</p>
+
 ## Usage
 
 ```powershell
