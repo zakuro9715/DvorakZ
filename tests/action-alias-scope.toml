@@ -1,0 +1,16 @@
+[global.actions]
+a = "@b"
+b = "@c"
+c = "x"
+
+[layer1.actions]
+c = "@a"
+
+[layer1.remaps]
+c = "@c"
+
+# Input:
+# c
+
+# Output:
+# x
