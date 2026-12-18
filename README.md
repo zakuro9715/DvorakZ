@@ -45,6 +45,14 @@ https://zakuro9715.github.io/DvorakZ/
 # Install task and golangci-lint. See Makefile
 make
 ```
+
+On Linux, `task test` requires the GTK 3 and Ayatana AppIndicator development
+packages to compile the tray package. On Ubuntu, install them with:
+
+```sh
+sudo apt-get install libgtk-3-dev libayatana-appindicator3-dev
+```
+
 ### Tasks
 
 Default task is `test`
