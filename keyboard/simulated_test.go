@@ -53,6 +53,39 @@ func parseConfig(t *testing.T, text string) config.Config {
 	return cfg
 }
 
+func TestZeroKeyPressReleasesSuppressedRemap(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.remaps]
+C-a = "b"
+`)
+	ctrl, a, b := key(keys.LeftCtrl), key(keys.A), key(keys.B)
+	failure := errors.New("release failed")
+	for name, releaseErr := range map[string]error{
+		"release":       nil,
+		"release error": failure,
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := &recordingOutput{err: releaseErr, failAt: 3}
+			k := keyboard.NewSimulatedKeyboard(cfg, out)
+			if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+				t.Fatalf("Ctrl press = (%t, %v), want PassThrough, nil", got, err)
+			}
+			if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+				t.Fatalf("Ctrl+A press = (%t, %v), want Consume, nil", got, err)
+			}
+			if got, err := k.Handle(pressEvent(keys.Key{})); got != keyboard.PassThrough || !errors.Is(err, releaseErr) {
+				t.Fatalf("zero-key press = (%t, %v), want PassThrough, %v", got, err, releaseErr)
+			}
+			want := []keyboard.Event{releaseEvent(ctrl), pressEvent(b), releaseEvent(b), pressEvent(ctrl)}
+			if !slices.Equal(out.events, want) {
+				t.Fatalf("output = %v, want %v", out.events, want)
+			}
+		})
+	}
+}
+
 func TestBasicRemapRepeatUnpressedAndUnknownEvents(t *testing.T) {
 	t.Parallel()
 

@@ -195,7 +195,7 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 		return k.pressWhilePaused(key)
 	}
 	if key == (keys.Key{}) {
-		return k.pressPassthrough(key), nil
+		return k.executeLivePlan(key, pressPlan{passthrough: true})
 	}
 	return k.pressFromGlobal(key, k.nowFunc(), true)
 }
