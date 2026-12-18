@@ -62,7 +62,7 @@ func TestNewActionBinding(t *testing.T) {
 }
 
 func TestNewInlineActionBinding(t *testing.T) {
-	act := NewSendKeysAction(keys.Key{ScanCode: keys.A})
+	act := NewSendKeysAction(keys.NewChord(keys.Key{ScanCode: keys.A}))
 	want := Binding{Kind: InlineAction, Action: act}
 	if got := NewInlineActionBinding(act); !reflect.DeepEqual(got, want) {
 		t.Errorf("NewInlineActionBinding() = %#v, want %#v", got, want)
@@ -95,17 +95,17 @@ func TestNewDelayAction(t *testing.T) {
 }
 
 func TestNewKeysAction(t *testing.T) {
-	a := keys.Key{ScanCode: keys.A}
-	b := keys.Key{ScanCode: keys.B}
-	if got := NewKeysAction(a, b); !reflect.DeepEqual(got, Action{Kind: KeysAction, Keys: []keys.Key{a, b}}) {
+	a := keys.NewChord(keys.Key{ScanCode: keys.A})
+	b := keys.NewChord(keys.Key{ScanCode: keys.B}, keys.ModShift)
+	if got := NewKeysAction(a, b); !reflect.DeepEqual(got, Action{Kind: KeysAction, Keys: []keys.Chord{a, b}}) {
 		t.Errorf("NewKeysAction() = %#v", got)
 	}
 }
 
 func TestNewSendKeysAction(t *testing.T) {
-	a := keys.Key{ScanCode: keys.A}
-	b := keys.Key{ScanCode: keys.B}
-	if got := NewSendKeysAction(a, b); !reflect.DeepEqual(got, Action{Kind: SendKeysAction, Keys: []keys.Key{a, b}}) {
+	a := keys.NewChord(keys.Key{ScanCode: keys.A})
+	b := keys.NewChord(keys.Key{ScanCode: keys.B}, keys.ModShift)
+	if got := NewSendKeysAction(a, b); !reflect.DeepEqual(got, Action{Kind: SendKeysAction, Keys: []keys.Chord{a, b}}) {
 		t.Errorf("NewSendKeysAction() = %#v", got)
 	}
 }
@@ -141,7 +141,7 @@ func TestNewActionScope(t *testing.T) {
 }
 
 func TestActionScopeLookup(t *testing.T) {
-	local := NewSendKeysAction(keys.Key{ScanCode: 1})
+	local := NewSendKeysAction(keys.NewChord(keys.Key{ScanCode: 1}))
 	global := NewNoopAction()
 	multi := NewMultiAction(
 		local,

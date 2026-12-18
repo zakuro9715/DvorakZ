@@ -23,7 +23,7 @@ type State struct {
 // StepPreview summarizes one compiled step in a resolved key binding.
 type StepPreview struct {
 	Keys    []keys.Key
-	Tap     bool
+	Taps    []keys.Chord
 	Delay   time.Duration
 	Control config.ActionKind
 }
@@ -106,7 +106,7 @@ func (k *SimulatedKeyboard) Preview(key keys.Key) BindingPreview {
 		for i, step := range plan.steps {
 			steps[i] = StepPreview{
 				Keys:    slices.Clone(step.keys),
-				Tap:     step.tap,
+				Taps:    slices.Clone(step.taps),
 				Delay:   step.delay,
 				Control: step.control,
 			}

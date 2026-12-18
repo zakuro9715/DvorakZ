@@ -1,0 +1,12 @@
+# send-keys shares a physically held Shift instead of pressing it again.
+[global.actions]
+tap = { send-keys = "A" }
+
+[global.remaps]
+1 = "@tap"
+
+# Input:
+# S-1
+
+# Output:
+# shift:down a shift:up

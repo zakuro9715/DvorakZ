@@ -272,6 +272,40 @@ M-c = "C-c"
 
 実行時の詳細は [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md) を参照してください。
 
+#### 大文字
+
+`remaps` は大文字をサポートします。大文字をリマップ元とリマップ先の両方のキーとして使用できます。
+
+```toml
+[global.remaps]
+A = "B"
+```
+
+### キー名
+
+英字キーの名前（`a` から `z`）は大文字と小文字を区別します。
+その他のキー名は大文字と小文字を区別しません。たとえば、`esc` と `Esc` は同じキーを指します。
+
+大文字（`A` から `Z`）は `Shift` と対応する小文字を組み合わせたキーを意味するため、`A` は `S-a` と同じです。
+大文字は `[global].def`、`[<layer>].def`、`remaps`、[`keys`](#keys)、[`send-keys`](#send-keys) で使用できます。
+`[src].def` は物理キーを定義するため、小文字のみを受け付けます。
+
+`remaps` では、大文字は修飾キーの接頭辞と組み合わせられます。`C-A` は `C-S-a` と同じで、`S-A`、`LS-A`、`RS-A` は指定された側の `Shift`（`S-a`、`LS-a`、`RS-a`）を維持します。
+`A` と `S-a` のようなリマップ元は同じ組み合わせを指すため、両方を定義すると重複になります。
+
+```toml
+[src]
+def = "a b c"
+[layer-caps]
+def = "A B C"
+[layer-caps.remaps]
+x = "X"
+y = "Y"
+z = "Z"
+```
+
+[/examples/capital-letters.toml](/examples/capital-letters.toml) も参照してください。
+
 <a id="base-layer-and-layer-stack"></a>
 
 ### ベースレイヤーとレイヤースタック

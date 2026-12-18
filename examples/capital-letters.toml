@@ -1,0 +1,20 @@
+[src]
+def="a b c"
+[layer]
+def="A B C"
+[layer.remaps]
+X = "Y"
+Y = { send-keys = ["X", "y", "Z"] }
+Z = "X Y Z"
+
+# Input:
+# a b c
+# S-x
+# S-y
+# S-z
+
+# Output:
+# S-a S-b S-c
+# S-y
+# S-x y S-z
+# shift:down x:down y:down z:down z:up y:up x:up shift:up

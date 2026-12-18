@@ -23,6 +23,9 @@ func TestOutputStateNestedSuppressionRefCount(t *testing.T) {
 	sink := new(recordingSink)
 	out := newOutputState(sink)
 
+	if got, err := out.suppressModifiers(0); err != nil || got != nil {
+		t.Fatalf("suppressModifiers(0) = (%v, %v), want (nil, nil)", got, err)
+	}
 	if got := out.passThroughPress(ctrl); got != PassThrough {
 		t.Fatalf("passThroughPress(ctrl) = %t, want PassThrough", got)
 	}

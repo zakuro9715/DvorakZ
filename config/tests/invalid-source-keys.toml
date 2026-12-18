@@ -1,10 +1,13 @@
 [src]
-def = ['a', 'A', 'unknown']
+def = ['esc', 'ESC', 'A', 'unknown']
 [base]
 # Output:
-# [invalid-source-keys.toml:2, 13]: duplicate source layer key "A"
-#    2 | def = ['a', 'A', 'unknown']
-#      |             ^^^
-# [invalid-source-keys.toml:2, 18]: unsupported source layer key "unknown"
-#    2 | def = ['a', 'A', 'unknown']
-#      |                  ^^^^^^^^^
+# [invalid-source-keys.toml:2, 15]: duplicate source layer key "ESC"
+#    2 | def = ['esc', 'ESC', 'A', 'unknown']
+#      |               ^^^^^
+# [invalid-source-keys.toml:2, 22]: unsupported source layer key "A"
+#    2 | def = ['esc', 'ESC', 'A', 'unknown']
+#      |                      ^^^
+# [invalid-source-keys.toml:2, 27]: unsupported source layer key "unknown"
+#    2 | def = ['esc', 'ESC', 'A', 'unknown']
+#      |                           ^^^^^^^^^

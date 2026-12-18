@@ -354,8 +354,16 @@ func New(virtualKeyCode, scanCode uint16, extended bool) Key {
 	return Key{ScanCode: scanCode, Extended: extended}
 }
 
-// Lookup returns the scan code for a configured key name.
+func isUpperLetter(name string) bool {
+	return len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z'
+}
+
+// Lookup returns the key for a configured key name.
+// Letter key names (a-z) are case-sensitive; all other key names are case-insensitive.
 func Lookup(name string) (Key, bool) {
+	if isUpperLetter(name) {
+		return Key{}, false
+	}
 	name = strings.ToLower(name)
 	if key, ok := named[name]; ok {
 		return key, true

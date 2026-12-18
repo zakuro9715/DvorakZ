@@ -231,10 +231,24 @@ func (m Modifiers) coversPhysical(physicalBit Modifiers) bool {
 	return false
 }
 
+// LookupChord returns the chord for a single configured key name without modifier prefixes.
+// Uppercase letter names (A-Z) resolve to ModShift combined with the letter key.
+func LookupChord(name string) (Chord, bool) {
+	if isUpperLetter(name) {
+		key := named[strings.ToLower(name)]
+		return NewChord(key, ModShift), true
+	}
+	key, ok := Lookup(name)
+	if !ok {
+		return Chord{}, false
+	}
+	return NewChord(key), true
+}
+
 // ParseChord parses a key name with optional modifier prefixes separated by '-' or '+'.
 func ParseChord(name string) (Chord, error) {
-	if key, ok := Lookup(name); ok {
-		return NewChord(key), nil
+	if chord, ok := LookupChord(name); ok {
+		return chord, nil
 	}
 	var mods Modifiers
 	rest := name
@@ -252,11 +266,14 @@ func ParseChord(name string) (Chord, error) {
 		}
 		mods |= bit
 		rest = rest[sep+1:]
-		if key, ok := Lookup(rest); ok {
-			if keyMod, isMod := ModifierOf(key); isMod && mods.coversPhysical(keyMod) {
+		if chord, ok := LookupChord(rest); ok {
+			if keyMod, isMod := ModifierOf(chord.Key); isMod && mods.coversPhysical(keyMod) {
 				return Chord{}, fmt.Errorf("%w: %q", ErrSelfModifyingChord, name)
 			}
-			return NewChord(key, mods), nil
+			if chord.Modifiers != 0 && mods&(ModShift|ModLeftShift|ModRightShift) == 0 {
+				mods |= chord.Modifiers
+			}
+			return NewChord(chord.Key, mods), nil
 		}
 	}
 }

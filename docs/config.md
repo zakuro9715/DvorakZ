@@ -280,6 +280,40 @@ See also [/examples/remaps-with-modifiers.toml](/examples/remaps-with-modifiers.
 
 See [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md) for runtime details
 
+#### Capital Letter
+
+`remaps` supports capital letters. You can use capital letters as source and destination keys.
+
+```toml
+[global.remaps]
+A = "B"
+```
+
+### Key names
+
+Letter key names (`a` through `z`) are case-sensitive.
+All other key names are case-insensitive. For example, `esc` and `Esc` refer to the same key.
+
+An uppercase letter (`A` through `Z`) means `Shift` plus the corresponding lowercase letter, so `A` is the same as `S-a`.
+Uppercase letters can be used in `[global].def`, `[<layer>].def`, `remaps`, [`keys`](#keys), and [`send-keys`](#send-keys).
+`[src].def` defines physical keys, so it accepts only lowercase letters.
+
+In `remaps`, an uppercase letter combines with modifier prefixes: `C-A` is the same as `C-S-a`, while `S-A`, `LS-A`, and `RS-A` keep the specified side of `Shift` (`S-a`, `LS-a`, and `RS-a`).
+A remap source such as `A` and `S-a` refers to the same chord, so defining both is a duplicate.
+
+```toml
+[src]
+def = "a b c"
+[layer-caps]
+def = "A B C"
+[layer-caps.remaps]
+x = "X"
+y = "Y"
+z = "Z"
+```
+
+See also [/examples/capital-letters.toml](/examples/capital-letters.toml).
+
 ### Base layer and layer stack
 
 Layers are organized into a **base layer** and a **layer stack**.

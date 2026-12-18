@@ -413,9 +413,9 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 	cfg := config.NewConfig("", config.NewLayer(
 		config.Actions{
 			"delayed": config.NewMultiAction(
-				config.NewSendKeysAction(b),
+				config.NewSendKeysAction(keys.NewChord(b)),
 				config.NewDelayAction(1*time.Millisecond),
-				config.NewSendKeysAction(c),
+				config.NewSendKeysAction(keys.NewChord(c)),
 			),
 		},
 		nil,
@@ -476,7 +476,7 @@ func TestRunExitsOnExitAction(t *testing.T) {
 
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(keys.Key{ScanCode: keys.A}): config.NewInlineActionBinding(config.NewMultiAction(
-			config.NewKeysAction(keys.Key{ScanCode: keys.B}),
+			config.NewKeysAction(keys.NewChord(keys.Key{ScanCode: keys.B})),
 			config.NewExitAction(),
 		)),
 	}), nil)

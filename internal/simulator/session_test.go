@@ -110,7 +110,7 @@ default = "base"
 
 [global.actions]
 two-keys = { keys = "a b" }
-tap-hi = { send-keys = "h i" }
+tap-hi = { send-keys = "H i" }
 wait-go = ["100ms", { send-keys = "x" }, { layer-switch = "alt" }]
 wait-tog = [{ keys = "shift a" }, "50ms", { layer-toggle = "alt" }]
 noop-act = "noop"
@@ -149,7 +149,7 @@ m = "RC-RS-RM-RW-z"
 	assert.Equal(t, BindingInfo{Kind: "remap", Label: "C-S-x", Detail: "remap: C-S-x"}, update.Bindings["b"])
 	assert.Equal(t, BindingInfo{Kind: "remap", Label: "a b", Detail: "remap: a b"}, update.Bindings["c"])
 	assert.Equal(t, BindingInfo{Kind: "remap", Label: "RC-RS-RM-RW-z", Detail: "remap: RC-RS-RM-RW-z"}, update.Bindings["m"])
-	assert.Equal(t, BindingInfo{Kind: "action", Label: "» h i", Detail: "send-keys: h i"}, update.Bindings["d"])
+	assert.Equal(t, BindingInfo{Kind: "action", Label: "» S-h i", Detail: "send-keys: S-h i"}, update.Bindings["d"])
 	assert.Equal(t, BindingInfo{Kind: "action", Label: "⏱ 100ms", Detail: "delay 100ms → send-keys: x → switch: alt"}, update.Bindings["e"])
 	assert.Equal(t, BindingInfo{Kind: "action", Label: "S-a", Detail: "keys: shift a → delay 50ms → toggle: alt"}, update.Bindings["f"])
 	assert.Equal(t, BindingInfo{Kind: "noop", Label: "∅", Detail: "noop"}, update.Bindings["g"])

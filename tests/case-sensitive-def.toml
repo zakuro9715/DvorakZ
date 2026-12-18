@@ -1,0 +1,15 @@
+# Uppercase letters in def are Shift plus the lowercase letter.
+[src]
+def = "a b c"
+
+[caps]
+def = "A {B} c"
+
+[caps.remaps]
+x = "X"
+
+# Input:
+# a b c x
+
+# Output:
+# S-a S-b c S-x

@@ -26,8 +26,8 @@ combo = ["d", { send-keys = "e" }]
 
 	// Mutating caller-owned maps/slices after installation must not affect the snapshot.
 	cfg.Global.Remaps[keys.NewChord(a)] = config.NewKeyBinding(f)
-	cfg.Global.Actions["combo"].Actions[0].Keys[0] = f
-	cfg.Global.Actions["combo"].Actions[1].Keys[0] = f
+	cfg.Global.Actions["combo"].Actions[0].Keys[0] = keys.NewChord(f)
+	cfg.Global.Actions["combo"].Actions[1].Keys[0] = keys.NewChord(f)
 
 	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
 		t.Fatalf("Handle(a down) = (%t, %v)", got, err)
@@ -82,9 +82,9 @@ h = ["g", { send-keys = "x" }]
 	a, g, h, x, y, z := key(keys.A), key(keys.G), key(keys.H), key(keys.X), key(keys.Y), key(keys.Z)
 
 	// Mutating inline action slices in caller-owned config must not affect compiled snapshot.
-	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[0].Keys[0] = y
-	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[1].Keys[0] = z
-	cfg.Layers["base"].Definition[a].Action.Keys[0] = z
+	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[0].Keys[0] = keys.NewChord(y)
+	cfg.Global.Remaps[keys.NewChord(h)].Action.Actions[1].Keys[0] = keys.NewChord(z)
+	cfg.Layers["base"].Definition[a].Action.Keys[0] = keys.NewChord(z)
 
 	for _, ev := range []keyboard.Event{pressEvent(h), releaseEvent(h), pressEvent(a), releaseEvent(a)} {
 		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
@@ -467,7 +467,7 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 			name:    "invalid sub-action in multi action",
 			binding: config.NewActionBinding("bad"),
 			actions: config.Actions{"bad": config.NewMultiAction(
-				config.NewSendKeysAction(b),
+				config.NewSendKeysAction(keys.NewChord(b)),
 				config.NewKeysAction(),
 			)},
 		},

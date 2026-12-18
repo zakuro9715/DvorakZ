@@ -75,6 +75,33 @@ func TestNewChord(t *testing.T) {
 	}
 }
 
+func TestLookupChord(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		want   Chord
+		wantOK bool
+	}{
+		{name: "a", want: NewChord(Key{ScanCode: A}), wantOK: true},
+		{name: "A", want: NewChord(Key{ScanCode: A}, ModShift), wantOK: true},
+		{name: "Z", want: NewChord(Key{ScanCode: Z}, ModShift), wantOK: true},
+		{name: "Esc", want: NewChord(Key{ScanCode: Escape}), wantOK: true},
+		{name: "ESC", want: NewChord(Key{ScanCode: Escape}), wantOK: true},
+		{name: "C-a"},
+		{name: ""},
+		{name: "unknown"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := LookupChord(tc.name)
+			if ok != tc.wantOK || got != tc.want {
+				t.Errorf("LookupChord(%q) = (%#v, %t), want (%#v, %t)", tc.name, got, ok, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
 func TestParseChordValid(t *testing.T) {
 	t.Parallel()
 
@@ -121,6 +148,18 @@ func TestParseChordValid(t *testing.T) {
 		{name: "S-ctrl", want: NewChord(Key{ScanCode: LeftCtrl}, ModShift)},
 		{name: "LC-rctl", want: NewChord(Key{ScanCode: RightCtrl, Extended: true}, ModLeftCtrl)},
 		{name: "RC-ctrl", want: NewChord(Key{ScanCode: LeftCtrl}, ModRightCtrl)},
+		{name: "A", want: NewChord(Key{ScanCode: A}, ModShift)},
+		{name: "Z", want: NewChord(Key{ScanCode: Z}, ModShift)},
+		{name: "C-A", want: NewChord(Key{ScanCode: A}, ModCtrl, ModShift)},
+		{name: "S-A", want: NewChord(Key{ScanCode: A}, ModShift)},
+		{name: "LS-A", want: NewChord(Key{ScanCode: A}, ModLeftShift)},
+		{name: "RS-A", want: NewChord(Key{ScanCode: A}, ModRightShift)},
+		{name: "C-S-A", want: NewChord(Key{ScanCode: A}, ModCtrl, ModShift)},
+		{name: "ctrl+A", want: NewChord(Key{ScanCode: A}, ModCtrl, ModShift)},
+		{name: "shift+A", want: NewChord(Key{ScanCode: A}, ModShift)},
+		{name: "lshift+A", want: NewChord(Key{ScanCode: A}, ModLeftShift)},
+		{name: "rshift+A", want: NewChord(Key{ScanCode: A}, ModRightShift)},
+		{name: "LS-RS-A", want: NewChord(Key{ScanCode: A}, ModLeftShift, ModRightShift)},
 	}
 
 	for _, tc := range tests {
@@ -161,6 +200,9 @@ func TestParseChordErrors(t *testing.T) {
 		{name: "C-rctl", wantErr: ErrSelfModifyingChord},
 		{name: "rctrl+rctl", wantErr: ErrSelfModifyingChord},
 		{name: "RC-rctl", wantErr: ErrSelfModifyingChord},
+		{name: "S-S-A", wantErr: ErrDuplicateModifier},
+		{name: "S-LS-A", wantErr: ErrDuplicateModifier},
+		{name: "A-b", wantErr: ErrInvalidChord},
 	}
 
 	for _, tc := range tests {

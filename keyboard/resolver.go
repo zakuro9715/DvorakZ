@@ -15,14 +15,14 @@ type stage struct {
 
 type actionStep struct {
 	keys    []keys.Key
-	tap     bool
+	taps    []keys.Chord
 	delay   time.Duration
 	control config.ActionKind
 }
 
 func hasKeyOutput(steps []actionStep) bool {
 	for _, step := range steps {
-		if len(step.keys) > 0 {
+		if len(step.keys) > 0 || len(step.taps) > 0 {
 			return true
 		}
 	}
@@ -181,6 +181,47 @@ func compileActionPlan(
 	return plan
 }
 
+func keyModifiers(list []keys.Key) keys.Modifiers {
+	var mods keys.Modifiers
+	for _, key := range list {
+		if mod, ok := keys.ModifierOf(key); ok {
+			mods |= mod
+		}
+	}
+	return mods
+}
+
+func tapStepMods(taps []keys.Chord) keys.Modifiers {
+	mods := keyModifiers(taps[0].Modifiers.Keys())
+	for _, chord := range taps[1:] {
+		mods &= keyModifiers(chord.Modifiers.Keys())
+	}
+	return mods
+}
+
+func commonOutputMods(steps []actionStep) keys.Modifiers {
+	var common keys.Modifiers
+	seen := false
+	for _, step := range steps {
+		var stepMods keys.Modifiers
+		switch {
+		case len(step.taps) > 0:
+			stepMods = tapStepMods(step.taps)
+		case len(step.keys) > 0:
+			stepMods = keyModifiers(step.keys)
+		default:
+			continue
+		}
+		if !seen {
+			common = stepMods
+			seen = true
+			continue
+		}
+		common &= stepMods
+	}
+	return common
+}
+
 func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modifiers {
 	if consumed == 0 || !hasKeyOutput(steps) {
 		return 0
@@ -190,14 +231,13 @@ func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modif
 		if step.delay > 0 {
 			continue
 		}
-		if step.tap {
+		if len(step.taps) > 0 {
+			if heldMods == 0 {
+				heldMods = commonOutputMods(steps)
+			}
 			break
 		}
-		for _, key := range step.keys {
-			if mod, ok := keys.ModifierOf(key); ok {
-				heldMods |= mod
-			}
-		}
+		heldMods |= keyModifiers(step.keys)
 	}
 	return consumed &^ heldMods
 }
@@ -207,7 +247,7 @@ func isIdentityHold(plan pressPlan, trigger keys.Key) bool {
 		plan.toggleLayer == "" &&
 		len(plan.steps) == 1 &&
 		plan.steps[0].delay == 0 &&
-		!plan.steps[0].tap &&
+		len(plan.steps[0].taps) == 0 &&
 		len(plan.steps[0].keys) == 1 &&
 		plan.steps[0].keys[0] == trigger
 }
@@ -244,10 +284,10 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 		if len(action.Keys) == 0 {
 			return false
 		}
-		plan.steps = append(plan.steps, actionStep{keys: action.Keys})
+		plan.steps = append(plan.steps, actionStep{keys: expandHoldChords(action.Keys)})
 		return true
 	case config.SendKeysAction:
-		plan.steps = append(plan.steps, actionStep{keys: action.Keys, tap: true})
+		plan.steps = append(plan.steps, actionStep{taps: action.Keys})
 		return true
 	case config.DelayAction:
 		if action.Delay <= 0 {
@@ -283,4 +323,34 @@ func appendActionSteps(layers map[string]compiledLayer, current keys.Key, action
 	default:
 		return false
 	}
+}
+
+// expandHoldChords flattens chords into the keys to hold, adding each missing
+// modifier once before the key that needs it.
+func expandHoldChords(chords []keys.Chord) []keys.Key {
+	result := make([]keys.Key, 0, len(chords))
+	var heldMods keys.Modifiers
+	for _, chord := range chords {
+		result, heldMods = appendMissingModifiers(result, heldMods, chord.Modifiers)
+		result = append(result, chord.Key)
+		if mod, ok := keys.ModifierOf(chord.Key); ok {
+			heldMods |= mod
+		}
+	}
+	return result
+}
+
+func appendMissingModifiers(result []keys.Key, heldMods, req keys.Modifiers) ([]keys.Key, keys.Modifiers) {
+	if _, satisfied := heldMods.Match(req); satisfied {
+		return result, heldMods
+	}
+	for _, modKey := range req.Keys() {
+		mod, _ := keys.ModifierOf(modKey)
+		if heldMods.Contains(mod) {
+			continue
+		}
+		result = append(result, modKey)
+		heldMods |= mod
+	}
+	return result, heldMods
 }
