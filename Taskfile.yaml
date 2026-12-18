@@ -38,3 +38,5 @@ tasks:
       - pnpm run dev
   loc:
     - go run ./cmd/tools/loc
+  loc.record:
+    - node website/record-loc.mjs

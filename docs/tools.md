@@ -17,3 +17,7 @@ Reports implementation, test, and fixture line counts for each Go package.
 ```sh
 go run ./cmd/tools/loc
 ```
+
+Run `task loc.record` from the repository root to append a timestamped
+snapshot to [/website/loc-history.jsonl](/website/loc-history.jsonl). The
+website's line-count page plots the committed snapshots.

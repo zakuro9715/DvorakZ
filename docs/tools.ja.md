@@ -19,3 +19,7 @@ Go パッケージごとに、実装コード、テスト、フィクスチャ�
 ```sh
 go run ./cmd/tools/loc
 ```
+
+リポジトリのルートから `task loc.record` を実行すると、日時付きの記録が
+[/website/loc-history.jsonl](/website/loc-history.jsonl) に追記されます。
+ウェブサイトの行数ページでは、コミットされた記録の推移を表示します。
