@@ -1,7 +1,7 @@
-// Package env provides helpers for testing keyboard configurations.
+// Package env provides helpers for testing and benchmarking keyboard configurations.
 //
 // Create an Environment with New, configure it with Config or LoadConfig,
-// and use the event DSL with Simulate, Expect, or Test.
+// and use the event DSL with Simulate, Expect, Test, or Bench.
 package env
 
 import (

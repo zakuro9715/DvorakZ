@@ -10,8 +10,14 @@ import (
 //go:embed *.toml
 var fixtures embed.FS
 
-func TestConfigAndBehavior(t *testing.T) {
+func TestBehavior(t *testing.T) {
 	if err := behavior.Run(t, fixtures); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func BenchmarkBehavior(b *testing.B) {
+	if err := behavior.Bench(b, fixtures); err != nil {
+		b.Fatal(err)
 	}
 }

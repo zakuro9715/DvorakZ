@@ -96,3 +96,13 @@ func (c *fakeClock) Advance(d time.Duration) {
 	c.entries = slices.DeleteFunc(c.entries, func(e *clockEntry) bool { return !e.active })
 	c.now = target
 }
+
+func (c *fakeClock) Reset() {
+	for _, entry := range c.entries {
+		entry.active = false
+	}
+	clear(c.entries)
+	c.entries = c.entries[:0]
+	c.now = 0
+	c.nextSeq = 0
+}

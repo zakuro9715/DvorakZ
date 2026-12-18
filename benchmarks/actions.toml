@@ -1,0 +1,24 @@
+[meta]
+default = "main"
+
+[main.actions]
+copy = { keys = ["ctrl", "c"] }
+hello = { send-keys = "h e l l o" }
+delayed-hi = [{ send-keys = "h i" }, "50ms", { send-keys = "ret" }]
+macro = ["@hello", { send-keys = "spc" }, "@delayed-hi"]
+disabled = { noop = [] }
+pass = { passthrough = [] }
+
+[main.remaps]
+1 = "@copy"
+2 = "@macro"
+3 = "@disabled"
+4 = "@pass"
+
+# Input:
+# 1 2 50ms 3 4
+
+# Output:
+# ctrl:down c:down c:up ctrl:up
+# h e l l o spc h i ret
+# 4

@@ -1,0 +1,234 @@
+[meta]
+default = "dvorak"
+
+[src]
+def = [
+  'grv', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'bspc',
+  'tab', 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\',
+  'caps', 'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', "'", 'ret',
+  'lsft', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '/', 'rsft',
+  'lctl', 'lmet', 'lalt', 'spc', 'ralt', 'rmet', 'rctl',
+]
+
+[global]
+def = """
+_ 4 5 6 _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _
+"""
+
+remaps = [
+  {
+    "4" = "7",
+    "5" = "8",
+    "6" = "9",
+    caps = "ctrl",
+    f1 = "@toggle-nav",
+    f2 = "@toggle-sym",
+    f3 = "@toggle-num",
+    f4 = "@switch-macro",
+    f5 = "@switch-qwerty",
+    f6 = "@switch-dvorak",
+    M-a = "C-q",
+  },
+  {
+    C-S-M-a = "C-x",
+    LC-S-a = "C-y",
+    RC-M-a = "C-u",
+    C-S-a = "C-z",
+    C-M-a = "C-v",
+    S-M-a = "C-b",
+    C-a = "C-n",
+    S-a = "C-m",
+    C-h = "bspc",
+    C-S-h = "del",
+    M-h = "left",
+    C-e = "end",
+    M-e = "pgdn",
+    C-o = "home",
+    M-o = "pgup",
+    M-u = "@chord-multi",
+  },
+  {
+    M-a = "C-a",
+    C-S-M-a = "C-z",
+  },
+]
+
+[global.actions]
+toggle-nav = { layer-toggle = "nav" }
+toggle-sym = { layer-toggle = "sym" }
+toggle-num = { layer-toggle = "num" }
+switch-dvorak = { layer-switch = "dvorak" }
+switch-qwerty = { layer-switch = "qwerty" }
+switch-macro = { layer-switch = "macro" }
+wait-short = "10ms"
+wait-med = "25ms"
+# High-fan-in (8x per level) cross-linked mesh DAG intentionally sized near the
+# parser limits: 4,096 referenced steps per action (maxReferencedActionSteps) and
+# 65,536 total expanded steps and keys across the config (maxConfigReferenceCost).
+mesh-a-0 = ["noop", { noop = [] }, "noop", { noop = [] }, "noop", { noop = [] }, "noop", { noop = [] }]
+mesh-b-0 = [{ noop = [] }, "noop", { noop = [] }, "noop", { noop = [] }, "noop", { noop = [] }, "noop"]
+mesh-a-1 = ["@mesh-a-0", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0"]
+mesh-b-1 = ["@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0"]
+mesh-a-2 = ["@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1"]
+mesh-b-2 = ["@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1"]
+mesh-peak-a = ["@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2"]
+mesh-peak-b = ["@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2"]
+mesh-peak-c = ["@mesh-a-2", "@mesh-a-2", "@mesh-b-2", "@mesh-b-2", "@mesh-a-2", "@mesh-a-2", "@mesh-b-2", "@mesh-b-2"]
+mesh-peak-d = ["@mesh-b-2", "@mesh-b-2", "@mesh-a-2", "@mesh-a-2", "@mesh-b-2", "@mesh-b-2", "@mesh-a-2", "@mesh-a-2"]
+key-dag-0 = ["noop", { send-keys = "a" }]
+key-dag-1 = ["@key-dag-0", "@key-dag-0", { send-keys = "b" }]
+key-dag-2 = ["@key-dag-1", "@key-dag-1", { send-keys = "c" }]
+emit-1 = ["@mesh-a-2", "@mesh-b-2", "@key-dag-1", { send-keys = "x" }]
+emit-2 = ["@emit-1", "@mesh-a-2", "@mesh-b-2", "@wait-short", { send-keys = "c d" }]
+emit-3 = ["@emit-2", "@mesh-a-2", { delay = "25ms" }, { send-keys = "e f" }]
+deep-macro = ["@emit-3", "@mesh-a-2", "@mesh-b-2", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-0", "@mesh-a-0", { send-keys = "ret" }]
+chord-multi = ["@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", { keys = ["shift"] }, { send-keys = "a b" }, "5ms", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", { keys = ["alt", "c"] }, { delay = ["5ms"] }, { send-keys = ["d", "e"] }]
+shared-act = { send-keys = "z" }
+hold-copy = { keys = ["ctrl", "c"] }
+noop-act = { noop = [] }
+pass-act = { passthrough = [] }
+
+[dvorak]
+def = """
+_ _ _ _ _ _ _ 0 - = _ [ ] _
+_ ' {,} . p y f g c r l / = _
+_ a o e u i d h t n s - _
+_ ; q j k x b m w v z _
+_ _ _ _ _ _ _
+"""
+
+[dvorak.actions]
+local-chain-1 = ["@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@key-dag-2"]
+local-chain-2 = ["@local-chain-1", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "noop", { send-keys = "x y" }]
+shared-act = ["@local-chain-2", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0", "@mesh-b-0", "@mesh-a-0", { send-keys = "z" }]
+dvorak-combo = [{ keys = ["ctrl", "s"] }]
+
+[dvorak.remaps]
+"0" = "f7"
+"-" = "f8"
+"=" = "@shared-act"
+C-d = "del"
+C-S-d = "bspc"
+M-d = "C-d"
+
+[qwerty]
+def = """
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ p o i _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _
+"""
+
+[qwerty.actions]
+qwerty-act = ["@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", { send-keys = "q w" }]
+
+[qwerty.remaps]
+p = "f10"
+C-o = "@qwerty-act"
+M-i = "C-i"
+
+[nav]
+def = """
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ home pgdn pgup end _ _ _
+_ _ _ bspc _ _ left down up right _ _ _
+_ _ del _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _
+"""
+
+[nav.actions]
+nav-jump = ["@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", { send-keys = "home" }, "5ms", { send-keys = "end" }]
+
+[nav.remaps]
+C-left = "home"
+C-right = "end"
+S-up = "pgup"
+S-down = "pgdn"
+g = "@nav-jump"
+
+[sym]
+def = """
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ - = [ _ _ _ _ _ _ _ _ _ _
+_ ] \\ ; _ _ _ _ _ _ _ _ _
+_ ' {,} . _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _
+"""
+
+[sym.actions]
+sym-pair = ["@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", { send-keys = "[ ]" }]
+
+[sym.remaps]
+q = "minus"
+"[" = "@sym-pair"
+C-w = "equal"
+
+[num]
+def = """
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ kp7 kp8 kp9 _ _ _ _
+_ _ _ _ _ _ _ kp4 kp5 kp6 _ _ _
+_ _ _ _ _ _ _ kp1 kp2 kp3 _ _
+_ _ _ kp0 _ _ _
+"""
+
+remaps = [
+  { kp7 = "kp1", C-kp8 = "kp0" },
+  { kp7 = "kp9" },
+]
+
+[num.actions]
+num-zero = ["@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", { send-keys = "kp0 kp0" }]
+
+[macro]
+def = """
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _ _ _
+_ s d f _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _ _ _ _ _ _
+_ _ _ _ _ _ _
+"""
+
+[macro.actions]
+full-pipeline = ["@deep-macro", { send-keys = "spc" }]
+pass-toggle-multi = ["_", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", { keys = ["shift"] }, ".005s", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", { send-keys = "x" }, { layer-toggle = "nav" }]
+concurrent-a = ["@mesh-a-2", "@mesh-b-2", "@mesh-a-2", "@mesh-b-2", { send-keys = "1" }, "10ms", "@mesh-a-2", "@mesh-b-2", { send-keys = "2" }, "10ms", "@mesh-a-2", "@mesh-b-2", { send-keys = "3" }]
+concurrent-b = ["@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-2", { keys = ["shift"] }, { send-keys = "4" }, "3ms", "@mesh-b-2", "@mesh-a-2", { send-keys = "5" }, "7ms", "@mesh-b-2", "@mesh-a-2", { send-keys = "6" }, { layer-switch = "qwerty" }]
+
+[macro.remaps]
+q = "@full-pipeline"
+w = "@hold-copy"
+e = "@noop-act"
+r = "@pass-act"
+t = "@pass-toggle-multi"
+p = "@concurrent-a"
+l = "@concurrent-b"
+y = "f9"
+
+# Input:
+# 1 2 3
+# k j d spc x f g i v spc n o s , l
+# C-S-M-a
+# lctrl:down shift:down a shift:up lctrl:up
+# M-a
+# caps:down h:down k h:up caps:up
+# alt:down u:down 5ms u:up 5ms alt:up
+# f1:down h f2:down q f3:down m f1:down j f2:up u f3:up l f1:up
+# f4 q 10ms z 25ms t:down 5ms h t:down 5ms t:up w e r y:down y:down y:down y:up p:down 5ms l:down 3ms 2ms l:up 5ms 5ms p:up q w e f6 k j d
+
+# Output:
+# f7 f8 a a b a a b c x y z
+# t h e space q u i c k space b r o w n
+# ctrl:down shift:down alt:down shift:up alt:up z alt:down shift:down alt:up shift:up ctrl:up
+# ctrl:down shift y shift ctrl:up
+# alt
+# ctrl:down a ctrl:up alt
+# ctrl bspc ctrl:down t ctrl:up
+# alt shift:down a b alt:down c:down d e c:up shift:up alt:up
+# left - kp1 down home right
+# a a b x c d z e f enter space t:down shift:down x left t:down shift:down x shift:up t:up ctrl:down c ctrl:up r f9:down f9:down f9 1 shift:down 4 5 2 6 shift:up 3 f10 o i t h e
