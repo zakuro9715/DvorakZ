@@ -6,15 +6,17 @@
 
 ### Public API
 
-The public API includes a constructor, four methods, and two constructor options:
+The public API includes a constructor, six methods, and two constructor options:
 
 - `NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard` — constructs an engine, applies any `OptionFunc` values, and installs the compiled initial configuration snapshot.
 - `Handle(event Event) (Disposition, error)` — processes a physical `Press` or `Release` transition and returns `Consume` (`true`) or `PassThrough` (`false`).
 - `ReplaceConfig(cfg config.Config)` — compiles and atomically installs a new `config.Config` snapshot.
 - `ReleaseAll() error` — cancels any pending delayed timers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
 - `Reset() error` — restores the configured default layer and performs the same cleanup as `ReleaseAll()`. Returns any errors from releasing synthetic keys.
+- `State() State` — returns a read-only snapshot (`DefaultLayer`, `BaseLayer`, `ActiveLayer`, `ToggledLayers`, `Layers`, `Paused`, `Exited`, `ActiveModifiers`) of the engine's current runtime state.
+- `Preview(key keys.Key) BindingPreview` — resolves what pressing `key` would do under the current layer, active modifiers, and pause/exit state without mutating state.
 
-Core public types and options defined in [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go):
+Core public types and options defined in [/keyboard/event.go](/keyboard/event.go), [/keyboard/options.go](/keyboard/options.go), and [/keyboard/state.go](/keyboard/state.go):
 
 | Type / Function | Definition |
 | --- | --- |
@@ -27,6 +29,9 @@ Core public types and options defined in [/keyboard/event.go](/keyboard/event.go
 | `OptionFunc` | `func(*SimulatedKeyboard)` configuration option function passed to `NewSimulatedKeyboard`. |
 | `WithAfterFunc(fn)` | Overrides the timer scheduler (defaults to `time.AfterFunc`). |
 | `WithErrorHandler(fn)` | Registers a callback invoked when delayed step execution or deferred release fails. |
+| `State` | Read-only snapshot of active/base/default/toggled layers, pause/exit flags, and active modifiers. |
+| `StepPreview` | Summarized compiled step (`Keys`, `Tap`, `Delay`, `Control`) returned inside `BindingPreview`. |
+| `BindingPreview` | Read-only preview of a key's resolved binding (`Passthrough`, `Steps`, `SwitchLayer`, `ToggleLayer`). |
 
 ## Code Organization and Four-Stage Pipeline
 

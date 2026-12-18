@@ -38,6 +38,8 @@ tasks:
     dir: website
     cmds:
       - pnpm run dev
+  build.wasm:
+    - node website/build-wasm.mjs
   loc:
     - go run ./cmd/tools/loc
   loc.record:

@@ -1,8 +1,9 @@
 {
   "type": "module",
   "scripts": {
-    "dev": "vitepress dev",
-    "build": "vitepress build",
+    "build:wasm": "node build-wasm.mjs",
+    "dev": "node build-wasm.mjs && vitepress dev",
+    "build": "node build-wasm.mjs && vitepress build",
     "check": "prettier --check .",
     "format": "prettier --check --write .",
     "preview": "vitepress preview"
