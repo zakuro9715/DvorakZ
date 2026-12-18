@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
-import { runHostGo } from './run-host-go.mjs'
+import { promisify } from 'node:util'
 
 const modulePrefix = 'github.com/zakuro9715/DvorakZ/'
-const { stdout } = await runHostGo(['run', './cmd/tools/loc'])
+const { stdout } = await promisify(execFile)('task', ['--silent', 'loc'], {
+  cwd: new URL('..', import.meta.url),
+  encoding: 'utf8',
+})
 const [header, ...rows] = stdout.trim().split(/\r?\n/)
 if (!/^Package\s+Code\s+Test\s+Fixture$/.test(header)) {
   throw new Error('Unexpected loc report header')

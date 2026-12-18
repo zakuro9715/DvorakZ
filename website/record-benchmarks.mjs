@@ -1,14 +1,12 @@
+import { execFile } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
-import { runHostGo } from './run-host-go.mjs'
+import { promisify } from 'node:util'
 
-const { stdout } = await runHostGo([
-  'test',
-  '-bench=.',
-  '-benchmem',
-  '-count=1',
-  '-run=^$',
-  './benchmarks',
-])
+const { stdout } = await promisify(execFile)(
+  'task',
+  ['--silent', 'bench', '--', '-count=1'],
+  { cwd: new URL('..', import.meta.url), encoding: 'utf8' },
+)
 
 const lines = stdout.split(/\r?\n/)
 const headers = Object.fromEntries(
