@@ -103,22 +103,17 @@ func shiftKeyCount(key keys.Key) int {
 	return 0
 }
 
-func compareBool(a, b bool) int {
-	if a == b {
-		return 0
-	}
-	if !a {
-		return -1
-	}
-	return 1
-}
-
 func compareKey(a, b keys.Key) int {
-	return cmp.Or(
-		cmp.Compare(a.ScanCode, b.ScanCode),
-		compareBool(a.Extended, b.Extended),
-		cmp.Compare(a.VirtualKeyCode, b.VirtualKeyCode),
-	)
+	if result := cmp.Compare(a.ScanCode, b.ScanCode); result != 0 {
+		return result
+	}
+	if a.Extended != b.Extended {
+		if !a.Extended {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(a.VirtualKeyCode, b.VirtualKeyCode)
 }
 
 func compareShiftCondition(a, b keys.Chord) int {
