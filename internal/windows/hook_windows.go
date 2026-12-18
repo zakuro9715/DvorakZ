@@ -15,6 +15,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
+	"github.com/zakuro9715/DvorakZ/internal/tray"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -108,6 +109,10 @@ func (o output) Send(event keyboard.Event) error {
 
 // Run intercepts and remaps key events until the context is canceled or exit is requested.
 func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer) error {
+	return run(ctx, cfg, updates, debugOutput, tray.Start)
+}
+
+func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer, startTray func(*keyboard.SimulatedKeyboard) func()) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -128,6 +133,9 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 			debugf(debugOutput, "release simulated keys: %v", err)
 		}
 	}()
+	if startTray != nil {
+		defer startTray(simulated)()
+	}
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
 		return handleHookEvent(simulated, debugOutput, rawCode, wParam, event)
 	}
