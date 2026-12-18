@@ -204,6 +204,9 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 	if k.exiting() {
 		return Consume, nil
 	}
+	if isLive && k.paused {
+		return k.pressWhilePaused(trigger)
+	}
 	activeMods := stripTriggerModifier(trigger, k.activeModifiers())
 	globalStages, globalScope := buildGlobalStages(k.config)
 	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0)
@@ -275,6 +278,9 @@ func (k *SimulatedKeyboard) resolvedLayerName() string {
 func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, isLive bool) (Disposition, error) {
 	if k.exiting() {
 		return Consume, nil
+	}
+	if isLive && k.paused {
+		return k.pressWhilePaused(entry.trigger)
 	}
 	layerStages, layerScope, layerTaps, layerName, ok := buildLayerStages(k.config, k.effectiveLayer())
 	if !ok {
@@ -353,6 +359,9 @@ func (k *SimulatedKeyboard) executeEntryPlan(entry *bufferedTap, plan pressPlan,
 }
 
 func (k *SimulatedKeyboard) executeLivePlan(key keys.Key, plan pressPlan) (Disposition, error) {
+	if k.paused {
+		return k.pressWhilePaused(key)
+	}
 	if shouldReleaseSuppressed(key, plan) {
 		if err := k.releaseSuppressedPresses(); err != nil {
 			return k.pressPassthrough(key), err
