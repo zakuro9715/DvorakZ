@@ -12,7 +12,7 @@ ctrl:down minus ctrl:up browser-back
 }
 
 func TestParseExpectedOutputRejectsInvalidTokens(t *testing.T) {
-	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "exit a", "exit exit"} {
+	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit"} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {

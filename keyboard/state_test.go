@@ -144,8 +144,8 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 		"base",
 		config.NewLayer(
 			config.Actions{
-				"tap-hi":    config.NewSendKeysAction(keyH, keyI),
-				"wait-tap":  config.NewMultiAction(config.NewSendKeysAction(keyA), config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(keyB)),
+				"tap-hi":    config.NewSendKeysAction(keys.NewChord(keyH, keys.ModShift), keys.NewChord(keyI)),
+				"wait-tap":  config.NewMultiAction(config.NewSendKeysAction(keys.NewChord(keyA)), config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(keys.NewChord(keyB))),
 				"noop":      config.NewNoopAction(),
 				"go-nav":    config.NewLayerSwitchAction("nav"),
 				"hold-nav":  config.NewLayerToggleAction("nav"),
@@ -199,14 +199,16 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	// Send-keys tap action.
 	previewD := kb.Preview(keyD)
 	assert.Equal(t, keyboard.BindingPreview{
-		Steps: []keyboard.StepPreview{{Keys: []keys.Key{keyH, keyI}, Tap: true}},
+		Steps: []keyboard.StepPreview{{Taps: []keys.Chord{keys.NewChord(keyH, keys.ModShift), keys.NewChord(keyI)}}},
 	}, previewD)
+	previewD.Steps[0].Taps[0] = keys.NewChord(keyZ)
+	assert.Equal(t, keys.NewChord(keyH, keys.ModShift), kb.Preview(keyD).Steps[0].Taps[0])
 
 	// Multi action with delay.
 	previewE := kb.Preview(keyE)
 	assert.Equal(t, keyboard.BindingPreview{
 		Steps: []keyboard.StepPreview{
-			{Keys: []keys.Key{keyA}, Tap: true},
+			{Taps: []keys.Chord{keys.NewChord(keyA)}},
 			{Delay: 50 * time.Millisecond},
 			{Keys: []keys.Key{keyB}},
 		},

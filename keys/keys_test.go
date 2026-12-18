@@ -9,10 +9,15 @@ func TestLookup(t *testing.T) {
 		name string
 		want Key
 	}{
-		{name: "A", want: Key{ScanCode: 0x1E}},
+		{name: "a", want: Key{ScanCode: 0x1E}},
+		{name: "z", want: Key{ScanCode: Z}},
+		{name: "A", want: Key{}},
+		{name: "Z", want: Key{}},
 		{name: "ctrl", want: Key{ScanCode: 0x1D}},
 		{name: "rctl", want: Key{ScanCode: 0x1D, Extended: true}},
 		{name: "ENTER", want: Key{ScanCode: 0x1C}},
+		{name: "Esc", want: Key{ScanCode: Escape}},
+		{name: "ESC", want: Key{ScanCode: Escape}},
 		{name: "{", want: Key{}},
 	}
 	for _, test := range tests {

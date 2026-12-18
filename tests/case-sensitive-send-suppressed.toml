@@ -1,0 +1,20 @@
+# send-keys keeps consumed Shift for shifted chords, suppresses it before unshifted chords, and restores it when a later chord needs it.
+[global.actions]
+tap = { send-keys = "C d" }
+tap-lower-first = { send-keys = "c D" }
+tap-mixed = { send-keys = ["X", "y", "Z"] }
+
+[global.remaps]
+A = "@tap"
+B = "@tap-lower-first"
+C = "@tap-mixed"
+
+# Input:
+# S-a
+# S-b
+# S-c
+
+# Output:
+# shift:down c shift:up d shift:down shift:up
+# shift:down shift:up c shift:down d shift:up
+# S-x y S-z

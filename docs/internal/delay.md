@@ -57,7 +57,7 @@ Validation rules enforced by `parseDelayTarget` and `parseDelayString`:
 
 Because a `delay` step adds an entry to `plan.steps` without emitting keys, `hasKeyOutput(steps)` distinguishes key-producing steps (`len(step.keys) > 0`) from pure delay steps:
 
-- **`computeSuppressMods(consumed, steps)`**: Returns `0` when `consumed == 0 || !hasKeyOutput(steps)` (so bindings like `C-1 = ["100ms", { layer-switch = "nav" }]` do not suppress `ctrl`). When scanning leading hold steps, `delay` steps (`step.delay > 0`) are skipped (`continue`) before stopping at the first `step.tap`, so `C-c = ["100ms", "ctrl c"]` keeps `ctrl` pressed without toggling while `C-a = [{ send-keys = "x" }, "100ms", "ctrl c"]` suppresses `ctrl` for `"x"` and restores it before `"ctrl c"`.
+- **`computeSuppressMods(consumed, steps)`**: Returns `0` when `consumed == 0 || !hasKeyOutput(steps)` (so bindings like `C-1 = ["100ms", { layer-switch = "nav" }]` do not suppress `ctrl`). When scanning leading hold steps, `delay` steps (`step.delay > 0`) are skipped (`continue`) before stopping at the first step with `len(step.taps) > 0`, so `C-c = ["100ms", "ctrl c"]` keeps `ctrl` pressed without toggling while `C-a = [{ send-keys = "x" }, "100ms", "ctrl c"]` suppresses `ctrl` for `"x"` and restores it before `"ctrl c"`.
 - **`shouldReleaseSuppressed(key, plan)`**: Uses `hasKeyOutput(plan.steps)` so rollover auto-release triggers only for non-modifier passthrough keys or plans that actually emit keys.
 - **`activeModifiers()`**: Treats active `keyPress` entries with `!hasKeyOutput(p.steps)` as non-output consumed modifiers, preserving logical chord matching for bindings like `ctrl = ["50ms", { layer-toggle = "nav" }]`.
 

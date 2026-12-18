@@ -99,8 +99,8 @@ func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
 		"base",
 		config.NewLayer(
 			config.Actions{
-				"hold-copy": config.NewKeysAction(ctrl, c),
-				"tap-copy":  config.NewSendKeysAction(ctrl, c),
+				"hold-copy": config.NewKeysAction(keys.NewChord(ctrl), keys.NewChord(c)),
+				"tap-copy":  config.NewSendKeysAction(keys.NewChord(ctrl), keys.NewChord(c)),
 				"nop":       config.NewNoopAction(),
 				"switch":    config.NewLayerSwitchAction("base"),
 				"pass":      config.NewPassthroughAction(),
@@ -188,7 +188,7 @@ func TestResolvePlanChordDestination(t *testing.T) {
 
 	// M-a = "C-a" short-circuits before layer.def/layer.remaps and suppresses ModLeftAlt.
 	planMA := resolvePlan(cfg, "", a, keys.ModLeftAlt)
-	if planMA.passthrough || planMA.suppressMods != keys.ModLeftAlt || len(planMA.steps) != 1 || planMA.steps[0].tap || !slices.Equal(planMA.steps[0].keys, []keys.Key{ctrl, a}) {
+	if planMA.passthrough || planMA.suppressMods != keys.ModLeftAlt || len(planMA.steps) != 1 || len(planMA.steps[0].taps) != 0 || !slices.Equal(planMA.steps[0].keys, []keys.Key{ctrl, a}) {
 		t.Fatalf("resolvePlan(M-a) = %#v", planMA)
 	}
 
@@ -236,12 +236,12 @@ func TestResolvePlanMultiActionSuppression(t *testing.T) {
 		config.NewLayer(
 			config.Actions{
 				"tap-then-hold": config.NewMultiAction(
-					config.NewSendKeysAction(x),
-					config.NewKeysAction(ctrl, c),
+					config.NewSendKeysAction(keys.NewChord(x)),
+					config.NewKeysAction(keys.NewChord(ctrl), keys.NewChord(c)),
 				),
 				"hold-then-tap": config.NewMultiAction(
-					config.NewKeysAction(ctrl, c),
-					config.NewSendKeysAction(x),
+					config.NewKeysAction(keys.NewChord(ctrl), keys.NewChord(c)),
+					config.NewSendKeysAction(keys.NewChord(x)),
 				),
 			},
 			nil,
@@ -335,8 +335,8 @@ func TestResolvePlanDelayActions(t *testing.T) {
 		config.NewLayer(
 			config.Actions{
 				"invalid-zero":   config.NewDelayAction(0),
-				"delay-hold":     config.NewMultiAction(config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(ctrl, c)),
-				"tap-delay-hold": config.NewMultiAction(config.NewSendKeysAction(x), config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(ctrl, c)),
+				"delay-hold":     config.NewMultiAction(config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(keys.NewChord(ctrl), keys.NewChord(c))),
+				"tap-delay-hold": config.NewMultiAction(config.NewSendKeysAction(keys.NewChord(x)), config.NewDelayAction(50*time.Millisecond), config.NewKeysAction(keys.NewChord(ctrl), keys.NewChord(c))),
 				"delay-switch":   config.NewMultiAction(config.NewDelayAction(50*time.Millisecond), config.NewLayerSwitchAction("nav")),
 			},
 			nil,
@@ -381,8 +381,8 @@ func TestResolveInlineActions(t *testing.T) {
 			nil,
 			nil,
 			config.Remaps{
-				keys.NewChord(a):                   config.NewInlineActionBinding(config.NewKeysAction(a)),
-				keys.NewChord(b, keys.ModLeftCtrl): config.NewInlineActionBinding(config.NewSendKeysAction(x)),
+				keys.NewChord(a):                   config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(a))),
+				keys.NewChord(b, keys.ModLeftCtrl): config.NewInlineActionBinding(config.NewSendKeysAction(keys.NewChord(x))),
 				keys.NewChord(c): config.NewInlineActionBinding(config.NewMultiAction(
 					config.NewPassthroughAction(),
 					config.NewLayerSwitchAction("nav"),
@@ -399,7 +399,7 @@ func TestResolveInlineActions(t *testing.T) {
 	if plan := resolvePlan(cfg, "", a, 0); !plan.passthrough {
 		t.Errorf("identity inline keys plan = %#v, want passthrough", plan)
 	}
-	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || len(plan.steps) != 1 || !plan.steps[0].tap {
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || len(plan.steps) != 1 || len(plan.steps[0].taps) == 0 {
 		t.Errorf("C-b inline send-keys plan = %#v, want suppressMods=ModLeftCtrl and tap", plan)
 	}
 	if plan := resolvePlan(cfg, "", c, 0); plan.passthrough || plan.switchLayer != "nav" || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].keys, []keys.Key{c}) {
@@ -412,7 +412,7 @@ func TestResolveInlineActions(t *testing.T) {
 	defCfg := compileConfig(config.NewConfig(
 		"base",
 		config.NewLayer(nil, config.Bindings{
-			a: config.NewInlineActionBinding(config.NewSendKeysAction(x)),
+			a: config.NewInlineActionBinding(config.NewSendKeysAction(keys.NewChord(x))),
 		}, config.Remaps{
 			keys.NewChord(a): config.NewKeyBinding(b),
 		}),
@@ -422,7 +422,68 @@ func TestResolveInlineActions(t *testing.T) {
 			}, nil),
 		},
 	))
-	if plan := resolvePlan(defCfg, "", a, 0); plan.passthrough || len(plan.steps) != 1 || !plan.steps[0].tap || !slices.Equal(plan.steps[0].keys, []keys.Key{x}) {
+	if plan := resolvePlan(defCfg, "", a, 0); plan.passthrough || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].taps, []keys.Chord{keys.NewChord(x)}) {
 		t.Errorf("global.def inline action plan = %#v, want tap x short-circuiting remaps", plan)
+	}
+}
+
+func TestResolvePlanTapSuppressionCommonMods(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	e := keys.Key{ScanCode: keys.E}
+	x := keys.Key{ScanCode: keys.X}
+	y := keys.Key{ScanCode: keys.Y}
+	z := keys.Key{ScanCode: keys.Z}
+	shiftX := keys.NewChord(x, keys.ModShift)
+	shiftY := keys.NewChord(y, keys.ModShift)
+	shiftZ := keys.NewChord(z, keys.ModShift)
+
+	cfg := compileConfig(config.NewConfig(
+		"",
+		config.NewLayer(
+			config.Actions{
+				"single-upper": config.NewSendKeysAction(shiftX),
+				"all-upper":    config.NewSendKeysAction(shiftX, shiftZ),
+				"mixed-upper":  config.NewSendKeysAction(shiftX, keys.NewChord(z)),
+				"tap-delay-hold-upper": config.NewMultiAction(
+					config.NewSendKeysAction(shiftX),
+					config.NewDelayAction(10*time.Millisecond),
+					config.NewKeysAction(shiftY),
+				),
+				"tap-hold-lower": config.NewMultiAction(
+					config.NewSendKeysAction(shiftX),
+					config.NewKeysAction(keys.NewChord(z)),
+				),
+			},
+			nil,
+			config.Remaps{
+				keys.NewChord(a, keys.ModLeftShift): config.NewActionBinding("single-upper"),
+				keys.NewChord(b, keys.ModLeftShift): config.NewActionBinding("all-upper"),
+				keys.NewChord(c, keys.ModLeftShift): config.NewActionBinding("mixed-upper"),
+				keys.NewChord(d, keys.ModLeftShift): config.NewActionBinding("tap-delay-hold-upper"),
+				keys.NewChord(e, keys.ModLeftShift): config.NewActionBinding("tap-hold-lower"),
+			},
+		),
+		nil,
+	))
+
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftShift); plan.suppressMods != 0 {
+		t.Errorf("single-upper suppressMods = %#x, want 0", plan.suppressMods)
+	}
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftShift); plan.suppressMods != 0 {
+		t.Errorf("all-upper suppressMods = %#x, want 0", plan.suppressMods)
+	}
+	if plan := resolvePlan(cfg, "", c, keys.ModLeftShift); plan.suppressMods != keys.ModLeftShift {
+		t.Errorf("mixed-upper suppressMods = %#x, want ModLeftShift", plan.suppressMods)
+	}
+	if plan := resolvePlan(cfg, "", d, keys.ModLeftShift); plan.suppressMods != 0 {
+		t.Errorf("tap-delay-hold-upper suppressMods = %#x, want 0", plan.suppressMods)
+	}
+	if plan := resolvePlan(cfg, "", e, keys.ModLeftShift); plan.suppressMods != keys.ModLeftShift {
+		t.Errorf("tap-hold-lower suppressMods = %#x, want ModLeftShift", plan.suppressMods)
 	}
 }

@@ -410,19 +410,19 @@ func actionSteps(action config.Action) []config.Action {
 	return []config.Action{action}
 }
 
-func (p *validator) parseActionKeys(args []actionArg, path, actionName, keyLabel string) ([]keys.Key, bool) {
+func (p *validator) parseActionKeys(args []actionArg, path, actionName, keyLabel string) ([]keys.Chord, bool) {
 	tokens, ok := p.actionKeyTokens(args, path, actionName)
 	if !ok {
 		return nil, false
 	}
-	resolved := make([]keys.Key, len(tokens))
+	resolved := make([]keys.Chord, len(tokens))
 	for index, token := range tokens {
-		key, ok := keys.Lookup(token.name)
+		chord, ok := keys.LookupChord(token.name)
 		if !ok {
 			p.reportContentf(token.path, "unsupported %s %q", keyLabel, token.name)
 			return nil, false
 		}
-		resolved[index] = key
+		resolved[index] = chord
 	}
 	return resolved, true
 }

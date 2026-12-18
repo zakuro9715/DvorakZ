@@ -198,26 +198,54 @@ func (o *outputState) repeatKeys(target []keys.Key) error {
 	return nil
 }
 
-func (o *outputState) sendSequence(sequence []keys.Key) error {
-	for _, key := range sequence {
-		if o.suppressed[key] > 0 {
-			if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
-				return err
-			}
-			if err := o.sink.Send(Event{Key: key, Kind: Release}); err != nil {
-				o.emitted[key] = true
-				return err
-			}
-			continue
+func (o *outputState) tapChord(chord keys.Chord) error {
+	modKeys := chord.Modifiers.Keys()
+	pressed := make([]keys.Key, 0, len(modKeys))
+	for _, modKey := range modKeys {
+		if err := o.pressTapKey(modKey); err != nil {
+			return errors.Join(err, o.releaseTapKeys(pressed))
 		}
-		if err := o.acquireOutput(key); err != nil {
-			return err
-		}
-		if err := o.releaseOutput(key); err != nil {
-			return err
-		}
+		pressed = append(pressed, modKey)
 	}
-	return nil
+	tapErr := o.tapKey(chord.Key)
+	return errors.Join(tapErr, o.releaseTapKeys(pressed))
+}
+
+func (o *outputState) tapKey(key keys.Key) error {
+	if err := o.pressTapKey(key); err != nil {
+		return err
+	}
+	return o.releaseTapKey(key)
+}
+
+func (o *outputState) pressTapKey(key keys.Key) error {
+	if o.suppressed[key] > 0 {
+		if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
+			return err
+		}
+		o.emitted[key] = true
+		return nil
+	}
+	return o.acquireOutput(key)
+}
+
+func (o *outputState) releaseTapKey(key keys.Key) error {
+	if o.suppressed[key] > 0 {
+		if err := o.sink.Send(Event{Key: key, Kind: Release}); err != nil {
+			return err
+		}
+		delete(o.emitted, key)
+		return nil
+	}
+	return o.releaseOutput(key)
+}
+
+func (o *outputState) releaseTapKeys(list []keys.Key) error {
+	var result error
+	for _, key := range slices.Backward(list) {
+		result = errors.Join(result, o.releaseTapKey(key))
+	}
+	return result
 }
 
 func (o *outputState) releaseAll() error {

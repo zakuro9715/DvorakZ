@@ -1,0 +1,14 @@
+# C-A is C-S-a, and LS-B and RS-A keep the specified side of Shift.
+[global.remaps]
+C-A = "b"
+LS-B = "c"
+RS-A = "d"
+
+# Input:
+# C-S-a C-a S-b rshift:down a:down a:up rshift:up
+
+# Output:
+# ctrl:down shift:down ctrl:up shift:up b shift:down ctrl:down shift:up ctrl:up
+# C-a
+# shift:down shift:up c shift:down shift:up
+# rshift:down rshift:up d rshift:down rshift:up

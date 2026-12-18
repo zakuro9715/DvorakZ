@@ -1,0 +1,11 @@
+# Lowercase and uppercase letters are different remap sources and destinations.
+[global.remaps]
+a = "A"
+A = "a"
+x = "X"
+
+# Input:
+# a S-a x S-x
+
+# Output:
+# S-a shift a shift S-x S-x

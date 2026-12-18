@@ -1,14 +1,14 @@
 [global.remaps]
-a = 'b'
-A = 'c'
+esc = 'b'
+ESC = 'c'
 b = 'unknown'
 c = '@missing'
 '{d' = 'e'
 e = '{f'
 # Output:
-# [invalid-remap-keys.toml:2, 1]: duplicate remap source key "a"
-#    2 | a = 'b'
-#      | ^
+# [invalid-remap-keys.toml:2, 1]: duplicate remap source key "esc"
+#    2 | esc = 'b'
+#      | ^^^
 # [invalid-remap-keys.toml:4, 6]: unsupported remap destination key "unknown"
 #    4 | b = 'unknown'
 #      |      ^^^^^^^

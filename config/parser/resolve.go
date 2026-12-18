@@ -376,12 +376,12 @@ func (p *validator) parseRemapSource(source definitionToken, entry string) (keys
 
 func (p *validator) parseChordToken(token definitionToken, path, context string, allowChord, content bool) (keys.Chord, bool) {
 	if token.escaped || !allowChord {
-		key, ok := keys.Lookup(token.value)
+		chord, ok := keys.LookupChord(token.value)
 		if !ok {
 			p.reportScopedf(content, path, "unsupported %s key %q", context, token.value)
 			return keys.Chord{}, false
 		}
-		return keys.NewChord(key), true
+		return chord, true
 	}
 	chord, err := keys.ParseChord(token.value)
 	if err != nil {

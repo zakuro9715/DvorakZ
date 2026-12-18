@@ -1,0 +1,21 @@
+# keys holds uppercase letters with their Shift, and send-keys taps them.
+[global.actions]
+hold = { keys = "ctrl A" }
+hold-two = "A B"
+tap = { send-keys = ["H", "i"] }
+tap-mixed = { send-keys = "A b C" }
+
+[global.remaps]
+1 = "@hold"
+2 = "@hold-two"
+3 = "@tap"
+4 = "@tap-mixed"
+
+# Input:
+# 1 2 3 4
+
+# Output:
+# ctrl:down shift:down a shift:up ctrl:up
+# shift:down a:down b a:up shift:up
+# shift:down h shift:up i
+# shift:down a shift:up b shift:down c shift:up

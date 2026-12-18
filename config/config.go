@@ -109,7 +109,7 @@ func NewInlineActionBinding(action Action) Binding {
 // Action describes a named keyboard operation.
 type Action struct {
 	Kind    ActionKind
-	Keys    []keys.Key
+	Keys    []keys.Chord
 	Layer   string
 	Delay   time.Duration
 	Actions []Action
@@ -146,12 +146,12 @@ func NewDelayAction(delay time.Duration) Action {
 }
 
 // NewKeysAction constructs a keys hold action.
-func NewKeysAction(target ...keys.Key) Action {
+func NewKeysAction(target ...keys.Chord) Action {
 	return Action{Kind: KeysAction, Keys: target}
 }
 
 // NewSendKeysAction constructs a send-keys tap sequence action.
-func NewSendKeysAction(target ...keys.Key) Action {
+func NewSendKeysAction(target ...keys.Chord) Action {
 	return Action{Kind: SendKeysAction, Keys: target}
 }
 

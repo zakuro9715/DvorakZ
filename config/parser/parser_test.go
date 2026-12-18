@@ -264,7 +264,7 @@ func chord(name string) keys.Chord {
 
 func assertDestination(t *testing.T, bindings config.Bindings, from, to string) {
 	t.Helper()
-	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != keys.NewChord(key(to)) {
+	if got := bindings[key(from)]; got.Kind != config.RemapKey || got.Destination != chord(to) {
 		t.Errorf("binding for %q = %#v, want key %q", from, got, to)
 	}
 }
@@ -288,9 +288,9 @@ func assertNoopReference(t *testing.T, binding config.Binding, actions config.Ac
 
 func assertSequence(t *testing.T, binding config.Action, names ...string) {
 	t.Helper()
-	want := make([]keys.Key, len(names))
+	want := make([]keys.Chord, len(names))
 	for i, name := range names {
-		want[i] = key(name)
+		want[i] = chord(name)
 	}
 	if binding.Kind != config.SendKeysAction || !slices.Equal(binding.Keys, want) {
 		t.Errorf("binding = %#v, want send-keys %v", binding, names)
@@ -604,11 +604,11 @@ def = ["z"]
 		}
 	}
 
-	sendA := config.NewSendKeysAction(key("a"))
-	sendB := config.NewSendKeysAction(key("b"))
-	sendC := config.NewSendKeysAction(key("c"))
-	sendY := config.NewSendKeysAction(key("y"))
-	sendCtrlC := config.NewSendKeysAction(key("ctrl"), key("c"))
+	sendA := config.NewSendKeysAction(chord("a"))
+	sendB := config.NewSendKeysAction(chord("b"))
+	sendC := config.NewSendKeysAction(chord("c"))
+	sendY := config.NewSendKeysAction(chord("y"))
+	sendCtrlC := config.NewSendKeysAction(chord("ctrl"), chord("c"))
 	noop := config.NewNoopAction()
 	toAlt := config.NewLayerSwitchAction("alt")
 
@@ -754,9 +754,9 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 		if !ok || got.Kind != config.KeysAction {
 			t.Fatalf("action %q = %#v, want KeysAction", name, got)
 		}
-		wantKeys := make([]keys.Key, len(want))
+		wantKeys := make([]keys.Chord, len(want))
 		for i, keyName := range want {
-			wantKeys[i] = key(keyName)
+			wantKeys[i] = chord(keyName)
 		}
 		if !slices.Equal(got.Keys, wantKeys) {
 			t.Errorf("action %q keys = %#v, want %v", name, got.Keys, want)
@@ -776,9 +776,9 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 		t.Fatalf("combo = %#v, want 5-step MultiAction", combo)
 	}
 	wantSteps := []config.Action{
-		config.NewKeysAction(key("ctrl")),
-		config.NewKeysAction(key("ctrl"), key("c")),
-		config.NewKeysAction(key("a"), key("b")),
+		config.NewKeysAction(chord("ctrl")),
+		config.NewKeysAction(chord("ctrl"), chord("c")),
+		config.NewKeysAction(chord("a"), chord("b")),
 		config.NewNoopAction(),
 		config.NewLayerSwitchAction("base"),
 	}
@@ -1073,17 +1073,17 @@ combo = [{ send-keys = "a" }, "10ms", "@shorthand", { send-keys = "b" }]
 	wantDelay("leading-dot", 500*time.Millisecond)
 	wantDelay("signed-dot", 250*time.Millisecond)
 
-	zeroKey := keys.Key{ScanCode: keys.Digit0}
+	zeroKey := keys.NewChord(keys.Key{ScanCode: keys.Digit0})
 	if got := loaded.Global.Actions["zero-key"]; !reflect.DeepEqual(got, config.NewKeysAction(zeroKey)) {
 		t.Errorf("action %q = %#v, want KeysAction(0)", "zero-key", got)
 	}
-	dotKey := keys.Key{ScanCode: keys.Period}
+	dotKey := keys.NewChord(keys.Key{ScanCode: keys.Period})
 	if got := loaded.Global.Actions["dot-key"]; !reflect.DeepEqual(got, config.NewKeysAction(dotKey)) {
 		t.Errorf("action %q = %#v, want KeysAction(.)", "dot-key", got)
 	}
 
-	a := keys.Key{ScanCode: keys.A}
-	b := keys.Key{ScanCode: keys.B}
+	a := keys.NewChord(keys.Key{ScanCode: keys.A})
+	b := keys.NewChord(keys.Key{ScanCode: keys.B})
 	wantCombo := config.NewMultiAction(
 		config.NewSendKeysAction(a),
 		config.NewDelayAction(10*time.Millisecond),
@@ -1142,17 +1142,17 @@ y = ["@shared", { delay = "10ms" }, "_"]
 		}
 	}
 
-	assertInline(loaded.Global.Remaps, "a", config.NewSendKeysAction(key("a"), key("b")))
-	assertInline(loaded.Global.Remaps, "b", config.NewKeysAction(key("ctrl"), key("c")))
+	assertInline(loaded.Global.Remaps, "a", config.NewSendKeysAction(chord("a"), chord("b")))
+	assertInline(loaded.Global.Remaps, "b", config.NewKeysAction(chord("ctrl"), chord("c")))
 	assertInline(loaded.Global.Remaps, "c", config.NewNoopAction())
 	assertInline(loaded.Global.Remaps, "d", config.NewPassthroughAction())
 	assertInline(loaded.Global.Remaps, "e", config.NewPassthroughAction())
 	assertInline(loaded.Global.Remaps, "f", config.NewDelayAction(100*time.Millisecond))
-	assertInline(loaded.Global.Remaps, "g", config.NewKeysAction(key("ctrl"), key("c")))
+	assertInline(loaded.Global.Remaps, "g", config.NewKeysAction(chord("ctrl"), chord("c")))
 	assertInline(loaded.Global.Remaps, "h", config.NewMultiAction(
-		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewKeysAction(chord("ctrl"), chord("c")),
 		config.NewDelayAction(25*time.Millisecond),
-		config.NewSendKeysAction(key("g")),
+		config.NewSendKeysAction(chord("g")),
 		config.NewLayerSwitchAction("nav"),
 	))
 	assertInline(loaded.Global.Remaps, "ctrl+1", config.NewLayerToggleAction("nav"))
@@ -1163,7 +1163,7 @@ y = ["@shared", { delay = "10ms" }, "_"]
 
 	assertInline(loaded.Layers["base"].Remaps, "x", config.NewPassthroughAction())
 	assertInline(loaded.Layers["base"].Remaps, "y", config.NewMultiAction(
-		config.NewSendKeysAction(key("l")),
+		config.NewSendKeysAction(chord("l")),
 		config.NewDelayAction(10*time.Millisecond),
 		config.NewPassthroughAction(),
 	))
@@ -1269,23 +1269,23 @@ def = "_ noop passthrough 50ms _ _ _ _ _ _ {,} x @shared _"
 		}
 	}
 
-	assertDefInline(loaded.Global.Definition, "1", config.NewSendKeysAction(key("z")))
+	assertDefInline(loaded.Global.Definition, "1", config.NewSendKeysAction(chord("z")))
 	if _, ok := loaded.Global.Definition[key("2")]; ok {
 		t.Fatalf("global placeholder '_' should not add binding")
 	}
 
 	arrDef := loaded.Layers["arr"].Definition
-	assertDefInline(arrDef, "1", config.NewSendKeysAction(key("a"), key("b")))
-	assertDefInline(arrDef, "2", config.NewKeysAction(key("ctrl"), key("c")))
+	assertDefInline(arrDef, "1", config.NewSendKeysAction(chord("a"), chord("b")))
+	assertDefInline(arrDef, "2", config.NewKeysAction(chord("ctrl"), chord("c")))
 	assertDefInline(arrDef, "3", config.NewPassthroughAction())
 	assertDefInline(arrDef, "4", config.NewNoopAction())
 	assertDefInline(arrDef, "5", config.NewPassthroughAction())
 	assertDefInline(arrDef, "6", config.NewDelayAction(100*time.Millisecond))
-	assertDefInline(arrDef, "7", config.NewKeysAction(key("ctrl"), key("c")))
+	assertDefInline(arrDef, "7", config.NewKeysAction(chord("ctrl"), chord("c")))
 	assertDefInline(arrDef, "8", config.NewMultiAction(
-		config.NewKeysAction(key("ctrl"), key("c")),
+		config.NewKeysAction(chord("ctrl"), chord("c")),
 		config.NewDelayAction(25*time.Millisecond),
-		config.NewSendKeysAction(key("l")),
+		config.NewSendKeysAction(chord("l")),
 		config.NewLayerSwitchAction("nav"),
 	))
 	assertDefInline(arrDef, "9", config.NewLayerToggleAction("nav"))
@@ -1353,20 +1353,20 @@ from-local = "@shared"
 		t.Fatalf("Parse() error = %v", err)
 	}
 
-	wantSend := config.NewSendKeysAction(key("a"))
+	wantSend := config.NewSendKeysAction(chord("a"))
 	for _, name := range []string{"alias", "alias2"} {
 		if got := loaded.Global.Actions[name]; !reflect.DeepEqual(got, wantSend) {
 			t.Errorf("global.actions[%q] = %#v, want %#v", name, got, wantSend)
 		}
 	}
-	wantMulti := config.NewMultiAction(config.NewSendKeysAction(key("a")), config.NewSendKeysAction(key("b")))
+	wantMulti := config.NewMultiAction(config.NewSendKeysAction(chord("a")), config.NewSendKeysAction(chord("b")))
 	if got := loaded.Global.Actions["multi-alias"]; !reflect.DeepEqual(got, wantMulti) {
 		t.Errorf("global.actions[multi-alias] = %#v, want %#v", got, wantMulti)
 	}
 	if got := loaded.Layers["base"].Actions["from-global"]; !reflect.DeepEqual(got, wantSend) {
 		t.Errorf("base.actions[from-global] = %#v, want %#v", got, wantSend)
 	}
-	wantLocal := config.NewSendKeysAction(key("l"))
+	wantLocal := config.NewSendKeysAction(chord("l"))
 	if got := loaded.Layers["base"].Actions["from-local"]; !reflect.DeepEqual(got, wantLocal) {
 		t.Errorf("base.actions[from-local] = %#v, want %#v", got, wantLocal)
 	}
@@ -1502,6 +1502,79 @@ func TestParsePauseAndResumeRejectArguments(t *testing.T) {
 			_, err := Parse([]byte("[global.remaps]\na = { " + name + " = ['unexpected'] }\n"))
 			if err == nil || !strings.Contains(err.Error(), name+" action does not accept arguments") {
 				t.Fatalf("Parse() error = %v, want %s argument error", err, name)
+			}
+		})
+	}
+}
+
+func TestParseUppercaseLetters(t *testing.T) {
+	loaded, err := Parse([]byte(`
+[src]
+def = "a b c"
+
+[global.actions]
+hold = { keys = "ctrl A" }
+tap = { send-keys = ["A", "b", "C"] }
+tap-string = "A B"
+
+[caps]
+def = "A {B} c"
+
+[caps.remaps]
+a = "A"
+A = "a"
+x = "X"
+C-A = "Y"
+LS-A = "1"
+RS-A = "2"
+S-B = "@hold"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	layer := loaded.Layers["caps"]
+	assertDestination(t, layer.Definition, "a", "A")
+	assertDestination(t, layer.Definition, "b", "B")
+	assertDestination(t, layer.Definition, "c", "c")
+	for from, to := range map[string]string{
+		"a": "A", "A": "a", "x": "X", "C-A": "Y", "LS-A": "1", "RS-A": "2",
+	} {
+		assertRemapDestination(t, layer.Remaps, from, to)
+	}
+	if got := layer.Remaps[chord("S-B")]; got.Kind != config.ActionReference || got.ActionName != "hold" {
+		t.Errorf("remap S-B = %#v, want @hold", got)
+	}
+	actions := loaded.Global.Actions
+	if got, want := actions["hold"], config.NewKeysAction(chord("ctrl"), chord("A")); !reflect.DeepEqual(got, want) {
+		t.Errorf("hold = %#v, want %#v", got, want)
+	}
+	if got, want := actions["tap"], config.NewSendKeysAction(chord("A"), chord("b"), chord("C")); !reflect.DeepEqual(got, want) {
+		t.Errorf("tap = %#v, want %#v", got, want)
+	}
+	if got, want := actions["tap-string"], config.NewKeysAction(chord("A"), chord("B")); !reflect.DeepEqual(got, want) {
+		t.Errorf("tap-string = %#v, want %#v", got, want)
+	}
+}
+
+func TestParseUppercaseLetterErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{"source", "[src]\ndef = \"A\"", `unsupported source layer key "A"`},
+		{"definition modifier", "[src]\ndef = \"a\"\n[l]\ndef = \"S-a\"", `unsupported layer key "S-a"`},
+		{"keys modifier", "[global.actions]\nbad = { keys = \"C-A\" }", `unsupported key "C-A"`},
+		{"uppercase and shift", "[global.remaps]\nA = \"b\"\nS-a = \"c\"", "duplicate remap source key"},
+		{"shift prefix", "[global.remaps]\nS-A = \"b\"\nS-a = \"c\"", "duplicate remap source key"},
+		{"ctrl shift", "[global.remaps]\nC-A = \"b\"\nC-S-a = \"c\"", "duplicate remap source key"},
+		{"duplicate shift", "[global.remaps]\nS-S-A = \"b\"", "duplicate modifier"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if !hasErrorMessage(err, test.want) {
+				t.Errorf("Parse() error = %v, want message containing %q", err, test.want)
 			}
 		})
 	}

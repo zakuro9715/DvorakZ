@@ -33,18 +33,19 @@ type toggledLayer struct {
 }
 
 type keyPress struct {
-	passthrough    bool
-	steps          []actionStep
-	held           []keys.Key
-	suppressed     []keys.Key
-	switchLayer    string
-	toggleLayer    string
-	toggled        bool
-	released       bool
-	releasePending bool
-	repeating      bool
-	timer          Timer
-	timerGen       uint64
+	passthrough     bool
+	steps           []actionStep
+	held            []keys.Key
+	suppressed      []keys.Key
+	pendingSuppress keys.Modifiers
+	switchLayer     string
+	toggleLayer     string
+	toggled         bool
+	released        bool
+	releasePending  bool
+	repeating       bool
+	timer           Timer
+	timerGen        uint64
 }
 
 //nolint:ireturn // Matches AfterFunc signature returning Timer interface.
@@ -193,16 +194,11 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 		return k.pressPassthrough(key), nil
 	}
 
-	suppressed, err := k.out.suppressModifiers(plan.suppressMods)
-	if err != nil {
-		return k.pressPassthrough(key), errors.Join(err, k.out.unsuppressModifiers(suppressed))
-	}
-
 	p := &keyPress{
-		steps:       plan.steps,
-		suppressed:  suppressed,
-		switchLayer: plan.switchLayer,
-		toggleLayer: plan.toggleLayer,
+		steps:           plan.steps,
+		pendingSuppress: plan.suppressMods,
+		switchLayer:     plan.switchLayer,
+		toggleLayer:     plan.toggleLayer,
 	}
 	waiting, err := k.runStepsFrom(key, p, 0, false)
 	if err != nil {
@@ -296,6 +292,7 @@ func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
 	p.steps = nil
 	p.held = nil
 	p.suppressed = nil
+	p.pendingSuppress = 0
 	p.switchLayer = ""
 	p.toggleLayer = ""
 	p.releasePending = false
@@ -380,8 +377,8 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			k.scheduleResume(trigger, p, i+1, repeat, step.delay)
 			return true, nil
 		}
-		if step.tap {
-			if err := k.out.sendSequence(step.keys); err != nil {
+		if len(step.taps) > 0 {
+			if err := k.runTapStep(p, step.taps); err != nil {
 				return false, err
 			}
 			continue
@@ -392,7 +389,13 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			}
 			continue
 		}
-		if err := k.unsuppressForKeys(p, step.keys); err != nil {
+		if p.pendingSuppress != 0 {
+			needSuppress := p.pendingSuppress &^ keyModifiers(step.keys)
+			if err := k.suppressPending(p, needSuppress); err != nil {
+				return false, err
+			}
+		}
+		if err := k.unsuppressKeys(p, step.keys, false); err != nil {
 			return false, err
 		}
 		held, err := k.out.acquireKeys(step.keys)
@@ -402,6 +405,35 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 		}
 	}
 	return false, nil
+}
+
+func (k *SimulatedKeyboard) suppressPending(p *keyPress, mods keys.Modifiers) error {
+	if mods == 0 {
+		return nil
+	}
+	suppressed, err := k.out.suppressModifiers(mods)
+	p.suppressed = append(p.suppressed, suppressed...)
+	p.pendingSuppress &^= mods
+	return err
+}
+
+func (k *SimulatedKeyboard) runTapStep(p *keyPress, taps []keys.Chord) error {
+	for _, chord := range taps {
+		modKeys := chord.Modifiers.Keys()
+		if p.pendingSuppress != 0 {
+			needSuppress := p.pendingSuppress &^ keyModifiers(modKeys)
+			if err := k.suppressPending(p, needSuppress); err != nil {
+				return err
+			}
+		}
+		if err := k.unsuppressKeys(p, modKeys, true); err != nil {
+			return err
+		}
+		if err := k.out.tapChord(chord); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func stopPressTimer(p *keyPress) {
@@ -492,8 +524,8 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress) {
 	}
 }
 
-func (k *SimulatedKeyboard) unsuppressForKeys(p *keyPress, target []keys.Key) error {
-	if len(p.suppressed) == 0 {
+func (k *SimulatedKeyboard) unsuppressKeys(p *keyPress, target []keys.Key, requeue bool) error {
+	if len(p.suppressed) == 0 || len(target) == 0 {
 		return nil
 	}
 	var restore, keep []keys.Key
@@ -508,5 +540,8 @@ func (k *SimulatedKeyboard) unsuppressForKeys(p *keyPress, target []keys.Key) er
 		return nil
 	}
 	p.suppressed = keep
+	if requeue {
+		p.pendingSuppress |= keyModifiers(restore)
+	}
 	return k.out.unsuppressModifiers(restore)
 }
