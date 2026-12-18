@@ -57,12 +57,13 @@ func TestSimulatedKeyboardState(t *testing.T) {
 				keys.NewChord(keyExit):    config.NewActionBinding("do-exit"),
 			},
 			nil,
+			nil,
 		),
 		map[string]config.Layer{
-			"base":     config.NewLayer(nil, config.Bindings{keyA: config.NewKeyBinding(keyB)}, nil, nil),
-			"altlayer": config.NewLayer(nil, config.Bindings{keyA: config.NewKeyBinding(keyC)}, nil, nil),
-			"nav":      config.NewLayer(nil, nil, nil, nil),
-			"sym":      config.NewLayer(nil, nil, nil, nil),
+			"base":     config.NewLayer(nil, config.Bindings{keyA: config.NewKeyBinding(keyB)}, nil, nil, nil),
+			"altlayer": config.NewLayer(nil, config.Bindings{keyA: config.NewKeyBinding(keyC)}, nil, nil, nil),
+			"nav":      config.NewLayer(nil, nil, nil, nil, nil),
+			"sym":      config.NewLayer(nil, nil, nil, nil, nil),
 		},
 	)
 
@@ -169,10 +170,11 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 				keys.NewChord(keyG, keys.ModLeftWin): config.NewKeyBinding(keyH),
 			},
 			nil,
+			nil,
 		),
 		map[string]config.Layer{
-			"base": config.NewLayer(nil, nil, nil, nil),
-			"nav":  config.NewLayer(nil, config.Bindings{keyZ: config.NewKeyBinding(keyA)}, nil, nil),
+			"base": config.NewLayer(nil, nil, nil, nil, nil),
+			"nav":  config.NewLayer(nil, config.Bindings{keyZ: config.NewKeyBinding(keyA)}, nil, nil, nil),
 		},
 	)
 

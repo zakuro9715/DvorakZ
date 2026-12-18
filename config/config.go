@@ -59,21 +59,49 @@ func NewTapBinding(sequence []keys.Chord, target Binding, mute bool, timeout tim
 	}
 }
 
-// Layer contains a definition, remaps, taps, and named actions.
+// TapDanceBinding describes a tap-dance key sequence and its per-tap target bindings.
+type TapDanceBinding struct {
+	Sequence []keys.Chord
+	Targets  []Binding
+	Timeout  time.Duration
+}
+
+// TapDances associates tap-dance sequences with their per-tap target bindings in one stage.
+type TapDances []TapDanceBinding
+
+// NewTapDanceBinding constructs a TapDanceBinding, defaulting non-positive timeouts to DefaultTapTimeout.
+func NewTapDanceBinding(sequence []keys.Chord, targets []Binding, timeout time.Duration) TapDanceBinding {
+	if timeout <= 0 {
+		timeout = DefaultTapTimeout
+	}
+	return TapDanceBinding{
+		Sequence: sequence,
+		Targets:  targets,
+		Timeout:  timeout,
+	}
+}
+
+// Layer contains a definition, remaps, taps, tap-dances, and named actions.
 type Layer struct {
 	Actions    Actions
 	Definition Bindings
 	Remaps     Remaps
 	Taps       Taps
+	TapDances  TapDances
 }
 
-// NewLayer constructs a Layer from actions, definition bindings, remaps, and taps.
-func NewLayer(actions Actions, definition Bindings, remaps Remaps, taps Taps) Layer {
+// NewLayer constructs a Layer from actions, definition bindings, remaps, taps, and optional tap-dances.
+func NewLayer(actions Actions, definition Bindings, remaps Remaps, taps Taps, tapDances ...TapDances) Layer {
+	var dances TapDances
+	if len(tapDances) > 0 {
+		dances = tapDances[0]
+	}
 	return Layer{
 		Actions:    actions,
 		Definition: definition,
 		Remaps:     remaps,
 		Taps:       taps,
+		TapDances:  dances,
 	}
 }
 

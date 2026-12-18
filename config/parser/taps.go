@@ -10,17 +10,24 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func (p *validator) taps(value any, path string, scope config.ActionScope, layers map[string]bool) config.Taps {
+const (
+	tapOptionTo      = "to"
+	tapOptionMute    = "mute"
+	tapOptionTimeout = "timeout"
+)
+
+func (p *validator) taps(value any, path string, scope config.ActionScope, layers map[string]bool) (config.Taps, map[string]string) {
 	if value == nil {
-		return nil
+		return nil, nil
 	}
 	table, ok := value.(map[string]any)
 	if !ok {
 		p.reportValuef(path, "[%s].taps must be a TOML table", strings.TrimSuffix(path, ".taps"))
-		return nil
+		return nil, nil
 	}
 	var entries config.Taps
 	seen := make(map[string]bool, len(table))
+	prefixes := make(map[string]string, len(table))
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
 		seq, ok := p.parseTapSequence(name, entry)
@@ -37,9 +44,13 @@ func (p *validator) taps(value any, path string, scope config.ActionScope, layer
 		if !ok {
 			continue
 		}
+		firstKey := tapChordKey(seq[0])
+		if _, exists := prefixes[firstKey]; !exists {
+			prefixes[firstKey] = name
+		}
 		entries = append(entries, tb)
 	}
-	return entries
+	return entries, prefixes
 }
 
 func (p *validator) parseTapSequence(name, entry string) ([]keys.Chord, bool) {
@@ -63,13 +74,17 @@ func (p *validator) parseTapSequence(name, entry string) ([]keys.Chord, bool) {
 	return seq, true
 }
 
+func tapChordKey(chord keys.Chord) string {
+	return fmt.Sprintf("%x:%x:%x:%t", chord.Modifiers, chord.Key.ScanCode, chord.Key.VirtualKeyCode, chord.Key.Extended)
+}
+
 func tapSequenceKey(seq []keys.Chord) string {
 	var b strings.Builder
 	for i, chord := range seq {
 		if i > 0 {
 			b.WriteByte(' ')
 		}
-		fmt.Fprintf(&b, "%x:%x:%x:%t", chord.Modifiers, chord.Key.ScanCode, chord.Key.VirtualKeyCode, chord.Key.Extended)
+		b.WriteString(tapChordKey(chord))
 	}
 	return b.String()
 }
@@ -110,7 +125,7 @@ func (p *validator) tapEntry(
 }
 
 func isTapOptionsTable(table map[string]any) bool {
-	for _, key := range []string{"to", "mute", "timeout"} {
+	for _, key := range []string{tapOptionTo, tapOptionMute, tapOptionTimeout} {
 		if _, ok := table[key]; ok {
 			return true
 		}
@@ -128,29 +143,29 @@ func (p *validator) parseTapOptions(
 	valid := true
 	for _, field := range slices.Sorted(maps.Keys(table)) {
 		switch field {
-		case "to", "mute", "timeout":
+		case tapOptionTo, tapOptionMute, tapOptionTimeout:
 		default:
 			p.reportf(joinPath(entry, field), "unsupported tap option %q", field)
 			valid = false
 		}
 	}
 
-	rawTo, hasTo := table["to"]
+	rawTo, hasTo := table[tapOptionTo]
 	var target config.Binding
 	if !hasTo {
 		p.reportValuef(entry, "tap entry %q requires a \"to\" field", name)
 		valid = false
 	} else {
 		var ok bool
-		target, ok = p.remapDestination(rawTo, joinPath(entry, "to"), name, scope, layers)
+		target, ok = p.remapDestination(rawTo, joinPath(entry, tapOptionTo), name, scope, layers)
 		if !ok {
 			valid = false
 		}
 	}
 
 	mute := true
-	if rawMute, hasMute := table["mute"]; hasMute {
-		mutePath := joinPath(entry, "mute")
+	if rawMute, hasMute := table[tapOptionMute]; hasMute {
+		mutePath := joinPath(entry, tapOptionMute)
 		b, ok := rawMute.(bool)
 		if !ok {
 			p.reportValuef(mutePath, "tap mute must be a boolean, got %s", tomlValueType(rawMute))
@@ -161,8 +176,8 @@ func (p *validator) parseTapOptions(
 	}
 
 	timeout := config.DefaultTapTimeout
-	if rawTimeout, hasTimeout := table["timeout"]; hasTimeout {
-		timeoutPath := joinPath(entry, "timeout")
+	if rawTimeout, hasTimeout := table[tapOptionTimeout]; hasTimeout {
+		timeoutPath := joinPath(entry, tapOptionTimeout)
 		s, ok := rawTimeout.(string)
 		if !ok {
 			p.reportValuef(timeoutPath, "tap timeout must be a string, got %s", tomlValueType(rawTimeout))

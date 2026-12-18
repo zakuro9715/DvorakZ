@@ -142,7 +142,7 @@ func testRunScenario(t *testing.T, scenario string) {
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(arrow):                      config.NewKeyBinding(keys.Key{ScanCode: keys.B}),
 		keys.NewChord(keys.Key{ScanCode: keys.C}): config.NewKeyBinding(keys.Key{ScanCode: keys.D}),
-	}, nil), nil)
+	}, nil, nil), nil)
 	events := stubHookEvents(t)
 	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
 		reads++
@@ -270,10 +270,10 @@ func TestWatchUpdates(t *testing.T) {
 
 	initial := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(a): config.NewKeyBinding(b),
-	}, nil), nil)
+	}, nil, nil), nil)
 	updated := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(a): config.NewKeyBinding(c),
-	}, nil), nil)
+	}, nil, nil), nil)
 
 	out := new(recordingOutput)
 	simulated := keyboard.NewSimulatedKeyboard(initial, out)
@@ -421,6 +421,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 		nil,
 		config.Remaps{keys.NewChord(a): config.NewActionBinding("delayed")},
 		nil,
+		nil,
 	), nil)
 
 	if err := run(context.Background(), cfg, nil, &log, nil); err != nil {
@@ -480,7 +481,7 @@ func TestRunExitsOnExitAction(t *testing.T) {
 			config.NewKeysAction(keys.NewChord(keys.Key{ScanCode: keys.B})),
 			config.NewExitAction(),
 		)),
-	}, nil), nil)
+	}, nil, nil), nil)
 	if err := run(context.Background(), cfg, nil, nil, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}

@@ -94,7 +94,7 @@ func compileLayer(layer config.Layer) compiledLayer {
 		actions:    cloneActions(layer.Actions),
 		definition: cloneBindings(layer.Definition),
 		remaps:     compileRemaps(layer.Remaps),
-		taps:       compileTaps(layer.Taps),
+		taps:       compileTaps(layer.Taps, layer.TapDances),
 	}
 }
 

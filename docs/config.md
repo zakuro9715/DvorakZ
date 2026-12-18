@@ -153,10 +153,10 @@ an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c
 
 1. Global `def`
 2. Global `remaps`
-3. Global `taps`
+3. Global `taps` / `tap-dance`
 4. Layer `def`
 5. Layer `remaps`
-6. Layer `taps`
+6. Layer `taps` / `tap-dance`
 
 ```toml
 [src]
@@ -213,7 +213,7 @@ You can omit `[src]` when both `[global]` and all layers omit `def`. See [Minima
 
 ## Global
 
-`[global]` is layer-independent mechanism. It has same config as a layer: `def`, `remaps`, `taps`, `actions` and others. It works layer-independently so affects all layers.
+`[global]` is layer-independent mechanism. It has same config as a layer: `def`, `remaps`, `taps`, `tap-dance`, `actions` and others. It works layer-independently so affects all layers.
 
 See [Layers](#layers) for config.
 
@@ -338,6 +338,27 @@ See also [/examples/multi-tap.toml](/examples/multi-tap.toml).
 
 See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for runtime details.
 
+### Tap-dance
+
+`tap-dance` runs one target per tap for a sequence of two or more taps within a timeout.
+Define rules in `[global.tap-dance]` or `[<layer>.tap-dance]`.
+
+```toml
+[layer.tap-dance]
+a = ["x", "y", "z"]                                               # a -> x, a a -> x y, a a a -> x y z
+"1 2 3" = ["x", "y", "z"]                                         # 1 -> x, 1 2 -> x y, 1 2 3 -> x y z
+"q w e" = { to = ["@act1", "@act2", "@act3"], timeout = "300ms" }
+"C-a" = ["_", "C-b", { send-keys = "c d" }]
+```
+
+- Key: A single key/chord (repeated to match the array length) or space-separated keys/chords of the same length. Cannot share its first key with `taps` or another `tap-dance` in the same stage.
+- `to` (required in option tables): Array of two or more targets (same syntax as `remaps`).
+- `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
+
+See also [/examples/tap-dance.toml](/examples/tap-dance.toml).
+
+See [/docs/internal/tap-dance.md](/docs/internal/tap-dance.md) for runtime details.
+
 ### Base layer and layer stack
 
 Layers are organized into a **base layer** and a **layer stack**.
@@ -427,8 +448,8 @@ See also [/tests/inline-actions.toml](/tests/inline-actions.toml) and [/tests/de
 
 Action references (`@action-name`) are resolved by where they are declared, not by runtime state such as the active layer or layer stack.
 
-- In `[global]` (`def`, `remaps`, and `actions`), lookup searches only `[global.actions]`.
-- In a layer (`def`, `remaps`, and `actions`), lookup searches that layer's `actions` first, then `[global.actions]`.
+- In `[global]` (`def`, `remaps`, `taps`, `tap-dance`, and `actions`), lookup searches only `[global.actions]`.
+- In a layer (`def`, `remaps`, `taps`, `tap-dance`, and `actions`), lookup searches that layer's `actions` first, then `[global.actions]`.
 
 If a layer and `[global]` define an action with the same name, the layer's action takes precedence for references declared in that layer. Actions defined in other layers are never searched.
 

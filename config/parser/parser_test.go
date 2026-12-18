@@ -1579,3 +1579,191 @@ func TestParseUppercaseLetterErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTapDance(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+act = { send-keys = "g" }
+
+[global.taps]
+"t t" = "1"
+
+[global.tap-dance]
+a = ["x", "y", "z"]
+"1 2" = { to = ["@act", [{ send-keys = "h" }, "10ms"]], timeout = "350ms" }
+
+[base.actions]
+local-act = { layer-switch = "base" }
+
+[base.tap-dance]
+"C-a" = ["_", "C-b", { send-keys = "c d" }]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	wantGlobal := config.TapDances{
+		config.NewTapDanceBinding(
+			[]keys.Chord{keys.NewChord(key("1")), keys.NewChord(key("2"))},
+			[]config.Binding{
+				config.NewActionBinding("act"),
+				config.NewInlineActionBinding(config.NewMultiAction(
+					config.NewSendKeysAction(chord("h")),
+					config.NewDelayAction(10*time.Millisecond),
+				)),
+			},
+			350*time.Millisecond,
+		),
+		config.NewTapDanceBinding(
+			[]keys.Chord{keys.NewChord(key("a")), keys.NewChord(key("a")), keys.NewChord(key("a"))},
+			[]config.Binding{config.NewKeyBinding(key("x")), config.NewKeyBinding(key("y")), config.NewKeyBinding(key("z"))},
+			config.DefaultTapTimeout,
+		),
+	}
+	if !reflect.DeepEqual(cfg.Global.TapDances, wantGlobal) {
+		t.Errorf("Global.TapDances = %#v, want %#v", cfg.Global.TapDances, wantGlobal)
+	}
+
+	wantBase := config.TapDances{
+		config.NewTapDanceBinding(
+			[]keys.Chord{
+				keys.NewChord(key("a"), keys.ModCtrl),
+				keys.NewChord(key("a"), keys.ModCtrl),
+				keys.NewChord(key("a"), keys.ModCtrl),
+			},
+			[]config.Binding{
+				config.NewInlineActionBinding(config.NewPassthroughAction()),
+				config.NewChordBinding(keys.NewChord(key("b"), keys.ModCtrl)),
+				config.NewInlineActionBinding(config.NewSendKeysAction(chord("c"), chord("d"))),
+			},
+			config.DefaultTapTimeout,
+		),
+	}
+	if !reflect.DeepEqual(cfg.Layers["base"].TapDances, wantBase) {
+		t.Errorf("Layers[base].TapDances = %#v, want %#v", cfg.Layers["base"].TapDances, wantBase)
+	}
+}
+
+func TestParseTaps(t *testing.T) {
+	cfg, err := Parse([]byte(`
+[global.taps]
+"a b" = { to = "c", mute = false, timeout = "250ms" }
+"c d" = { send-keys = "e" }
+"e f" = ["g", "h"]
+"g h" = "i"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	want := config.Taps{
+		config.NewTapBinding(
+			[]keys.Chord{chord("a"), chord("b")},
+			config.NewKeyBinding(key("c")),
+			false,
+			250*time.Millisecond,
+		),
+		config.NewTapBinding(
+			[]keys.Chord{chord("c"), chord("d")},
+			config.NewInlineActionBinding(config.NewSendKeysAction(chord("e"))),
+			true,
+			config.DefaultTapTimeout,
+		),
+		config.NewTapBinding(
+			[]keys.Chord{chord("e"), chord("f")},
+			config.NewInlineActionBinding(config.NewMultiAction(
+				config.NewKeysAction(chord("g")),
+				config.NewKeysAction(chord("h")),
+			)),
+			true,
+			config.DefaultTapTimeout,
+		),
+		config.NewTapBinding(
+			[]keys.Chord{chord("g"), chord("h")},
+			config.NewKeyBinding(key("i")),
+			true,
+			config.DefaultTapTimeout,
+		),
+	}
+	if !reflect.DeepEqual(cfg.Global.Taps, want) {
+		t.Errorf("Global.Taps = %#v, want %#v", cfg.Global.Taps, want)
+	}
+}
+
+func TestParseTapValidationErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		data string
+		want string
+	}{
+		{
+			name: "taps is not a table",
+			data: `[global]
+taps = []`,
+			want: "[global].taps must be a TOML table",
+		},
+		{
+			name: "sequence is too short",
+			data: `[global.taps]
+a = "b"`,
+			want: "must contain at least 2 keys",
+		},
+		{
+			name: "invalid sequence key",
+			data: `[global.taps]
+"a b" = "c"
+"not-a-key d" = "e"`,
+			want: `unsupported tap sequence key "not-a-key"`,
+		},
+		{
+			name: "invalid entry type",
+			data: `[global.taps]
+"a b" = 1`,
+			want: "invalid tap entry",
+		},
+		{
+			name: "missing to option",
+			data: `[global.taps]
+"a b" = { mute = false }`,
+			want: `requires a "to" field`,
+		},
+		{
+			name: "unsupported option",
+			data: `[global.taps]
+"a b" = { to = "c", extra = true }`,
+			want: "unsupported tap option",
+		},
+		{
+			name: "invalid mute option",
+			data: `[global.taps]
+"a b" = { to = "c", mute = "false" }`,
+			want: "tap mute must be a boolean",
+		},
+		{
+			name: "invalid timeout type",
+			data: `[global.taps]
+"a b" = { to = "c", timeout = 100 }`,
+			want: "tap timeout must be a string",
+		},
+		{
+			name: "invalid timeout value",
+			data: `[global.taps]
+"a b" = { to = "c", timeout = "0ms" }`,
+			want: "tap timeout must be greater than 0",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := Parse([]byte(test.data))
+			if !hasErrorMessage(err, test.want) {
+				t.Errorf("Parse() error = %v, want message containing %q", err, test.want)
+			}
+		})
+	}
+}

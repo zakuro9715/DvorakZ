@@ -1,0 +1,57 @@
+[meta]
+default = "a"
+
+[src]
+def = "1 2 3"
+
+[global]
+def = "g _ _"
+remaps = { 2 = "r", 3 = "@gshort" }
+
+[global.actions]
+gshort = { send-keys = "9" }
+
+[global.taps]
+# Backtracks into global.tap-dance "u v" when interrupted after "u"
+"t u x" = "0"
+
+[global.tap-dance]
+# Single-key outputs propagate into layer stages!
+g = ["w", "k"]
+"u v" = ["7", "8"]
+
+[a]
+def = "_ _ _"
+remaps = { w = "s", k = "d" }
+taps = { "x y" = "6" }
+
+[a.tap-dance]
+# Receives propagated 's' and 'd' from global.tap-dance, and 'r' from global.remaps
+"s d" = ["4", "5"]
+r = ["p", "q"]
+
+# Input:
+# # 1 -> g (global.def) -> w / k (global.tap-dance) -> s / d (a.remaps) -> 4 / 5 (a.tap-dance)!
+# 1 50ms 1
+# 250ms
+# # 2 -> r (global.remaps) -> p q (a.tap-dance)
+# 2 50ms 2
+# 250ms
+# # Backtrack from muted global.taps "t u" into global.tap-dance "u v":
+# # t u z -> flushes t, replays u (matches step 1 -> 7), z interrupts -> z
+# t 20ms u 20ms z
+# # Global short-circuit 3 interrupts active layer.taps "x y" and resets cleanly
+# x 20ms 3
+# # Aborted tap-dance "u v" after "u" must NOT replay into taps; timeout resets, next u starts at 7
+# u 250ms u
+# 250ms
+# # OS repeat while global.tap-dance is active cancels tap-dance; next v is not step 2
+# u:down u:down u:up v
+
+# Output:
+# 4 5
+# p q
+# t 7 z
+# x 9
+# 7 7
+# 7:down 7:down 7:up v
