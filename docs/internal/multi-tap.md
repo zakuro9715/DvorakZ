@@ -116,7 +116,7 @@ flowchart TD
 2. **Mismatch, timeout, and backtracking (`stepResolveTapTracker`, `resolvePendingTap`)**:
    - Saves tracker state, calls `resetTapTracker(t)`, commits `entries[:lastMatchLen]` if `lastMatchLen > 0` (or flushes `entries[0]` if `first.muted`), and replays the remaining tail from the trie root while preserving each entry's original timestamp `e.at`.
    - If replay reaches an entry from a layer that is no longer active, it skips tap matching and forwards the entry only if its output was withheld.
-   - On a live mismatch, the interrupting key is re-resolved from `pressFromGlobal` (for `globalTap`) or `continueToLayerStageWithFreshState` (for `layerTap`) so any modifiers or layer switches produced by the flush take effect immediately.
+   - On a live mismatch, the interrupting key is re-resolved from `pressFromGlobal` (for `globalTap`) or `continueToLayerStageWithFreshState` (for `layerTap`) so any modifiers or layer switches produced by the flush take effect immediately. A released tap retains its original modifiers when the layer stage retries it.
    - After replaying all buffered successors, `resolvePendingTap` checks the deadline of any remaining prefix against the current time. It resolves expired prefixes and schedules a timer for a prefix with time remaining. Errors from timer callbacks are passed to `k.onError` outside `k.mu`.
 3. **Rollover, physical release, hold, and repeat**:
    - Releasing a buffered key (`release` when `p.tapEntry != nil`) clears `p.tapEntry.press = nil` and returns `Consume, nil`.

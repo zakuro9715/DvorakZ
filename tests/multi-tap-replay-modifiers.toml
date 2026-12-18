@@ -1,0 +1,19 @@
+[meta]
+default = "base"
+
+[global.taps]
+"C-c c" = { to = "x", timeout = "100ms" }
+
+[base.taps]
+"b C-b" = { to = "y", timeout = "500ms" }
+
+[base.remaps]
+C-c = "d"
+
+# Input:
+# C-c 100ms
+# b C-c 100ms
+
+# Output:
+# ctrl d
+# ctrl b d

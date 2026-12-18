@@ -317,6 +317,9 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 }
 
 func (k *SimulatedKeyboard) continueToLayerStageWithFreshState(entry *bufferedTap, isLive bool) (Disposition, error) {
+	if !isLive && entry.press == nil {
+		return k.continueToLayerStage(entry, false)
+	}
 	freshMods := stripTriggerModifier(entry.trigger, k.activeModifiers()) &^ entry.consumedMods
 	freshEntry := &bufferedTap{
 		trigger:      entry.trigger,
