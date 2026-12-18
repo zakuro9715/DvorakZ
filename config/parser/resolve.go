@@ -23,7 +23,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 	}
 
 	if value, ok := raw["global"]; ok {
-		if table := p.table(value, "global", "def", "actions", "remaps", "taps", "tap-dance"); table != nil {
+		if table := p.table(value, "global", true, "def", "actions", "remaps", "taps", "tap-dance"); table != nil {
 			loaded.Global = p.parseLayer(table, "global", source, definedLayers, nil)
 		}
 	}
@@ -33,7 +33,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 			continue
 		}
 		path := joinPath("", name)
-		if table := p.table(raw[name], path, "def", "actions", "remaps", "taps", "tap-dance"); table != nil {
+		if table := p.table(raw[name], path, true, "def", "actions", "remaps", "taps", "tap-dance"); table != nil {
 			loaded.Layers[name] = p.parseLayer(table, path, source, definedLayers, loaded.Global.Actions)
 		}
 	}
@@ -58,12 +58,65 @@ func (p *validator) parseLayer(
 	remaps := p.remaps(table["remaps"], path+".remaps", scope, definedLayers)
 	taps, tapPrefixes := p.taps(table["taps"], path+".taps", scope, definedLayers)
 	tapDances := p.tapDances(table["tap-dance"], path+".tap-dance", scope, definedLayers, tapPrefixes)
-	return config.NewLayer(actions, definition, remaps, taps, tapDances)
+	layer := config.NewLayer(actions, definition, remaps, taps, tapDances)
+	layer.ShiftedDefinitions = p.shiftedDefinitions(table, path, scope, source, definedLayers)
+	return layer
 }
+
+func isShiftingDefinitionField(name string) bool {
+	return strings.HasPrefix(name, "def-") || strings.HasPrefix(name, "def:")
+}
+
+func (p *validator) shiftedDefinitions(
+	table map[string]any,
+	path string,
+	scope config.ActionScope,
+	source []keys.Key,
+	layers map[string]bool,
+) config.ShiftedDefinitions {
+	var shifted config.ShiftedDefinitions
+	var seen map[keys.Chord]bool
+	for _, field := range slices.Sorted(maps.Keys(table)) {
+		if !isShiftingDefinitionField(field) {
+			continue
+		}
+		entry := joinPath(path, field)
+		cond, err := keys.ParseShift(field[4:])
+		if err != nil {
+			if errors.Is(err, keys.ErrDuplicateModifier) {
+				p.reportf(entry, "duplicate modifier in shifting definition key %q", field)
+			} else {
+				p.reportf(entry, "unsupported shifting definition key %q", field)
+			}
+			continue
+		}
+		if seen == nil {
+			seen = make(map[keys.Chord]bool)
+		}
+		if seen[cond] {
+			p.reportf(entry, "duplicate shifting definition key %q", field)
+			continue
+		}
+		seen[cond] = true
+		bindings := p.layerDefinition(table[field], entry, scope, source, layers)
+		if bindings != nil {
+			if shifted == nil {
+				shifted = make(config.ShiftedDefinitions)
+			}
+			shifted[cond] = bindings
+		}
+	}
+	return shifted
+}
+
+const (
+	metaSection = "meta"
+	srcSection  = "src"
+)
 
 func isReservedSection(name string) bool {
 	switch name {
-	case "global", "meta", "src":
+	case "global", metaSection, srcSection:
 		return true
 	default:
 		return false
@@ -72,11 +125,17 @@ func isReservedSection(name string) bool {
 
 func hasDefinition(raw map[string]any) bool {
 	for name, value := range raw {
-		if name == "meta" || name == "src" {
+		if name == metaSection || name == srcSection {
 			continue
 		}
-		if table, ok := value.(map[string]any); ok && table["def"] != nil {
-			return true
+		table, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		for field := range table {
+			if (field == "def" && table[field] != nil) || isShiftingDefinitionField(field) {
+				return true
+			}
 		}
 	}
 	return false
@@ -98,7 +157,7 @@ func layerNames(raw map[string]any) map[string]bool {
 func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
 	var meta map[string]any
 	if value != nil {
-		meta = p.table(value, "meta", "default")
+		meta = p.table(value, metaSection, false, "default")
 		if meta == nil {
 			return ""
 		}
@@ -126,14 +185,14 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 	return name
 }
 
-func (p *validator) table(value any, path string, fields ...string) map[string]any {
+func (p *validator) table(value any, path string, allowShiftingDef bool, fields ...string) map[string]any {
 	table, ok := value.(map[string]any)
 	if !ok {
 		p.reportValuef(path, "[%s] must be a TOML table", path)
 		return nil
 	}
 	for _, field := range slices.Sorted(maps.Keys(table)) {
-		if !slices.Contains(fields, field) {
+		if !slices.Contains(fields, field) && (!allowShiftingDef || !isShiftingDefinitionField(field)) {
 			p.reportf(joinPath(path, field), "unsupported [%s] field %q", path, field)
 		}
 	}
@@ -141,11 +200,11 @@ func (p *validator) table(value any, path string, fields ...string) map[string]a
 }
 
 func (p *validator) source(raw map[string]any) []keys.Key {
-	if raw["src"] == nil {
-		p.reportf("src", "layer definition requires [src]")
+	if raw[srcSection] == nil {
+		p.reportf(srcSection, "layer definition requires [src]")
 		return nil
 	}
-	table := p.table(raw["src"], "src", "def")
+	table := p.table(raw[srcSection], srcSection, false, "def")
 	if table == nil {
 		return nil
 	}

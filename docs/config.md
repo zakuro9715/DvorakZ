@@ -158,6 +158,8 @@ an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c
 5. Layer `remaps`
 6. Layer `taps` / `tap-dance`
 
+In each `def` stage, if a matching [shifting `def`](#shifting) (`def-<key>` or `"def:<key>"`) is active, it is used instead of `def`, and any matched shift condition key or modifier is consumed before subsequent stages.
+
 ```toml
 [src]
 def = '1 2 3'
@@ -202,14 +204,14 @@ Define source layer.
 
 `[src].def` defines the input keys for global and layer `def`.
 
-```
+```toml
 [src]
 def = '1 2 3'
 [layer]
 def = 'a b c'
 ```
 
-You can omit `[src]` when both `[global]` and all layers omit `def`. See [Minimal config without `[src]` or `def`](#minimal-config-without-src-or-def).
+You can omit `[src]` when both `[global]` and all layers omit `def` (including shifting `def`). See [Minimal config without `[src]` or `def`](#minimal-config-without-src-or-def).
 
 ## Global
 
@@ -236,7 +238,29 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-If `def` is not defined, `def` stage will be skipped.
+If `def` is not defined, `def` stage will be skipped (unless a matching shifting `def` is active).
+
+#### shifting
+
+Use `def-<condition>` or `"def:<condition>"` to select another definition while a key or modifier is held. You can define it in `[global]` or any layer:
+
+```toml
+[src]
+def = '1 2 3'
+
+[layer]
+def = 'a b c'
+def-0 = '0 1 2'
+"def:ctrl" = 'x y z'
+def-ctrl-shift = 'p _ r'
+```
+
+- The condition uses the same key names and modifier syntax as [`remaps`](#with-modifiers).
+- `_` leaves that source key unchanged. It does not fall back to the base `def`.
+- If multiple conditions match, the most specific one wins. A key cannot activate its own condition.
+- Matching modifiers are consumed while the shifted definition emits its output.
+
+See also [/examples/shifting-def.toml](/examples/shifting-def.toml), [/tests/def-shifting-basic.toml](/tests/def-shifting-basic.toml), [/tests/def-shifting-modifiers.toml](/tests/def-shifting-modifiers.toml), and [/tests/def-shifting-stages.toml](/tests/def-shifting-stages.toml).
 
 ### remaps
 

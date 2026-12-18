@@ -38,6 +38,15 @@ func TestNewLayer(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("NewLayer() = %#v, want %#v", got, want)
 	}
+
+	shifted := ShiftedDefinitions{
+		{Modifiers: keys.ModCtrl}: {a: NewKeyBinding(b)},
+	}
+	got.ShiftedDefinitions = shifted
+	want.ShiftedDefinitions = shifted
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Layer with ShiftedDefinitions = %#v, want %#v", got, want)
+	}
 }
 
 func TestNewTapBinding(t *testing.T) {

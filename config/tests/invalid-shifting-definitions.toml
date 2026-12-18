@@ -1,0 +1,63 @@
+[src]
+def = "1 2"
+def-ctrl = "a b"
+
+[global]
+def- = "a b"
+"def:" = "a b"
+def-unknown = "a b"
+"def:foo-bar" = "a b"
+def-ctrl-lctl = "a b"
+"def:ctrl+ctrl" = "a b"
+def-ctrl = "a b"
+"def:ctrl" = "a b"
+def-ctrl-shift = "a b"
+def-shift-ctrl = "a b"
+def-spc = "a b"
+def-space = "a b"
+
+[base]
+def-ctrl = "a"
+def-shift = "a badkey"
+"def:alt" = "a {unclosed"
+
+# Output:
+# [invalid-shifting-definitions.toml:3, 1]: unsupported [src] field "def-ctrl"
+#    3 | def-ctrl = "a b"
+#      | ^^^^^^^^
+# [invalid-shifting-definitions.toml:6, 1]: unsupported shifting definition key "def-"
+#    6 | def- = "a b"
+#      | ^^^^
+# [invalid-shifting-definitions.toml:7, 1]: unsupported shifting definition key "def:"
+#    7 | "def:" = "a b"
+#      | ^^^^^^
+# [invalid-shifting-definitions.toml:8, 1]: unsupported shifting definition key "def-unknown"
+#    8 | def-unknown = "a b"
+#      | ^^^^^^^^^^^
+# [invalid-shifting-definitions.toml:9, 1]: unsupported shifting definition key "def:foo-bar"
+#    9 | "def:foo-bar" = "a b"
+#      | ^^^^^^^^^^^^^
+# [invalid-shifting-definitions.toml:10, 1]: duplicate modifier in shifting definition key "def-ctrl-lctl"
+#   10 | def-ctrl-lctl = "a b"
+#      | ^^^^^^^^^^^^^
+# [invalid-shifting-definitions.toml:11, 1]: duplicate modifier in shifting definition key "def:ctrl+ctrl"
+#   11 | "def:ctrl+ctrl" = "a b"
+#      | ^^^^^^^^^^^^^^^
+# [invalid-shifting-definitions.toml:13, 1]: duplicate shifting definition key "def:ctrl"
+#   13 | "def:ctrl" = "a b"
+#      | ^^^^^^^^^^
+# [invalid-shifting-definitions.toml:15, 1]: duplicate shifting definition key "def-shift-ctrl"
+#   15 | def-shift-ctrl = "a b"
+#      | ^^^^^^^^^^^^^^
+# [invalid-shifting-definitions.toml:16, 1]: duplicate shifting definition key "def-spc"
+#   16 | def-spc = "a b"
+#      | ^^^^^^^
+# [invalid-shifting-definitions.toml:20, 12]: source and layer definitions have different lengths: 2 and 1
+#   20 | def-ctrl = "a"
+#      |            ^^^
+# [invalid-shifting-definitions.toml:21, 16]: unsupported layer key "badkey"
+#   21 | def-shift = "a badkey"
+#      |                ^^^^^^
+# [invalid-shifting-definitions.toml:22, 16]: unclosed {
+#   22 | "def:alt" = "a {unclosed"
+#      |                ^^^^^^^^^

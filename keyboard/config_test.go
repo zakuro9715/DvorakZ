@@ -506,3 +506,65 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 		})
 	}
 }
+
+func TestShiftedDefinitionSnapshotImmutabilityAndReload(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+[src]
+def = "a"
+[base]
+def = "b"
+def-ctrl = [{ keys = "x" }]
+def-0 = "y"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	a, x, z, zero, ctrl := key(keys.A), key(keys.X), key(keys.Z), key(keys.Digit0), key(keys.LeftCtrl)
+
+	// Mutating caller-owned ShiftedDefinitions after compilation must not affect snapshot.
+	ctrlCond := keys.Chord{Modifiers: keys.ModCtrl}
+	cfg.Layers["base"].ShiftedDefinitions[ctrlCond][a].Action.Keys[0] = keys.NewChord(z)
+	cfg.Layers["base"].ShiftedDefinitions[keys.NewChord(zero)] = config.Bindings{a: config.NewKeyBinding(z)}
+
+	for _, ev := range []keyboard.Event{
+		pressEvent(a), releaseEvent(a),
+		pressEvent(ctrl), pressEvent(a), releaseEvent(a), releaseEvent(ctrl),
+		pressEvent(zero), pressEvent(a), releaseEvent(a), releaseEvent(zero),
+	} {
+		if _, err := k.Handle(ev); err != nil {
+			t.Fatalf("Handle(%v) error = %v", ev, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Key: key(keys.B), Kind: keyboard.Press},
+		{Key: key(keys.B), Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Release},
+		{Key: x, Kind: keyboard.Press},
+		{Key: x, Kind: keyboard.Release},
+		{Key: ctrl, Kind: keyboard.Press},
+		{Key: key(keys.Y), Kind: keyboard.Press},
+		{Key: key(keys.Y), Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+
+	// ReplaceConfig picks up the mutated config.
+	k.ReplaceConfig(cfg)
+	out.events = nil
+	for _, ev := range []keyboard.Event{pressEvent(zero), pressEvent(a), releaseEvent(a), releaseEvent(zero)} {
+		if _, err := k.Handle(ev); err != nil {
+			t.Fatalf("Handle(%v) after reload error = %v", ev, err)
+		}
+	}
+	wantAfterReload := []keyboard.Event{
+		{Key: z, Kind: keyboard.Press},
+		{Key: z, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, wantAfterReload) {
+		t.Errorf("events after reload = %v, want %v", out.events, wantAfterReload)
+	}
+}

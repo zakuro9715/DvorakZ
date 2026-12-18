@@ -1,0 +1,21 @@
+[meta]
+default = "dvorak"
+
+[src]
+def = "a b c"
+
+[dvorak]
+def = "x y z"
+def-ctrl = "1 2 3"
+"def:shift" = "H j K"
+
+
+# Input:
+# a b c
+# ctrl:down a b c ctrl:up
+# shift:down a b c shift:up
+
+# Output:
+# x y z
+# ctrl:down ctrl:up 1 ctrl:down ctrl:up  2 ctrl:down ctrl:up 3 ctrl:down ctrl:up #  release modifier before send keys.
+# S-h j S-k

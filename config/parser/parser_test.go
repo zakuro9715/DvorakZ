@@ -1767,3 +1767,104 @@ a = "b"`,
 		})
 	}
 }
+
+func TestParseShiftedDefinitions(t *testing.T) {
+	t.Parallel()
+
+	loaded, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[src]
+def = "1 2 3"
+
+[global]
+def-ctrl = "x y z"
+
+[base]
+def = "a b c"
+"def:ctrl" = "_ p q"
+def-0 = ["{'}", "noop", { send-keys = "z" }]
+def-ctrl-shift = "m n o"
+def-ctrl-0 = "r _ t"
+
+[onlyshifted]
+def-shift = "d e f"
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	ctrlCond := keys.Chord{Modifiers: keys.ModCtrl}
+	zeroCond := keys.NewChord(key("0"))
+	ctrlShiftCond := keys.Chord{Modifiers: keys.ModCtrl | keys.ModShift}
+	ctrlZeroCond := keys.NewChord(key("0"), keys.ModCtrl)
+	shiftCond := keys.Chord{Modifiers: keys.ModShift}
+
+	globalCtrl := loaded.Global.ShiftedDefinitions[ctrlCond]
+	assertDestination(t, globalCtrl, "1", "x")
+	assertDestination(t, globalCtrl, "2", "y")
+	assertDestination(t, globalCtrl, "3", "z")
+
+	baseCtrl := loaded.Layers["base"].ShiftedDefinitions[ctrlCond]
+	if _, ok := baseCtrl[key("1")]; ok {
+		t.Errorf("base.def:ctrl[1] unexpectedly present for '_' placeholder: %#v", baseCtrl[key("1")])
+	}
+	assertDestination(t, baseCtrl, "2", "p")
+	assertDestination(t, baseCtrl, "3", "q")
+
+	baseZero := loaded.Layers["base"].ShiftedDefinitions[zeroCond]
+	assertDestination(t, baseZero, "1", "'")
+	if got := baseZero[key("2")]; !reflect.DeepEqual(got, config.NewInlineActionBinding(config.NewNoopAction())) {
+		t.Errorf("base.def-0[2] = %#v, want noop", got)
+	}
+	if got := baseZero[key("3")]; !reflect.DeepEqual(got, config.NewInlineActionBinding(config.NewSendKeysAction(chord("z")))) {
+		t.Errorf("base.def-0[3] = %#v, want send-keys z", got)
+	}
+
+	baseCtrlShift := loaded.Layers["base"].ShiftedDefinitions[ctrlShiftCond]
+	assertDestination(t, baseCtrlShift, "1", "m")
+	assertDestination(t, baseCtrlShift, "2", "n")
+	assertDestination(t, baseCtrlShift, "3", "o")
+
+	baseCtrlZero := loaded.Layers["base"].ShiftedDefinitions[ctrlZeroCond]
+	assertDestination(t, baseCtrlZero, "1", "r")
+	if _, ok := baseCtrlZero[key("2")]; ok {
+		t.Errorf("base.def-ctrl-0[2] unexpectedly present for '_' placeholder")
+	}
+	assertDestination(t, baseCtrlZero, "3", "t")
+
+	onlyShift := loaded.Layers["onlyshifted"].ShiftedDefinitions[shiftCond]
+	assertDestination(t, onlyShift, "1", "d")
+	assertDestination(t, onlyShift, "2", "e")
+	assertDestination(t, onlyShift, "3", "f")
+}
+
+func TestParseShiftedDefinitionsWriteResolvedFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	basePath := dir + "/base.toml"
+	mainPath := dir + "/main.toml"
+	if err := os.WriteFile(basePath, []byte("[src]\ndef = '1 2'\n[base]\ndef-ctrl = 'a b'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mainPath, []byte("include = 'base.toml'\n[base]\n\"def:0\" = 'c d'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out strings.Builder
+	if err := WriteResolvedFile(&out, mainPath); err != nil {
+		t.Fatalf("WriteResolvedFile() error = %v", err)
+	}
+	resolved := out.String()
+	if !strings.Contains(resolved, "def-ctrl") || !strings.Contains(resolved, "def:0") {
+		t.Fatalf("WriteResolvedFile() output missing shifting defs:\n%s", resolved)
+	}
+	loaded, err := Parse([]byte(resolved))
+	if err != nil {
+		t.Fatalf("Parse(resolved) error = %v", err)
+	}
+	assertDestination(t, loaded.Layers["base"].ShiftedDefinitions[keys.Chord{Modifiers: keys.ModCtrl}], "1", "a")
+	assertDestination(t, loaded.Layers["base"].ShiftedDefinitions[keys.NewChord(key("0"))], "2", "d")
+}

@@ -32,6 +32,9 @@ func NewConfig(defaultLayer string, global Layer, layers map[string]Layer) Confi
 // Bindings associates input keys with their transformations in one stage.
 type Bindings map[keys.Key]Binding
 
+// ShiftedDefinitions associates shift conditions with alternative definitions.
+type ShiftedDefinitions map[keys.Chord]Bindings
+
 // Remaps associates input chords with their transformations in a remaps stage.
 type Remaps map[keys.Chord]Binding
 
@@ -81,13 +84,14 @@ func NewTapDanceBinding(sequence []keys.Chord, targets []Binding, timeout time.D
 	}
 }
 
-// Layer contains a definition, remaps, taps, tap-dances, and named actions.
+// Layer contains a definition, shifted definitions, remaps, taps, tap-dances, and named actions.
 type Layer struct {
-	Actions    Actions
-	Definition Bindings
-	Remaps     Remaps
-	Taps       Taps
-	TapDances  TapDances
+	Actions            Actions
+	Definition         Bindings
+	ShiftedDefinitions ShiftedDefinitions
+	Remaps             Remaps
+	Taps               Taps
+	TapDances          TapDances
 }
 
 // NewLayer constructs a Layer from actions, definition bindings, remaps, taps, and optional tap-dances.

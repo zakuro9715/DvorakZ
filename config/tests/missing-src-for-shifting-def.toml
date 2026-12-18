@@ -1,0 +1,7 @@
+[base]
+def-ctrl = "a b"
+
+# Output:
+# [missing-src-for-shifting-def.toml:1, 1]: layer definition requires [src]
+#    1 | [base]
+#      | ^

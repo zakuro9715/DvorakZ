@@ -173,7 +173,7 @@ Modifiers consumed in `[global].remaps` are removed from the remaining modifier 
 
 ## Current Scope and Notes
 
-- **`remaps` only**: Modifier chords are supported on both the source and destination sides of `remaps`. Layer `def` entries remain single keys, `@action` references, or `_`.
+- **`remaps` and shifting `def`**: Modifier chords are supported on both the source and destination sides of `remaps`. Individual `def` entries remain single keys, `@action` references, inline actions, or `_`, while `def-<key>` / `"def:<key>"` shifting definitions support modifier and key conditions with the same modifier consumption and suppression rules.
 - **Windows `Alt` / `Win` menu activation**: On Windows (`WH_KEYBOARD_LL`), passing through `Alt` or `Win` and consuming the paired key (or suppressing/restoring `Alt`/`Win`) without emitting a non-modifier key can cause Windows to treat `Alt`/`Win` as a standalone tap and activate the menu bar or Start menu. `MenuMaskKey` mitigation is intentionally omitted from the platform-independent [/keyboard](/keyboard) engine for simplicity.
 
 ---

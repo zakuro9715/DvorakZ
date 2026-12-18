@@ -98,7 +98,7 @@ flowchart TD
     RepeatBusy -->|Yes| RetConsume["Return Consume, nil"]
     RepeatBusy -->|No| RunRep["runStepsFrom(..., repeat=true), prioritizeToggle if finished"]
 
-    PressedCheck -->|No| Resolve["resolvePlan(cfg, effectiveLayer, key, k.activeModifiers())"]
+    PressedCheck -->|No| Resolve["resolvePlan(cfg, effectiveLayer, key, k.activeModifiers(), k.activeShiftKeys())"]
     Resolve --> Rollover{"shouldReleaseSuppressed?"}
     Rollover -->|Yes| AutoRel["releaseSuppressedPresses()"]
     AutoRel -->|Error| RetPT
@@ -126,7 +126,7 @@ flowchart TD
 
 In summary:
 
-1. **Initial press** reads logical active modifiers via `k.activeModifiers()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, auto-releases any earlier suppressing presses via `releaseSuppressedPresses` if the new key is a non-modifier passthrough or key-output-producing action (`hasKeyOutput(plan.steps)`), suppresses conflicting consumed modifiers, executes leading steps via `runStepsFrom`, schedules resumption if a `delay` step is reached (or commits layer changes immediately if completed), and records the `keyPress`.
+1. **Initial press** reads logical active modifiers via `k.activeModifiers()` and active non-modifier shift keys via `k.activeShiftKeys()`, resolves the trigger through the pure 4-stage `resolvePlan` pipeline, auto-releases any earlier suppressing presses via `releaseSuppressedPresses` if the new key is a non-modifier passthrough or key-output-producing action (`hasKeyOutput(plan.steps)`), suppresses conflicting consumed modifiers, executes leading steps via `runStepsFrom`, schedules resumption if a `delay` step is reached (or commits layer changes immediately if completed), and records the `keyPress`.
 2. **Repeat** (a `Press` for a key already in `k.pressed`) returns `Consume, nil` if already auto-released (`p.released`) or if a delay timer is active (`p.timer != nil`), returns `Consume` if the key is a currently suppressed passthrough modifier; otherwise passthrough keys return `PassThrough`, and mapped keys set `p.repeating = true` and replay `p.steps` via `runStepsFrom`, clearing `p.repeating` and promoting any active `layer-toggle` entry to the top of `toggledLayers` on completion.
 3. **Release** removes the `keyPress`; if `p.timer != nil && !p.repeating` (physical release during an initial delayed sequence), it marks `p.releasePending = true` so the remaining steps complete before `releasePress` runs. Otherwise, it cancels any repeat timer, removes any `layer-toggle` entry, releases acquired synthetic keys in reverse order, and restores suppressed modifiers in reverse order if still logically held.
 
@@ -138,7 +138,7 @@ In summary:
 
 When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 
-1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())` compiles the binding under the current effective layer and logical modifiers.
+1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers(), k.activeShiftKeys())` compiles the binding under the current effective layer, logical modifiers, and active non-modifier shift keys.
 2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`hasKeyOutput(plan.steps)`), `k.releaseSuppressedPresses()` calls `releasePress` on any suppressing press (`len(p.suppressed) > 0`) in `k.pressed` or `k.inFlight`, canceling its timer if running, releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. (Non-suppressing `inFlight` macros continue finishing asynchronously.) If `releaseSuppressedPresses` returns an error, `press` records the new key as passthrough via `pressPassthrough(key)` and returns that disposition (`PassThrough` unless the key is a suppressed modifier) with `err`.
 3. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
 4. **Action or remap plan**:
@@ -190,15 +190,22 @@ When a timer scheduled by `scheduleResume` fires:
 
 ## Binding Resolution and Action Compilation
 
-### Pre-Compiled Remap Index (`compileConfig`)
+### Pre-Compiled Remap and Shift Indexes (`compileConfig`)
 
-`compileConfig` deep-clones actions and definitions and indexes each layer's `Remaps` (`config.Remaps`) by `chord.Key` into `[]chordBinding`. Each key's slice is sorted once at compile time by:
+`compileConfig` deep-clones actions, definitions, and shifted definitions, indexes each layer's `Remaps` (`config.Remaps`) by `chord.Key` into `[]chordBinding`, compiles each layer's `ShiftedDefinitions` into `compiledLayer.shiftedDefinitions`, and collects all non-modifier shift keys across all layers into `compiledConfig.shiftKeys` (leaving `shiftKeys == nil` when none are configured). Each key's `remaps` slice is sorted once at compile time by:
 
 1. `modifiers.Count()` descending (more modifiers match before fewer-modifier or plain bindings).
 2. `modifiers.SpecificCount()` descending (side-specific modifiers match before side-agnostic modifiers of equal total count, such as `RC-a` before `C-a`).
 3. `modifiers` bitmask ascending (deterministic tie-break).
 
-### Active Logical Modifiers
+Each layer's `shiftedDefinitions` slice is similarly sorted once at compile time by `compareShiftCondition`:
+
+1. Total condition key count descending (`modifiers.Count() + shiftKeyCount(key)`).
+2. Side-specific/non-modifier key count descending (`modifiers.SpecificCount() + shiftKeyCount(key)`).
+3. `modifiers` bitmask ascending.
+4. `key` ascending (`ScanCode`, `Extended`, `VirtualKeyCode`).
+
+### Active Logical Modifiers and Shift Keys
 
 `SimulatedKeyboard.activeModifiers()` returns the bitwise OR of `outputState.activeModifiers()` and non-output consumed modifiers:
 
@@ -208,17 +215,20 @@ When a timer scheduled by `scheduleResume` fires:
 
 Physical modifier keys remapped to another key (for example, `alt = "b"` or `shift = "alt"`) do **not** retain their original physical modifier identity.
 
+`SimulatedKeyboard.activeShiftKeys()` immediately returns `nil` with zero allocations when `len(k.config.shiftKeys) == 0`. Otherwise it checks each configured non-modifier shift key via `isLogicallyActive(key)`, returning true when `syntheticHeld[key] > 0` or `k.pressed[key]` is passthrough or an active non-output action.
+
 ### Four-Stage Resolution Pipeline
 
-`resolvePlan(cfg, layerName, trigger, activeMods)` strips `trigger`'s own modifier bit (if `trigger` is a modifier) from `activeMods`, builds up to 4 stages, and walks them sequentially with `current := trigger`, `remainingMods := activeMods`, and `consumedMods := 0`:
+`resolvePlan(cfg, layerName, trigger, activeMods, activeKeys)` strips `trigger`'s own modifier bit (if `trigger` is a modifier) from `activeMods`, builds up to 4 stages, and walks them sequentially with `current := trigger`, `remainingMods := activeMods`, `consumedMods := 0`, and `consumedKey := keys.Key{}`:
 
-1. `global.definition` (action scope: global actions)
+1. `global.definition` / `global.shiftedDefinitions` (action scope: global actions)
 2. `global.remaps` (chord matching against `remainingMods`, action scope: global actions)
-3. Active `layer.definition` (action scope: layer local actions, then global actions)
+3. Active `layer.definition` / `layer.shiftedDefinitions` (action scope: layer local actions, then global actions)
 4. Active `layer.remaps` (chord matching against `remainingMods`, action scope: layer local actions, then global actions)
 
 Within each stage, at most one transformation applies:
 
+- In `def` stages, `lookupStage` first scans the pre-sorted `shiftedDefinitions` slice for the first entry whose non-modifier `condition.Key` (if non-zero) is active in `activeKeys`, not equal to `trigger`, and not equal to `consumedKey`, and whose `condition.Modifiers` matches `remainingMods`. When a shifting `def` matches, it replaces the base `definition` for that stage: if `current` is bound in `shifted.bindings`, that binding is returned and its matched modifiers and non-modifier shift key are consumed; if `current` is absent (for example `_`), `lookupStage` returns no match without falling back to `s.definition` and without consuming modifiers. Otherwise `s.definition[current]` is used.
 - In `remaps` stages, the pre-sorted `remaps[current]` slice is scanned for the first entry where `consumed, ok := remainingMods.Match(entry.modifiers)` returns `ok == true`. `Match` requires every side-specific bit in `entry.modifiers` and at least one physical side (`left | right`) for every side-agnostic bit, returning the actual held physical modifier bits that matched. When `consumed != 0`, those physical modifiers are added to `consumedMods` and cleared from `remainingMods` so later stages do not re-match already consumed modifiers, while unmatched extra modifiers remain in `remainingMods` (and stay un-suppressed for OS passthrough).
 - **`config.RemapKey`**: if `binding.Destination.Key` is zero, immediately returns `pressPlan{passthrough: true}` before branching on `binding.Destination.Modifiers`. Otherwise, if `binding.Destination.Modifiers != 0`, `resolveChordDestination` compiles a single hold step `[dest.Modifiers.Keys()..., dest.Key]` (where side-agnostic destination bits resolve to the left physical modifier key via `Modifiers.Keys()`, paired with `computeSuppressMods`), **short-circuiting** all remaining stages; for plain destinations, it sets `current = binding.Destination.Key` and continues to the next stage.
 - **`config.ActionReference`**: looks up `binding.ActionName` in `stage.actions` (local before global), compiles the action with `compileAction`, and **short-circuits** all remaining stages.
