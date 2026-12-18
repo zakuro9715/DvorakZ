@@ -383,17 +383,17 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			}
 			continue
 		}
-		if repeat {
-			if err := k.out.repeatKeys(step.keys); err != nil {
-				return false, err
-			}
-			continue
-		}
 		if p.pendingSuppress != 0 {
 			needSuppress := p.pendingSuppress &^ keyModifiers(step.keys)
 			if err := k.suppressPending(p, needSuppress); err != nil {
 				return false, err
 			}
+		}
+		if repeat {
+			if err := k.out.repeatKeys(step.keys); err != nil {
+				return false, err
+			}
+			continue
 		}
 		if err := k.unsuppressKeys(p, step.keys, false); err != nil {
 			return false, err
