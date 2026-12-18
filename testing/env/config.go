@@ -45,11 +45,12 @@ func (environment *Environment) LoadConfig(path string) *Environment {
 
 func (environment *Environment) loadConfig(path string, callerSkip int) *Environment {
 	environment.t.Helper()
-	_, file, _, ok := runtime.Caller(callerSkip)
-	if !ok {
-		environment.t.Fatalf("locate test source for config %q", path)
-	}
 	if !filepath.IsAbs(path) {
+		_, file, _, ok := runtime.Caller(callerSkip)
+		if !ok {
+			environment.t.Fatalf("locate test source for config %q", path)
+			return environment
+		}
 		path = filepath.Join(filepath.Dir(file), path)
 	}
 	path = filepath.ToSlash(path)

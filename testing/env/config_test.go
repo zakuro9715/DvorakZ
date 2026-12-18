@@ -88,3 +88,12 @@ func TestLoadConfigReportsCLIDiagnostics(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadConfigReportsUnavailableTestSource(t *testing.T) {
+	tester := new(mockTestingT)
+	tester.On("Helper").Maybe()
+	tester.On("Fatalf", "locate test source for config %q", []any{"config.toml"}).Once()
+
+	New(tester).loadConfig("config.toml", 1<<20)
+	tester.AssertExpectations(t)
+}
