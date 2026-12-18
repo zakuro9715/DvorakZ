@@ -18,6 +18,8 @@ tasks:
     - go test ./... -cover
   bench:
     - go test -bench=. -benchmem -run='^$' ./benchmarks/... {{.CLI_ARGS}}
+  bench.record:
+    - node website/record-benchmarks.mjs
   tests:
     - go test ./tests/...
   tests.bench:

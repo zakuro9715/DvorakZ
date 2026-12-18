@@ -1,48 +1,8 @@
-import { execFile } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
+import { runHostGo } from './run-host-go.mjs'
 
-const run = promisify(execFile)
 const modulePrefix = 'github.com/zakuro9715/DvorakZ/'
-
-async function loadReport(repoDir) {
-  const wslPath = /^\\\\(?:wsl\.localhost|wsl\$)\\([^\\]+)\\(.*)$/i.exec(
-    repoDir,
-  )
-  if (process.platform === 'win32' && wslPath) {
-    const [, distribution, path] = wslPath
-    const { stdout } = await run(
-      'wsl.exe',
-      [
-        '--distribution',
-        distribution,
-        '--cd',
-        '/' + path.replaceAll('\\', '/'),
-        '--exec',
-        'sh',
-        '-lc',
-        'arch=$(go env GOHOSTARCH) && GOOS=linux GOARCH="$arch" exec go run ./cmd/tools/loc',
-      ],
-      { encoding: 'utf8' },
-    )
-    return stdout
-  }
-
-  const { stdout: host } = await run('go', ['env', 'GOHOSTOS', 'GOHOSTARCH'], {
-    cwd: repoDir,
-    encoding: 'utf8',
-  })
-  const [GOOS, GOARCH] = host.trim().split(/\r?\n/)
-  const { stdout } = await run('go', ['run', './cmd/tools/loc'], {
-    cwd: repoDir,
-    encoding: 'utf8',
-    env: { ...process.env, GOOS, GOARCH },
-  })
-  return stdout
-}
-
-const stdout = await loadReport(fileURLToPath(new URL('..', import.meta.url)))
+const { stdout } = await runHostGo(['run', './cmd/tools/loc'])
 const [header, ...rows] = stdout.trim().split(/\r?\n/)
 if (!/^Package\s+Code\s+Test\s+Fixture$/.test(header)) {
   throw new Error('Unexpected loc report header')
