@@ -74,6 +74,29 @@ func (k *SimulatedKeyboard) ExitRequested() <-chan struct{} {
 	return k.exitRequested
 }
 
+// Paused reports whether remapping is paused.
+func (k *SimulatedKeyboard) Paused() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.paused
+}
+
+// SetPaused changes the pause state without clearing held keys or pending actions.
+func (k *SimulatedKeyboard) SetPaused(paused bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.paused = paused
+}
+
+// RequestExit stops further remapping and notifies the application to shut down.
+func (k *SimulatedKeyboard) RequestExit() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if !k.exiting() {
+		close(k.exitRequested)
+	}
+}
+
 func (k *SimulatedKeyboard) exiting() bool {
 	select {
 	case <-k.exitRequested:

@@ -59,6 +59,8 @@ See [Taskfile.yaml](Taskfile.yaml)
 
 ## Features
 
+- Pause/Resume/Exit from task-tray.
+
 ### Configuration
 
 - Easy config file.

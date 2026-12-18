@@ -108,6 +108,10 @@ func (o output) Send(event keyboard.Event) error {
 
 // Run intercepts and remaps key events until the context is canceled or exit is requested.
 func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer) error {
+	return run(ctx, cfg, updates, debugOutput, startTray)
+}
+
+func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer, startTray func(*keyboard.SimulatedKeyboard, io.Writer) func()) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -128,6 +132,9 @@ func Run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 			debugf(debugOutput, "release simulated keys: %v", err)
 		}
 	}()
+	if startTray != nil {
+		defer startTray(simulated, debugOutput)()
+	}
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
 		return handleHookEvent(simulated, debugOutput, rawCode, wParam, event)
 	}

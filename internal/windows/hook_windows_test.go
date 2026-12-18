@@ -163,7 +163,7 @@ func testRunScenario(t *testing.T, scenario string) {
 		return 0
 	})
 
-	err := Run(ctx, cfg, nil, debug)
+	err := run(ctx, cfg, nil, debug, nil)
 	wantReads, wantUninstalls, wantError := 1, 1, ""
 	switch scenario {
 	case "install failure":
@@ -422,7 +422,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 		config.Remaps{keys.NewChord(a): config.NewActionBinding("delayed")},
 	), nil)
 
-	if err := Run(context.Background(), cfg, nil, &log); err != nil {
+	if err := run(context.Background(), cfg, nil, &log, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	wantSent := []uint16{keys.B, keys.B, keys.C}
@@ -480,7 +480,7 @@ func TestRunExitsOnExitAction(t *testing.T) {
 			config.NewExitAction(),
 		)),
 	}), nil)
-	if err := Run(context.Background(), cfg, nil, nil); err != nil {
+	if err := run(context.Background(), cfg, nil, nil, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	want := []keyboardInput{

@@ -1527,3 +1527,31 @@ p = "pause"
 		t.Fatalf("release c = (%t, %v), want passed through without error", got, err)
 	}
 }
+
+func TestExternalControlsShareKeyboardState(t *testing.T) {
+	pause := key(keys.P)
+	resume := key(keys.R)
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(pause):  config.NewInlineActionBinding(config.NewPauseAction()),
+		keys.NewChord(resume): config.NewInlineActionBinding(config.NewResumeAction()),
+	}), nil)
+	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	if _, err := k.Handle(pressEvent(pause)); err != nil || !k.Paused() {
+		t.Fatalf("configured pause: paused = %t, error = %v", k.Paused(), err)
+	}
+	k.SetPaused(false)
+	if k.Paused() {
+		t.Fatal("external resume left remapping paused")
+	}
+	k.SetPaused(true)
+	if _, err := k.Handle(pressEvent(resume)); err != nil || k.Paused() {
+		t.Fatalf("configured resume: paused = %t, error = %v", k.Paused(), err)
+	}
+	k.RequestExit()
+	k.RequestExit()
+	select {
+	case <-k.ExitRequested():
+	default:
+		t.Fatal("external exit did not close the notification channel")
+	}
+}
