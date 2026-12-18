@@ -29,10 +29,22 @@ func (environment *Environment) Bench(input string) *Environment {
 		return environment
 	}
 
-	k, clock := newBenchmarkKeyboard(b, environment.config)
 	b.ReportAllocs()
-	for b.Loop() {
-		runBenchmarkSteps(b, k, clock, steps)
+	// Batch setup to amortize the timer and allocation counter reads.
+	var iterations [64]struct {
+		keyboard *keyboard.SimulatedKeyboard
+		clock    *fakeClock
+	}
+	for i := 0; b.Loop(); i++ {
+		slot := i % len(iterations)
+		if slot == 0 {
+			b.StopTimer()
+			for j := range iterations {
+				iterations[j].keyboard, iterations[j].clock = newBenchmarkKeyboard(b, environment.config)
+			}
+			b.StartTimer()
+		}
+		runBenchmarkSteps(b, iterations[slot].keyboard, iterations[slot].clock, steps)
 	}
 	return environment
 }
