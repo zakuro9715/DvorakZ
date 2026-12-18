@@ -44,6 +44,7 @@ type stageOutcome struct {
 	current       keys.Key
 	remainingMods keys.Modifiers
 	consumedMods  keys.Modifiers
+	consumedKey   keys.Key
 }
 
 func resolvePlan(
@@ -63,7 +64,7 @@ func resolvePlan(
 	}
 
 	stages, count := buildStages(cfg, layerName)
-	outcome := resolveStageSlice(cfg.layers, stages[:count], trigger, trigger, activeMods, 0, activeKeys)
+	outcome := resolveStageSlice(cfg.layers, stages[:count], trigger, trigger, activeMods, 0, keys.Key{}, activeKeys)
 	if outcome.shortCircuit {
 		return outcome.plan
 	}
@@ -83,9 +84,9 @@ func resolveStageSlice(
 	stages []stage,
 	trigger, current keys.Key,
 	remainingMods, consumedMods keys.Modifiers,
+	consumedKey keys.Key,
 	activeKeys map[keys.Key]bool,
 ) stageOutcome {
-	var consumedKey keys.Key
 	for _, s := range stages {
 		binding, matchedMods, matchedKey, ok := lookupStage(s, current, trigger, remainingMods, activeKeys, consumedKey)
 		if !ok {
@@ -108,6 +109,7 @@ func resolveStageSlice(
 		current:       current,
 		remainingMods: remainingMods,
 		consumedMods:  consumedMods,
+		consumedKey:   consumedKey,
 	}
 }
 

@@ -209,7 +209,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 	}
 	activeMods := stripTriggerModifier(trigger, k.activeModifiers())
 	globalStages, globalScope := buildGlobalStages(k.config)
-	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0, k.activeShiftKeys())
+	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0, keys.Key{}, k.activeShiftKeys())
 	if outcome.shortCircuit {
 		return k.handleGlobalShortCircuit(trigger, at, activeMods, outcome.plan, isLive)
 	}
@@ -218,6 +218,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 		current:      outcome.current,
 		remainingMod: outcome.remainingMods,
 		consumedMods: outcome.consumedMods,
+		consumedKey:  outcome.consumedKey,
 		at:           at,
 	}
 	disp, mismatch, err := k.feedTapStage(&k.globalTap, k.config.global.taps, "", globalScope, entry, isLive)
@@ -273,7 +274,7 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, isLive bool
 	if !ok {
 		return k.finishWithoutLayer(entry, isLive)
 	}
-	outcome := resolveStageSlice(k.config.layers, layerStages[:], entry.trigger, entry.current, entry.remainingMod, entry.consumedMods, k.activeShiftKeys())
+	outcome := resolveStageSlice(k.config.layers, layerStages[:], entry.trigger, entry.current, entry.remainingMod, entry.consumedMods, entry.consumedKey, k.activeShiftKeys())
 	if outcome.shortCircuit {
 		return k.handleLayerShortCircuit(entry, layerName, outcome.plan, isLive)
 	}
@@ -282,6 +283,7 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, isLive bool
 		current:      outcome.current,
 		remainingMod: outcome.remainingMods,
 		consumedMods: outcome.consumedMods,
+		consumedKey:  outcome.consumedKey,
 		at:           entry.at,
 		press:        entry.press,
 		muted:        entry.muted,
@@ -327,6 +329,7 @@ func (k *SimulatedKeyboard) continueToLayerStageWithFreshState(entry *bufferedTa
 		current:      entry.current,
 		remainingMod: freshMods,
 		consumedMods: entry.consumedMods,
+		consumedKey:  entry.consumedKey,
 		at:           entry.at,
 		press:        entry.press,
 		muted:        entry.muted,

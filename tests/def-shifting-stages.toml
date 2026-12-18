@@ -35,6 +35,8 @@ C-3 = "end"
 # # 3 with ctrl: global def-ctrl has '_', base def-ctrl maps 3->z (consumes ctrl).
 # C-3
 # # For 0: global def-0 maps 1->2 (consuming 0), so base def-0 does not re-consume 0 and base def maps 2->b (then base.remaps b -> noop).
+# 0:down 1 0:up
+# # For 0: global def-0 has '_' for 2 and 3 (does not consume 0), so base def-0 maps them.
 # 0:down 2 3 0:up
 # # Logical shift key via remap: k -> 0 activates global/base def-0.
 # k:down 2 3 k:up
@@ -47,6 +49,7 @@ C-3 = "end"
 # ctrl:down ctrl:up c ctrl:down ctrl:up
 # ctrl:down ctrl:up home ctrl:down ctrl:up
 # ctrl:down ctrl:up z ctrl:down ctrl:up
+# 0:down 0:up
 # 0:down q r 0:up
 # 0:down q r 0:up
 # h

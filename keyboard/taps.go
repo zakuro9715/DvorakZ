@@ -42,6 +42,7 @@ type bufferedTap struct {
 	current      keys.Key
 	remainingMod keys.Modifiers
 	consumedMods keys.Modifiers
+	consumedKey  keys.Key
 	at           time.Time
 	press        *keyPress
 	muted        bool
@@ -673,6 +674,7 @@ func (k *SimulatedKeyboard) executeMatchedTapTarget(
 			current:      nextKey,
 			remainingMod: remainingMods,
 			consumedMods: consumedMods,
+			consumedKey:  last.consumedKey,
 			at:           last.at,
 			press:        last.press,
 			muted:        last.muted,
