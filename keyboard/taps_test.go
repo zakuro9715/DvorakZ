@@ -511,7 +511,7 @@ func TestTapUnmutedReplayBranches(t *testing.T) {
 	}
 	_, _ = kChainOK.Handle(Event{Key: e, Kind: Release})
 
-	// forceAll with non-expired tail (replayTapEntries trailing flush) and expired matched tail (feedTapStageReplay forceAll expired).
+	// A forced flush resolves the replayed tail even before its deadline.
 	cfgTail := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
 		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
 		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), true, 100*time.Millisecond),
@@ -527,7 +527,7 @@ func TestTapUnmutedReplayBranches(t *testing.T) {
 	if err := kTail.flushAllTapTrackers(); err != nil {
 		t.Fatal(err)
 	}
-	// Expired tail in feedTapStageReplay with forceAll=true.
+	// A forced flush also resolves a tail whose deadline has passed.
 	clock.now = time.Time{}
 	_, _ = kTail.Handle(Event{Key: a, Kind: Press})
 	_, _ = kTail.Handle(Event{Key: a, Kind: Release})

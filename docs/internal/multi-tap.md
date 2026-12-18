@@ -111,13 +111,13 @@ flowchart TD
    - `hasValidChild := child.maxChildTimeout > 0 && child.maxChildTimeout >= newMaxGap`.
    - **Terminal match (`hasValidRule && !hasValidChild`)**: resets the tracker, handles prefix entries via `handleMatchedPrefixEntry` (discarding if `rule.mute` or flushing muted ones if `!rule.mute`), and runs `executeMatchedTapTarget`.
    - **Non-terminal match (`hasValidChild`)**: records `lastMatchLen`/`lastMatch` if `hasValidRule`; computes `shouldBuffer = (child.maxMutedChildTimeout > 0 && child.maxMutedChildTimeout >= newMaxGap) || hasValidRule`.
-     - If `shouldBuffer`: marks new or still-buffered entries as muted, attaches a `keyPress` (`tapEntry = entry`) in `k.pressed[trigger]` if live, and schedules a timer for `child.maxChildTimeout - elapsed`. A replayed entry that was already forwarded retains its unmuted state.
-     - Otherwise (`!shouldBuffer`): tracks an unmuted copy without a press reference and forwards the original entry with its press reference intact. It schedules the remaining time until `child.maxChildTimeout` and skips forwarding when replaying an already unmuted entry.
-2. **Mismatch, timeout, and backtracking (`stepResolveTapTracker`, `replayTapEntries`)**:
+     - If `shouldBuffer`: marks new or still-buffered entries as muted, attaches a `keyPress` (`tapEntry = entry`) in `k.pressed[trigger]` if live, and schedules a timer for `child.maxChildTimeout` on a new press. A replayed entry that was already forwarded retains its unmuted state.
+     - Otherwise (`!shouldBuffer`): tracks an unmuted copy without a press reference and forwards the original entry with its press reference intact. It schedules a timer for `child.maxChildTimeout` on a new press and skips forwarding when replaying an already unmuted entry.
+2. **Mismatch, timeout, and backtracking (`stepResolveTapTracker`, `resolvePendingTap`)**:
    - Saves tracker state, calls `resetTapTracker(t)`, commits `entries[:lastMatchLen]` if `lastMatchLen > 0` (or flushes `entries[0]` if `first.muted`), and replays the remaining tail from the trie root while preserving each entry's original timestamp `e.at`.
    - If replay reaches an entry from a layer that is no longer active, it skips tap matching and forwards the entry only if its output was withheld.
    - On a live mismatch, the interrupting key is re-resolved from `pressFromGlobal` (for `globalTap`) or `continueToLayerStageWithFreshState` (for `layerTap`) so any modifiers or layer switches produced by the flush take effect immediately.
-   - On `onTapTimeout`, `resolveTapTimeout` resolves expired prefixes and reschedules if a replayed tail still has positive remaining timeout; any errors are passed to `k.onError` outside `k.mu`.
+   - After replaying all buffered successors, `resolvePendingTap` checks the deadline of any remaining prefix against the current time. It resolves expired prefixes and schedules a timer for a prefix with time remaining. Errors from timer callbacks are passed to `k.onError` outside `k.mu`.
 3. **Rollover, physical release, hold, and repeat**:
    - Releasing a buffered key (`release` when `p.tapEntry != nil`) clears `p.tapEntry.press = nil` and returns `Consume, nil`.
    - When a flushed entry executes via `executeSyntheticPlan`:

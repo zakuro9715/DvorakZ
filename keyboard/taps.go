@@ -298,7 +298,7 @@ func (k *SimulatedKeyboard) onTapTimeout(stage tapStage, gen uint64) {
 		return
 	}
 	t.timer = nil
-	err := k.resolveTapTimeout(t)
+	err := k.resolvePendingTap(t)
 	handler := k.onError
 	k.mu.Unlock()
 	if err != nil && handler != nil {
@@ -306,32 +306,25 @@ func (k *SimulatedKeyboard) onTapTimeout(stage tapStage, gen uint64) {
 	}
 }
 
-func (k *SimulatedKeyboard) resolveTapTimeout(t *tapTracker) error {
+func (k *SimulatedKeyboard) resolvePendingTap(t *tapTracker) error {
 	now := k.nowFunc()
-	var totalErr error
+	totalErr := k.stepResolveTapTracker(t)
+	// Buffered successors have been matched using their original press times.
 	for t.node != nil {
-		if err := k.stepResolveTapTracker(t, now, false); err != nil {
-			totalErr = errors.Join(totalErr, err)
+		remaining := t.node.maxChildTimeout - maxDuration(0, now.Sub(t.lastAt))
+		if remaining > 0 {
+			k.scheduleTapTimer(t, remaining)
+			break
 		}
-		if t.node != nil {
-			elapsed := maxDuration(0, now.Sub(t.lastAt))
-			remaining := t.node.maxChildTimeout - elapsed
-			if remaining > 0 {
-				k.scheduleTapTimer(t, remaining)
-				break
-			}
-		}
+		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t))
 	}
 	return totalErr
 }
 
 func (k *SimulatedKeyboard) flushTrackerCompletely(t *tapTracker) error {
-	now := k.nowFunc()
 	var totalErr error
 	for t.node != nil {
-		if err := k.stepResolveTapTracker(t, now, true); err != nil {
-			totalErr = errors.Join(totalErr, err)
-		}
+		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t))
 	}
 	return totalErr
 }
@@ -342,7 +335,7 @@ func (k *SimulatedKeyboard) flushAllTapTrackers() error {
 	return errors.Join(err1, err2)
 }
 
-func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker, now time.Time, forceAll bool) error {
+func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker) error {
 	entries := t.entries
 	lastMatchLen := t.lastMatchLen
 	lastMatch := t.lastMatch
@@ -366,28 +359,8 @@ func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker, now time.Time, 
 	if len(rest) == 0 || k.exiting() {
 		return totalErr
 	}
-	totalErr = errors.Join(totalErr, k.replayTapEntries(t, trie, layerName, scope, rest, now, forceAll))
-	return totalErr
-}
-
-func (k *SimulatedKeyboard) replayTapEntries(
-	t *tapTracker,
-	trie *tapNode,
-	layerName string,
-	scope config.ActionScope,
-	rest []*bufferedTap,
-	now time.Time,
-	forceAll bool,
-) error {
-	var totalErr error
-	for i, e := range rest {
-		// Re-evaluating the tail requires no prior active sequence; if the tracker became active and
-		// this entry mismatches, resolveTapMismatch will step and recursively replay.
-		dispErr := k.feedTapStageReplay(t, trie, layerName, scope, e, now, forceAll)
-		totalErr = errors.Join(totalErr, dispErr)
-		if forceAll && t.node != nil && i == len(rest)-1 {
-			totalErr = errors.Join(totalErr, k.flushTrackerCompletely(t))
-		}
+	for _, entry := range rest {
+		totalErr = errors.Join(totalErr, k.feedTapStageReplay(t, trie, layerName, scope, entry))
 	}
 	return totalErr
 }
@@ -398,8 +371,6 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 	layerName string,
 	scope config.ActionScope,
 	entry *bufferedTap,
-	now time.Time,
-	forceAll bool,
 ) error {
 	if k.exiting() {
 		return nil
@@ -407,7 +378,7 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 	if t.stage == tapStageLayer && k.resolvedLayerName() != layerName {
 		return k.forwardMutedTap(t.stage, entry)
 	}
-	_, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, now, false, true)
+	_, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, false, true)
 	if err != nil {
 		return err
 	}
@@ -415,10 +386,10 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 		return nil
 	}
 	if t.node != nil {
-		if err := k.stepResolveTapTracker(t, now, forceAll); err != nil {
-			return errors.Join(err, k.feedTapStageReplay(t, trie, layerName, scope, entry, now, forceAll))
+		if err := k.stepResolveTapTracker(t); err != nil {
+			return errors.Join(err, k.feedTapStageReplay(t, trie, layerName, scope, entry))
 		}
-		return k.feedTapStageReplay(t, trie, layerName, scope, entry, now, forceAll)
+		return k.feedTapStageReplay(t, trie, layerName, scope, entry)
 	}
 	return k.forwardMutedTap(t.stage, entry)
 }
@@ -444,12 +415,12 @@ func (k *SimulatedKeyboard) feedTapStage(
 		disp, err := k.forwardFromTapStage(t.stage, entry, isLive)
 		return disp, false, err
 	}
-	disp, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, now, isLive, false)
+	disp, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, isLive, false)
 	if matched {
 		return disp, false, err
 	}
 	if t.node != nil {
-		flushErr := k.stepResolveTapTracker(t, now, false)
+		flushErr := k.resolvePendingTap(t)
 		return disp, true, flushErr
 	}
 	disp, err = k.forwardFromTapStage(t.stage, entry, isLive)
@@ -462,7 +433,6 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 	layerName string,
 	scope config.ActionScope,
 	entry *bufferedTap,
-	now time.Time,
 	isLive bool,
 	isReplay bool,
 ) (Disposition, bool, error) {
@@ -519,11 +489,9 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 			k.attachBufferedPress(t.stage, entry, isLive)
 		}
 		t.entries = append(t.entries, entry)
-		remaining := child.maxChildTimeout - maxDuration(0, now.Sub(entry.at))
-		if isReplay && remaining <= 0 {
-			return Consume, true, k.resolveTapTimeout(t)
+		if !isReplay {
+			k.scheduleTapTimer(t, child.maxChildTimeout)
 		}
-		k.scheduleTapTimer(t, remaining)
 		return Consume, true, nil
 	}
 
@@ -533,15 +501,9 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 	trackedEntry := *entry
 	trackedEntry.press = nil
 	t.entries = append(t.entries, &trackedEntry)
-	remaining := child.maxChildTimeout - maxDuration(0, now.Sub(entry.at))
-	if isReplay && remaining <= 0 {
-		var err error
-		if wasMuted {
-			_, err = k.forwardFromTapStage(t.stage, entry, false)
-		}
-		return Consume, true, errors.Join(err, k.resolveTapTimeout(t))
+	if !isReplay {
+		k.scheduleTapTimer(t, child.maxChildTimeout)
 	}
-	k.scheduleTapTimer(t, remaining)
 	if isReplay && !wasMuted {
 		return Consume, true, nil
 	}
