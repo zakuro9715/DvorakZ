@@ -2,6 +2,7 @@ package keyboard
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -208,10 +209,11 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 		return k.pressWhilePaused(trigger)
 	}
 	activeMods := stripTriggerModifier(trigger, k.activeModifiers())
+	shiftKeys := k.activeShiftKeys()
 	globalStages, globalScope := buildGlobalStages(k.config)
-	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0, keys.Key{}, k.activeShiftKeys())
+	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0, keys.Key{}, shiftKeys)
 	if outcome.shortCircuit {
-		return k.handleGlobalShortCircuit(trigger, at, activeMods, outcome.plan, isLive)
+		return k.handleGlobalShortCircuit(trigger, at, activeMods, shiftKeys, outcome.plan, isLive)
 	}
 	entry := &bufferedTap{
 		trigger:      trigger,
@@ -233,6 +235,7 @@ func (k *SimulatedKeyboard) handleGlobalShortCircuit(
 	trigger keys.Key,
 	at time.Time,
 	activeMods keys.Modifiers,
+	shiftKeys map[keys.Key]bool,
 	plan pressPlan,
 	isLive bool,
 ) (Disposition, error) {
@@ -243,7 +246,7 @@ func (k *SimulatedKeyboard) handleGlobalShortCircuit(
 	if err != nil {
 		return k.fallbackOrConsume(trigger, isLive), err
 	}
-	if stripTriggerModifier(trigger, k.activeModifiers()) != activeMods {
+	if stripTriggerModifier(trigger, k.activeModifiers()) != activeMods || !maps.Equal(k.activeShiftKeys(), shiftKeys) {
 		return k.pressFromGlobal(trigger, at, isLive)
 	}
 	return k.executeLiveOrSyntheticPlan(trigger, plan, isLive)
@@ -305,6 +308,7 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 		return k.executeEntryPlan(entry, plan, isLive)
 	}
 	activeMods := k.activeModifiers()
+	shiftKeys := k.activeShiftKeys()
 	err := k.flushTrackerCompletely(&k.layerTap)
 	if k.exiting() {
 		return Consume, err
@@ -313,7 +317,7 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 		entry.discardPress()
 		return k.fallbackOrConsume(entry.trigger, isLive), err
 	}
-	if k.resolvedLayerName() != layerName || k.activeModifiers() != activeMods {
+	if k.resolvedLayerName() != layerName || k.activeModifiers() != activeMods || !maps.Equal(k.activeShiftKeys(), shiftKeys) {
 		return k.continueToLayerStageWithFreshState(entry, isLive)
 	}
 	return k.executeEntryPlan(entry, plan, isLive)
