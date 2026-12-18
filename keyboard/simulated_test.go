@@ -1028,3 +1028,48 @@ a = "d"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestResetRestoresDefaultLayer(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "base"
+
+[global.actions]
+to-alt = { layer-switch = "alt" }
+
+[global.remaps]
+1 = "@to-alt"
+
+[base.remaps]
+a = "b"
+
+[alt.remaps]
+a = "c"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	a, b, c, one := key(keys.A), key(keys.B), key(keys.C), key(keys.Digit1)
+
+	_, _ = k.Handle(pressEvent(one))
+	_, _ = k.Handle(releaseEvent(one))
+	_, _ = k.Handle(pressEvent(a))
+
+	if err := k.Reset(); err != nil {
+		t.Fatalf("Reset() error = %v", err)
+	}
+
+	_, _ = k.Handle(pressEvent(a))
+	_, _ = k.Handle(releaseEvent(a))
+
+	want := []keyboard.Event{
+		{Key: c, Kind: keyboard.Press},
+		{Key: c, Kind: keyboard.Release},
+		{Key: b, Kind: keyboard.Press},
+		{Key: b, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

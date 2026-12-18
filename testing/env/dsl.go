@@ -141,7 +141,7 @@ func stripComments(text string) string {
 }
 
 func parseKey(name string) (keys.Key, bool) {
-	if strings.HasPrefix(strings.ToLower(name), "0x") {
+	if len(name) > 2 && name[0] == '0' && (name[1] == 'x' || name[1] == 'X') {
 		value, err := strconv.ParseUint(name[2:], 16, 16)
 		return keys.Key{ScanCode: uint16(value)}, err == nil
 	}

@@ -5,17 +5,11 @@
 package env
 
 import (
-	"path/filepath"
-	"reflect"
-	"runtime"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/cli"
 	"github.com/zakuro9715/DvorakZ/keyboard"
-	"github.com/zakuro9715/DvorakZ/keys"
 	"github.com/zakuro9715/DvorakZ/testing/diff"
 )
 
@@ -25,6 +19,7 @@ type Environment struct {
 	clock       *fakeClock
 	output      *recordingOutput
 	keyboard    *keyboard.SimulatedKeyboard
+	config      config.Config
 	formatter   *diff.Formatter
 	color       bool
 	inputEvents []keyboard.Event
@@ -77,59 +72,6 @@ func (environment *Environment) DisableColor() *Environment {
 	return environment
 }
 
-// Config configures the environment from TOML text.
-func Config(t testingT, text string) *Environment {
-	t.Helper()
-	return New(t).Config(text)
-}
-
-// Config configures the environment from TOML text.
-func (environment *Environment) Config(text string) *Environment {
-	environment.t.Helper()
-	return environment.ConfigSource("<input>", text)
-}
-
-// ConfigSource configures the environment from TOML text and names its source in diagnostics.
-func (environment *Environment) ConfigSource(path, text string) *Environment {
-	environment.t.Helper()
-	loaded, err := parser.ParseFile(path, []byte(text))
-	if err != nil {
-		environment.t.Fatalf("\n%s", cli.FormatError(err, environment.color))
-	}
-	environment.replaceConfig(loaded)
-	return environment
-}
-
-// LoadConfig configures the environment from a file relative to the calling test source.
-func LoadConfig(t testingT, path string) *Environment {
-	t.Helper()
-	return New(t).loadConfig(path, 2)
-}
-
-// LoadConfig configures the environment from a file relative to the calling test source.
-func (environment *Environment) LoadConfig(path string) *Environment {
-	environment.t.Helper()
-	return environment.loadConfig(path, 2)
-}
-
-func (environment *Environment) loadConfig(path string, callerSkip int) *Environment {
-	environment.t.Helper()
-	_, file, _, ok := runtime.Caller(callerSkip)
-	if !ok {
-		environment.t.Fatalf("locate test source for config %q", path)
-	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(filepath.Dir(file), path)
-	}
-	path = filepath.ToSlash(path)
-	loaded, err := parser.LoadFile(path)
-	if err != nil {
-		environment.t.Fatalf("\n%s", cli.FormatError(err, environment.color))
-	}
-	environment.replaceConfig(loaded)
-	return environment
-}
-
 // Simulate sends input events described by the DSL to the simulated keyboard.
 func (environment *Environment) Simulate(text string) *Environment {
 	environment.t.Helper()
@@ -174,7 +116,7 @@ func (environment *Environment) Expect(text string) {
 
 func (environment *Environment) expect(text string) *Environment {
 	want := parseEvents(environment.t, text)
-	if !reflect.DeepEqual(environment.output.events, want) {
+	if !slices.Equal(environment.output.events, want) {
 		difference := environment.formatter.FormatUnified(
 			stripComments(text),
 			formatEvents(environment.output.events, environment.inputEvents, environment.inputTokens),
@@ -187,6 +129,7 @@ func (environment *Environment) expect(text string) *Environment {
 
 func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.t.Helper()
+	environment.config = loaded
 	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
 	environment.inputTokens = nil
@@ -200,48 +143,4 @@ type recordingOutput struct {
 func (output *recordingOutput) Send(event keyboard.Event) error {
 	output.events = append(output.events, event)
 	return nil
-}
-
-func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceToken) string {
-	tokens := make([]string, 0, len(events))
-	sourceIndex := 0
-	for index := 0; index < len(events); index++ {
-		for sourceIndex < len(sourceTokens) && sourceTokens[sourceIndex].start < index {
-			sourceIndex++
-		}
-		if sourceIndex < len(sourceTokens) && sourceTokens[sourceIndex].start == index {
-			token := sourceTokens[sourceIndex]
-			length := token.end - token.start
-			if index+length <= len(events) &&
-				reflect.DeepEqual(events[index:index+length], sourceEvents[token.start:token.end]) {
-				tokens = append(tokens, token.text)
-				index += length - 1
-				continue
-			}
-		}
-
-		event := events[index]
-		key := keys.Name(event.Key)
-		length := eventTokenLength(events, index)
-		switch {
-		case length == 2:
-			tokens = append(tokens, key)
-			index += length - 1
-		case event.Kind == keyboard.Release:
-			tokens = append(tokens, key+":up")
-		default:
-			tokens = append(tokens, key+":down")
-		}
-	}
-	return strings.Join(tokens, " ")
-}
-
-func eventTokenLength(events []keyboard.Event, index int) int {
-	if index+1 < len(events) &&
-		events[index].Kind != keyboard.Release &&
-		events[index+1].Key == events[index].Key &&
-		events[index+1].Kind == keyboard.Release {
-		return 2
-	}
-	return 1
 }

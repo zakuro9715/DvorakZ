@@ -6,12 +6,13 @@
 
 ### Public API
 
-`SimulatedKeyboard` exposes four methods and two constructor options:
+The public API includes a constructor, four methods, and two constructor options:
 
 - `NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard` — constructs an engine, applies any `OptionFunc` values, and installs the compiled initial configuration snapshot.
 - `Handle(event Event) (Disposition, error)` — processes a physical `Press` or `Release` transition and returns `Consume` (`true`) or `PassThrough` (`false`).
 - `ReplaceConfig(cfg config.Config)` — compiles and atomically installs a new `config.Config` snapshot.
 - `ReleaseAll() error` — cancels any pending delayed timers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
+- `Reset() error` — restores the configured default layer and performs the same cleanup as `ReleaseAll()`. Returns any errors from releasing synthetic keys.
 
 Core public types and options defined in [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go):
 
@@ -35,7 +36,7 @@ The [/keyboard](/keyboard) package separates concerns across four implementation
 | --- | --- | --- |
 | [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists, and `effectiveLayer`. |
 | [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, 4-stage chord/binding lookup, `resolveChordDestination`, `compileAction`, and `computeSuppressMods`. |
-| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `press`/`repeat`/`release`, `ReleaseAll`, and layer stack management. |
+| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `press`/`repeat`/`release`, `ReleaseAll`, `Reset`, and layer stack management. |
 | [/keyboard/output.go](/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
 
 ### Internal State
@@ -44,7 +45,7 @@ The [/keyboard](/keyboard) package separates concerns across four implementation
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `mu` | `sync.Mutex` | Serializes `Handle`, `ReplaceConfig`, `ReleaseAll`, and delayed timer callbacks. |
+| `mu` | `sync.Mutex` | Serializes `Handle`, `ReplaceConfig`, `ReleaseAll`, `Reset`, and delayed timer callbacks. |
 | `config` | `compiledConfig` | Compiled immutable snapshot of the active configuration. |
 | `activeLayer` | `string` | Explicitly switched base layer name; empty means fall back to `config.defaultLayer`. |
 | `toggledLayers` | `[]toggledLayer` | Stack of `{trigger keys.Key, layer string}` entries ordered by priority (top is last). |
@@ -302,7 +303,7 @@ Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` sl
 
 ### Synchronization
 
-Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`) and delayed timer callback (`resumePress`) acquires `k.mu`. Because `Output.Send` is invoked while `k.mu` is held, `Output` implementations must not call back into `SimulatedKeyboard` methods synchronously. Custom `AfterFunc` implementations likewise must not invoke callbacks synchronously before returning, whereas `onError` handlers are invoked after `k.mu` is released.
+Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`, `Reset`) and delayed timer callback (`resumePress`) acquires `k.mu`. Because `Output.Send` is invoked while `k.mu` is held, `Output` implementations must not call back into `SimulatedKeyboard` methods synchronously. Custom `AfterFunc` implementations likewise must not invoke callbacks synchronously before returning, whereas `onError` handlers are invoked after `k.mu` is released.
 
 ### Failure Behavior
 
@@ -313,3 +314,4 @@ Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`) and delayed timer 
 - **Delayed step failure**: If `runStepsFrom` fails inside `resumePress` on an initial press (`!repeat`), `releasePress(trigger, p)` immediately runs best-effort cleanup (releasing any acquired holds, restoring suppressed modifiers, clearing pending layer changes, and marking `p.released = true` so subsequent repeats and release become no-op `Consume`), joining any cleanup error. On a repeat failure (`repeat`), `p.repeating` is cleared and existing holds stay active until physical release. The combined error is passed to `onError` (outside `k.mu`) if configured.
 - **Release failure**: `k.pressed[key]` and any `toggledLayers` entry are already removed before releasing outputs. `releaseKeys(p.held)` and `unsuppressModifiers(p.suppressed)` continue best-effort for every remaining key in reverse order and return `Consume` with all errors joined via `errors.Join`.
 - **`ReleaseAll()`**: stops all timers in `k.inFlight` and `k.pressed` and marks those presses `released = true`, clears `k.inFlight`, `k.pressed`, `k.toggledLayers`, `physicalMods`, `syntheticHeld`, and `suppressed`, then iterates over `k.out.emitted` sending `Release` for each key. Keys whose `Release` succeeds are deleted from `emitted`; keys that fail remain in `emitted` so a subsequent `ReleaseAll()` call can retry them. Returns any joined errors.
+- **`Reset()`** clears `k.activeLayer` before running the same cleanup as `ReleaseAll()`. The configured default layer takes effect even if a synthetic key release fails.

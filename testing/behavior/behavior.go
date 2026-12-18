@@ -20,6 +20,13 @@ const (
 	alphabet         = "abcdefghijklmnopqrstuvwxyz0123456789"
 )
 
+type fixture struct {
+	path   string
+	config string
+	input  string
+	output string
+}
+
 // Run discovers TOML fixtures in fixtures and runs each fixture as a subtest.
 //
 // Fixtures must contain an "# Input:" marker followed by an "# Output:"
@@ -28,9 +35,37 @@ const (
 func Run(t *testing.T, fixtures fs.FS) error {
 	t.Helper()
 
+	loaded, err := loadFixtures(fixtures)
+	if err != nil {
+		return err
+	}
+
+	for _, f := range loaded {
+		t.Run(f.path, func(t *testing.T) {
+			runFixture(env.New(t), f.path, f.config, f.input, f.output)
+			if t.Failed() {
+				return
+			}
+			random := rand.New(rand.NewPCG(1, 2))
+			t.Run("mutate-input", func(t *testing.T) {
+				runMutation(t, f.path, f.config, func() (string, string) {
+					return mutateEvents(f.input, random), f.output
+				})
+			})
+			t.Run("mutate-output", func(t *testing.T) {
+				runMutation(t, f.path, f.config, func() (string, string) {
+					return f.input, mutateEvents(f.output, random)
+				})
+			})
+		})
+	}
+	return nil
+}
+
+func loadFixtures(fixtures fs.FS) ([]fixture, error) {
 	entries, err := fs.ReadDir(fixtures, ".")
 	if err != nil {
-		return fmt.Errorf("find behavior fixtures: %w", err)
+		return nil, fmt.Errorf("find behavior fixtures: %w", err)
 	}
 	paths := make([]string, 0, len(entries))
 	for _, entry := range entries {
@@ -42,38 +77,27 @@ func Run(t *testing.T, fixtures fs.FS) error {
 		}
 	}
 	if len(paths) == 0 {
-		return errors.New("no TOML fixtures found")
+		return nil, errors.New("no TOML fixtures found")
 	}
 
+	loaded := make([]fixture, 0, len(paths))
 	for _, path := range paths {
 		data, err := fs.ReadFile(fixtures, path)
 		if err != nil {
-			return fmt.Errorf("read behavior fixture %q: %w", path, err)
+			return nil, fmt.Errorf("read behavior fixture %q: %w", path, err)
 		}
 		configText, input, output, err := parseFixture(string(data))
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-
-		t.Run(path, func(t *testing.T) {
-			runFixture(env.New(t), path, configText, input, output)
-			if t.Failed() {
-				return
-			}
-			random := rand.New(rand.NewPCG(1, 2))
-			t.Run("mutate-input", func(t *testing.T) {
-				runMutation(t, path, configText, func() (string, string) {
-					return mutateEvents(input, random), output
-				})
-			})
-			t.Run("mutate-output", func(t *testing.T) {
-				runMutation(t, path, configText, func() (string, string) {
-					return input, mutateEvents(output, random)
-				})
-			})
+		loaded = append(loaded, fixture{
+			path:   path,
+			config: configText,
+			input:  input,
+			output: output,
 		})
 	}
-	return nil
+	return loaded, nil
 }
 
 func runFixture(environment *env.Environment, path, configText, input, output string) {
