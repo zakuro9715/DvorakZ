@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 func runBench(t *testing.T, fn func(*testing.B)) bool {
@@ -90,6 +92,43 @@ func TestEnvironmentBenchRequiresTestingB(t *testing.T) {
 
 	New(tester).Bench("a")
 	tester.AssertExpectations(t)
+}
+
+func TestEnvironmentBenchClockOverflow(t *testing.T) {
+	t.Parallel()
+
+	if !runBench(t, func(b *testing.B) {
+		b.Helper()
+		New(b).Bench("2562047h47m16.854775807s 1ns")
+	}) {
+		t.Fatal("Bench succeeded after simulated clock overflow")
+	}
+}
+
+func TestRunBenchmarkStepsOutputError(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "handle release", input: "a"},
+		{name: "reset held key", input: "a:down"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if !runBench(t, func(b *testing.B) {
+				b.Helper()
+				cfg := Config(b, "[global.remaps]\na = 'b'\n").config
+				steps := parseInputSteps(b, tt.input)
+				k := keyboard.NewSimulatedKeyboard(cfg, failOnRelease{})
+				runBenchmarkSteps(b, k, nil, steps)
+			}) {
+				t.Fatal("runBenchmarkSteps succeeded after output failed")
+			}
+		})
+	}
 }
 
 func TestBenchConfig(t *testing.T) {
