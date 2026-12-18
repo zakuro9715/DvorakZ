@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 import {
   createSidebar,
@@ -19,16 +20,25 @@ export default defineConfig({
   vite: {
     resolve: {
       preserveSymlinks: true,
+      alias: {
+        // Resolve Chart.js dependencies from its pnpm package directory.
+        'chart.js': fileURLToPath(import.meta.resolve('chart.js')),
+      },
     },
   },
   themeConfig: {
     // https://vitepress.dev/reference/default-theme-config
     nav: [
       { text: 'Home', link: '/' },
+      { text: 'Dashboard', link: '/dashboard' },
       { text: 'Dev', link: '/dev/docs/config' },
     ],
 
     sidebar: [
+      {
+        text: 'Summary',
+        items: [{ text: 'Dashboard', link: '/dashboard' }],
+      },
       {
         text: 'Dev Documentation',
         items: createSidebar('dev/docs'),
