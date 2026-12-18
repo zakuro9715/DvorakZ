@@ -140,13 +140,21 @@ func recordValuePositions(parser *unstable.Parser, node *unstable.Node, path str
 }
 
 func isDefinitionField(parent, field string) bool {
-	if parent == "" || parent == metaSection || strings.ContainsAny(parent, ".[") {
+	if parent == "" || parent == metaSection || !isSingleSegment(parent) {
 		return false
 	}
 	if field == "def" {
 		return true
 	}
 	return parent != srcSection && isShiftingDefinitionField(field)
+}
+
+// isSingleSegment reports whether path built by joinPath has no nested segments.
+func isSingleSegment(path string) bool {
+	if unquoted, err := strconv.Unquote(path); err == nil {
+		return pathSegment(unquoted) == path
+	}
+	return !strings.ContainsAny(path, ".[")
 }
 
 func skipContainerTrivia(data []byte, offset int) int {
