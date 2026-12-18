@@ -14,20 +14,53 @@ var trayIcon []byte
 
 // Start runs the notification area icon and menu.
 func Start(simulated *keyboard.SimulatedKeyboard) func() {
+	return startTray(simulated, systray.Run, systray.Quit, systray.SetIcon, systray.SetTooltip,
+		func(title, tooltip string) (trayItem, <-chan struct{}) {
+			item := systray.AddMenuItem(title, tooltip)
+			return item, item.ClickedCh
+		})
+}
+
+type trayItem interface {
+	statusItem
+	toggleItem
+	Disable()
+}
+
+func startTray(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit func(),
+	setIcon func([]byte), setTooltip func(string), addItem func(string, string) (trayItem, <-chan struct{}),
+) func() {
+	return start(simulated, run, quit, func() menu {
+		setIcon(trayIcon)
+		setTooltip("DvorakZ")
+		status, _ := addItem("Paused", "Remapping state")
+		status.Disable()
+		pause, pauseClicked := addItem("Pause", "Pause remapping")
+		resume, resumeClicked := addItem("Resume", "Resume remapping")
+		_, exitClicked := addItem("Exit", "Exit DvorakZ")
+		return menu{
+			pause:  pauseClicked,
+			resume: resumeClicked,
+			exit:   exitClicked,
+			update: func() { updateTrayState(simulated, status, pause, resume) },
+		}
+	})
+}
+
+type menu struct {
+	pause, resume, exit <-chan struct{}
+	update              func()
+}
+
+func start(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit func(), setup func() menu) func() {
 	ready := make(chan struct{})
 	done := make(chan struct{})
-	var pause, resume, exit, status *systray.MenuItem
+	var controls menu
 	var once sync.Once
 
-	go systray.Run(func() {
-		systray.SetIcon(trayIcon)
-		systray.SetTooltip("DvorakZ")
-		status = systray.AddMenuItem("Paused", "Remapping state")
-		status.Disable()
-		pause = systray.AddMenuItem("Pause", "Pause remapping")
-		resume = systray.AddMenuItem("Resume", "Resume remapping")
-		exit = systray.AddMenuItem("Exit", "Exit DvorakZ")
-		updateTrayState(simulated, status, pause, resume)
+	go run(func() {
+		controls = setup()
+		controls.update()
 		close(ready)
 	}, func() {
 		close(done)
@@ -36,17 +69,17 @@ func Start(simulated *keyboard.SimulatedKeyboard) func() {
 	go func() {
 		for {
 			select {
-			case <-pause.ClickedCh:
+			case <-controls.pause:
 				simulated.SetPaused(true)
-				updateTrayState(simulated, status, pause, resume)
-			case <-resume.ClickedCh:
+				controls.update()
+			case <-controls.resume:
 				simulated.SetPaused(false)
-				updateTrayState(simulated, status, pause, resume)
-			case <-exit.ClickedCh:
+				controls.update()
+			case <-controls.exit:
 				simulated.RequestExit()
-				systray.Quit()
+				once.Do(quit)
 			case <-simulated.ExitRequested():
-				systray.Quit()
+				once.Do(quit)
 				return
 			case <-done:
 				return
@@ -54,12 +87,23 @@ func Start(simulated *keyboard.SimulatedKeyboard) func() {
 		}
 	}()
 	return func() {
-		once.Do(systray.Quit)
+		once.Do(quit)
 		<-done
 	}
 }
 
-func updateTrayState(simulated *keyboard.SimulatedKeyboard, status, pause, resume *systray.MenuItem) {
+type statusItem interface {
+	SetTitle(string)
+	Check()
+	Uncheck()
+}
+
+type toggleItem interface {
+	Show()
+	Hide()
+}
+
+func updateTrayState(simulated *keyboard.SimulatedKeyboard, status statusItem, pause, resume toggleItem) {
 	if simulated.Paused() {
 		status.SetTitle("Paused")
 		status.Uncheck()
