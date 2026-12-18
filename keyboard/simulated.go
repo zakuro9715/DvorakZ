@@ -309,6 +309,7 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 	if k.layerTap.node == nil {
 		return k.executeEntryPlan(entry, plan, isLive)
 	}
+	activeMods := k.activeModifiers()
 	err := k.flushTrackerCompletely(&k.layerTap)
 	if k.exiting() {
 		return Consume, err
@@ -316,7 +317,7 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 	if err != nil {
 		return k.fallbackOrConsume(entry.trigger, isLive), err
 	}
-	if k.resolvedLayerName() != layerName {
+	if k.resolvedLayerName() != layerName || k.activeModifiers() != activeMods {
 		return k.continueToLayerStageWithFreshState(entry, isLive)
 	}
 	return k.executeEntryPlan(entry, plan, isLive)

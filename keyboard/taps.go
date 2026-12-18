@@ -512,7 +512,9 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 
 	shouldBuffer := (child.maxMutedChildTimeout > 0 && child.maxMutedChildTimeout >= newMaxGap) || hasValidRule
 	if shouldBuffer {
-		k.attachBufferedPress(t.stage, entry, isLive)
+		if !isReplay || entry.muted {
+			k.attachBufferedPress(t.stage, entry, isLive)
+		}
 		t.entries = append(t.entries, entry)
 		remaining := child.maxChildTimeout - maxDuration(0, now.Sub(entry.at))
 		if isReplay && remaining <= 0 {
