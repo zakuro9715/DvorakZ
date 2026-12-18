@@ -1,0 +1,14 @@
+[global.taps]
+"a a" = "ctrl"
+"a a b" = "z"
+"q q" = "y"
+
+[global.remaps]
+c = { keys = "x" }
+C-c = "q"
+
+# Input:
+# a a:down c c:down a:up c:up
+
+# Output:
+# ctrl y

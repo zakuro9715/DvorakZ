@@ -211,7 +211,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 	globalStages, globalScope := buildGlobalStages(k.config)
 	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0)
 	if outcome.shortCircuit {
-		return k.handleGlobalShortCircuit(globalStages[:], trigger, at, activeMods, outcome.plan, isLive)
+		return k.handleGlobalShortCircuit(trigger, at, activeMods, outcome.plan, isLive)
 	}
 	entry := &bufferedTap{
 		trigger:      trigger,
@@ -229,7 +229,6 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 }
 
 func (k *SimulatedKeyboard) handleGlobalShortCircuit(
-	globalStages []stage,
 	trigger keys.Key,
 	at time.Time,
 	activeMods keys.Modifiers,
@@ -243,22 +242,10 @@ func (k *SimulatedKeyboard) handleGlobalShortCircuit(
 	if err != nil {
 		return k.fallbackOrConsume(trigger, isLive), err
 	}
-	updatedMods := stripTriggerModifier(trigger, k.activeModifiers())
-	if updatedMods == activeMods {
-		return k.executeLiveOrSyntheticPlan(trigger, plan, isLive)
+	if stripTriggerModifier(trigger, k.activeModifiers()) != activeMods {
+		return k.pressFromGlobal(trigger, at, isLive)
 	}
-	outcome := resolveStageSlice(k.config.layers, globalStages, trigger, trigger, updatedMods, 0)
-	if outcome.shortCircuit {
-		return k.executeLiveOrSyntheticPlan(trigger, outcome.plan, isLive)
-	}
-	entry := &bufferedTap{
-		trigger:      trigger,
-		current:      outcome.current,
-		remainingMod: outcome.remainingMods,
-		consumedMods: outcome.consumedMods,
-		at:           at,
-	}
-	return k.continueToLayerStage(entry, isLive)
+	return k.executeLiveOrSyntheticPlan(trigger, plan, isLive)
 }
 
 func (k *SimulatedKeyboard) fallbackOrConsume(trigger keys.Key, isLive bool) Disposition {

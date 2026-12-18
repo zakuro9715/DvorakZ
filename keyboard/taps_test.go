@@ -711,7 +711,7 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 		}
 	}
 
-	// 2. handleGlobalShortCircuit re-resolving to non-short-circuit (RemapKey) -> continueToLayerStage.
+	// 2. Re-resolve a global short circuit to a plain key after the flush.
 	{
 		cfg := config.NewConfig("", config.NewLayer(
 			config.Actions{"act": config.NewSendKeysAction(keys.NewChord(d))},
