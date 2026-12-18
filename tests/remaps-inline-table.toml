@@ -1,0 +1,9 @@
+# An inline remap table maps multiple keys.
+[global]
+remaps = { a = "e", c = "d" }
+
+# Input:
+# a c
+
+# Output:
+# e d

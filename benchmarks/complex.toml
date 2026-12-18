@@ -19,43 +19,34 @@ _ _ _ _ _ _ _ _ _ _ _ _
 _ _ _ _ _ _ _
 """
 
-remaps = [
-  {
-    "4" = "7",
-    "5" = "8",
-    "6" = "9",
-    caps = "ctrl",
-    f1 = "@toggle-nav",
-    f2 = "@toggle-sym",
-    f3 = "@toggle-num",
-    f4 = "@switch-macro",
-    f5 = "@switch-qwerty",
-    f6 = "@switch-dvorak",
-    M-a = "C-q",
-  },
-  {
-    C-S-M-a = "C-x",
-    LC-S-a = "C-y",
-    RC-M-a = "C-u",
-    C-S-a = "C-z",
-    C-M-a = "C-v",
-    S-M-a = "C-b",
-    C-a = "C-n",
-    S-a = "C-m",
-    C-h = "bspc",
-    C-S-h = "del",
-    M-h = "left",
-    C-e = "end",
-    M-e = "pgdn",
-    C-o = "home",
-    M-o = "pgup",
-    M-u = "@chord-multi",
-  },
-  {
-    M-a = "C-a",
-    C-S-M-a = "C-z",
-  },
-]
+[global.remaps]
+"4" = "7"
+"5" = "8"
+"6" = "9"
+caps = "ctrl"
+f1 = "@toggle-nav"
+f2 = "@toggle-sym"
+f3 = "@toggle-num"
+f4 = "@switch-macro"
+f5 = "@switch-qwerty"
+f6 = "@switch-dvorak"
+M-a = "C-a"
+C-S-M-a = "C-z"
+LC-S-a = "C-y"
+RC-M-a = "C-u"
+C-S-a = "C-z"
+C-M-a = "C-v"
+S-M-a = "C-b"
+C-a = "C-n"
+S-a = "C-m"
+C-h = "bspc"
+C-S-h = "del"
+M-h = "left"
+C-e = "end"
+M-e = "pgdn"
+C-o = "home"
+M-o = "pgup"
+M-u = "@chord-multi"
 
 [global.actions]
 toggle-nav = { layer-toggle = "nav" }
@@ -177,10 +168,9 @@ _ _ _ _ _ _ _ kp1 kp2 kp3 _ _
 _ _ _ kp0 _ _ _
 """
 
-remaps = [
-  { kp7 = "kp1", C-kp8 = "kp0" },
-  { kp7 = "kp9" },
-]
+[num.remaps]
+kp7 = "kp9"
+C-kp8 = "kp0"
 
 [num.actions]
 num-zero = ["@mesh-b-2", "@mesh-a-2", "@mesh-b-2", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", "@mesh-a-1", "@mesh-b-1", { send-keys = "kp0 kp0" }]

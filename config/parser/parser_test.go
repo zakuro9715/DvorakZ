@@ -13,26 +13,10 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func TestParseRemapsArrayMergesEntries(t *testing.T) {
-	loaded, err := Parse([]byte(`
-[global]
-remaps = [
-  { caps = "ctrl", a = "b" },
-  { a = "c", b = "d" },
-]
-`))
-	if err != nil {
-		t.Fatalf("Parse() error = %v", err)
-	}
-	assertRemapDestination(t, loaded.Global.Remaps, "a", "c")
-	assertRemapDestination(t, loaded.Global.Remaps, "b", "d")
-	assertRemapDestination(t, loaded.Global.Remaps, "caps", "ctrl")
-}
-
 func TestParseResolvesConfigurationStructure(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
-remaps = [{ caps = "ctrl" }]
+remaps = { caps = "ctrl" }
 
 [src]
 def = ["a", "b"]
@@ -94,11 +78,7 @@ def = ["a", "b", "c"]
 
 [base]
 def = ["b", "c", "a"]
-remaps = [
-  { a = "c" },
-	{ x = "z" },
-  { z = "x" },
-]
+remaps = { a = "c", x = "z", z = "x" }
 `))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
@@ -131,7 +111,7 @@ disable = { noop = [] }
 func TestParseGlobalNoopActionReference(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
-remaps = [{ caps = "@disable" }]
+remaps = { caps = "@disable" }
 
 [global.actions]
 disable = { noop = [] }
@@ -145,7 +125,7 @@ disable = { noop = [] }
 func TestParseSendKeysActionReferencesSupportStringAndArray(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
-remaps = [{ x = "@copy", y = "@paste" }]
+remaps = { x = "@copy", y = "@paste" }
 
 [global.actions]
 copy = { send-keys = ["ctrl", "c"] }
@@ -193,7 +173,7 @@ copy = { send-keys = "ctrl c" }
 }
 
 func TestParseReportsTomlSyntaxErrorPosition(t *testing.T) {
-	_, err := Parse([]byte("[global]\nremaps = [{ caps = \"ctrl\" }\n"))
+	_, err := Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"))
 	syntax, ok := errors.AsType[*SyntaxError](err)
 	if !ok || errors.Unwrap(syntax) == nil {
 		t.Fatalf("Parse() = %v, want syntax error with decoder cause", err)
@@ -206,7 +186,7 @@ func TestParseReportsTomlSyntaxErrorPosition(t *testing.T) {
 func TestParseStaticDefaultLayer(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
-remaps = [{ a = "c" }]
+remaps = { a = "c" }
 
 [src]
 def = ["a", "b", "c"]
@@ -243,7 +223,7 @@ def = ["a", "b"]
 func TestParseBraceEscapedKeyDefinitions(t *testing.T) {
 	loaded, err := Parse([]byte(`
 [global]
-remaps = [{ "{,}" = "{.}" }]
+remaps = { "{,}" = "{.}" }
 
 [src]
 def = ["a", "b"]
@@ -315,21 +295,6 @@ func assertSequence(t *testing.T, binding config.Action, names ...string) {
 	if binding.Kind != config.SendKeysAction || !slices.Equal(binding.Keys, want) {
 		t.Errorf("binding = %#v, want send-keys %v", binding, names)
 	}
-}
-
-func TestParseRemapArrayTableOverwritesActions(t *testing.T) {
-	loaded, err := Parse([]byte(`
-[global.actions]
-stop = { noop = [] }
-[[global.remaps]]
-a = "@stop"
-[[global.remaps]]
-A = "c"
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertRemapDestination(t, loaded.Global.Remaps, "a", "c")
 }
 
 func TestValidationErrorUnwrapReturnsIndependentCopy(t *testing.T) {
@@ -1059,17 +1024,6 @@ RC-a = "down"
 	assertRemapDestination(t, loaded.Global.Remaps, "rctrl+kp+", "b")
 	assertRemapDestination(t, loaded.Global.Remaps, "C-a", "up")
 	assertRemapDestination(t, loaded.Global.Remaps, "RC-a", "down")
-
-	overridden, err := Parse([]byte(`
-[[global.remaps]]
-C-a = "b"
-[[global.remaps]]
-"ctrl+a" = "c"
-`))
-	if err != nil {
-		t.Fatalf("Parse() array override error = %v", err)
-	}
-	assertRemapDestination(t, overridden.Global.Remaps, "C-a", "c")
 }
 
 func TestParseRemapDestinationModifierChords(t *testing.T) {
@@ -1167,7 +1121,7 @@ k = "x"
 [base.actions]
 shared = { send-keys = "l" }
 
-[[base.remaps]]
+[base.remaps]
 x = { passthrough = [] }
 y = ["@shared", { delay = "10ms" }, "_"]
 

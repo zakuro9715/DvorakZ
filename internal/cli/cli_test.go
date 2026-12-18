@@ -19,7 +19,7 @@ import (
 
 func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(configPath, []byte("[global]\nremaps = [{ a = \"b\" }]\n"), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte("[global]\nremaps = { a = \"b\" }\n"), 0o600); err != nil {
 		t.Fatalf("write configuration: %v", err)
 	}
 
