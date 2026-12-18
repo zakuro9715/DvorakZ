@@ -1,0 +1,20 @@
+[global.taps]
+"a C-b" = { to = "z", timeout = "100ms" }
+"b b" = { to = "C-d", timeout = "100ms" }
+"b b C-e" = { to = "y", timeout = "100ms" }
+"n n" = { to = "noop", timeout = "100ms" }
+"n n C-e" = { to = "y", timeout = "100ms" }
+
+# Input:
+# a ctrl:down 200ms c ctrl:up
+# a:down ctrl:down 200ms ctrl:up a:up
+# a ctrl:down x ctrl:up
+# b b ctrl:down 200ms ctrl:up
+# n n ctrl:down 200ms ctrl:up
+
+# Output:
+# ctrl a C-c
+# ctrl a
+# ctrl a C-x
+# C-d
+# ctrl

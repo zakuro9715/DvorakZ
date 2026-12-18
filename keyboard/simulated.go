@@ -409,7 +409,9 @@ func (k *SimulatedKeyboard) executeSyntheticPlan(entry *bufferedTap, plan pressP
 		plan.steps = []actionStep{{keys: []keys.Key{entry.current}}}
 	}
 
-	suppressed, err := k.out.suppressModifiers(plan.suppressMods)
+	unexpectedMods := k.out.activeModifiers() &^ entry.remainingMod &^ entry.consumedMods
+	suppressMods := plan.suppressMods | computeSuppressMods(unexpectedMods, plan.steps)
+	suppressed, err := k.out.suppressModifiers(suppressMods)
 	if err != nil {
 		return errors.Join(err, k.out.unsuppressModifiers(suppressed))
 	}
