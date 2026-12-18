@@ -105,6 +105,38 @@ func TestEnvironmentBenchClockOverflow(t *testing.T) {
 	}
 }
 
+func TestBenchmarkKeyboardDelayWithoutWait(t *testing.T) {
+	t.Parallel()
+
+	if runBench(t, func(b *testing.B) {
+		b.Helper()
+		cfg := Config(b, `[global.actions]
+delayed = [{ send-keys = "a" }, { delay = "10ms" }, { send-keys = "b" }]
+
+[global.remaps]
+1 = "@delayed"
+`).config
+		k, clock := newBenchmarkKeyboard(b, cfg)
+		for _, step := range parseInputSteps(b, "1") {
+			for _, event := range step.events {
+				if _, err := k.Handle(event); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
+		if len(clock.entries) != 1 || !clock.entries[0].active || clock.now != 0 {
+			b.Fatal("expected a pending delay on the simulated clock at time zero")
+		}
+		pending := clock.entries[0]
+		runBenchmarkSteps(b, k, clock, nil)
+		if pending.active || len(clock.entries) != 0 {
+			b.Fatal("expected the pending delay to be cleared between iterations")
+		}
+	}) {
+		t.Fatal("benchmark keyboard did not reset the simulated delay")
+	}
+}
+
 func TestRunBenchmarkStepsOutputError(t *testing.T) {
 	t.Parallel()
 
@@ -123,7 +155,7 @@ func TestRunBenchmarkStepsOutputError(t *testing.T) {
 				cfg := Config(b, "[global.remaps]\na = 'b'\n").config
 				steps := parseInputSteps(b, tt.input)
 				k := keyboard.NewSimulatedKeyboard(cfg, failOnRelease{})
-				runBenchmarkSteps(b, k, nil, steps)
+				runBenchmarkSteps(b, k, newFakeClock(nil), steps)
 			}) {
 				t.Fatal("runBenchmarkSteps succeeded after output failed")
 			}

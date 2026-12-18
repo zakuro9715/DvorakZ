@@ -1,7 +1,6 @@
 package env
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
@@ -30,7 +29,7 @@ func (environment *Environment) Bench(input string) *Environment {
 		return environment
 	}
 
-	k, clock := newBenchmarkKeyboard(b, environment.config, steps)
+	k, clock := newBenchmarkKeyboard(b, environment.config)
 	b.ReportAllocs()
 	for b.Loop() {
 		runBenchmarkSteps(b, k, clock, steps)
@@ -38,22 +37,18 @@ func (environment *Environment) Bench(input string) *Environment {
 	return environment
 }
 
-func newBenchmarkKeyboard(b *testing.B, cfg config.Config, steps []inputStep) (*keyboard.SimulatedKeyboard, *fakeClock) {
+func newBenchmarkKeyboard(b *testing.B, cfg config.Config) (*keyboard.SimulatedKeyboard, *fakeClock) {
 	b.Helper()
-	var clock *fakeClock
-	var opts []keyboard.OptionFunc
-	if slices.ContainsFunc(steps, func(step inputStep) bool { return step.wait > 0 }) {
-		clock = newFakeClock(func(msg string) {
-			b.Fatal(msg)
-		})
-		opts = append(opts,
-			keyboard.WithAfterFunc(clock.AfterFunc),
-			keyboard.WithErrorHandler(func(err error) {
-				b.Fatalf("delayed event failed: %v", err)
-			}),
-		)
-	}
-	return keyboard.NewSimulatedKeyboard(cfg, discardOutput{}, opts...), clock
+	clock := newFakeClock(func(msg string) {
+		b.Fatal(msg)
+	})
+	k := keyboard.NewSimulatedKeyboard(cfg, discardOutput{},
+		keyboard.WithAfterFunc(clock.AfterFunc),
+		keyboard.WithErrorHandler(func(err error) {
+			b.Fatalf("delayed event failed: %v", err)
+		}),
+	)
+	return k, clock
 }
 
 func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, clock *fakeClock, steps []inputStep) {
@@ -72,9 +67,7 @@ func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, clock *fakeC
 	if err := k.Reset(); err != nil {
 		b.Fatalf("reset keyboard: %v", err)
 	}
-	if clock != nil {
-		clock.Reset()
-	}
+	clock.Reset()
 }
 
 // BenchConfig benchmarks parsing and validating TOML configuration bytes.
