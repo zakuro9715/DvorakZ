@@ -27,7 +27,7 @@ Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and 
 - `config.TapBinding` holds `Sequence []keys.Chord`, `Target Binding`, `Mute bool`, and `Timeout time.Duration`.
 - `config.Taps` is `[]TapBinding`, stored on `config.Layer.Taps`.
 - `config.NewTapBinding(sequence, target, mute, timeout)` defaults non-positive `timeout` values to `DefaultTapTimeout`.
-- `config.NewLayer(actions, definition, remaps, taps)` constructs a `Layer`.
+- `config.NewLayer(actions, definition, remaps, taps, tapDances)` constructs a `Layer`.
 
 ### TOML Parsing and Validation ([/config/parser/taps.go](/config/parser/taps.go))
 
@@ -50,7 +50,7 @@ Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and 
 
 ## Trie Compilation and Timeout Bounds ([/keyboard/taps.go](/keyboard/taps.go))
 
-`compileTaps(taps config.Taps)` builds a prefix trie (`*tapNode`) per layer at `compileConfig` time:
+`compileTaps(taps config.Taps, tapDances config.TapDances)` builds a shared prefix trie (`*tapNode`) per layer at `compileConfig` time (see [/docs/internal/tap-dance.md](/docs/internal/tap-dance.md) for `tap-dance` immediate-step compilation and execution):
 
 - Entries with fewer than 2 sequence chords or any zero `keys.Key` are skipped; non-positive timeouts fall back to `config.DefaultTapTimeout`; targets are deep-cloned via `cloneBinding`.
 - `finalizeTapNode` runs bottom-up on each node:

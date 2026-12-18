@@ -146,10 +146,10 @@ x = "y"
 
 1. グローバルの `def`
 2. グローバルの `remaps`
-3. グローバルの `taps`
+3. グローバルの `taps` / `tap-dance`
 4. レイヤーの `def`
 5. レイヤーの `remaps`
-6. レイヤーの `taps`
+6. レイヤーの `taps` / `tap-dance`
 
 ```toml
 [src]
@@ -205,7 +205,7 @@ def = 'a b c'
 
 ## グローバル
 
-`[global]` はレイヤーから独立した仕組みです。レイヤーと同じ設定項目（`def`、`remaps`、`taps`、`actions` など）を持ち、レイヤーから独立して動作するため、すべてのレイヤーに影響します。
+`[global]` はレイヤーから独立した仕組みです。レイヤーと同じ設定項目（`def`、`remaps`、`taps`、`tap-dance`、`actions` など）を持ち、レイヤーから独立して動作するため、すべてのレイヤーに影響します。
 
 設定については[レイヤー](#layers)を参照してください。
 
@@ -330,6 +330,27 @@ z = "Z"
 
 実行時の詳細は [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) を参照してください。
 
+### タップダンス
+
+`tap-dance` は、タイムアウト内の 2 回以上のタップに対して、タップごとに 1 つの出力先を実行します。
+ルールは `[global.tap-dance]` または `[<layer>.tap-dance]` に定義します。
+
+```toml
+[layer.tap-dance]
+a = ["x", "y", "z"]                                               # a -> x, a a -> x y, a a a -> x y z
+"1 2 3" = ["x", "y", "z"]                                         # 1 -> x, 1 2 -> x y, 1 2 3 -> x y z
+"q w e" = { to = ["@act1", "@act2", "@act3"], timeout = "300ms" }
+"C-a" = ["_", "C-b", { send-keys = "c d" }]
+```
+
+- キー: 単一のキー／修飾キーの組み合わせ（配列の長さと同じ回数に展開）、または同じ長さのスペース区切りのキー／修飾キーの組み合わせ。同じステージの `taps` や他の `tap-dance` と先頭のキーは共有できません。
+- `to`（オプションテーブルでは必須）: 2 個以上の出力先の配列（`remaps` と同じ構文）。
+- `timeout`（既定値 `"200ms"`）: 連続するタップ間の最大押下間隔（`d > 0`）。
+
+[/examples/tap-dance.toml](/examples/tap-dance.toml) も参照してください。
+
+実行時の詳細は [/docs/internal/tap-dance.md](/docs/internal/tap-dance.md) を参照してください。
+
 <a id="base-layer-and-layer-stack"></a>
 
 ### ベースレイヤーとレイヤースタック
@@ -413,8 +434,8 @@ b = [{ layer-toggle = 'nav' }, '_']
 
 アクション参照（`@action-name`）は宣言された場所に従って解決されます。有効なレイヤーやレイヤースタックなどの実行時の状態は検索に影響しません。
 
-- `[global]`（`def`、`remaps`、`actions`）では、`[global.actions]` だけを検索します。
-- レイヤー（`def`、`remaps`、`actions`）では、そのレイヤーの `actions` を先に検索し、次に `[global.actions]` を検索します。
+- `[global]`（`def`、`remaps`、`taps`、`tap-dance`、`actions`）では、`[global.actions]` だけを検索します。
+- レイヤー（`def`、`remaps`、`taps`、`tap-dance`、`actions`）では、そのレイヤーの `actions` を先に検索し、次に `[global.actions]` を検索します。
 
 レイヤーと `[global]` に同じ名前のアクションがある場合、そのレイヤーで宣言された参照にはレイヤー側のアクションが優先されます。他のレイヤーで定義されたアクションは検索されません。
 

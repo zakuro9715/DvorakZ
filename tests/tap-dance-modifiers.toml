@@ -1,0 +1,26 @@
+[meta]
+default = "main"
+
+[main.tap-dance]
+"C-a" = ["1", "2", "3"]
+"C-x C-s" = { to = ["C-a", { send-keys = "s" }], timeout = "300ms" }
+"S-k" = ["_", "C-c"]
+
+# Input:
+# # Held Ctrl across single-key chord tap-dance
+# ctrl:down a 50ms a 50ms a ctrl:up
+# # Released and re-pressed Ctrl between taps
+# C-a 50ms C-a
+# # Extra unconsumed Shift must not match "C-a"
+# ctrl:down shift:down a shift:up ctrl:up
+# # Multi-key chord sequence with destination chord
+# ctrl:down x 100ms s ctrl:up
+# # "_" passthrough preserves consumed modifier, next tap outputs C-c
+# shift:down k 50ms k shift:up
+
+# Output:
+# ctrl:down ctrl:up 1 ctrl 2 ctrl 3 ctrl ctrl
+# 1 ctrl ctrl 2 ctrl
+# ctrl:down shift:down a shift:up ctrl:up
+# ctrl:down a ctrl:up s
+# ctrl shift k shift ctrl:down c ctrl:up shift

@@ -9,14 +9,14 @@ import (
 )
 
 func TestNewConfig(t *testing.T) {
-	global := NewLayer(Actions{"nop": NewNoopAction()}, nil, nil, nil)
+	global := NewLayer(Actions{"nop": NewNoopAction()}, nil, nil, nil, nil)
 
 	nilLayers := NewConfig("", global, nil)
 	if nilLayers.Layers == nil || len(nilLayers.Layers) != 0 {
 		t.Errorf("NewConfig(..., nil) Layers = %#v, want non-nil empty map", nilLayers.Layers)
 	}
 
-	layers := map[string]Layer{"base": NewLayer(nil, nil, nil, nil)}
+	layers := map[string]Layer{"base": NewLayer(nil, nil, nil, nil, nil)}
 	got := NewConfig("base", global, layers)
 	want := Config{DefaultLayer: "base", Global: global, Layers: layers}
 	if !reflect.DeepEqual(got, want) {
@@ -31,9 +31,10 @@ func TestNewLayer(t *testing.T) {
 	def := Bindings{a: NewKeyBinding(b)}
 	remaps := Remaps{keys.NewChord(a): NewKeyBinding(b)}
 	taps := Taps{NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, NewKeyBinding(b), true, 150*time.Millisecond)}
+	tapDances := TapDances{NewTapDanceBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, []Binding{NewKeyBinding(a), NewKeyBinding(b)}, 250*time.Millisecond)}
 
-	got := NewLayer(actions, def, remaps, taps)
-	want := Layer{Actions: actions, Definition: def, Remaps: remaps, Taps: taps}
+	got := NewLayer(actions, def, remaps, taps, tapDances)
+	want := Layer{Actions: actions, Definition: def, Remaps: remaps, Taps: taps, TapDances: tapDances}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("NewLayer() = %#v, want %#v", got, want)
 	}
@@ -53,6 +54,23 @@ func TestNewTapBinding(t *testing.T) {
 	defaulted := NewTapBinding(seq, target, true, 0)
 	if defaulted.Timeout != DefaultTapTimeout || !defaulted.Mute {
 		t.Errorf("defaulted NewTapBinding() = %#v, want timeout=%v", defaulted, DefaultTapTimeout)
+	}
+}
+
+func TestNewTapDanceBinding(t *testing.T) {
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	seq := []keys.Chord{keys.NewChord(a), keys.NewChord(a)}
+	targets := []Binding{NewKeyBinding(a), NewKeyBinding(b)}
+
+	explicit := NewTapDanceBinding(seq, targets, 300*time.Millisecond)
+	if explicit.Timeout != 300*time.Millisecond || !reflect.DeepEqual(explicit.Targets, targets) {
+		t.Errorf("explicit NewTapDanceBinding() = %#v", explicit)
+	}
+
+	defaulted := NewTapDanceBinding(seq, targets, 0)
+	if defaulted.Timeout != DefaultTapTimeout {
+		t.Errorf("defaulted NewTapDanceBinding() = %#v, want timeout=%v", defaulted, DefaultTapTimeout)
 	}
 }
 

@@ -1579,3 +1579,72 @@ func TestParseUppercaseLetterErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTapDance(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Parse([]byte(`
+[meta]
+default = "base"
+
+[global.actions]
+act = { send-keys = "g" }
+
+[global.taps]
+"t t" = "1"
+
+[global.tap-dance]
+a = ["x", "y", "z"]
+"1 2" = { to = ["@act", [{ send-keys = "h" }, "10ms"]], timeout = "350ms" }
+
+[base.actions]
+local-act = { layer-switch = "base" }
+
+[base.tap-dance]
+"C-a" = ["_", "C-b", { send-keys = "c d" }]
+`))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+
+	wantGlobal := config.TapDances{
+		config.NewTapDanceBinding(
+			[]keys.Chord{keys.NewChord(key("1")), keys.NewChord(key("2"))},
+			[]config.Binding{
+				config.NewActionBinding("act"),
+				config.NewInlineActionBinding(config.NewMultiAction(
+					config.NewSendKeysAction(chord("h")),
+					config.NewDelayAction(10*time.Millisecond),
+				)),
+			},
+			350*time.Millisecond,
+		),
+		config.NewTapDanceBinding(
+			[]keys.Chord{keys.NewChord(key("a")), keys.NewChord(key("a")), keys.NewChord(key("a"))},
+			[]config.Binding{config.NewKeyBinding(key("x")), config.NewKeyBinding(key("y")), config.NewKeyBinding(key("z"))},
+			config.DefaultTapTimeout,
+		),
+	}
+	if !reflect.DeepEqual(cfg.Global.TapDances, wantGlobal) {
+		t.Errorf("Global.TapDances = %#v, want %#v", cfg.Global.TapDances, wantGlobal)
+	}
+
+	wantBase := config.TapDances{
+		config.NewTapDanceBinding(
+			[]keys.Chord{
+				keys.NewChord(key("a"), keys.ModCtrl),
+				keys.NewChord(key("a"), keys.ModCtrl),
+				keys.NewChord(key("a"), keys.ModCtrl),
+			},
+			[]config.Binding{
+				config.NewInlineActionBinding(config.NewPassthroughAction()),
+				config.NewChordBinding(keys.NewChord(key("b"), keys.ModCtrl)),
+				config.NewInlineActionBinding(config.NewSendKeysAction(chord("c"), chord("d"))),
+			},
+			config.DefaultTapTimeout,
+		),
+	}
+	if !reflect.DeepEqual(cfg.Layers["base"].TapDances, wantBase) {
+		t.Errorf("Layers[base].TapDances = %#v, want %#v", cfg.Layers["base"].TapDances, wantBase)
+	}
+}

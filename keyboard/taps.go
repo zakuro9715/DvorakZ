@@ -11,9 +11,10 @@ import (
 )
 
 type compiledTapRule struct {
-	target  config.Binding
-	mute    bool
-	timeout time.Duration
+	target    config.Binding
+	mute      bool
+	timeout   time.Duration
+	immediate bool
 }
 
 type tapEdge struct {
@@ -70,8 +71,8 @@ type tapTracker struct {
 	timerGen     uint64
 }
 
-func compileTaps(taps config.Taps) *tapNode {
-	if len(taps) == 0 {
+func compileTaps(taps config.Taps, tapDances config.TapDances) *tapNode {
+	if len(taps) == 0 && len(tapDances) == 0 {
 		return nil
 	}
 	root := &tapNode{}
@@ -88,6 +89,16 @@ func compileTaps(taps config.Taps) *tapNode {
 			mute:    tb.Mute,
 			timeout: timeout,
 		})
+	}
+	for _, td := range tapDances {
+		if !validTapDanceBinding(td) || hasTapEdge(root, td.Sequence[0]) {
+			continue
+		}
+		timeout := td.Timeout
+		if timeout <= 0 {
+			timeout = config.DefaultTapTimeout
+		}
+		insertTapDanceRule(root, td.Sequence, td.Targets, timeout)
 	}
 	if len(root.children) == 0 {
 		return nil
@@ -108,12 +119,46 @@ func validTapBinding(tb config.TapBinding) bool {
 	return true
 }
 
+func validTapDanceBinding(td config.TapDanceBinding) bool {
+	if len(td.Sequence) < 2 || len(td.Targets) != len(td.Sequence) {
+		return false
+	}
+	for _, chord := range td.Sequence {
+		if chord.Key == (keys.Key{}) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasTapEdge(root *tapNode, chord keys.Chord) bool {
+	for _, edge := range root.children[chord.Key] {
+		if edge.modifiers == chord.Modifiers {
+			return true
+		}
+	}
+	return false
+}
+
 func insertTapRule(root *tapNode, seq []keys.Chord, rule *compiledTapRule) {
 	node := root
 	for _, chord := range seq {
 		node = getOrAddTapChild(node, chord)
 	}
 	node.rule = rule
+}
+
+func insertTapDanceRule(root *tapNode, seq []keys.Chord, targets []config.Binding, timeout time.Duration) {
+	node := root
+	for i, chord := range seq {
+		node = getOrAddTapChild(node, chord)
+		node.rule = &compiledTapRule{
+			target:    cloneBinding(targets[i]),
+			mute:      false,
+			timeout:   timeout,
+			immediate: true,
+		}
+	}
 }
 
 func getOrAddTapChild(node *tapNode, chord keys.Chord) *tapNode {
@@ -355,7 +400,7 @@ func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker) error {
 	if lastMatchLen > 0 {
 		totalErr = errors.Join(totalErr, k.commitTapMatch(stage, scope, entries[:lastMatchLen], lastMatch, lastMatchMod))
 		rest = entries[lastMatchLen:]
-	} else {
+	} else if len(entries) > 0 {
 		totalErr = errors.Join(totalErr, k.forwardMutedTap(stage, entries[0]))
 		rest = entries[1:]
 	}
@@ -466,6 +511,7 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 	t.node = child
 	t.lastAt = entry.at
 	t.maxGap = newMaxGap
+	now := entry.at
 
 	hasValidRule := child.rule != nil && child.rule.timeout >= newMaxGap
 	hasValidChild := child.maxChildTimeout > 0 && child.maxChildTimeout >= newMaxGap
@@ -477,8 +523,15 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 		stage := t.stage
 		tScope := t.scope
 		k.resetTapTracker(t)
+		if isReplay && child.rule.immediate && !entry.muted {
+			return Consume, true, nil
+		}
 		disp, err := k.commitTerminalTapMatch(stage, tScope, entries, child.rule, consumed, isLive)
 		return disp, true, err
+	}
+
+	if hasValidRule && child.rule.immediate {
+		return k.advanceImmediateTapStep(t, child, entry, consumed, now, isLive, isReplay)
 	}
 
 	if hasValidRule {
@@ -512,6 +565,35 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 		return Consume, true, nil
 	}
 	disp, err := k.forwardFromTapStage(t.stage, entry, isLive)
+	return disp, true, err
+}
+
+func (k *SimulatedKeyboard) advanceImmediateTapStep(
+	t *tapTracker,
+	child *tapNode,
+	entry *bufferedTap,
+	consumed keys.Modifiers,
+	now time.Time,
+	isLive bool,
+	isReplay bool,
+) (Disposition, bool, error) {
+	wasMuted := entry.muted
+	stage := t.stage
+	scope := t.scope
+	rule := child.rule
+	remaining := child.maxChildTimeout - maxDuration(0, now.Sub(entry.at))
+	expired := isReplay && remaining <= 0
+	if !expired {
+		k.scheduleTapTimer(t, remaining)
+	}
+	disp := Consume
+	var err error
+	if !isReplay || wasMuted {
+		disp, err = k.executeMatchedTapTarget(stage, scope, entry, rule.target, consumed, isLive)
+	}
+	if expired && t.node != nil {
+		k.resetTapTracker(t)
+	}
 	return disp, true, err
 }
 

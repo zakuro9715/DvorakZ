@@ -1,0 +1,64 @@
+[meta]
+default = "base"
+
+[base]
+
+[nav]
+remaps = { h = "left" }
+
+[sym]
+remaps = { h = "1" }
+
+[global.actions]
+g-one = { send-keys = "g" }
+toggle-nav = { layer-toggle = "nav" }
+
+[global.remaps]
+C-r = "resume"
+
+[global.tap-dance]
+# Global layer cycling continues across layers
+s = { to = [{ layer-switch = "nav" }, { layer-switch = "sym" }, { layer-switch = "base" }], timeout = "250ms" }
+p = ["noop", "pause"]
+q = ["_", "exit"]
+
+[base.actions]
+delayed = [{ send-keys = "d" }, "20ms", { send-keys = "e" }]
+
+[base.tap-dance]
+a = ["@g-one", "@delayed", ["1", "2"]]
+t = ["_", "@toggle-nav"]
+# Passthrough on step 1, inline table on step 2, nested multi-action on step 3
+k = ["_", { send-keys = "m n" }, [{ send-keys = "o" }, "10ms", { send-keys = "p" }]]
+# Layer-local layer-switch on step 1 resets layerTap so step 2 is not executed in base
+l = [{ layer-switch = "nav" }, "z"]
+
+# Input:
+# # Global layer cycling: base -> nav -> sym -> base
+# s 50ms h 260ms
+# s 50ms s 50ms h 260ms
+# s 50ms s 50ms s 50ms h
+# # Actions, nested multi-action, delay, noop, passthrough
+# a 50ms a:down 5ms a:up 25ms a
+# k 50ms k 50ms k:down 5ms k:up 15ms
+# # Passthrough then layer-toggle while held on 2nd tap
+# t 50ms t:down h t:up h
+# # Layer-local switch on step 1 resets layerTap (l -> nav, next l passes through in nav)
+# l 50ms l
+# # Return to base via global tap-dance
+# s 260ms
+# # Pause via global tap-dance (step 1 noop, step 2 pause), then resume via C-r
+# p 50ms p a C-r
+# # Exit on 2nd tap of q (step 1 passthrough)
+# q 50ms q
+
+# Output:
+# left
+# 1
+# h
+# g d e 1:down 2 1:up
+# k m n o p
+# t left h
+# l
+# a ctrl
+# q exit

@@ -1,0 +1,30 @@
+[meta]
+default = "main"
+
+[main.actions]
+act1 = { send-keys = "1" }
+act2 = { send-keys = "2" }
+act3 = { send-keys = "3" }
+
+[main.tap-dance]
+a = ["x", "y", "z"] #$ a a a
+"1 2 3" = ["x", "y", "z"]
+"q w e" = { to = ["@act1", "@act2", "@act3"], timeout = "300ms" }
+k = ["_", "x", "y"]
+"C-a" = ["C-a", "C-b"]
+
+# Input:
+# a a a
+# a 250ms a
+# 1 2 3
+# q 250ms w 250ms e
+# k k k
+# ctrl:down a 50ms a ctrl:up
+
+# Output:
+# x y z
+# x x
+# x y z
+# 1 2 3
+# k x y
+# ctrl:down a b ctrl:up
