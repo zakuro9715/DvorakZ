@@ -1,6 +1,6 @@
 ignore:
-  - "/cmd/tools"
-  - "/e2e"
+  - "/cmd/tools/"
+  - "/e2e/"
 coverage:
   status:
     project:
