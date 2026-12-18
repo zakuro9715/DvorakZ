@@ -8,19 +8,6 @@ This directory contains representative benchmarks for DvorakZ configuration pars
 task bench
 ```
 
-Or run directly with `go test`:
-
-```sh
-go test -bench=. -benchmem -run='^$' ./benchmarks/...
-```
-
-Filter to a specific stage or fixture:
-
-```sh
-go test -bench=/config$ -benchmem -run='^$' ./benchmarks/...
-go test -bench=/dvorak.toml -benchmem -run='^$' ./benchmarks/...
-```
-
 ## Benchmark Suite
 
 | Fixture | What It Measures |
