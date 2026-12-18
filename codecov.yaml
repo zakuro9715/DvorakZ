@@ -1,4 +1,5 @@
 ignore:
+  - "/cmd/tools"
   - "/e2e"
 coverage:
   status:
