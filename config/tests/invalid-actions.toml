@@ -11,6 +11,7 @@ send-empty-arr-str = {send-keys = ['']}
 send-mixed = {send-keys = ['ctrl', 1]}
 send-unknown = {send-keys = ['unknown']}
 send-shorthand-unknown = {send-keys = 'unknown'}
+send-empty-string = {send-keys = ''}
 # Output:
 # [invalid-actions.toml:2, 15]: action "not-a-table" must be a TOML table, array, or string
 #    2 | not-a-table = 1
@@ -48,3 +49,6 @@ send-shorthand-unknown = {send-keys = 'unknown'}
 # [invalid-actions.toml:13, 40]: unsupported send-keys key "unknown"
 #   13 | send-shorthand-unknown = {send-keys = 'unknown'}
 #      |                                        ^^^^^^^
+# [invalid-actions.toml:14, 34]: send-keys must contain at least one key
+#   14 | send-empty-string = {send-keys = ''}
+#      |                                  ^^

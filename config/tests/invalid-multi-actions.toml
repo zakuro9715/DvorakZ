@@ -8,6 +8,11 @@ self-cycle = ['@self-cycle']
 cycle-a = ['@cycle-b']
 cycle-b = ['@cycle-a']
 bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
+bad-elements = [1, true, []]
+bad-siblings = [{ send-keys = [] }, '@missing']
+pass = ['_']
+duplicate-pass = ['@pass', { passthrough = [] }]
+a-indirect = ['@cycle-a']
 # Output:
 # [invalid-multi-actions.toml:2, 14]: action "empty-list" must contain at least one action
 #    2 | empty-list = []
@@ -48,3 +53,21 @@ bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
 # [invalid-multi-actions.toml:10, 47]: layer-switch references undefined layer "missing"
 #   10 | bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
 #      |                                               ^^^^^^^
+# [invalid-multi-actions.toml:11, 17]: action "bad-elements" element at position 0 must be a TOML table or string
+#   11 | bad-elements = [1, true, []]
+#      |                 ^
+# [invalid-multi-actions.toml:11, 20]: action "bad-elements" element at position 1 must be a TOML table or string
+#   11 | bad-elements = [1, true, []]
+#      |                    ^^^^
+# [invalid-multi-actions.toml:11, 26]: action "bad-elements" element at position 2 must be a TOML table or string
+#   11 | bad-elements = [1, true, []]
+#      |                          ^^
+# [invalid-multi-actions.toml:12, 31]: send-keys must contain at least one key
+#   12 | bad-siblings = [{ send-keys = [] }, '@missing']
+#      |                               ^^
+# [invalid-multi-actions.toml:12, 37]: undefined action "missing"
+#   12 | bad-siblings = [{ send-keys = [] }, '@missing']
+#      |                                     ^^^^^^^^^^
+# [invalid-multi-actions.toml:14, 18]: multi-action can contain only one passthrough step
+#   14 | duplicate-pass = ['@pass', { passthrough = [] }]
+#      |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

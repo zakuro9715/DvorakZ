@@ -38,6 +38,12 @@ h = ['_', 'passthrough']
 [base.remaps]
 x = ['@missing']
 y = { layer-switch = 'missing' }
+
+[chord]
+def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+[mismatch]
+def = [{ unknown = [] }]
+
 # Output:
 # [invalid-inline-actions.toml:9, 5]: action "base.def[0]" must contain exactly one action
 #    9 |     {},
@@ -102,3 +108,12 @@ y = { layer-switch = 'missing' }
 # [invalid-inline-actions.toml:40, 23]: layer-switch references undefined layer "missing"
 #   40 | y = { layer-switch = 'missing' }
 #      |                       ^^^^^^^
+# [invalid-inline-actions.toml:43, 8]: unsupported layer key "C-a"
+#   43 | def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+#      |        ^^^^^
+# [invalid-inline-actions.toml:45, 7]: source and layer definitions have different lengths: 8 and 1
+#   45 | def = [{ unknown = [] }]
+#      |       ^^^^^^^^^^^^^^^^^^
+# [invalid-inline-actions.toml:45, 10]: unsupported action in "mismatch.def[0]"
+#   45 | def = [{ unknown = [] }]
+#      |          ^^^^^^^

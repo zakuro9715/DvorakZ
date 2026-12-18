@@ -15,6 +15,13 @@ undef-arr = { layer-switch = ['&base'] }
 reserved = { layer-switch = 'src' }
 at-prefix = { layer-switch = '@base' }
 
+bad-number = { layer-switch = 1 }
+bad-table = { layer-switch = {} }
+empty-array-string = { layer-switch = [''] }
+reserved-global = { layer-switch = 'global' }
+reserved-meta = { layer-switch = 'meta' }
+[base.actions]
+local = { layer-switch = ['missing'] }
 # Output:
 # [invalid-layer-switch.toml:7, 29]: layer-switch argument must be a string
 #    7 | bad-type = { layer-switch = true }
@@ -46,3 +53,21 @@ at-prefix = { layer-switch = '@base' }
 # [invalid-layer-switch.toml:16, 31]: layer-switch references undefined layer "@base"
 #   16 | at-prefix = { layer-switch = '@base' }
 #      |                               ^^^^^
+# [invalid-layer-switch.toml:18, 31]: layer-switch argument must be a string
+#   18 | bad-number = { layer-switch = 1 }
+#      |                               ^
+# [invalid-layer-switch.toml:19, 30]: layer-switch argument must be a string
+#   19 | bad-table = { layer-switch = {} }
+#      |                              ^^
+# [invalid-layer-switch.toml:20, 40]: layer-switch must specify a layer name
+#   20 | empty-array-string = { layer-switch = [''] }
+#      |                                        ^^
+# [invalid-layer-switch.toml:21, 37]: layer-switch references undefined layer "global"
+#   21 | reserved-global = { layer-switch = 'global' }
+#      |                                     ^^^^^^
+# [invalid-layer-switch.toml:22, 35]: layer-switch references undefined layer "meta"
+#   22 | reserved-meta = { layer-switch = 'meta' }
+#      |                                   ^^^^
+# [invalid-layer-switch.toml:24, 27]: layer-switch references undefined layer "missing"
+#   24 | local = { layer-switch = ['missing'] }
+#      |                           ^^^^^^^^^

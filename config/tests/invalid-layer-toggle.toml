@@ -19,6 +19,11 @@ reserved = { layer-toggle = 'src' }
 at-prefix = { layer-toggle = '@base' }
 in-multi = [{ layer-toggle = 'missing' }]
 
+bad-number = { layer-toggle = 1 }
+bad-table = { layer-toggle = {} }
+empty-array-string = { layer-toggle = [''] }
+reserved-global = { layer-toggle = 'global' }
+reserved-meta = { layer-toggle = 'meta' }
 # Output:
 # [invalid-layer-toggle.toml:10, 29]: layer-toggle argument must be a string
 #   10 | bad-type = { layer-toggle = true }
@@ -53,3 +58,18 @@ in-multi = [{ layer-toggle = 'missing' }]
 # [invalid-layer-toggle.toml:20, 31]: layer-toggle references undefined layer "missing"
 #   20 | in-multi = [{ layer-toggle = 'missing' }]
 #      |                               ^^^^^^^
+# [invalid-layer-toggle.toml:22, 31]: layer-toggle argument must be a string
+#   22 | bad-number = { layer-toggle = 1 }
+#      |                               ^
+# [invalid-layer-toggle.toml:23, 30]: layer-toggle argument must be a string
+#   23 | bad-table = { layer-toggle = {} }
+#      |                              ^^
+# [invalid-layer-toggle.toml:24, 40]: layer-toggle must specify a layer name
+#   24 | empty-array-string = { layer-toggle = [''] }
+#      |                                        ^^
+# [invalid-layer-toggle.toml:25, 37]: layer-toggle references undefined layer "global"
+#   25 | reserved-global = { layer-toggle = 'global' }
+#      |                                     ^^^^^^
+# [invalid-layer-toggle.toml:26, 35]: layer-toggle references undefined layer "meta"
+#   26 | reserved-meta = { layer-toggle = 'meta' }
+#      |                                   ^^^^

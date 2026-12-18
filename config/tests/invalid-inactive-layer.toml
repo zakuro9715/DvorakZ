@@ -5,6 +5,8 @@ def = 'a b'
 [base]
 [inactive]
 def = ['unknown']
+[other.remaps]
+invalid = "ctrl"
 # Output:
 # [invalid-inactive-layer.toml:7, 7]: source and layer definitions have different lengths: 2 and 1
 #    7 | def = ['unknown']
@@ -12,3 +14,6 @@ def = ['unknown']
 # [invalid-inactive-layer.toml:7, 8]: unsupported layer key "unknown"
 #    7 | def = ['unknown']
 #      |        ^^^^^^^^^
+# [invalid-inactive-layer.toml:9, 1]: unsupported remap source key "invalid"
+#    9 | invalid = "ctrl"
+#      | ^^^^^^^
