@@ -52,6 +52,7 @@ func New(t testingT) *Environment {
 			config.Config{},
 			output,
 			keyboard.WithAfterFunc(clock.AfterFunc),
+			keyboard.WithNowFunc(clock.Now),
 			keyboard.WithErrorHandler(func(err error) {
 				t.Fatalf("delayed event failed: %v", err)
 			}),

@@ -488,9 +488,9 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.NewConfig(
 				"base",
-				config.NewLayer(tc.actions, nil, config.Remaps{keys.NewChord(one): tc.binding}),
+				config.NewLayer(tc.actions, nil, config.Remaps{keys.NewChord(one): tc.binding}, nil),
 				map[string]config.Layer{
-					"base": config.NewLayer(nil, config.Bindings{a: tc.binding}, nil),
+					"base": config.NewLayer(nil, config.Bindings{a: tc.binding}, nil, nil),
 				},
 			)
 			out := new(recordingOutput)

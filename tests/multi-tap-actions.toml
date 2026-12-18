@@ -1,0 +1,55 @@
+[meta]
+default = "base"
+
+[base]
+
+[nav]
+remaps = { h = "left" }
+
+[global.actions]
+gact = { send-keys = "g o" }
+hold-nav = { layer-toggle = "nav" }
+
+[base.actions]
+lact = [{ send-keys = "l" }, "20ms", { send-keys = "a" }]
+
+[global.taps]
+"g g" = "@gact"
+"p p" = "pause"
+"q q" = "exit"
+
+[global.remaps]
+C-r = "resume"
+
+[base.taps]
+"a a" = "@lact"
+"s s" = { to = { layer-switch = "nav" }, timeout = "150ms" }
+"t t" = { to = "@hold-nav", timeout = "150ms" }
+"n n" = "noop"
+"k k" = [{ send-keys = "1" }, { send-keys = "2" }]
+"i i" = { send-keys = "x y" }
+"x x" = { to = "passthrough", mute = true }
+
+# Input:
+# g g
+# a a:down 5ms a:up 25ms
+# k k
+# i i
+# n n
+# x x
+# # Layer toggle while holding second tap
+# t t:down h t:up h
+# # Pause via multi-tap (pending tap on base is flushed, then remapping stops until C-r resume)
+# p p x x C-r
+# # Layer switch via tap, then exit via global.taps
+# s s h q q
+
+# Output:
+# g o
+# l a
+# 1 2
+# x y
+# x
+# left h
+# x x ctrl
+# left exit

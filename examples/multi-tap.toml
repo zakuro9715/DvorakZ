@@ -1,0 +1,26 @@
+[meta]
+default = "main"
+
+[main.actions]
+save = { keys = "ctrl s" }
+
+[main.taps]
+"a a a" = "3"
+"j k" = "esc"
+"c c c" = { to = "3", mute = false, timeout = "300ms" }
+"C-x C-s" = { to = "@save", timeout = "500ms" }
+
+# Input:
+# a a a
+# 250ms
+# a a 250ms
+# j k
+# c c c
+# ctrl:down x 100ms s ctrl:up
+
+# Output:
+# 3
+# a a
+# esc
+# c c 3
+# ctrl:down s ctrl:up

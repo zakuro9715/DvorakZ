@@ -37,21 +37,43 @@ type pressPlan struct {
 	toggleLayer  string
 }
 
+type stageOutcome struct {
+	shortCircuit  bool
+	plan          pressPlan
+	current       keys.Key
+	remainingMods keys.Modifiers
+	consumedMods  keys.Modifiers
+}
+
 func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeMods keys.Modifiers) pressPlan {
 	if trigger == (keys.Key{}) {
 		return pressPlan{passthrough: true}
 	}
+	activeMods = stripTriggerModifier(trigger, activeMods)
+
+	stages, count := buildStages(cfg, layerName)
+	outcome := resolveStageSlice(cfg.layers, stages[:count], trigger, trigger, activeMods, 0)
+	if outcome.shortCircuit {
+		return outcome.plan
+	}
+	return finalizePlan(trigger, outcome.current, outcome.consumedMods)
+}
+
+func stripTriggerModifier(trigger keys.Key, activeMods keys.Modifiers) keys.Modifiers {
 	// A modifier key cannot satisfy a chord requirement for itself.
 	if mod, ok := keys.ModifierOf(trigger); ok {
 		activeMods &^= mod
 	}
+	return activeMods
+}
 
-	stages, count := buildStages(cfg, layerName)
-	current := trigger
-	remainingMods := activeMods
-	var consumedMods keys.Modifiers
-
-	for _, s := range stages[:count] {
+func resolveStageSlice(
+	layers map[string]compiledLayer,
+	stages []stage,
+	trigger, current keys.Key,
+	remainingMods, consumedMods keys.Modifiers,
+) stageOutcome {
+	for _, s := range stages {
 		binding, matchedMods, ok := lookupStage(s, current, remainingMods)
 		if !ok {
 			continue
@@ -60,23 +82,45 @@ func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeM
 			consumedMods |= matchedMods
 			remainingMods &^= matchedMods
 		}
-		switch binding.Kind {
-		case config.RemapKey:
-			if binding.Destination.Key == (keys.Key{}) {
-				return pressPlan{passthrough: true}
-			}
-			if binding.Destination.Modifiers != 0 {
-				return resolveChordDestination(binding.Destination, consumedMods)
-			}
-			current = binding.Destination.Key
-		case config.ActionReference:
-			return resolveActionPlan(cfg.layers, s.actions, binding.ActionName, trigger, current, consumedMods)
-		case config.InlineAction:
-			return compileActionPlan(cfg.layers, binding.Action, trigger, current, consumedMods)
-		default:
-			return pressPlan{passthrough: true}
+		plan, nextKey, shortCircuit := resolveBindingPlan(layers, s.actions, binding, trigger, current, consumedMods)
+		if shortCircuit {
+			return stageOutcome{shortCircuit: true, plan: plan}
 		}
+		current = nextKey
 	}
+	return stageOutcome{
+		current:       current,
+		remainingMods: remainingMods,
+		consumedMods:  consumedMods,
+	}
+}
+
+func resolveBindingPlan(
+	layers map[string]compiledLayer,
+	scope config.ActionScope,
+	binding config.Binding,
+	trigger, current keys.Key,
+	consumedMods keys.Modifiers,
+) (pressPlan, keys.Key, bool) {
+	switch binding.Kind {
+	case config.RemapKey:
+		if binding.Destination.Key == (keys.Key{}) {
+			return pressPlan{passthrough: true}, keys.Key{}, true
+		}
+		if binding.Destination.Modifiers != 0 {
+			return resolveChordDestination(binding.Destination, consumedMods), keys.Key{}, true
+		}
+		return pressPlan{}, binding.Destination.Key, false
+	case config.ActionReference:
+		return resolveActionPlan(layers, scope, binding.ActionName, trigger, current, consumedMods), keys.Key{}, true
+	case config.InlineAction:
+		return compileActionPlan(layers, binding.Action, trigger, current, consumedMods), keys.Key{}, true
+	default:
+		return pressPlan{passthrough: true}, keys.Key{}, true
+	}
+}
+
+func finalizePlan(trigger, current keys.Key, consumedMods keys.Modifiers) pressPlan {
 	if consumedMods == 0 && current == trigger {
 		return pressPlan{passthrough: true}
 	}
@@ -99,22 +143,38 @@ func resolveChordDestination(dest keys.Chord, consumedMods keys.Modifiers) press
 	}
 }
 
-func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
+func buildGlobalStages(cfg compiledConfig) ([2]stage, config.ActionScope) {
 	globalScope := config.NewActionScope(nil, cfg.global.actions)
-	stages := [4]stage{
+	return [2]stage{
 		{definition: cfg.global.definition, actions: globalScope},
 		{remaps: cfg.global.remaps, actions: globalScope},
-	}
+	}, globalScope
+}
+
+func buildLayerStages(cfg compiledConfig, layerName string) ([2]stage, config.ActionScope, *tapNode, string, bool) {
 	if layerName == "" {
 		layerName = cfg.defaultLayer
 	}
 	layer, ok := cfg.layers[layerName]
 	if !ok {
-		return stages, 2
+		return [2]stage{}, config.ActionScope{}, nil, "", false
 	}
 	layerScope := config.NewActionScope(layer.actions, cfg.global.actions)
-	stages[2] = stage{definition: layer.definition, actions: layerScope}
-	stages[3] = stage{remaps: layer.remaps, actions: layerScope}
+	return [2]stage{
+		{definition: layer.definition, actions: layerScope},
+		{remaps: layer.remaps, actions: layerScope},
+	}, layerScope, layer.taps, layerName, true
+}
+
+func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
+	globalStages, _ := buildGlobalStages(cfg)
+	stages := [4]stage{globalStages[0], globalStages[1]}
+	layerStages, _, _, _, ok := buildLayerStages(cfg, layerName)
+	if !ok {
+		return stages, 2
+	}
+	stages[2] = layerStages[0]
+	stages[3] = layerStages[1]
 	return stages, 4
 }
 

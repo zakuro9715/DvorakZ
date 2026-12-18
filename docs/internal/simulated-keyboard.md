@@ -6,7 +6,7 @@
 
 ### Public API
 
-The public API includes a constructor, six methods, and two constructor options:
+Selected public methods and constructor options are listed below.
 
 - `NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard` — constructs an engine, applies any `OptionFunc` values, and installs the compiled initial configuration snapshot.
 - `Handle(event Event) (Disposition, error)` — processes a physical `Press` or `Release` transition and returns `Consume` (`true`) or `PassThrough` (`false`).
@@ -26,23 +26,28 @@ Core public types and options defined in [/keyboard/event.go](/keyboard/event.go
 | `Disposition` | `PassThrough` (`false`) lets the backend forward the original input; `Consume` (`true`) suppresses it. |
 | `Timer` | Interface `{Stop() bool}` representing a scheduled delayed callback that can be canceled. |
 | `AfterFunc` | `func(d time.Duration, f func()) Timer` scheduling delayed step resumption without synchronously invoking `f` before returning. |
+| `NowFunc` | `func() time.Time` returning the current clock timestamp used to measure multi-tap press-to-press intervals. |
 | `OptionFunc` | `func(*SimulatedKeyboard)` configuration option function passed to `NewSimulatedKeyboard`. |
 | `WithAfterFunc(fn)` | Overrides the timer scheduler (defaults to `time.AfterFunc`). |
-| `WithErrorHandler(fn)` | Registers a callback invoked when delayed step execution or deferred release fails. |
+| `WithNowFunc(fn)` | Overrides the timestamp source for multi-tap timeouts (defaults to `time.Now`). |
+| `WithErrorHandler(fn)` | Registers a callback invoked when delayed step execution, deferred release, or tap timeout flushing fails. |
 | `State` | Read-only snapshot of active/base/default/toggled layers, pause/exit flags, and active modifiers. |
 | `StepPreview` | Summarized compiled step (`Keys`, `Tap`, `Delay`, `Control`) returned inside `BindingPreview`. |
 | `BindingPreview` | Read-only preview of a key's resolved binding (`Passthrough`, `Steps`, `SwitchLayer`, `ToggleLayer`). |
 
-## Code Organization and Four-Stage Pipeline
+## Code Organization and Pipeline
 
-The [/keyboard](/keyboard) package separates concerns across four implementation files (plus [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go)):
+The [/keyboard](/keyboard) package separates concerns across five implementation files (plus [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go)):
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
-| [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists, and `effectiveLayer`. |
-| [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, 4-stage chord/binding lookup, `resolveChordDestination`, `compileAction`, and `computeSuppressMods`. |
-| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `press`/`repeat`/`release`, `ReleaseAll`, `Reset`, and layer stack management. |
+| [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists and compiled tap tries, and `effectiveLayer`. |
+| [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, `resolveStageSlice`, `resolveBindingPlan`, `compileAction`, and `computeSuppressMods`. |
+| [/keyboard/taps.go](/keyboard/taps.go) | Multi-Tap Trie & Tracker | `compileTaps`, exact chord edge matching, `tapTracker` state machine, timeout scheduling, and backtracking/replay. |
+| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, 6-stage press pipeline (`global.def` -> `global.remaps` -> `global.taps` -> `layer.def` -> `layer.remaps` -> `layer.taps`), `repeat`/`release`, `ReleaseAll`, `Reset`, and layer stack management. |
 | [/keyboard/output.go](/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
+
+See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tapTracker` and 6-stage multi-tap runtime mechanics.
 
 ### Internal State
 

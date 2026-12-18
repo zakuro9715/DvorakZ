@@ -18,7 +18,7 @@ func TestTrayMenu(t *testing.T) {
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(pauseKey):  config.NewInlineActionBinding(config.NewPauseAction()),
 		keys.NewChord(resumeKey): config.NewInlineActionBinding(config.NewResumeAction()),
-	}), nil)
+	}, nil), nil)
 	simulated := keyboard.NewSimulatedKeyboard(cfg, nil)
 	pause := make(chan struct{}, 1)
 	resume := make(chan struct{}, 1)

@@ -153,8 +153,10 @@ an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c
 
 1. Global `def`
 2. Global `remaps`
-3. Layer `def`
-4. Layer `remaps`
+3. Global `taps`
+4. Layer `def`
+5. Layer `remaps`
+6. Layer `taps`
 
 ```toml
 [src]
@@ -211,7 +213,7 @@ You can omit `[src]` when both `[global]` and all layers omit `def`. See [Minima
 
 ## Global
 
-`[global]` is layer-independent mechanism. It has same config as a layer: `def` `remaps` `actions` and others. It works layer-independently so affects all layers.
+`[global]` is layer-independent mechanism. It has same config as a layer: `def`, `remaps`, `taps`, `actions` and others. It works layer-independently so affects all layers.
 
 See [Layers](#layers) for config.
 
@@ -313,6 +315,28 @@ z = "Z"
 ```
 
 See also [/examples/capital-letters.toml](/examples/capital-letters.toml).
+
+### Multi-tap
+
+`taps` maps a sequence of two or more space-separated keys (or modifier chords) entered within a timeout to a key or action.
+Define rules in `[global.taps]` or `[<layer>.taps]`.
+
+```toml
+[layer.taps]
+"a a a" = "3"                                              # default: mute = true, timeout = "200ms"
+"j k" = "esc"
+"b b b" = { to = "3", mute = true }                        # b b b -> 3
+"c c c" = { to = "3", mute = false, timeout = "300ms" }    # c c c -> c c 3
+"C-x C-s" = { to = "@save", timeout = "500ms" }
+```
+
+- `to` (required in option tables): Target key, modifier chord, `@action`, or inline action (same syntax as `remaps`).
+- `mute` (default `true`): Holds back prefix keys until the sequence completes, times out, or is interrupted. When `false`, prefix keys are emitted immediately and only the final tap runs `to`.
+- `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
+
+See also [/examples/multi-tap.toml](/examples/multi-tap.toml).
+
+See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for runtime details.
 
 ### Base layer and layer stack
 

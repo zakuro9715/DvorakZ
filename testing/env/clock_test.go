@@ -66,11 +66,17 @@ x = "@late"
 		}
 
 		clock.Reset()
+		if got, want := clock.Now(), (time.Time{}); !got.Equal(want) {
+			t.Fatalf("after Reset(): Now() = %v, want %v", got, want)
+		}
 		clock.AfterFunc(10*time.Millisecond, func() { fired = true })
 		clock.Reset()
 		clock.Advance(20 * time.Millisecond)
 		if fired || clock.now != 20*time.Millisecond || clock.nextSeq != 0 {
 			t.Fatalf("after Reset(): fired=%t now=%v nextSeq=%d", fired, clock.now, clock.nextSeq)
+		}
+		if got, want := clock.Now(), (time.Time{}).Add(20*time.Millisecond); !got.Equal(want) {
+			t.Fatalf("after Advance(20ms): Now() = %v, want %v", got, want)
 		}
 	})
 }

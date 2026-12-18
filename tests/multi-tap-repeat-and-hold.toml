@@ -1,0 +1,35 @@
+[meta]
+default = "main"
+
+[main]
+remaps = { r = "x" }
+
+[main.actions]
+hold-nav = { layer-toggle = "nav" }
+
+[nav]
+remaps = { h = "left" }
+
+[main.taps]
+"a a" = "b"
+"c c" = { to = "d", mute = false, timeout = "200ms" }
+"t t" = { to = "@hold-nav", timeout = "200ms" }
+
+# Input:
+# # 1st tap held past timeout transitions to hold and repeats normally
+# a:down 250ms a:down a:up
+# # OS repeat before timeout flushes 1st tap to hold immediately without triggering "a a"
+# a:down 50ms a:down a:down a:up
+# # Final tap held repeats target "b"
+# a 50ms a:down a:down a:up
+# # Final tap held with layer-toggle keeps layer active while held
+# t 50ms t:down h t:up h
+# # Unmuted 1st tap held and repeated does not feed 2nd tap
+# c:down c:down c:up c:down c:up
+
+# Output:
+# a:down a:down a:up
+# a:down a:down a:down a:up
+# b:down b:down b:up
+# left h
+# c:down c:down c:up c:down c:up

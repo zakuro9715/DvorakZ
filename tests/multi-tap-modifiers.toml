@@ -1,0 +1,38 @@
+[meta]
+default = "main"
+
+[main.taps]
+"j k" = "esc"
+"C-x C-s" = { to = "f5", timeout = "250ms" }
+"lctl lctl" = { to = "esc", timeout = "200ms" }
+"C-a C-b" = "C-z"
+
+# Input:
+# # Extra modifier does NOT trigger plain sequence "j k"
+# S-j 50ms S-k
+# C-j 50ms C-k
+# # "C-x C-s" with ctrl held throughout
+# ctrl:down x 50ms s ctrl:up
+# # "C-x C-s" with ctrl released and re-pressed between taps (modifier transparency)
+# C-x 50ms C-s
+# # "C-x C-s" timeout after full release restores missing ctrl on flush
+# C-x 300ms
+# # "C-x C-s" interrupted while ctrl held sends ctrl+x then ctrl+c
+# ctrl:down x 50ms c ctrl:up
+# # "lctl lctl" double tap -> esc
+# lctl 50ms lctl
+# # "lctl" interrupted by "c" -> normal Ctrl+c
+# lctl:down c lctl:up
+# # "C-a C-b" -> C-z keeps ctrl held without extra toggle
+# ctrl:down a 50ms b ctrl:up
+
+# Output:
+# S-j S-k
+# C-j C-k
+# ctrl f5 ctrl
+# ctrl ctrl f5 ctrl
+# ctrl C-x
+# ctrl:down x c ctrl:up
+# esc
+# lctl:down c lctl:up
+# ctrl:down z ctrl:up

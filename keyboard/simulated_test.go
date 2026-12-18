@@ -108,7 +108,7 @@ func TestHeldPassthroughStaysPassthroughAcrossReload(t *testing.T) {
 	t.Parallel()
 
 	out := new(recordingOutput)
-	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", config.NewLayer(nil, nil, nil), nil), out)
+	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", config.NewLayer(nil, nil, nil, nil), nil), out)
 	a := key(keys.A)
 
 	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || err != nil {
@@ -1534,7 +1534,7 @@ func TestExternalControlsShareKeyboardState(t *testing.T) {
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(pause):  config.NewInlineActionBinding(config.NewPauseAction()),
 		keys.NewChord(resume): config.NewInlineActionBinding(config.NewResumeAction()),
-	}), nil)
+	}, nil), nil)
 	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	if _, err := k.Handle(pressEvent(pause)); err != nil || !k.Paused() {
 		t.Fatalf("configured pause: paused = %t, error = %v", k.Paused(), err)

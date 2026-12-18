@@ -1,0 +1,53 @@
+[meta]
+default = "a"
+
+[src]
+def = "1 2 3 4"
+
+[global]
+def = "q _ _ _"
+remaps = { w = "e", 4 = "@gshort" }
+
+[global.actions]
+gshort = { send-keys = "9" }
+gact = { send-keys = "g" }
+
+[global.taps]
+# 1 -> q (global.def) -> "q q" -> "w" (global.taps) -> continues to layer.def / layer.remaps / layer.taps!
+"q q" = "w"
+# "e e" short-circuits layer stages
+"e e" = "@gact"
+# Backtracking test: "u u i" vs "u v"
+"u u i" = "7"
+"u v" = "8"
+
+[a]
+def = "_ r _ _"
+remaps = { w = "s", r = "t" }
+taps = { "s s" = "5", "t t" = "6", "a a" = { layer-switch = "b" }, "d d d" = "0" }
+
+[b]
+remaps = { d = "y", h = "left" }
+
+# Input:
+# # Stage 1->2->3->4->5->6: 1 -> q (global.def); 1 1 -> q q -> w (global.taps) -> s (a.remaps); (1 1) (1 1) -> s s -> 5 (a.taps)!
+# 1 20ms 1 20ms 1 20ms 1
+# # Stage 1->2->3->4->5->6: 2 -> r (a.def) -> t (a.remaps); 2 2 -> t t -> 6 (a.taps)
+# 2 20ms 2
+# # Stage 2->3: w -> e (global.remaps); w w -> e e -> @gact (global.taps short-circuit)
+# w 20ms w
+# # Backtracking in global.taps: u -> u -> v flushes first u, matches "u v" -> 8
+# u 20ms u 20ms v
+# # Layer switch via "a a" -> b: "d d" on layer a interrupted by "a a" (actually wait: "d d" flushed on layer a, then "a a" switches to b, wait no: "a a" isn't in b; test "a a" followed by d -> y in b!)
+# a 20ms a d
+# # Pending layerTap on layer a is flushed if global action switches layer? Let's test global short-circuit 4 interrupting layer tap d
+# # Switch back isn't defined, so test global short-circuit 4 interrupting global tap u
+# u 20ms 4
+
+# Output:
+# 5
+# 6
+# g
+# u 8
+# y
+# u 9
