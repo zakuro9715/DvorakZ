@@ -11,8 +11,6 @@ DvorakZ is a keyboard remapper.
 Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
 
 - Use the same repository-root path for both the label and destination of links to files and directories, such as `[/docs/testing.md](/docs/testing.md)`.
-- Provide literal Japanese translations of all English documents in [/docs](/docs), except those in [/docs/internal](/docs/internal).
-- Each translated document must start with a link to its original document using the format `Translated from [original.md](original.md)`.
 
 ### Implementation Documentation
 
