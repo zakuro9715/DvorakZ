@@ -42,3 +42,6 @@ tasks:
     - go run ./cmd/tools/loc
   loc.record:
     - node website/record-loc.mjs
+  record:
+    - task: loc.record
+    - task: bench.record
