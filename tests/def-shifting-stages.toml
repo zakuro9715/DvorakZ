@@ -1,0 +1,53 @@
+# Four-stage resolution with shifting def: '_' non-fallback, multi-stage consumption, dedicated/logical shift keys, and remapped keys.
+[meta]
+default = "base"
+
+[src]
+def = "1 2 3"
+
+[global]
+def-ctrl = "3 _ _"
+def-0 = "2 _ _"
+
+[global.remaps]
+k = "0"
+m = "d"
+
+[base]
+def = "a b c"
+def-ctrl = "x _ z"
+def-0 = "p q r"
+def-d = "u v w"
+def-m = "e f g"
+def-v = "h i j"
+
+[base.remaps]
+b = "noop"
+v = "noop"
+C-2 = "home"
+C-3 = "end"
+
+# Input:
+# # 1 with ctrl: global def-ctrl maps 1->3 (consuming ctrl), base def maps 3->c; base.remaps C-3 does not match because ctrl was consumed.
+# C-1
+# # 2 with ctrl: global def-ctrl has '_' (does not fall back, does not consume ctrl); base def-ctrl has '_' (does not fall back to base def, does not consume ctrl); base.remaps C-2 matches.
+# C-2
+# # 3 with ctrl: global def-ctrl has '_', base def-ctrl maps 3->z (consumes ctrl).
+# C-3
+# # For 0: global def-0 maps 1->2 (consuming 0), so base def-0 does not re-consume 0 and base def maps 2->b (then base.remaps b -> noop).
+# 0:down 2 3 0:up
+# # Logical shift key via remap: k -> 0 activates global/base def-0.
+# k:down 2 3 k:up
+# # Dedicated shift key via noop (v = 'noop'): triggers def-v without OS output.
+# v:down 1 v:up
+# # Remapped key (m -> d) does not retain original identity for def-m; instead activates def-d.
+# m:down 1 m:up
+
+# Output:
+# ctrl:down ctrl:up c ctrl:down ctrl:up
+# ctrl:down ctrl:up home ctrl:down ctrl:up
+# ctrl:down ctrl:up z ctrl:down ctrl:up
+# 0:down q r 0:up
+# 0:down q r 0:up
+# h
+# d:down u d:up

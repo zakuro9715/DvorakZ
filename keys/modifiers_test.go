@@ -250,3 +250,95 @@ func TestModifiersMatchAndSpecificCount(t *testing.T) {
 		})
 	}
 }
+
+func TestParseShiftValid(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		want Chord
+	}{
+		{name: "ctrl", want: Chord{Modifiers: ModCtrl}},
+		{name: "CTRL", want: Chord{Modifiers: ModCtrl}},
+		{name: "shift", want: Chord{Modifiers: ModShift}},
+		{name: "alt", want: Chord{Modifiers: ModAlt}},
+		{name: "win", want: Chord{Modifiers: ModWin}},
+		{name: "windows", want: Chord{Modifiers: ModWin}},
+		{name: "super", want: Chord{Modifiers: ModWin}},
+		{name: "meta", want: Chord{Modifiers: ModWin}},
+		{name: "met", want: Chord{Modifiers: ModWin}},
+		{name: "lctl", want: Chord{Modifiers: ModLeftCtrl}},
+		{name: "lctrl", want: Chord{Modifiers: ModLeftCtrl}},
+		{name: "rctl", want: Chord{Modifiers: ModRightCtrl}},
+		{name: "lsft", want: Chord{Modifiers: ModLeftShift}},
+		{name: "rsft", want: Chord{Modifiers: ModRightShift}},
+		{name: "lalt", want: Chord{Modifiers: ModLeftAlt}},
+		{name: "ralt", want: Chord{Modifiers: ModRightAlt}},
+		{name: "lmet", want: Chord{Modifiers: ModLeftWin}},
+		{name: "lwin", want: Chord{Modifiers: ModLeftWin}},
+		{name: "rmet", want: Chord{Modifiers: ModRightWin}},
+		{name: "0", want: NewChord(Key{ScanCode: Digit0})},
+		{name: "c", want: NewChord(Key{ScanCode: C})},
+		{name: "C", want: NewChord(Key{ScanCode: C})},
+		{name: "s", want: NewChord(Key{ScanCode: S})},
+		{name: "m", want: NewChord(Key{ScanCode: M})},
+		{name: "w", want: NewChord(Key{ScanCode: W})},
+		{name: "-", want: NewChord(Key{ScanCode: Minus})},
+		{name: "kp-", want: NewChord(Key{ScanCode: NumpadSubtract})},
+		{name: "kp+", want: NewChord(Key{ScanCode: NumpadAdd})},
+		{name: "volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp})},
+		{name: "ctrl-shift", want: Chord{Modifiers: ModCtrl | ModShift}},
+		{name: "ctrl+shift", want: Chord{Modifiers: ModCtrl | ModShift}},
+		{name: "lctl-rctl", want: Chord{Modifiers: ModLeftCtrl | ModRightCtrl}},
+		{name: "ctrl-lalt-rwin", want: Chord{Modifiers: ModCtrl | ModLeftAlt | ModRightWin}},
+		{name: "ctrl-0", want: NewChord(Key{ScanCode: Digit0}, ModCtrl)},
+		{name: "ctrl+shift+0", want: NewChord(Key{ScanCode: Digit0}, ModCtrl, ModShift)},
+		{name: "ctrl--", want: NewChord(Key{ScanCode: Minus}, ModCtrl)},
+		{name: "ctrl-volume-up", want: NewChord(Key{VirtualKeyCode: VirtualKeyVolumeUp}, ModCtrl)},
+		{name: "ctrl-shift-media-play-pause", want: NewChord(Key{VirtualKeyCode: VirtualKeyMediaPlayPause}, ModCtrl, ModShift)},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseShift(tc.name)
+			if err != nil {
+				t.Fatalf("ParseShift(%q) error = %v", tc.name, err)
+			}
+			if got != tc.want {
+				t.Errorf("ParseShift(%q) = %#v, want %#v", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseShiftErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		wantErr error
+	}{
+		{name: "", wantErr: ErrInvalidChord},
+		{name: "unknown", wantErr: ErrInvalidChord},
+		{name: "ctrl-", wantErr: ErrInvalidChord},
+		{name: "+ctrl", wantErr: ErrInvalidChord},
+		{name: "a-b", wantErr: ErrInvalidChord},
+		{name: "c-0", wantErr: ErrInvalidChord},
+		{name: "ctrl-unknown", wantErr: ErrInvalidChord},
+		{name: "ctrl-shift-unknown", wantErr: ErrInvalidChord},
+		{name: "ctrl-ctrl", wantErr: ErrDuplicateModifier},
+		{name: "ctrl-lctl", wantErr: ErrDuplicateModifier},
+		{name: "lctl-ctrl", wantErr: ErrDuplicateModifier},
+		{name: "ctrl-ctrl-0", wantErr: ErrDuplicateModifier},
+		{name: "ctrl-lctl-0", wantErr: ErrDuplicateModifier},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ParseShift(tc.name)
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("ParseShift(%q) error = %v, want %v", tc.name, err, tc.wantErr)
+			}
+		})
+	}
+}

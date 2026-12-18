@@ -209,7 +209,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLi
 	}
 	activeMods := stripTriggerModifier(trigger, k.activeModifiers())
 	globalStages, globalScope := buildGlobalStages(k.config)
-	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0)
+	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0, k.activeShiftKeys())
 	if outcome.shortCircuit {
 		return k.handleGlobalShortCircuit(trigger, at, activeMods, outcome.plan, isLive)
 	}
@@ -273,7 +273,7 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, isLive bool
 	if !ok {
 		return k.finishWithoutLayer(entry, isLive)
 	}
-	outcome := resolveStageSlice(k.config.layers, layerStages[:], entry.trigger, entry.current, entry.remainingMod, entry.consumedMods)
+	outcome := resolveStageSlice(k.config.layers, layerStages[:], entry.trigger, entry.current, entry.remainingMod, entry.consumedMods, k.activeShiftKeys())
 	if outcome.shortCircuit {
 		return k.handleLayerShortCircuit(entry, layerName, outcome.plan, isLive)
 	}
@@ -601,6 +601,32 @@ func (k *SimulatedKeyboard) activeModifiers() keys.Modifiers {
 		}
 	}
 	return mods
+}
+
+func (k *SimulatedKeyboard) activeShiftKeys() map[keys.Key]bool {
+	if len(k.config.shiftKeys) == 0 {
+		return nil
+	}
+	var active map[keys.Key]bool
+	for key := range k.config.shiftKeys {
+		if k.isLogicallyActive(key) {
+			if active == nil {
+				active = make(map[keys.Key]bool)
+			}
+			active[key] = true
+		}
+	}
+	return active
+}
+
+func (k *SimulatedKeyboard) isLogicallyActive(key keys.Key) bool {
+	if k.out.syntheticHeld[key] > 0 {
+		return true
+	}
+	if p, ok := k.pressed[key]; ok {
+		return p.passthrough || (!p.released && !hasKeyOutput(p.steps))
+	}
+	return false
 }
 
 func (k *SimulatedKeyboard) physicalModifiers() keys.Modifiers {

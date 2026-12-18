@@ -14,17 +14,24 @@ type chordBinding struct {
 	binding   config.Binding
 }
 
+type shiftedDefinition struct {
+	condition keys.Chord
+	bindings  map[keys.Key]config.Binding
+}
+
 type compiledLayer struct {
-	actions    config.Actions
-	definition map[keys.Key]config.Binding
-	remaps     map[keys.Key][]chordBinding
-	taps       *tapNode
+	actions            config.Actions
+	definition         map[keys.Key]config.Binding
+	shiftedDefinitions []shiftedDefinition
+	remaps             map[keys.Key][]chordBinding
+	taps               *tapNode
 }
 
 type compiledConfig struct {
 	defaultLayer string
 	global       compiledLayer
 	layers       map[string]compiledLayer
+	shiftKeys    map[keys.Key]struct{}
 }
 
 func cloneAction(action config.Action) config.Action {
@@ -89,23 +96,87 @@ func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	return compiled
 }
 
-func compileLayer(layer config.Layer) compiledLayer {
+func shiftKeyCount(key keys.Key) int {
+	if key != (keys.Key{}) {
+		return 1
+	}
+	return 0
+}
+
+func compareBool(a, b bool) int {
+	if a == b {
+		return 0
+	}
+	if !a {
+		return -1
+	}
+	return 1
+}
+
+func compareKey(a, b keys.Key) int {
+	return cmp.Or(
+		cmp.Compare(a.ScanCode, b.ScanCode),
+		compareBool(a.Extended, b.Extended),
+		cmp.Compare(a.VirtualKeyCode, b.VirtualKeyCode),
+	)
+}
+
+func compareShiftCondition(a, b keys.Chord) int {
+	// Match higher total condition key count first, then more side-specific/non-modifier keys, then deterministically.
+	aTotal := a.Modifiers.Count() + shiftKeyCount(a.Key)
+	bTotal := b.Modifiers.Count() + shiftKeyCount(b.Key)
+	aSpecific := a.Modifiers.SpecificCount() + shiftKeyCount(a.Key)
+	bSpecific := b.Modifiers.SpecificCount() + shiftKeyCount(b.Key)
+	return cmp.Or(
+		cmp.Compare(bTotal, aTotal),
+		cmp.Compare(bSpecific, aSpecific),
+		cmp.Compare(a.Modifiers, b.Modifiers),
+		compareKey(a.Key, b.Key),
+	)
+}
+
+func compileShiftedDefinitions(defs config.ShiftedDefinitions, shiftKeys map[keys.Key]struct{}) []shiftedDefinition {
+	if len(defs) == 0 {
+		return nil
+	}
+	compiled := make([]shiftedDefinition, 0, len(defs))
+	for cond, bindings := range defs {
+		if cond.Key != (keys.Key{}) {
+			shiftKeys[cond.Key] = struct{}{}
+		}
+		compiled = append(compiled, shiftedDefinition{
+			condition: cond,
+			bindings:  cloneBindings(bindings),
+		})
+	}
+	slices.SortFunc(compiled, func(a, b shiftedDefinition) int {
+		return compareShiftCondition(a.condition, b.condition)
+	})
+	return compiled
+}
+
+func compileLayer(layer config.Layer, shiftKeys map[keys.Key]struct{}) compiledLayer {
 	return compiledLayer{
-		actions:    cloneActions(layer.Actions),
-		definition: cloneBindings(layer.Definition),
-		remaps:     compileRemaps(layer.Remaps),
-		taps:       compileTaps(layer.Taps, layer.TapDances),
+		actions:            cloneActions(layer.Actions),
+		definition:         cloneBindings(layer.Definition),
+		shiftedDefinitions: compileShiftedDefinitions(layer.ShiftedDefinitions, shiftKeys),
+		remaps:             compileRemaps(layer.Remaps),
+		taps:               compileTaps(layer.Taps, layer.TapDances),
 	}
 }
 
 func compileConfig(cfg config.Config) compiledConfig {
+	shiftKeys := make(map[keys.Key]struct{})
 	compiled := compiledConfig{
 		defaultLayer: cfg.DefaultLayer,
-		global:       compileLayer(cfg.Global),
+		global:       compileLayer(cfg.Global, shiftKeys),
 		layers:       make(map[string]compiledLayer, len(cfg.Layers)),
 	}
 	for name, layer := range cfg.Layers {
-		compiled.layers[name] = compileLayer(layer)
+		compiled.layers[name] = compileLayer(layer, shiftKeys)
+	}
+	if len(shiftKeys) > 0 {
+		compiled.shiftKeys = shiftKeys
 	}
 	return compiled
 }

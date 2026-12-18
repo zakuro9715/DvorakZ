@@ -83,12 +83,17 @@ func recordKeyValuePositions(parser *unstable.Parser, expression *unstable.Node,
 		}
 		key.Next()
 	}
-	path = joinPath(path, string(key.Node().Data))
+	fieldParent := path
+	keyName := string(key.Node().Data)
+	path = joinPath(path, keyName)
 	raw := key.Node().Raw
 	data := parser.Data()
 	start := len(data) - len(bytes.TrimLeft(data[raw.Offset+raw.Length:], " =\t"))
 	value := expression.Value()
 	end := recordValuePositions(parser, value, path, start, positions)
+	if value.Kind == unstable.String && isDefinitionField(fieldParent, keyName) {
+		recordDefinitionPositions(parser, value, path, positions)
+	}
 	at := rangePosition(parser, parser.Range(data[start:end]))
 	position.value = &at
 	if value.Kind == unstable.String {
@@ -127,15 +132,21 @@ func recordValuePositions(parser *unstable.Parser, node *unstable.Node, path str
 			}
 		}
 		return skipContainerTrivia(data, end) + 1
-	case unstable.String:
-		if strings.HasSuffix(path, ".def") {
-			recordDefinitionPositions(parser, node, path, positions)
-		}
 	case unstable.Invalid, unstable.Comment, unstable.Key, unstable.Table, unstable.ArrayTable,
-		unstable.KeyValue, unstable.Bool, unstable.Float, unstable.Integer,
+		unstable.KeyValue, unstable.String, unstable.Bool, unstable.Float, unstable.Integer,
 		unstable.LocalDate, unstable.LocalTime, unstable.LocalDateTime, unstable.DateTime:
 	}
 	return int(node.Raw.Offset + node.Raw.Length)
+}
+
+func isDefinitionField(parent, field string) bool {
+	if parent == "" || parent == metaSection || strings.ContainsAny(parent, ".[") {
+		return false
+	}
+	if field == "def" {
+		return true
+	}
+	return parent != srcSection && isShiftingDefinitionField(field)
 }
 
 func skipContainerTrivia(data []byte, offset int) int {

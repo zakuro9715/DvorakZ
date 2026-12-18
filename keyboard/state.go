@@ -95,7 +95,7 @@ func (k *SimulatedKeyboard) Preview(key keys.Key) BindingPreview {
 		return BindingPreview{Steps: []StepPreview{{Control: action}}}
 	}
 
-	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())
+	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers(), k.activeShiftKeys())
 	if plan.passthrough {
 		return BindingPreview{Passthrough: true}
 	}

@@ -1,0 +1,35 @@
+# Shifting definition modifier semantics: suppression/restoration, side specificity, priority, logical modifiers, rollover, inline actions, and extra modifier passthrough.
+[meta]
+default = "base"
+
+[global.remaps]
+caps = "ctrl"
+
+[src]
+def = "1 2 3 4 5"
+
+[base]
+def = "a b c d e"
+def-ctrl = ["x", "ctrl c", "noop", "passthrough", "1"]
+def-lctl = ["l", "ctrl c", "_", "_", "_"]
+def-ctrl-shift = "m _ _ _ _"
+def-ctrl-0 = "n _ _ _ _"
+def-shift = "s _ _ _ _"
+
+# Input:
+# rctl:down 1 2 3 4 5 rctl:up
+# ctrl:down 1 2 ctrl:up
+# ctrl:down shift:down 1 5 shift:up ctrl:up
+# ctrl:down 0:down 1 0:up ctrl:up
+# rctl:down alt:down 5 alt:up rctl:up
+# caps:down 1 caps:up
+# rctl:down 1:down 5:down 1:up 5:up rctl:up
+
+# Output:
+# rctl:down rctl:up x rctl:down rctl:up ctrl:down c ctrl:up rctl:down rctl:up 4 rctl:down rctl:up 1 rctl:down rctl:up
+# ctrl:down ctrl:up l ctrl:down c ctrl:up
+# ctrl:down shift:down ctrl:up shift:up m shift:down ctrl:down 5 shift:up ctrl:up
+# ctrl:down 0:down ctrl:up n ctrl:down 0:up ctrl:up
+# rctl:down alt:down rctl:up 1 rctl:down alt:up rctl:up
+# ctrl:down ctrl:up l ctrl:down ctrl:up
+# rctl:down rctl:up x rctl:down rctl:up 1 rctl:down rctl:up

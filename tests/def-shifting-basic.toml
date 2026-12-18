@@ -1,0 +1,43 @@
+# Basic shifting definitions: def-<key>, "def:<key>", non-modifier keys, string/array forms, global, and layers without base def.
+[meta]
+default = "main"
+
+[src]
+def = "1 2 3"
+
+[global]
+def-0 = "g _ _"
+
+[main]
+def = "a b c"
+def-ctrl = "x y z"
+"def:shift" = ["d", "e", "f"]
+def-- = "p q r"
+
+[only_shifted]
+"def:ctrl" = "u v w"
+
+[global.actions]
+to-only = { layer-switch = "only_shifted" }
+
+[global.remaps]
+9 = "@to-only"
+
+# Input:
+# 1 2 3
+# C-1 C-2 C-3
+# S-1 S-2 S-3
+# 0:down 1 2 3 0:up
+# -:down 1 2 3 -:up
+# 9
+# 1 2 3
+# C-1 C-2 C-3
+
+# Output:
+# a b c
+# ctrl:down ctrl:up x ctrl:down ctrl:up ctrl:down ctrl:up y ctrl:down ctrl:up ctrl:down ctrl:up z ctrl:down ctrl:up
+# shift:down shift:up d shift:down shift:up shift:down shift:up e shift:down shift:up shift:down shift:up f shift:down shift:up
+# 0:down g b c 0:up
+# -:down p q r -:up
+# 1 2 3
+# ctrl:down ctrl:up u ctrl:down ctrl:up ctrl:down ctrl:up v ctrl:down ctrl:up ctrl:down ctrl:up w ctrl:down ctrl:up

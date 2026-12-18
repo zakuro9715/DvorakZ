@@ -8,9 +8,10 @@ import (
 )
 
 type stage struct {
-	definition map[keys.Key]config.Binding
-	remaps     map[keys.Key][]chordBinding
-	actions    config.ActionScope
+	definition         map[keys.Key]config.Binding
+	shiftedDefinitions []shiftedDefinition
+	remaps             map[keys.Key][]chordBinding
+	actions            config.ActionScope
 }
 
 type actionStep struct {
@@ -45,14 +46,24 @@ type stageOutcome struct {
 	consumedMods  keys.Modifiers
 }
 
-func resolvePlan(cfg compiledConfig, layerName string, trigger keys.Key, activeMods keys.Modifiers) pressPlan {
+func resolvePlan(
+	cfg compiledConfig,
+	layerName string,
+	trigger keys.Key,
+	activeMods keys.Modifiers,
+	activeKeySets ...map[keys.Key]bool,
+) pressPlan {
 	if trigger == (keys.Key{}) {
 		return pressPlan{passthrough: true}
 	}
 	activeMods = stripTriggerModifier(trigger, activeMods)
+	var activeKeys map[keys.Key]bool
+	if len(activeKeySets) > 0 {
+		activeKeys = activeKeySets[0]
+	}
 
 	stages, count := buildStages(cfg, layerName)
-	outcome := resolveStageSlice(cfg.layers, stages[:count], trigger, trigger, activeMods, 0)
+	outcome := resolveStageSlice(cfg.layers, stages[:count], trigger, trigger, activeMods, 0, activeKeys)
 	if outcome.shortCircuit {
 		return outcome.plan
 	}
@@ -72,15 +83,20 @@ func resolveStageSlice(
 	stages []stage,
 	trigger, current keys.Key,
 	remainingMods, consumedMods keys.Modifiers,
+	activeKeys map[keys.Key]bool,
 ) stageOutcome {
+	var consumedKey keys.Key
 	for _, s := range stages {
-		binding, matchedMods, ok := lookupStage(s, current, remainingMods)
+		binding, matchedMods, matchedKey, ok := lookupStage(s, current, trigger, remainingMods, activeKeys, consumedKey)
 		if !ok {
 			continue
 		}
 		if matchedMods != 0 {
 			consumedMods |= matchedMods
 			remainingMods &^= matchedMods
+		}
+		if matchedKey != (keys.Key{}) {
+			consumedKey = matchedKey
 		}
 		plan, nextKey, shortCircuit := resolveBindingPlan(layers, s.actions, binding, trigger, current, consumedMods)
 		if shortCircuit {
@@ -146,7 +162,7 @@ func resolveChordDestination(dest keys.Chord, consumedMods keys.Modifiers) press
 func buildGlobalStages(cfg compiledConfig) ([2]stage, config.ActionScope) {
 	globalScope := config.NewActionScope(nil, cfg.global.actions)
 	return [2]stage{
-		{definition: cfg.global.definition, actions: globalScope},
+		{definition: cfg.global.definition, shiftedDefinitions: cfg.global.shiftedDefinitions, actions: globalScope},
 		{remaps: cfg.global.remaps, actions: globalScope},
 	}, globalScope
 }
@@ -161,7 +177,7 @@ func buildLayerStages(cfg compiledConfig, layerName string) ([2]stage, config.Ac
 	}
 	layerScope := config.NewActionScope(layer.actions, cfg.global.actions)
 	return [2]stage{
-		{definition: layer.definition, actions: layerScope},
+		{definition: layer.definition, shiftedDefinitions: layer.shiftedDefinitions, actions: layerScope},
 		{remaps: layer.remaps, actions: layerScope},
 	}, layerScope, layer.taps, layerName, true
 }
@@ -178,17 +194,34 @@ func buildStages(cfg compiledConfig, layerName string) ([4]stage, int) {
 	return stages, 4
 }
 
-func lookupStage(s stage, key keys.Key, activeMods keys.Modifiers) (config.Binding, keys.Modifiers, bool) {
+func lookupStage(s stage, key, trigger keys.Key, activeMods keys.Modifiers, activeKeys map[keys.Key]bool, consumedKey keys.Key) (config.Binding, keys.Modifiers, keys.Key, bool) {
 	if s.remaps != nil {
 		for _, entry := range s.remaps[key] {
 			if consumed, ok := activeMods.Match(entry.modifiers); ok {
-				return entry.binding, consumed, true
+				return entry.binding, consumed, keys.Key{}, true
 			}
 		}
-		return config.Binding{}, 0, false
+		return config.Binding{}, 0, keys.Key{}, false
+	}
+	for _, shifted := range s.shiftedDefinitions {
+		if shifted.condition.Key != (keys.Key{}) {
+			if shifted.condition.Key == trigger || shifted.condition.Key == consumedKey || !activeKeys[shifted.condition.Key] {
+				continue
+			}
+		}
+		consumed, ok := activeMods.Match(shifted.condition.Modifiers)
+		if !ok {
+			continue
+		}
+		binding, found := shifted.bindings[key]
+		if !found {
+			// Shifted definition replaces base def; '_' does not fall back or consume modifiers.
+			return config.Binding{}, 0, keys.Key{}, false
+		}
+		return binding, consumed, shifted.condition.Key, true
 	}
 	binding, ok := s.definition[key]
-	return binding, 0, ok
+	return binding, 0, keys.Key{}, ok
 }
 
 func pausedAction(global compiledLayer, trigger keys.Key, mods keys.Modifiers) config.ActionKind {

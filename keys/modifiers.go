@@ -110,11 +110,7 @@ var shortModifierAliases = map[string]Modifiers{
 	"rw": ModRightWin,
 }
 
-func lookupModifier(name string) (Modifiers, bool) {
-	lower := strings.ToLower(name)
-	if mod, ok := shortModifierAliases[lower]; ok {
-		return mod, true
-	}
+func lookupModifierKeyName(lower string) (Modifiers, bool) {
 	key, ok := Lookup(lower)
 	if !ok {
 		return 0, false
@@ -131,6 +127,14 @@ func lookupModifier(name string) (Modifiers, bool) {
 		}
 	}
 	return mod, true
+}
+
+func lookupModifier(name string) (Modifiers, bool) {
+	lower := strings.ToLower(name)
+	if mod, ok := shortModifierAliases[lower]; ok {
+		return mod, true
+	}
+	return lookupModifierKeyName(lower)
 }
 
 // ModifierOf returns the modifier bit corresponding to key, if key is a modifier.
@@ -274,6 +278,48 @@ func ParseChord(name string) (Chord, error) {
 				mods |= chord.Modifiers
 			}
 			return NewChord(chord.Key, mods), nil
+		}
+	}
+}
+
+// ParseShift parses a shifting definition key specification consisting of
+// one or more modifier key names, a single non-modifier key name, or
+// modifier key names followed by a non-modifier key name, separated by '-' or '+'.
+func ParseShift(name string) (Chord, error) {
+	if name == "" {
+		return Chord{}, fmt.Errorf("%w: %q", ErrInvalidChord, name)
+	}
+	lower := strings.ToLower(name)
+	if mod, ok := lookupModifierKeyName(lower); ok {
+		return Chord{Modifiers: mod}, nil
+	}
+	if key, ok := Lookup(lower); ok {
+		return NewChord(key), nil
+	}
+	var mods Modifiers
+	rest := lower
+	for {
+		sep := strings.IndexAny(rest, "-+")
+		if sep <= 0 || sep == len(rest)-1 {
+			return Chord{}, fmt.Errorf("%w: %q", ErrInvalidChord, name)
+		}
+		bit, ok := lookupModifierKeyName(rest[:sep])
+		if !ok {
+			return Chord{}, fmt.Errorf("%w: unknown modifier %q in %q", ErrInvalidChord, rest[:sep], name)
+		}
+		if conflictsModifier(mods, bit) {
+			return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, rest[:sep], name)
+		}
+		mods |= bit
+		rest = rest[sep+1:]
+		if lastMod, ok := lookupModifierKeyName(rest); ok {
+			if conflictsModifier(mods, lastMod) {
+				return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, rest, name)
+			}
+			return Chord{Modifiers: mods | lastMod}, nil
+		}
+		if key, ok := Lookup(rest); ok {
+			return NewChord(key, mods), nil
 		}
 	}
 }
