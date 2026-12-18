@@ -115,6 +115,7 @@ flowchart TD
      - Otherwise (`!shouldBuffer`): tracks an unmuted copy without a press reference and forwards the original entry with its press reference intact. It schedules the remaining time until `child.maxChildTimeout` and skips forwarding when replaying an already unmuted entry.
 2. **Mismatch, timeout, and backtracking (`stepResolveTapTracker`, `replayTapEntries`)**:
    - Saves tracker state, calls `resetTapTracker(t)`, commits `entries[:lastMatchLen]` if `lastMatchLen > 0` (or flushes `entries[0]` if `first.muted`), and replays the remaining tail from the trie root while preserving each entry's original timestamp `e.at`.
+   - If replay reaches an entry from a layer that is no longer active, it skips tap matching and forwards the entry only if its output was withheld.
    - On a live mismatch, the interrupting key is re-resolved from `pressFromGlobal` (for `globalTap`) or `continueToLayerStageWithFreshState` (for `layerTap`) so any modifiers or layer switches produced by the flush take effect immediately.
    - On `onTapTimeout`, `resolveTapTimeout` resolves expired prefixes and reschedules if a replayed tail still has positive remaining timeout; any errors are passed to `k.onError` outside `k.mu`.
 3. **Rollover, physical release, hold, and repeat**:

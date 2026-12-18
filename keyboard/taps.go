@@ -359,11 +359,7 @@ func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker, now time.Time, 
 		totalErr = errors.Join(totalErr, k.commitTapMatch(stage, scope, entries[:lastMatchLen], lastMatch, lastMatchMod))
 		rest = entries[lastMatchLen:]
 	} else {
-		first := entries[0]
-		if first.muted {
-			_, err := k.forwardFromTapStage(stage, first, false)
-			totalErr = errors.Join(totalErr, err)
-		}
+		totalErr = errors.Join(totalErr, k.forwardMutedTap(stage, entries[0]))
 		rest = entries[1:]
 	}
 
@@ -408,6 +404,9 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 	if k.exiting() {
 		return nil
 	}
+	if t.stage == tapStageLayer && k.resolvedLayerName() != layerName {
+		return k.forwardMutedTap(t.stage, entry)
+	}
 	_, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, now, false, true)
 	if err != nil {
 		return err
@@ -421,11 +420,15 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 		}
 		return k.feedTapStageReplay(t, trie, layerName, scope, entry, now, forceAll)
 	}
-	if entry.muted {
-		_, err := k.forwardFromTapStage(t.stage, entry, false)
-		return err
+	return k.forwardMutedTap(t.stage, entry)
+}
+
+func (k *SimulatedKeyboard) forwardMutedTap(stage tapStage, entry *bufferedTap) error {
+	if !entry.muted {
+		return nil
 	}
-	return nil
+	_, err := k.forwardFromTapStage(stage, entry, false)
+	return err
 }
 
 func (k *SimulatedKeyboard) feedTapStage(
