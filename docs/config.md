@@ -30,7 +30,7 @@ default="qwerty"
 #order=['qwerty', 'dvorak']
 
 [global]
-remaps=[{ caps = 'ctrl', "0" = "@dv" }]
+remaps={ caps = 'ctrl', "0" = "@dv" }
 
 [global.actions]
 dv= { layer-switch = ['dvorak'] }

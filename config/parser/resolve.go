@@ -265,26 +265,15 @@ func (p *validator) defEntryBinding(
 
 func (p *validator) remaps(value any, path string, scope config.ActionScope, layers map[string]bool) config.Remaps {
 	bindings := make(config.Remaps)
-	switch value := value.(type) {
-	case nil:
-	case map[string]any:
-		p.mergeRemaps(bindings, value, path, scope, layers)
-	case []any:
-		for i, entry := range value {
-			entryPath := indexPath(path, i)
-			if table, ok := entry.(map[string]any); ok {
-				p.mergeRemaps(bindings, table, entryPath, scope, layers)
-			} else {
-				p.reportf(entryPath, "%s must be a TOML table", entryPath)
-			}
-		}
-	default:
-		p.reportValuef(path, "[%s].remaps must be a TOML table or table array", strings.TrimSuffix(path, ".remaps"))
+	if value == nil {
+		return bindings
 	}
-	return bindings
-}
+	table, ok := value.(map[string]any)
+	if !ok {
+		p.reportValuef(path, "[%s].remaps must be a TOML table", strings.TrimSuffix(path, ".remaps"))
+		return bindings
+	}
 
-func (p *validator) mergeRemaps(bindings config.Remaps, table map[string]any, path string, scope config.ActionScope, layers map[string]bool) {
 	seen := make(map[keys.Chord]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
@@ -305,6 +294,7 @@ func (p *validator) mergeRemaps(bindings config.Remaps, table map[string]any, pa
 			bindings[chord] = binding
 		}
 	}
+	return bindings
 }
 
 func (p *validator) remapDestination(

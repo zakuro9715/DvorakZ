@@ -1,0 +1,16 @@
+# A layer remap table uses the output of the layer definition.
+[src]
+def = "a"
+
+[layer]
+def = "x"
+
+[layer.remaps]
+x = "z"
+q = "w"
+
+# Input:
+# a q
+
+# Output:
+# z w

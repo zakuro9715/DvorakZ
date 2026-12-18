@@ -16,7 +16,7 @@ func TestWindowsRemap(t *testing.T) {
 	// Confirm that Windows delivers unmodified input before installing the hook.
 	env.AssertKey(t, window, keys.C, keys.C)
 
-	env.StartRemapper(t, exe, "[global]\nremaps = [{ a = 'b' }]\n")
+	env.StartRemapper(t, exe, "[global]\nremaps = { a = 'b' }\n")
 
 	// The receiver must see both edges of B without any original A events.
 	env.AssertKey(t, window, keys.A, keys.B)

@@ -30,7 +30,7 @@ func TestLoadFileMissingConfig(t *testing.T) {
 }
 
 func TestValidationErrorSummary(t *testing.T) {
-	_, err := parser.Parse([]byte("[global]\nhotkeys = []\nremaps = [{ unknown = 'ctrl' }]\n"))
+	_, err := parser.Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
 	validation, ok := errors.AsType[*parser.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 2 {
 		t.Fatalf("Parse() = %v, want two validation errors", err)
