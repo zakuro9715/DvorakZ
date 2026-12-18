@@ -6,7 +6,16 @@ tasks:
   default:
     - task: test
   build:
-    - go build ./cmd/dvorakz {{.CLI_ARGS}}
+    env:
+      GOOS: '{{.TARGET_GOOS}}'
+    cmds:
+      - go build {{.CLI_ARGS}} ./cmd/dvorakz
+
+  build.win:
+    cmds:
+      - task: build
+        vars:
+          TARGET_GOOS: windows
   run:
     - go run ./cmd/dvorakz {{.CLI_ARGS}}
   update:
