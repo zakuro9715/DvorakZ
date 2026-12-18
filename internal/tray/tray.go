@@ -56,23 +56,27 @@ type menu struct {
 func start(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit func(), setup func() menu) func() {
 	ready := make(chan struct{})
 	done := make(chan struct{})
+	stop := make(chan struct{})
 	var controls menu
-	var once sync.Once
+	var stopOnce sync.Once
 
 	go func() {
 		// Windows dispatches window messages on the thread that created the window.
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
+		defer close(done)
 		run(func() {
 			controls = setup()
 			controls.update()
 			close(ready)
-		}, func() {
-			close(done)
-		})
+		}, func() {})
 	}()
-	<-ready
 	go func() {
+		select {
+		case <-ready:
+		case <-done:
+			return
+		}
 		for {
 			select {
 			case <-controls.pause:
@@ -83,9 +87,13 @@ func start(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit
 				controls.update()
 			case <-controls.exit:
 				simulated.RequestExit()
-				once.Do(quit)
+				quit()
+				return
 			case <-simulated.ExitRequested():
-				once.Do(quit)
+				quit()
+				return
+			case <-stop:
+				quit()
 				return
 			case <-done:
 				return
@@ -93,8 +101,13 @@ func start(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit
 		}
 	}()
 	return func() {
-		once.Do(quit)
-		<-done
+		stopOnce.Do(func() { close(stop) })
+		// Registration can fail without ever calling the ready callback.
+		select {
+		case <-ready:
+			<-done
+		default:
+		}
 	}
 }
 

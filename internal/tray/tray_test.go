@@ -93,6 +93,7 @@ func TestTrayStop(t *testing.T) {
 			return menu{update: func() {}}
 		})
 
+		synctest.Wait()
 		stop()
 		stop()
 		select {
@@ -101,6 +102,64 @@ func TestTrayStop(t *testing.T) {
 		default:
 		}
 	})
+}
+
+func TestTrayLoopReturnsAfterReady(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		simulated := keyboard.NewSimulatedKeyboard(config.Config{}, nil)
+		returnFromLoop := make(chan struct{})
+		stop := start(simulated, func(ready, _ func()) {
+			ready()
+			<-returnFromLoop
+		}, func() {
+			t.Error("quit called after the tray loop returned")
+		}, func() menu {
+			return menu{update: func() {}}
+		})
+
+		synctest.Wait()
+		close(returnFromLoop)
+		synctest.Wait()
+		stop()
+	})
+}
+
+func TestTrayStopBeforeReady(t *testing.T) {
+	for _, eventuallyReady := range []bool{false, true} {
+		name := "registration fails"
+		if eventuallyReady {
+			name = "registration completes after stop"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				simulated := keyboard.NewSimulatedKeyboard(config.Config{}, nil)
+				finishRegistration := make(chan struct{})
+				stopped := make(chan struct{})
+				stop := start(simulated, func(ready, _ func()) {
+					<-finishRegistration
+					if eventuallyReady {
+						ready()
+						<-stopped
+					}
+				}, func() {
+					close(stopped)
+				}, func() menu {
+					return menu{update: func() {}}
+				})
+
+				stop()
+				select {
+				case <-stopped:
+					t.Error("quit called before tray registration completed")
+				default:
+				}
+				close(finishRegistration)
+				if eventuallyReady {
+					waitForQuit(t, stopped)
+				}
+			})
+		})
+	}
 }
 
 func waitForQuit(t *testing.T, stopped <-chan struct{}) {
@@ -157,6 +216,7 @@ func TestUpdateTrayState(t *testing.T) {
 func TestStartTrayRegistersMenu(t *testing.T) {
 	simulated := keyboard.NewSimulatedKeyboard(config.Config{}, nil)
 	stopped := make(chan struct{})
+	registered := make(chan struct{})
 	var icon []byte
 	var tooltip string
 	type registration struct {
@@ -166,6 +226,7 @@ func TestStartTrayRegistersMenu(t *testing.T) {
 	var items []*testMenuItem
 	stop := startTray(simulated, func(ready, done func()) {
 		ready()
+		close(registered)
 		<-stopped
 		done()
 	}, func() { close(stopped) }, func(data []byte) {
@@ -179,6 +240,7 @@ func TestStartTrayRegistersMenu(t *testing.T) {
 		return item, make(chan struct{})
 	})
 	t.Cleanup(stop)
+	<-registered
 
 	if len(icon) == 0 || !bytes.Equal(icon, trayIcon) {
 		t.Error("tray did not register the embedded icon")
