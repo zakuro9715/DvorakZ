@@ -524,8 +524,10 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 
 	wasMuted := entry.muted
 	entry.muted = false
-	entry.press = nil
-	t.entries = append(t.entries, entry)
+	// Only the next stage should own the physical press after forwarding.
+	trackedEntry := *entry
+	trackedEntry.press = nil
+	t.entries = append(t.entries, &trackedEntry)
 	remaining := child.maxChildTimeout - maxDuration(0, now.Sub(entry.at))
 	if isReplay && remaining <= 0 {
 		var err error
