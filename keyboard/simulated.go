@@ -508,7 +508,7 @@ func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, erro
 	if !paused {
 		p.repeating = false
 		if err == nil && p.toggled {
-			k.prioritizeToggle(key)
+			err = k.prioritizeToggle(key)
 		}
 	}
 	return Consume, err
@@ -610,16 +610,19 @@ func (k *SimulatedKeyboard) physicalModifiers() keys.Modifiers {
 	return mods
 }
 
-func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) {
+func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) error {
 	last := len(k.toggledLayers) - 1
 	i := slices.IndexFunc(k.toggledLayers, func(tl toggledLayer) bool {
 		return tl.trigger == trigger
 	})
 	if i >= 0 && i < last {
+		prevLayer := k.resolvedLayerName()
 		toggle := k.toggledLayers[i]
 		copy(k.toggledLayers[i:], k.toggledLayers[i+1:])
 		k.toggledLayers[last] = toggle
+		return k.flushLayerTapAfterChange(prevLayer)
 	}
+	return nil
 }
 
 func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start int, repeat bool) (bool, error) {
@@ -763,7 +766,7 @@ func (k *SimulatedKeyboard) resumePress(trigger keys.Key, p *keyPress, next int,
 	} else {
 		p.repeating = false
 		if p.toggled {
-			k.prioritizeToggle(trigger)
+			commitErr = k.prioritizeToggle(trigger)
 		}
 	}
 	var releaseErr error
@@ -795,6 +798,10 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress) error {
 		}
 		p.toggleLayer = ""
 	}
+	return k.flushLayerTapAfterChange(prevLayer)
+}
+
+func (k *SimulatedKeyboard) flushLayerTapAfterChange(prevLayer string) error {
 	if k.resolvedLayerName() != prevLayer && k.layerTap.node != nil {
 		return k.flushTrackerCompletely(&k.layerTap)
 	}

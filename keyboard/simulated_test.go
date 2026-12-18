@@ -1063,6 +1063,64 @@ a = "d"
 	}
 }
 
+func TestToggleRepeatReportsTapFlushError(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[meta]
+default = "first"
+
+[global.remaps]
+a = { layer-toggle = "first" }
+b = { layer-toggle = "second" }
+c = ["10ms", { layer-toggle = "first" }]
+
+[first]
+
+[second.taps]
+"x x" = "y"
+`)
+	failure := errors.New("tap flush failed")
+	for _, tc := range []struct {
+		name  string
+		key   keys.Key
+		delay time.Duration
+	}{
+		{name: "immediate", key: key(keys.A)},
+		{name: "delayed", key: key(keys.C), delay: 10 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := new(testClock)
+			out := &recordingOutput{err: failure, failAt: 1}
+			var asyncErr error
+			k := keyboard.NewSimulatedKeyboard(cfg, out,
+				keyboard.WithAfterFunc(clock.AfterFunc),
+				keyboard.WithErrorHandler(func(err error) { asyncErr = err }),
+			)
+			if _, err := k.Handle(pressEvent(tc.key)); err != nil {
+				t.Fatal(err)
+			}
+			clock.Advance(tc.delay)
+			x := key(keys.X)
+			for _, event := range []keyboard.Event{pressEvent(key(keys.B)), pressEvent(x), releaseEvent(x)} {
+				if _, err := k.Handle(event); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			_, repeatErr := k.Handle(pressEvent(tc.key))
+			clock.Advance(tc.delay)
+			if tc.delay == 0 {
+				if !errors.Is(repeatErr, failure) || asyncErr != nil {
+					t.Fatalf("repeat error = %v, async error = %v, want %v, nil", repeatErr, asyncErr, failure)
+				}
+			} else if repeatErr != nil || !errors.Is(asyncErr, failure) {
+				t.Fatalf("repeat error = %v, async error = %v, want nil, %v", repeatErr, asyncErr, failure)
+			}
+		})
+	}
+}
+
 func TestResetRestoresDefaultLayer(t *testing.T) {
 	t.Parallel()
 

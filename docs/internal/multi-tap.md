@@ -125,7 +125,7 @@ flowchart TD
      - If `entry.press == nil` (already released), any missing modifiers from `entry.remainingMod &^ k.out.activeModifiers() &^ plan.suppressMods` are temporarily acquired in `p.held`, and the sequence immediately releases (or sets `p.releasePending = true` if a `delay` step pauses execution).
    - If OS auto-repeat arrives while a key is buffered (`repeat` when `p.tapEntry != nil`), `flushTrackerCompletely` transitions the key into a normal hold before running `repeat`. Repeating any non-buffered key cancels unmuted trackers via `cancelUnmutedTapTrackers()`.
 4. **Layer changes, `ReplaceConfig`, `pause`, `exit`, and `ReleaseAll`**:
-   - Whenever `commitLayers` or a toggle `release` changes `k.resolvedLayerName()`, `layerTap` is flushed immediately.
+   - Whenever committing a layer change, releasing a toggle, or repeating a toggle changes the effective layer, the engine flushes `layerTap` immediately.
    - `PauseAction` flushes all tap trackers via `flushAllTapTrackers()`; `ExitAction`, `ReleaseAll()`, `Reset()`, and `ReplaceConfig()` cancel all tap trackers and bump `timerGen` (`cancelTapTracker`) so held buffered keys cleanly mark `released = true` and stale timer callbacks are ignored.
 
 ---
