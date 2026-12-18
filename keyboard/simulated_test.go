@@ -1555,3 +1555,24 @@ func TestExternalControlsShareKeyboardState(t *testing.T) {
 		t.Fatal("external exit did not close the notification channel")
 	}
 }
+
+func TestPauseChangedCoalescesNotifications(t *testing.T) {
+	k := keyboard.NewSimulatedKeyboard(config.Config{}, nil)
+	k.SetPaused(true)
+	k.SetPaused(false)
+	select {
+	case <-k.PauseChanged():
+		if k.Paused() {
+			t.Fatal("remapping is paused after resuming")
+		}
+	default:
+		t.Fatal("missing pause state notification")
+	}
+
+	k.SetPaused(false)
+	select {
+	case <-k.PauseChanged():
+		t.Fatal("unexpected notification for unchanged state")
+	default:
+	}
+}

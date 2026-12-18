@@ -23,6 +23,7 @@ type SimulatedKeyboard struct {
 	afterFunc     AfterFunc
 	onError       func(error)
 	exitRequested chan struct{}
+	pauseChanged  chan struct{}
 	paused        bool
 }
 
@@ -59,6 +60,7 @@ func NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) 
 		out:           newOutputState(output),
 		afterFunc:     defaultAfterFunc,
 		exitRequested: make(chan struct{}),
+		pauseChanged:  make(chan struct{}, 1),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -81,11 +83,28 @@ func (k *SimulatedKeyboard) Paused() bool {
 	return k.paused
 }
 
+// PauseChanged signals a single consumer to read Paused after the state changes.
+// Multiple changes may share one pending notification.
+func (k *SimulatedKeyboard) PauseChanged() <-chan struct{} {
+	return k.pauseChanged
+}
+
 // SetPaused changes the pause state without clearing held keys or pending actions.
 func (k *SimulatedKeyboard) SetPaused(paused bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.setPausedLocked(paused)
+}
+
+func (k *SimulatedKeyboard) setPausedLocked(paused bool) {
+	if k.paused == paused {
+		return
+	}
 	k.paused = paused
+	select {
+	case k.pauseChanged <- struct{}{}:
+	default:
+	}
 }
 
 // RequestExit stops further remapping and notifies the application to shut down.
@@ -210,7 +229,7 @@ func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) (Disposition, error) 
 		return k.pressPassthrough(key), nil
 	}
 	if action == config.ResumeAction {
-		k.paused = false
+		k.setPausedLocked(false)
 	}
 	if action == config.ExitAction {
 		close(k.exitRequested)
@@ -350,11 +369,11 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			return false, nil
 		}
 		if step.control == config.PauseAction {
-			k.paused = true
+			k.setPausedLocked(true)
 			continue
 		}
 		if step.control == config.ResumeAction {
-			k.paused = false
+			k.setPausedLocked(false)
 			continue
 		}
 		if step.delay > 0 {

@@ -9,10 +9,17 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func TestTrayMenu(t *testing.T) {
-	simulated := keyboard.NewSimulatedKeyboard(config.Config{}, nil)
+	pauseKey := keys.Key{ScanCode: keys.P}
+	resumeKey := keys.Key{ScanCode: keys.R}
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(pauseKey):  config.NewInlineActionBinding(config.NewPauseAction()),
+		keys.NewChord(resumeKey): config.NewInlineActionBinding(config.NewResumeAction()),
+	}), nil)
+	simulated := keyboard.NewSimulatedKeyboard(cfg, nil)
 	pause := make(chan struct{}, 1)
 	resume := make(chan struct{}, 1)
 	exit := make(chan struct{}, 1)
@@ -51,6 +58,13 @@ func TestTrayMenu(t *testing.T) {
 	checkPaused(true)
 	resume <- struct{}{}
 	checkPaused(false)
+	for _, key := range []keys.Key{pauseKey, resumeKey} {
+		got, err := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Press})
+		if got != keyboard.Consume || err != nil {
+			t.Fatalf("configured control %v: disposition = %v, error = %v", key, got, err)
+		}
+		checkPaused(key == pauseKey)
+	}
 	exit <- struct{}{}
 	waitForQuit(t, stopped)
 

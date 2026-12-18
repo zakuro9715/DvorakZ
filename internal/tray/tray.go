@@ -81,9 +81,9 @@ func start(simulated *keyboard.SimulatedKeyboard, run func(func(), func()), quit
 			select {
 			case <-controls.pause:
 				simulated.SetPaused(true)
-				controls.update()
 			case <-controls.resume:
 				simulated.SetPaused(false)
+			case <-simulated.PauseChanged():
 				controls.update()
 			case <-controls.exit:
 				simulated.RequestExit()

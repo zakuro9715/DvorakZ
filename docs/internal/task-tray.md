@@ -4,9 +4,9 @@ The Windows backend creates a hidden top-level window on a dedicated OS
 thread. The window receives notification area clicks and the Explorer
 `TaskbarCreated` broadcast. The latter triggers icon registration again.
 
-The menu reads the pause state from the keyboard engine each time it opens
-and shows **Running** while remapping is enabled or **Paused** while
-remapping is paused.
+The tray reads the pause state at startup and whenever the keyboard engine
+signals a change. It shows **Running** while remapping is enabled or
+**Paused** while remapping is paused.
 Pause and resume update the same state as the configured keyboard actions.
 Exit signals the engine's existing shutdown channel.
 
