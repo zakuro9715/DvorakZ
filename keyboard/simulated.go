@@ -139,7 +139,7 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 		return k.repeat(key, p)
 	}
 	if k.paused {
-		return k.pressWhilePaused(key), nil
+		return k.pressWhilePaused(key)
 	}
 	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers())
 	if shouldReleaseSuppressed(key, plan) {
@@ -176,10 +176,15 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 	return Consume, nil
 }
 
-func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) Disposition {
+func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) (Disposition, error) {
 	action := pausedAction(k.config.global, key, k.physicalModifiers())
 	if action == 0 {
-		return k.pressPassthrough(key)
+		if shouldReleaseSuppressed(key, pressPlan{passthrough: true}) {
+			if err := k.releaseSuppressedPresses(); err != nil {
+				return k.pressPassthrough(key), err
+			}
+		}
+		return k.pressPassthrough(key), nil
 	}
 	if action == config.ResumeAction {
 		k.paused = false
@@ -188,7 +193,7 @@ func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) Disposition {
 		close(k.exitRequested)
 	}
 	k.pressed[key] = &keyPress{released: true}
-	return Consume
+	return Consume, nil
 }
 
 func (k *SimulatedKeyboard) pressPassthrough(key keys.Key) Disposition {
