@@ -312,12 +312,12 @@ func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
 func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
 	var result error
 	for trigger, p := range k.pressed {
-		if len(p.suppressed) > 0 {
+		if len(p.suppressed) > 0 || p.pendingSuppress != 0 {
 			result = errors.Join(result, k.releasePress(trigger, p))
 		}
 	}
 	for p, trigger := range k.inFlight {
-		if len(p.suppressed) > 0 {
+		if len(p.suppressed) > 0 || p.pendingSuppress != 0 {
 			result = errors.Join(result, k.releasePress(trigger, p))
 		}
 	}
