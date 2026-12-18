@@ -367,7 +367,7 @@ func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker, now time.Time, 
 		rest = entries[1:]
 	}
 
-	if len(rest) == 0 {
+	if len(rest) == 0 || k.exiting() {
 		return totalErr
 	}
 	totalErr = errors.Join(totalErr, k.replayTapEntries(t, trie, layerName, scope, rest, now, forceAll))
@@ -405,6 +405,9 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 	now time.Time,
 	forceAll bool,
 ) error {
+	if k.exiting() {
+		return nil
+	}
 	_, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, now, false, true)
 	if err != nil {
 		return err

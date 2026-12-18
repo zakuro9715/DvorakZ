@@ -201,6 +201,9 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 }
 
 func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time, isLive bool) (Disposition, error) {
+	if k.exiting() {
+		return Consume, nil
+	}
 	activeMods := stripTriggerModifier(trigger, k.activeModifiers())
 	globalStages, globalScope := buildGlobalStages(k.config)
 	outcome := resolveStageSlice(k.config.layers, globalStages[:], trigger, trigger, activeMods, 0)
@@ -230,7 +233,11 @@ func (k *SimulatedKeyboard) handleGlobalShortCircuit(
 	plan pressPlan,
 	isLive bool,
 ) (Disposition, error) {
-	if err := k.flushAllTapTrackers(); err != nil {
+	err := k.flushAllTapTrackers()
+	if k.exiting() {
+		return Consume, err
+	}
+	if err != nil {
 		return k.fallbackOrConsume(trigger, isLive), err
 	}
 	updatedMods := stripTriggerModifier(trigger, k.activeModifiers())
@@ -266,6 +273,9 @@ func (k *SimulatedKeyboard) resolvedLayerName() string {
 }
 
 func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, isLive bool) (Disposition, error) {
+	if k.exiting() {
+		return Consume, nil
+	}
 	layerStages, layerScope, layerTaps, layerName, ok := buildLayerStages(k.config, k.effectiveLayer())
 	if !ok {
 		return k.finishWithoutLayer(entry, isLive)
@@ -299,7 +309,11 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 	if k.layerTap.node == nil {
 		return k.executeEntryPlan(entry, plan, isLive)
 	}
-	if err := k.flushTrackerCompletely(&k.layerTap); err != nil {
+	err := k.flushTrackerCompletely(&k.layerTap)
+	if k.exiting() {
+		return Consume, err
+	}
+	if err != nil {
 		return k.fallbackOrConsume(entry.trigger, isLive), err
 	}
 	if k.resolvedLayerName() != layerName {
@@ -328,6 +342,9 @@ func (k *SimulatedKeyboard) executeLiveOrSyntheticPlan(trigger keys.Key, plan pr
 }
 
 func (k *SimulatedKeyboard) executeEntryPlan(entry *bufferedTap, plan pressPlan, isLive bool) (Disposition, error) {
+	if k.exiting() {
+		return Consume, nil
+	}
 	if isLive && !entry.muted {
 		return k.executeLivePlan(entry.trigger, plan)
 	}
@@ -472,7 +489,7 @@ func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, erro
 			flushErr = errors.Join(flushErr, k.flushTrackerCompletely(k.trackerFor(nextP.tapStage)))
 		}
 		nextP, ok := k.pressed[key]
-		if !ok || nextP.released {
+		if k.exiting() || !ok || nextP.released {
 			return Consume, flushErr
 		}
 		disp, repErr := k.repeat(key, nextP)
@@ -606,7 +623,7 @@ func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) {
 }
 
 func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start int, repeat bool) (bool, error) {
-	for i := start; i < len(p.steps); i++ {
+	for i := start; i < len(p.steps) && !k.exiting(); i++ {
 		step := p.steps[i]
 		if step.control == config.ExitAction {
 			k.cancelTapTracker(&k.globalTap)
