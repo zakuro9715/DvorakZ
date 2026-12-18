@@ -177,7 +177,7 @@ func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
 }
 
 func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) Disposition {
-	action := pausedAction(k.config.global, key, k.out.physicalMods)
+	action := pausedAction(k.config.global, key, k.physicalModifiers())
 	if action == 0 {
 		return k.pressPassthrough(key)
 	}
@@ -287,6 +287,16 @@ func (k *SimulatedKeyboard) activeModifiers() keys.Modifiers {
 			if mod, ok := keys.ModifierOf(key); ok {
 				mods |= mod
 			}
+		}
+	}
+	return mods
+}
+
+func (k *SimulatedKeyboard) physicalModifiers() keys.Modifiers {
+	var mods keys.Modifiers
+	for key := range k.pressed {
+		if mod, ok := keys.ModifierOf(key); ok {
+			mods |= mod
 		}
 	}
 	return mods

@@ -1391,3 +1391,48 @@ c = "d"
 		t.Errorf("output = %v, want %v", out.events, want)
 	}
 }
+
+func TestPausedControlsUseConsumedPhysicalModifiersAndIgnoreSynthetic(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+ctrl = "noop"
+a = "ctrl"
+'C-p' = "pause"
+'C-r' = "resume"
+c = "d"
+`)
+	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(key(keys.LeftCtrl)), keyboard.Consume},
+		{pressEvent(key(keys.P)), keyboard.Consume},
+		{releaseEvent(key(keys.P)), keyboard.Consume},
+		{pressEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.C)), keyboard.PassThrough},
+		{pressEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.LeftCtrl)), keyboard.Consume},
+		{pressEvent(key(keys.C)), keyboard.Consume},
+		{releaseEvent(key(keys.C)), keyboard.Consume},
+		{pressEvent(key(keys.A)), keyboard.Consume},
+		{pressEvent(key(keys.P)), keyboard.Consume},
+		{releaseEvent(key(keys.P)), keyboard.Consume},
+		{pressEvent(key(keys.R)), keyboard.PassThrough},
+		{releaseEvent(key(keys.R)), keyboard.PassThrough},
+		{pressEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.A)), keyboard.Consume},
+		{pressEvent(key(keys.LeftCtrl)), keyboard.PassThrough},
+		{pressEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.LeftCtrl)), keyboard.PassThrough},
+		{pressEvent(key(keys.C)), keyboard.Consume},
+		{releaseEvent(key(keys.C)), keyboard.Consume},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+}
