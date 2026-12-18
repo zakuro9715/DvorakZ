@@ -1,0 +1,10 @@
+[global.remaps]
+a = 'b'
+p = 'pause'
+r = 'resume'
+
+# Input:
+# a:down p a:down a:up a:down r:down r:down r:up a:down a:up a
+
+# Output:
+# b:down b:up a:down a:down a:up b

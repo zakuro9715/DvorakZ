@@ -75,6 +75,12 @@ func TestNewNoopAction(t *testing.T) {
 	}
 }
 
+func TestNewExitAction(t *testing.T) {
+	if got := NewExitAction(); !reflect.DeepEqual(got, Action{Kind: ExitAction}) {
+		t.Errorf("NewExitAction() = %#v", got)
+	}
+}
+
 func TestNewPassthroughAction(t *testing.T) {
 	if got := NewPassthroughAction(); !reflect.DeepEqual(got, Action{Kind: PassthroughAction}) {
 		t.Errorf("NewPassthroughAction() = %#v", got)
@@ -166,5 +172,14 @@ func TestActionScopeLookup(t *testing.T) {
 				t.Fatalf("Lookup(%q) = (%#v, %t), want (%#v, %t)", test.lookup, got, ok, test.want, test.ok)
 			}
 		})
+	}
+}
+
+func TestNewPauseAndResumeActions(t *testing.T) {
+	if got := NewPauseAction(); got.Kind != PauseAction {
+		t.Errorf("NewPauseAction() = %#v", got)
+	}
+	if got := NewResumeAction(); got.Kind != ResumeAction {
+		t.Errorf("NewResumeAction() = %#v", got)
 	}
 }

@@ -2,6 +2,7 @@ package keyboard_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -1071,5 +1072,458 @@ a = "c"
 	}
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestExitAction(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+[global.remaps]
+a = "exit"
+b = ["c", "10ms", "@quit", { send-keys = "d" }]
+x = ["20ms", { send-keys = "y" }]
+z = { send-keys = "w" }
+
+[global.actions]
+quit = "exit"
+`)
+	for _, tc := range []struct {
+		name    string
+		trigger keys.Key
+		delayed bool
+		tap     bool
+		want    []keyboard.Event
+	}{
+		{name: "direct", trigger: key(keys.A)},
+		{
+			name:    "delayed macro",
+			trigger: key(keys.B),
+			delayed: true,
+			want:    []keyboard.Event{pressEvent(key(keys.C)), releaseEvent(key(keys.C))},
+		},
+		{
+			name:    "released before delayed exit",
+			trigger: key(keys.B),
+			delayed: true,
+			tap:     true,
+			want:    []keyboard.Event{pressEvent(key(keys.C)), releaseEvent(key(keys.C))},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clock := new(testClock)
+			out := new(recordingOutput)
+			k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+			check := func(event keyboard.Event, want keyboard.Disposition) {
+				t.Helper()
+				if got, err := k.Handle(event); got != want || err != nil {
+					t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", event, got, err, want)
+				}
+			}
+
+			check(pressEvent(key(keys.X)), keyboard.Consume)
+			check(pressEvent(tc.trigger), keyboard.Consume)
+			if tc.tap {
+				check(releaseEvent(tc.trigger), keyboard.Consume)
+			}
+			if tc.delayed {
+				select {
+				case <-k.ExitRequested():
+					t.Fatal("exit requested before delay elapsed")
+				default:
+				}
+				clock.Advance(10 * time.Millisecond)
+			}
+			select {
+			case <-k.ExitRequested():
+			default:
+				t.Fatal("exit was not requested")
+			}
+
+			if !tc.tap {
+				check(pressEvent(tc.trigger), keyboard.Consume)
+				check(releaseEvent(tc.trigger), keyboard.Consume)
+			}
+			check(pressEvent(key(keys.Z)), keyboard.PassThrough)
+			clock.Advance(20 * time.Millisecond)
+			if err := k.ReleaseAll(); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(out.events, tc.want) {
+				t.Fatalf("output = %v, want %v", out.events, tc.want)
+			}
+		})
+	}
+}
+
+func TestPauseKeepsPendingMacrosAndRestoresModifiersOnRelease(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+'C-x' = ["b", "1h", { send-keys = "c" }]
+p = "pause"
+'C-r' = "resume"
+y = ["1h", { send-keys = "z" }]
+`)
+	out := new(recordingOutput)
+	clock := new(testClock)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+	ctrl, b, x, p, r := key(keys.LeftCtrl), key(keys.B), key(keys.X), key(keys.P), key(keys.R)
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(key(keys.Y)), keyboard.Consume},
+		{releaseEvent(key(keys.Y)), keyboard.Consume},
+		{pressEvent(ctrl), keyboard.PassThrough},
+		{pressEvent(x), keyboard.Consume},
+		{pressEvent(p), keyboard.Consume},
+		{releaseEvent(p), keyboard.Consume},
+		{pressEvent(r), keyboard.Consume},
+		{releaseEvent(r), keyboard.Consume},
+		{releaseEvent(x), keyboard.Consume},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+	clock.Advance(time.Hour)
+	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("release ctrl = (%t, %v), want passed through without error", got, err)
+	}
+	want := []keyboard.Event{
+		releaseEvent(ctrl), pressEvent(b),
+		pressEvent(key(keys.Z)), releaseEvent(key(keys.Z)),
+		pressEvent(key(keys.C)), releaseEvent(key(keys.C)),
+		releaseEvent(b), pressEvent(ctrl),
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("output = %v, want %v", out.events, want)
+	}
+}
+
+func TestPauseKeepsOutputHeldUntilPhysicalRelease(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+a = "b"
+p = "pause"
+`)
+	failure := errors.New("release failed")
+	out := &recordingOutput{failAt: 2, err: failure}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	a, p := key(keys.A), key(keys.P)
+	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+		t.Fatalf("press a = (%t, %v), want consumed without error", got, err)
+	}
+	if got, err := k.Handle(pressEvent(p)); got != keyboard.Consume || err != nil {
+		t.Fatalf("press p = (%t, %v), want consumed without error", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(p)); got != keyboard.Consume || err != nil {
+		t.Fatalf("release p = (%t, %v), want consumed without error", got, err)
+	}
+	if got, err := k.Handle(pressEvent(key(keys.C))); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("press c = (%t, %v), want passed through without error", got, err)
+	}
+	if got, err := k.Handle(releaseEvent(a)); got != keyboard.Consume || !errors.Is(err, failure) {
+		t.Fatalf("release a = (%t, %v), want consumed with release error", got, err)
+	}
+}
+
+func TestPauseRetainsBaseLayerAndUsesReloadedControls(t *testing.T) {
+	const settings = `
+[meta]
+default = "base"
+
+[global.remaps]
+p = "pause"
+q = "exit"
+s = { layer-switch = "nav" }
+t = { layer-toggle = "temp" }
+%s
+
+[global.actions]
+start = "resume"
+
+[base.remaps]
+a = "b"
+
+[nav.remaps]
+a = "c"
+m = "resume"
+
+[temp.remaps]
+a = "d"
+`
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, fmt.Sprintf(settings, `r = "resume"`)), out)
+	check := func(event keyboard.Event, want keyboard.Disposition) {
+		t.Helper()
+		if got, err := k.Handle(event); got != want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", event, got, err, want)
+		}
+	}
+	tap := func(scan uint16, want keyboard.Disposition) {
+		t.Helper()
+		check(pressEvent(key(scan)), want)
+		check(releaseEvent(key(scan)), want)
+	}
+
+	tap(keys.S, keyboard.Consume)
+	check(pressEvent(key(keys.T)), keyboard.Consume)
+	tap(keys.A, keyboard.Consume)
+	tap(keys.P, keyboard.Consume)
+	k.ReplaceConfig(parseConfig(t, fmt.Sprintf(settings, `n = "@start"`)))
+	tap(keys.R, keyboard.PassThrough)
+	tap(keys.M, keyboard.PassThrough)
+	tap(keys.A, keyboard.PassThrough)
+	tap(keys.N, keyboard.Consume)
+	tap(keys.A, keyboard.Consume)
+	check(releaseEvent(key(keys.T)), keyboard.Consume)
+	tap(keys.A, keyboard.Consume)
+	want := []keyboard.Event{
+		pressEvent(key(keys.D)), releaseEvent(key(keys.D)),
+		pressEvent(key(keys.D)), releaseEvent(key(keys.D)),
+		pressEvent(key(keys.C)), releaseEvent(key(keys.C)),
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("output = %v, want %v", out.events, want)
+	}
+	tap(keys.P, keyboard.Consume)
+	tap(keys.Q, keyboard.Consume)
+	select {
+	case <-k.ExitRequested():
+	default:
+		t.Fatal("exit was not requested while paused")
+	}
+}
+
+func TestPausedControlsUseChordPrecedenceAndPhysicalModifiers(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+p = "pause"
+r = "resume"
+'C-r' = "pause"
+'C-S-r' = "b"
+'S-ctrl' = "exit"
+c = "d"
+`)
+	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(key(keys.P)), keyboard.Consume},
+		{releaseEvent(key(keys.P)), keyboard.Consume},
+		{pressEvent(key(keys.LeftCtrl)), keyboard.PassThrough},
+		{pressEvent(key(keys.LeftShift)), keyboard.PassThrough},
+		{pressEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.LeftShift)), keyboard.PassThrough},
+		{releaseEvent(key(keys.LeftCtrl)), keyboard.PassThrough},
+		{pressEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.C)), keyboard.PassThrough},
+		{pressEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.R)), keyboard.Consume},
+		{pressEvent(key(keys.C)), keyboard.Consume},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+	select {
+	case <-k.ExitRequested():
+		t.Fatal("exit triggered without the required modifier")
+	default:
+	}
+}
+
+func TestMacroReportsOutputFailureAfterDelayedPause(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+a = ["b", "10ms", "pause", { send-keys = "e" }]
+c = "d"
+`)
+	failure := errors.New("release failed")
+	out := &recordingOutput{failAt: 2, err: failure}
+	clock := new(testClock)
+	var asyncErr error
+	k := keyboard.NewSimulatedKeyboard(cfg, out,
+		keyboard.WithAfterFunc(clock.AfterFunc),
+		keyboard.WithErrorHandler(func(err error) { asyncErr = err }),
+	)
+	if got, err := k.Handle(pressEvent(key(keys.A))); got != keyboard.Consume || err != nil {
+		t.Fatalf("press a = (%t, %v), want consumed without error", got, err)
+	}
+	clock.Advance(10 * time.Millisecond)
+	if !errors.Is(asyncErr, failure) {
+		t.Fatalf("asynchronous error = %v, want %v", asyncErr, failure)
+	}
+	if got, err := k.Handle(pressEvent(key(keys.C))); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("press c = (%t, %v), want passed through without error", got, err)
+	}
+}
+
+func TestMacroResumesRemappingAfterPause(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+a = ["pause", "10ms", "resume", { send-keys = "b" }]
+c = "d"
+`)
+	out := new(recordingOutput)
+	clock := new(testClock)
+	k := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithAfterFunc(clock.AfterFunc))
+	for _, phase := range []struct {
+		advance time.Duration
+		event   keyboard.Event
+		want    keyboard.Disposition
+	}{
+		{0, pressEvent(key(keys.A)), keyboard.Consume},
+		{0, pressEvent(key(keys.C)), keyboard.PassThrough},
+		{0, releaseEvent(key(keys.C)), keyboard.PassThrough},
+		{10 * time.Millisecond, pressEvent(key(keys.C)), keyboard.Consume},
+	} {
+		clock.Advance(phase.advance)
+		if got, err := k.Handle(phase.event); got != phase.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", phase.event, got, err, phase.want)
+		}
+	}
+	want := []keyboard.Event{pressEvent(key(keys.B)), releaseEvent(key(keys.B)), pressEvent(key(keys.D))}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("output = %v, want %v", out.events, want)
+	}
+}
+
+func TestPausedControlsUseConsumedPhysicalModifiersAndIgnoreSynthetic(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+ctrl = "noop"
+a = "ctrl"
+'C-p' = "pause"
+'C-r' = "resume"
+c = "d"
+`)
+	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(key(keys.LeftCtrl)), keyboard.Consume},
+		{pressEvent(key(keys.P)), keyboard.Consume},
+		{releaseEvent(key(keys.P)), keyboard.Consume},
+		{pressEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.C)), keyboard.PassThrough},
+		{pressEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.LeftCtrl)), keyboard.Consume},
+		{pressEvent(key(keys.C)), keyboard.Consume},
+		{releaseEvent(key(keys.C)), keyboard.Consume},
+		{pressEvent(key(keys.A)), keyboard.Consume},
+		{pressEvent(key(keys.P)), keyboard.Consume},
+		{releaseEvent(key(keys.P)), keyboard.Consume},
+		{pressEvent(key(keys.R)), keyboard.PassThrough},
+		{releaseEvent(key(keys.R)), keyboard.PassThrough},
+		{pressEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.C)), keyboard.PassThrough},
+		{releaseEvent(key(keys.A)), keyboard.Consume},
+		{pressEvent(key(keys.LeftCtrl)), keyboard.PassThrough},
+		{pressEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.R)), keyboard.Consume},
+		{releaseEvent(key(keys.LeftCtrl)), keyboard.PassThrough},
+		{pressEvent(key(keys.C)), keyboard.Consume},
+		{releaseEvent(key(keys.C)), keyboard.Consume},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+}
+
+func TestPausedPassthroughReleasesSuppressedModifiers(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+'C-x' = "b"
+p = "pause"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	ctrl, shift := key(keys.LeftCtrl), key(keys.LeftShift)
+	x, p, b, c := key(keys.X), key(keys.P), key(keys.B), key(keys.C)
+
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(ctrl), keyboard.PassThrough},
+		{pressEvent(x), keyboard.Consume},
+		{pressEvent(p), keyboard.Consume},
+		{releaseEvent(p), keyboard.Consume},
+		{pressEvent(shift), keyboard.PassThrough},
+		{releaseEvent(shift), keyboard.PassThrough},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+
+	wantBeforeC := []keyboard.Event{releaseEvent(ctrl), pressEvent(b)}
+	if !slices.Equal(out.events, wantBeforeC) {
+		t.Fatalf("output before c = %v, want %v", out.events, wantBeforeC)
+	}
+
+	if got, err := k.Handle(pressEvent(c)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("press c = (%t, %v), want passed through without error", got, err)
+	}
+
+	wantAfterC := []keyboard.Event{releaseEvent(ctrl), pressEvent(b), releaseEvent(b), pressEvent(ctrl)}
+	if !slices.Equal(out.events, wantAfterC) {
+		t.Fatalf("output after c = %v, want %v", out.events, wantAfterC)
+	}
+
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{releaseEvent(c), keyboard.PassThrough},
+		{releaseEvent(x), keyboard.Consume},
+		{releaseEvent(ctrl), keyboard.PassThrough},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+	if !slices.Equal(out.events, wantAfterC) {
+		t.Fatalf("final output = %v, want %v", out.events, wantAfterC)
+	}
+}
+
+func TestPausedPassthroughReleaseError(t *testing.T) {
+	cfg := parseConfig(t, `
+[global.remaps]
+'C-x' = "b"
+p = "pause"
+`)
+	failure := errors.New("release failed")
+	out := &recordingOutput{failAt: 3, err: failure}
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+	ctrl, x, p, c := key(keys.LeftCtrl), key(keys.X), key(keys.P), key(keys.C)
+
+	for _, step := range []struct {
+		event keyboard.Event
+		want  keyboard.Disposition
+	}{
+		{pressEvent(ctrl), keyboard.PassThrough},
+		{pressEvent(x), keyboard.Consume},
+		{pressEvent(p), keyboard.Consume},
+		{releaseEvent(p), keyboard.Consume},
+	} {
+		if got, err := k.Handle(step.event); got != step.want || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
+		}
+	}
+
+	if got, err := k.Handle(pressEvent(c)); got != keyboard.PassThrough || !errors.Is(err, failure) {
+		t.Fatalf("press c = (%t, %v), want (PassThrough, %v)", got, err, failure)
+	}
+	if got, err := k.Handle(releaseEvent(c)); got != keyboard.PassThrough || err != nil {
+		t.Fatalf("release c = (%t, %v), want passed through without error", got, err)
 	}
 }

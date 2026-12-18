@@ -1,0 +1,16 @@
+[global.actions]
+start = { resume = [] }
+
+[global.remaps]
+a = 'b'
+p = 'pause'
+'C-r' = '@start'
+r = 'w'
+q = 'exit'
+z = ['resume', { send-keys = 'v' }]
+
+# Input:
+# C-r z a p p a r z C-r a p q
+
+# Output:
+# ctrl:down ctrl:up v b a r z ctrl:down ctrl:up b exit

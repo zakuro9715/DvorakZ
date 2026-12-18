@@ -328,8 +328,8 @@ layer-action = { send-keys = 'b' }
 
 Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[global].def`, and `[<layer>].def`, without defining a named entry in `actions`.
 
-- In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
-- In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, and positive durations) are supported.
+- In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'pause'`, `'resume'`, `'exit'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
+- In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, `'pause'`, `'resume'`, `'exit'`, and positive durations) are supported.
 - Single-key strings (e.g., `'b'`) remain regular key remaps, and modifier chords (e.g., `'C-c'`) in `remaps` remain chord remaps.
 
 In `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
@@ -411,7 +411,7 @@ Action is defined following syntax:
 
 - *Single argument*: `{ action = "arg" }` is shorthand for `{ action = ["arg"] }`.
 - *Zero arguments*:
-    an action that takes no arguments (`noop`, `passthrough`, `_`, `@layer-action`)
+    an action that takes no arguments (`noop`, `passthrough`, `pause`, `resume`, `exit`, `_`, `@layer-action`)
     can be written as its name string instead of `{ action = [] }`.
 
 ```toml
@@ -468,6 +468,26 @@ Limitations:
 - Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
 
 See also [/examples/multi.toml](/examples/multi.toml).
+
+### Pause / Resume / Exit
+
+Use [`pause`](#pause), [`resume`](#resume), and [`exit`](#exit) to control DvorakZ.
+
+```toml
+[global.remaps]
+'C-S-p' = 'pause'
+'C-S-r' = 'resume'
+'C-S-q' = 'exit'
+```
+
+While paused, DvorakZ passes through normal input. It matches standalone
+`pause`, `resume`, and `exit` actions in `[global.remaps]` against the
+physical key and modifiers. These bindings can be written inline or refer to
+named actions in `[global.actions]`. Among matching control bindings, the
+usual chord precedence applies. To resume from any layer, configure a
+standalone global `resume` binding before pausing.
+
+See also [/examples/pause-resume-exit.toml](/examples/pause-resume-exit.toml).
 
 ### Pre-defined Actions
 
@@ -581,6 +601,40 @@ shorthand = [{ send-keys = 'c' }, '10ms', { send-keys = 'd' }]
 ```
 
 See also [/examples/delay.toml](/examples/delay.toml).
+
+#### pause
+
+Suspends remapping until resumed. It takes no arguments and can be written
+as `'pause'` or `{ pause = [] }`. Pressing it again while paused leaves
+remapping suspended.
+
+Pause stops remapping new key presses and suppresses repeats from held
+remaps. Running multi-actions continue through any remaining steps and delays,
+including when one of their steps is `pause`. Held keys and temporary layers
+keep their usual release behavior.
+
+See [Pause / Resume / Exit](#pause--resume--exit) for details.
+
+#### resume
+
+Resumes remapping for new key presses. It takes no arguments and can be
+written as `'resume'` or `{ resume = [] }`. Keys already held keep their
+press-time handling through release. A `resume` step in a running multi-action
+re-enables remapping before the sequence continues. If remapping is already
+active, the step leaves the state unchanged.
+
+See [Pause / Resume / Exit](#pause--resume--exit) for details.
+
+#### exit
+
+Exit DvorakZ immediately with status 0.
+
+```toml
+[global.remaps]
+'C-S-q' = 'exit'
+```
+
+See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 ## Tips
 

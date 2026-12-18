@@ -73,6 +73,9 @@ const (
 	MultiAction
 	PassthroughAction
 	DelayAction
+	ExitAction
+	PauseAction
+	ResumeAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.
@@ -115,6 +118,21 @@ type Action struct {
 // NewNoopAction constructs a noop action.
 func NewNoopAction() Action {
 	return Action{Kind: NoopAction}
+}
+
+// NewExitAction constructs an action that requests application shutdown.
+func NewExitAction() Action {
+	return Action{Kind: ExitAction}
+}
+
+// NewPauseAction constructs an action that suspends remapping.
+func NewPauseAction() Action {
+	return Action{Kind: PauseAction}
+}
+
+// NewResumeAction constructs an action that resumes remapping.
+func NewResumeAction() Action {
+	return Action{Kind: ResumeAction}
 }
 
 // NewPassthroughAction constructs a passthrough action.
