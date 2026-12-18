@@ -746,6 +746,79 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 	}
 }
 
+func TestTapFlushErrorDetachesHeldPress(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	action := config.NewInlineActionBinding(config.NewSendKeysAction(keys.NewChord(c)))
+	sendErr := errors.New("tap flush failed")
+	for name, target := range map[string]config.Binding{
+		"global action": action,
+		"layer action":  config.NewKeyBinding(c),
+	} {
+		t.Run(name, func(t *testing.T) {
+			global := config.NewLayer(nil, nil, nil, config.Taps{
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, target, true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(c), true, 100*time.Millisecond),
+			})
+			base := config.NewLayer(nil, nil, config.Remaps{keys.NewChord(c): action}, config.Taps{
+				config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(c), true, time.Second),
+			})
+			cfg := config.NewConfig("base", global, map[string]config.Layer{"base": base})
+			clock := new(tapManualClock)
+			out := &tapTestOutput{failAt: 1, err: sendErr}
+			var asyncErr error
+			k := NewSimulatedKeyboard(cfg, out,
+				WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc),
+				WithErrorHandler(func(err error) { asyncErr = err }),
+			)
+			for _, ev := range []Event{
+				{Key: b, Kind: Press},
+				{Key: b, Kind: Release},
+				{Key: a, Kind: Press},
+				{Key: a, Kind: Release},
+				{Key: a, Kind: Press},
+			} {
+				if _, err := k.Handle(ev); err != nil {
+					t.Fatal(err)
+				}
+			}
+			clock.now = clock.now.Add(100 * time.Millisecond)
+			clock.fireLatest()
+			if !errors.Is(asyncErr, sendErr) {
+				t.Fatalf("timeout error = %v, want %v", asyncErr, sendErr)
+			}
+			if p := k.pressed[a]; p == nil || p.tapEntry != nil || !p.released {
+				t.Fatalf("failed tap retained a buffered press: %+v", p)
+			}
+			for _, kind := range []EventKind{Press, Release} {
+				if disp, err := k.Handle(Event{Key: a, Kind: kind}); disp != Consume || err != nil {
+					t.Fatalf("Handle(%v) = (%t, %v), want Consume, nil", kind, disp, err)
+				}
+			}
+			if len(out.events) != 1 {
+				t.Fatalf("output = %v, want only the failed send", out.events)
+			}
+		})
+	}
+}
+
+func TestRepeatStopsWhenBufferedPressCannotAdvance(t *testing.T) {
+	t.Parallel()
+
+	k := NewSimulatedKeyboard(config.Config{}, new(tapTestOutput))
+	a := keys.Key{ScanCode: keys.A}
+	p := &keyPress{tapStage: tapStageGlobal}
+	p.tapEntry = &bufferedTap{trigger: a, press: p, muted: true}
+	k.pressed[a] = p
+
+	if disp, err := k.Handle(Event{Key: a, Kind: Press}); disp != Consume || err != nil {
+		t.Fatalf("repeat = (%t, %v), want Consume, nil", disp, err)
+	}
+}
+
 func TestTapLayerTransitionsAndAsyncErrors(t *testing.T) {
 	t.Parallel()
 

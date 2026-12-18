@@ -46,6 +46,14 @@ type bufferedTap struct {
 	muted        bool
 }
 
+func (entry *bufferedTap) discardPress() {
+	if entry.press != nil {
+		entry.press.tapEntry = nil
+		entry.press.released = true
+		entry.press = nil
+	}
+}
+
 type tapTracker struct {
 	stage        tapStage
 	layerName    string
@@ -253,11 +261,7 @@ func (k *SimulatedKeyboard) resetTapTracker(t *tapTracker) {
 
 func (k *SimulatedKeyboard) cancelTapTracker(t *tapTracker) {
 	for _, e := range t.entries {
-		if e.press != nil {
-			e.press.tapEntry = nil
-			e.press.released = true
-			e.press = nil
-		}
+		e.discardPress()
 	}
 	k.resetTapTracker(t)
 }
@@ -560,11 +564,7 @@ func (k *SimulatedKeyboard) commitTapMatch(
 
 func (k *SimulatedKeyboard) handleMatchedPrefixEntry(stage tapStage, prev *bufferedTap, mute bool) error {
 	if mute {
-		if prev.press != nil {
-			prev.press.tapEntry = nil
-			prev.press.released = true
-			prev.press = nil
-		}
+		prev.discardPress()
 		return nil
 	}
 	if !prev.muted {
@@ -599,6 +599,7 @@ func (k *SimulatedKeyboard) executeMatchedTapTarget(
 	}
 	if stage == tapStageGlobal && k.layerTap.node != nil {
 		if err := k.flushTrackerCompletely(&k.layerTap); err != nil {
+			last.discardPress()
 			return Consume, err
 		}
 	}

@@ -308,6 +308,7 @@ func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerNam
 		return Consume, err
 	}
 	if err != nil {
+		entry.discardPress()
 		return k.fallbackOrConsume(entry.trigger, isLive), err
 	}
 	if k.resolvedLayerName() != layerName || k.activeModifiers() != activeMods {
@@ -489,7 +490,7 @@ func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, erro
 			flushErr = errors.Join(flushErr, k.flushTrackerCompletely(k.trackerFor(nextP.tapStage)))
 		}
 		nextP, ok := k.pressed[key]
-		if k.exiting() || !ok || nextP.released {
+		if k.exiting() || !ok || nextP.released || nextP.tapEntry != nil {
 			return Consume, flushErr
 		}
 		disp, repErr := k.repeat(key, nextP)
