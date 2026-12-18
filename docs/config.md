@@ -242,7 +242,7 @@ If `def` is not defined, `def` stage will be skipped (unless a matching shifting
 
 #### shifting
 
-Shifting `def` is defined with `def-<key>` or `"def:<key>"` in `[global]` or any layer table. While the specified logical key or modifier condition is active, that shifting `def` is used instead of `def`:
+Use `def-<condition>` or `"def:<condition>"` to select another definition while a key or modifier is held. You can define it in `[global]` or any layer:
 
 ```toml
 [src]
@@ -255,10 +255,10 @@ def-0 = '0 1 2'
 def-ctrl-shift = 'p _ r'
 ```
 
-- **Key specification**: Accepts any key name (case-insensitive) from `[src]`/`remaps`, including side-agnostic modifiers (`ctrl`, `shift`, `alt`, `win`, `windows`, `super`, `meta`, `met`), side-specific modifiers (`lctl`, `rctl`, `lsft`, `rsft`, `lalt`, `ralt`, `lmet`, `rmet`, etc.), non-modifier keys (`0`, `c`, `-`, etc.), and combinations joined with `-` or `+` (such as `def-ctrl-shift` or `"def:ctrl+0"`). Single-letter chord shorthands (`C`, `S`, `M`, `W`) are not treated as modifiers so `def-c`, `def-s`, `def-m`, and `def-w` refer to the letter keys.
-- **Modifier suppression**: When a modifier condition matches a shifting `def` entry, those modifiers are consumed and temporarily suppressed/restored around emitted key output using the same rules as [`remaps` with modifiers](#with-modifiers). Non-modifier shift keys are never temporarily suppressed (use `0 = 'noop'` if you want a dedicated shift key without OS output).
-- **Placeholder `_`**: Entries marked `_` in the selected shifting `def` do **not** fall back to the base `def` and do **not** consume the shift condition; the current key passes to the next stage unchanged.
-- **Precedence**: When multiple shifting `def` entries match simultaneously in the same stage, the highest-priority table wins using the same specificity order as `remaps`: more total condition keys first, then more side-specific/non-modifier keys, then deterministic order. A trigger key cannot satisfy its own shifting condition.
+- The condition uses the same key names and modifier syntax as [`remaps`](#with-modifiers).
+- `_` leaves that source key unchanged. It does not fall back to the base `def`.
+- If multiple conditions match, the most specific one wins. A key cannot activate its own condition.
+- Matching modifiers are consumed while the shifted definition emits its output.
 
 See also [/examples/shifting-def.toml](/examples/shifting-def.toml), [/tests/def-shifting-basic.toml](/tests/def-shifting-basic.toml), [/tests/def-shifting-modifiers.toml](/tests/def-shifting-modifiers.toml), and [/tests/def-shifting-stages.toml](/tests/def-shifting-stages.toml).
 
