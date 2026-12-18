@@ -11,3 +11,11 @@ Go のテストカバレッジプロファイルを LCOV の行カバレッジ�
 ```sh
 go run ./cmd/tools/gocov2lcov coverage.out lcov.info
 ```
+
+## loc
+
+Go パッケージごとに、実装コード、テスト、フィクスチャの行数を表示します。
+
+```sh
+go run ./cmd/tools/loc
+```

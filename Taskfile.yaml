@@ -32,3 +32,5 @@ tasks:
     dir: website
     cmds:
       - pnpm run dev
+  loc:
+    - go run ./cmd/tools/loc
