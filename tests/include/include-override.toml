@@ -1,4 +1,4 @@
-include = "includes/global-actions.toml"
+include = "support/global-actions.toml"
 
 # global-actions.toml
 #

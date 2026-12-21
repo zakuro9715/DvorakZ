@@ -1,0 +1,12 @@
+[meta]
+default = "base"
+
+[base.taps]
+"a a" = "exit"
+"a a b c" = "d"
+
+# Input:
+# a a x
+
+# Output:
+# exit

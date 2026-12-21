@@ -1,0 +1,9 @@
+[global.taps]
+"a a" = "exit"
+"a a b c" = "d"
+
+# Input:
+# a a:down a:down
+
+# Output:
+# exit

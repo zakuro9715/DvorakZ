@@ -139,9 +139,9 @@ x = "y"
 
 See also
 
-- [/tests/include-single.toml](/tests/include-single.toml)
-- [/tests/include-multi.toml](/tests/include-multi.toml).
-- [/tests/include-override.toml](/tests/include-override.toml).
+- [/tests/include/include-single.toml](/tests/include/include-single.toml)
+- [/tests/include/include-multi.toml](/tests/include/include-multi.toml).
+- [/tests/include/include-override.toml](/tests/include/include-override.toml).
 
 ## Resolve Flow.
 
@@ -178,7 +178,7 @@ When this config, `1` will be mappend to `0`.
 - `2` -> `y` by layer `def`.
 - `y` -> `0` by layer `remaps`.
 
-See also [/tests/remaps-flow.toml](/tests/remaps-flow.toml).
+See also [/tests/remaps/remaps-flow.toml](/tests/remaps/remaps-flow.toml).
 
 ## meta
 
@@ -260,7 +260,7 @@ def-ctrl-shift = 'p _ r'
 - If multiple conditions match, the most specific one wins. A key cannot activate its own condition.
 - Matching modifiers are consumed while the shifted definition emits its output.
 
-See also [/examples/shifting-def.toml](/examples/shifting-def.toml), [/tests/def-shifting-basic.toml](/tests/def-shifting-basic.toml), [/tests/def-shifting-modifiers.toml](/tests/def-shifting-modifiers.toml), and [/tests/def-shifting-stages.toml](/tests/def-shifting-stages.toml).
+See also [/examples/shifting-def.toml](/examples/shifting-def.toml), [/tests/definitions/def-shifting-basic.toml](/tests/definitions/def-shifting-basic.toml), [/tests/definitions/def-shifting-modifiers.toml](/tests/definitions/def-shifting-modifiers.toml), and [/tests/definitions/def-shifting-stages.toml](/tests/definitions/def-shifting-stages.toml).
 
 ### remaps
 
@@ -466,7 +466,7 @@ a = [{ send-keys = 'x' }, '10ms', '@shared']
 b = [{ layer-toggle = 'nav' }, '_']
 ```
 
-See also [/tests/inline-actions.toml](/tests/inline-actions.toml) and [/tests/def-inline-actions.toml](/tests/def-inline-actions.toml).
+See also [/tests/actions/inline-actions.toml](/tests/actions/inline-actions.toml) and [/tests/actions/def-inline-actions.toml](/tests/actions/def-inline-actions.toml).
 
 ### Lookup
 
@@ -495,7 +495,7 @@ While `layer1` is active:
 - `a` sends `b` because `a = '@act'` is declared in `[layer1]`, where `[layer1.actions]` takes precedence over `[global.actions]`.
 - `b` sends `0` because `act0` is not in `[layer1.actions]`, so lookup falls back to `[global.actions]`.
 
-See also [/tests/action-lookup.toml](/tests/action-lookup.toml).
+See also [/tests/actions/action-lookup.toml](/tests/actions/action-lookup.toml).
 
 ### Syntax
 
@@ -762,7 +762,7 @@ c = '@copy'
 
 See the runnable example in [/examples/tips/one-shot-layer.toml](/examples/tips/one-shot-layer.toml).
 
-See also [/tests/multi-action.toml](/tests/multi-action.toml).
+See also [/tests/actions/multi-action.toml](/tests/actions/multi-action.toml).
 
 ### Keep key behavior while toggling a layer
 
@@ -786,7 +786,7 @@ lctl = '@nav-while-held'
 
 See the runnable example in [/examples/tips/toggle-layer-with-passthrough.toml](/examples/tips/toggle-layer-with-passthrough.toml).
 
-See also [/tests/layer-toggle-multi.toml](/tests/layer-toggle-multi.toml).
+See also [/tests/layers/layer-toggle-multi.toml](/tests/layers/layer-toggle-multi.toml).
 
 ### Lock in a key and skip later stages
 
@@ -812,7 +812,7 @@ remaps = { esc = 'x', b = 'y' }
 
 See the runnable example in [/examples/tips/skip-later-stages.toml](/examples/tips/skip-later-stages.toml).
 
-See also [/tests/passthrough-stages.toml](/tests/passthrough-stages.toml).
+See also [/tests/actions/passthrough-stages.toml](/tests/actions/passthrough-stages.toml).
 
 ### Dedicated modifier trigger without OS output
 
@@ -860,7 +860,7 @@ f14 = '@nav-after-hold'
 
 See the runnable example in [/examples/tips/delayed-actions.toml](/examples/tips/delayed-actions.toml).
 
-See also [/tests/delay-basic.toml](/tests/delay-basic.toml) and [/tests/delay-keys-and-layers.toml](/tests/delay-keys-and-layers.toml).
+See also [/tests/delay/delay-basic.toml](/tests/delay/delay-basic.toml) and [/tests/delay/delay-keys-and-layers.toml](/tests/delay/delay-keys-and-layers.toml).
 
 ### Side-specific modifier overrides
 

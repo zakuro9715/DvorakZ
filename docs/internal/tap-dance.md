@@ -82,7 +82,7 @@ Key invariants:
 
 - **[/config/tests/invalid-tap-dance.toml](/config/tests/invalid-tap-dance.toml)** — Parser error diagnostics for `tap-dance` options, lengths, target validation, and conflicts
 - **[/examples/tap-dance.toml](/examples/tap-dance.toml)** — Runnable example
-- **[/tests/tap-dance-basic.toml](/tests/tap-dance-basic.toml)** — Single-key shorthand, multi-key sequences, wrap-around, timeouts, interrupts, and rollover
-- **[/tests/tap-dance-actions.toml](/tests/tap-dance-actions.toml)** — `@action`, inline tables, nested multi-actions, `_` passthrough, `delay`, layer actions, `pause`/`resume`, and `exit`
-- **[/tests/tap-dance-modifiers.toml](/tests/tap-dance-modifiers.toml)** — Modifier chords on source and destination, held/re-pressed modifiers, and exact modifier matching
-- **[/tests/tap-dance-stages.toml](/tests/tap-dance-stages.toml)** — 6-stage pipeline propagation, backtracking from muted `taps`, non-replay on abort, and repeat cancellation
+- **[/tests/tap-dance/tap-dance-basic.toml](/tests/tap-dance/tap-dance-basic.toml)** — Single-key shorthand, multi-key sequences, wrap-around, timeouts, interrupts, and rollover
+- **[/tests/tap-dance/tap-dance-actions.toml](/tests/tap-dance/tap-dance-actions.toml)** — `@action`, inline tables, nested multi-actions, `_` passthrough, `delay`, layer actions, `pause`/`resume`, and `exit`
+- **[/tests/tap-dance/tap-dance-modifiers.toml](/tests/tap-dance/tap-dance-modifiers.toml)** — Modifier chords on source and destination, held/re-pressed modifiers, and exact modifier matching
+- **[/tests/tap-dance/tap-dance-stages.toml](/tests/tap-dance/tap-dance-stages.toml)** — 6-stage pipeline propagation, backtracking from muted `taps`, non-replay on abort, and repeat cancellation

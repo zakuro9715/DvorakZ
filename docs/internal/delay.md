@@ -166,9 +166,9 @@ Tests avoid wall-clock sleeps and flakiness via an injected synchronous clock in
 - [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md) — Modifier suppression and rollover behavior
 - [/docs/testing.md](/docs/testing.md) — Behavior test runner and `<N>ms` DSL documentation
 - [/examples/delay.toml](/examples/delay.toml) — Example configuration
-- [/tests/delay-basic.toml](/tests/delay-basic.toml) — Basic, shorthand, chained, and interleaved timing tests
-- [/tests/delay-repeat.toml](/tests/delay-repeat.toml) — Repeat gating and repeat-delay cancellation tests
-- [/tests/delay-modifiers.toml](/tests/delay-modifiers.toml) — Delayed modifier suppression, rollover, and hold exemption tests
-- [/tests/delay-keys-and-layers.toml](/tests/delay-keys-and-layers.toml) — Delayed `keys`, `layer-switch`, and `layer-toggle` tests
-- [/tests/delay-reference.toml](/tests/delay-reference.toml) — `@action` reference expansion with delays
+- [/tests/delay/delay-basic.toml](/tests/delay/delay-basic.toml) — Basic, shorthand, chained, and interleaved timing tests
+- [/tests/delay/delay-repeat.toml](/tests/delay/delay-repeat.toml) — Repeat gating and repeat-delay cancellation tests
+- [/tests/delay/delay-modifiers.toml](/tests/delay/delay-modifiers.toml) — Delayed modifier suppression, rollover, and hold exemption tests
+- [/tests/delay/delay-keys-and-layers.toml](/tests/delay/delay-keys-and-layers.toml) — Delayed `keys`, `layer-switch`, and `layer-toggle` tests
+- [/tests/delay/delay-reference.toml](/tests/delay/delay-reference.toml) — `@action` reference expansion with delays
 - [/config/tests/invalid-delay.toml](/config/tests/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values

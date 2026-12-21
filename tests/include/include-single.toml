@@ -1,4 +1,4 @@
-include = "includes/src-def-123.toml"
+include = "support/src-def-123.toml"
 
 [main]
 def = "a b c"

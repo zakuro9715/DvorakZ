@@ -1,0 +1,20 @@
+[global.taps]
+"a b c" = { to = "d", mute = false }
+"b d" = "c"
+
+# Input:
+# # A mismatch forwards the next key after the prefix.
+# a b x
+
+# # A timeout leaves the already-forwarded prefix intact.
+# a b 250ms
+
+# # The forwarded second key can start another sequence.
+# a b d
+
+# Output:
+# a b x
+
+# a b
+
+# a b c
