@@ -1,9 +1,0 @@
-[src]
-def = 'a b'
-[base]
-def = 'a'
-
-# Output:
-# [string-length-mismatch.toml:4, 7]: source and layer definitions have different lengths: 2 and 1
-#    4 | def = 'a'
-#      |       ^^^

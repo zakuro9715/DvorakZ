@@ -1,0 +1,7 @@
+[src]
+def = "A"
+
+# Expected:
+# [uppercase-string-source.toml:2, 8]: unsupported source layer key "A"
+#    2 | def = "A"
+#      |        ^

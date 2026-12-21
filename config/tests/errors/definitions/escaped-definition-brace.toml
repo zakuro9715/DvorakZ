@@ -1,0 +1,9 @@
+[src]
+def = 'a b'
+[base]
+def = "a \u007db"
+
+# Expected:
+# [escaped-definition-brace.toml:4, 10]: unexpected }
+#    4 | def = "a \u007db"
+#      |          ^^^^^^

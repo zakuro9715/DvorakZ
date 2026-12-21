@@ -1,0 +1,7 @@
+[global]
+remaps = { "1" = 2 }
+
+# Expected:
+# [invalid-numeric-remap-destination.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
+#    2 | remaps = { "1" = 2 }
+#      |                  ^

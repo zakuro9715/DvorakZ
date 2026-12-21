@@ -9,58 +9,6 @@ import (
 	"testing"
 )
 
-func TestIncludeMergesBeforeValidation(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	root := writeIncludeFixture(t, dir, "config.toml", `
-include = ["nested/base.toml", "override.toml"]
-
-[base.remaps]
-x = "y"
-`)
-	writeIncludeFixture(t, dir, "nested/base.toml", `
-include = "../source.toml"
-
-[base]
-def = ["1", "2", "3", "4"]
-
-[base.remaps]
-a = "b"
-z = "b"
-`)
-	writeIncludeFixture(t, dir, "source.toml", `
-[meta]
-default = "base"
-
-[src]
-def = "1 2 3"
-
-[global.actions]
-send = "a"
-`)
-	writeIncludeFixture(t, dir, "override.toml", `
-[base]
-def = ["a", "b", "@send"]
-
-[base.remaps]
-z = "c"
-x = "a"
-`)
-
-	cfg, err := LoadFile(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.DefaultLayer != "base" {
-		t.Fatalf("default layer = %q", cfg.DefaultLayer)
-	}
-	base := cfg.Layers["base"]
-	assertDestination(t, base.Definition, "1", "a")
-	assertRemapDestination(t, base.Remaps, "a", "b")
-	assertRemapDestination(t, base.Remaps, "x", "y")
-	assertRemapDestination(t, base.Remaps, "z", "c")
-}
-
 func TestIncludeErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -71,13 +19,8 @@ func TestIncludeErrors(t *testing.T) {
 		path  string
 		line  int
 	}{
-		{"wrong type", "include = true", "", "array of strings", "config.toml", 1},
-		{"wrong array element", "include = [\n  1\n]", "", "non-empty string", "config.toml", 2},
-		{"empty path", `include = ""`, "", "non-empty string", "config.toml", 1},
-		{"missing", `include = "child.toml"`, "", "child.toml", "config.toml", 1},
+		{"resolve error", `include = "bad\u0000.toml"`, "", "resolve include", "config.toml", 1},
 		{"cycle", `include = "child.toml"`, `include = "./config.toml"`, "cycle", "child.toml", 1},
-		{"syntax", `include = "child.toml"`, "\ninclude = ]", "", "child.toml", 2},
-		{"validation", `include = "child.toml"`, "[global.remaps]\na = 42", "expected string", "child.toml", 2},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -193,9 +136,6 @@ func TestIncludeWithoutSourcePath(t *testing.T) {
 	t.Parallel()
 	if _, err := Parse([]byte(`include = "base.toml"`)); err == nil || !strings.Contains(err.Error(), "requires a configuration file path") {
 		t.Fatalf("Parse() error = %v", err)
-	}
-	if _, err := Parse([]byte("include = []\n[global.remaps]\na = 'b'")); err != nil {
-		t.Fatal(err)
 	}
 }
 

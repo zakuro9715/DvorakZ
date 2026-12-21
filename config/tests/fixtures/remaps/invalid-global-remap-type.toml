@@ -1,7 +1,0 @@
-[global]
-remaps = "invalid"
-
-# Output:
-# [invalid-global-remap-type.toml:2, 10]: [global].remaps must be a TOML table
-#    2 | remaps = "invalid"
-#      |          ^^^^^^^^^

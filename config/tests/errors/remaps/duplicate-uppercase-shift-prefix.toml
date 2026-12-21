@@ -1,0 +1,8 @@
+[global.remaps]
+S-A = "b"
+S-a = "c"
+
+# Expected:
+# [duplicate-uppercase-shift-prefix.toml:3, 1]: duplicate remap source key "S-a"
+#    3 | S-a = "c"
+#      | ^^^

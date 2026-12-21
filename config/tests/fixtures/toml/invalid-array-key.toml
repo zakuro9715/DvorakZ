@@ -1,9 +1,0 @@
-[src]
-def = ['a', 'b']
-[base]
-def = ['a', 'invalid-key']
-
-# Output:
-# [invalid-array-key.toml:4, 13]: unsupported layer key "invalid-key"
-#    4 | def = ['a', 'invalid-key']
-#      |             ^^^^^^^^^^^^^

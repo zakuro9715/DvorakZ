@@ -57,7 +57,8 @@ Key invariants:
 
 ## Testing
 
-- **[/config/tests/fixtures/tap-sequences/invalid-tap-dance.toml](/config/tests/fixtures/tap-sequences/invalid-tap-dance.toml)** — Parser error diagnostics for `tap-dance` options, lengths, target validation, and conflicts
+- **[/config/tests/valid/tap-sequences/tap-dance.toml](/config/tests/valid/tap-sequences/tap-dance.toml)** — Parser fixture for valid `tap-dance` configurations
+- **[/config/tests/errors/tap-sequences/invalid-tap-dance.toml](/config/tests/errors/tap-sequences/invalid-tap-dance.toml)** — Parser error diagnostics for `tap-dance` options, lengths, target validation, and conflicts
 - **[/examples/tap-dance.toml](/examples/tap-dance.toml)** — Runnable example
 - **[/tests/tap-dance/tap-dance-basic.toml](/tests/tap-dance/tap-dance-basic.toml)** — Single-key shorthand, multi-key sequences, wrap-around, timeouts, interrupts, and rollover
 - **[/tests/tap-dance/tap-dance-actions.toml](/tests/tap-dance/tap-dance-actions.toml)** — `@action`, inline tables, nested multi-actions, `_` passthrough, `delay`, layer actions, `pause`/`resume`, and `exit`

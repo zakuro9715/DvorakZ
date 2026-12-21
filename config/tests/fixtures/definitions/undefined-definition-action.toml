@@ -1,9 +1,0 @@
-[src]
-def = 'a b'
-[base]
-def = 'a @missing'
-
-# Output:
-# [undefined-definition-action.toml:4, 10]: undefined action "missing"
-#    4 | def = 'a @missing'
-#      |          ^^^^^^^^

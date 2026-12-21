@@ -1,0 +1,20 @@
+include = ["nested/base.toml", "override.toml"]
+
+[base.remaps]
+x = "y"
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     send: keys(a)
+# layers:
+#   base:
+#     def:
+#       1 -> a
+#       2 -> b
+#       3 -> @send
+#     remaps:
+#       a -> b
+#       x -> y
+#       z -> c

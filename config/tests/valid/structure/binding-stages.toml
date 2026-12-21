@@ -1,0 +1,25 @@
+[global.remaps]
+a = "d"
+
+[src]
+def = ["a", "b", "c"]
+
+[base]
+def = ["b", "c", "a"]
+remaps = { a = "c", x = "z", z = "x" }
+
+# Expected:
+# default: base
+# global:
+#   remaps:
+#     a -> d
+# layers:
+#   base:
+#     def:
+#       a -> b
+#       b -> c
+#       c -> a
+#     remaps:
+#       a -> c
+#       x -> z
+#       z -> x

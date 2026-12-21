@@ -1,0 +1,15 @@
+[meta]
+default = 'base'
+[base.actions]
+local = 'noop'
+[global.remaps]
+a = '   '
+b = ['@local']
+
+# Expected:
+# [invalid-inline-remaps.toml:6, 6]: unsupported remap destination key "   "
+#    6 | a = '   '
+#      |      ^^^
+# [invalid-inline-remaps.toml:7, 6]: undefined action "local"
+#    7 | b = ['@local']
+#      |      ^^^^^^^^

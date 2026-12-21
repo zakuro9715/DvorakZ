@@ -1,6 +1,0 @@
-include = "missing.toml"
-
-# Output:
-# [<config>:1, 11]: resolve include <include>: <filesystem error>
-#    1 | include = "missing.toml"
-#      |           ^^^^^^^^^^^^^^

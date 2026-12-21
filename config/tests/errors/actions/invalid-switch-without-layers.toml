@@ -1,0 +1,12 @@
+[global.actions]
+sw = { layer-switch = 'base' }
+[global.remaps]
+a = '@sw'
+
+# Expected:
+# [invalid-switch-without-layers.toml:2, 24]: layer-switch references undefined layer "base"
+#    2 | sw = { layer-switch = 'base' }
+#      |                        ^^^^
+# [invalid-switch-without-layers.toml:4, 6]: undefined action "sw"
+#    4 | a = '@sw'
+#      |      ^^^

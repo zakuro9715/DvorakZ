@@ -117,19 +117,46 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 # b:down b:up exit
 ```
 
+### Config Parse Tests
+
+The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/format` against `# Expected:`.
+
+Add a `.toml` file under the relevant category in [/config/tests/valid](/config/tests/valid).
+Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml` as the entry point.
+
+Place the expected formatted `config.Config` output after `# Expected:`, with each line prefixed by `# `.
+
+```toml
+[meta]
+default = "base"
+
+[global.remaps]
+a = "b"
+
+[base]
+
+# Expected:
+# default: base
+# global:
+#   remaps:
+#     a -> b
+# layers:
+#   base: {}
+```
+
 ### Config Error Tests
 
-Add a `.toml` file under the relevant category in [/config/tests/fixtures](/config/tests/fixtures).
-Put cases that load a second configuration file in [/config/tests/includes](/config/tests/includes).
+Add a `.toml` file under the relevant category in [/config/tests/errors](/config/tests/errors).
+Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml` as the entry point.
 
-Place the exact CLI output after `# Output:`, with each line prefixed by `# `.
+Place the exact CLI output after `# Expected:`, with each line prefixed by `# `.
 Preserve the output's indentation.
 
 ```toml
 [global]
 remaps = { "1" = 2 }
 
-# Output:
+# Expected:
 # [invalid-numeric-remap-destination.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
 #    2 | remaps = { "1" = 2 }
 #      |                  ^

@@ -1,0 +1,14 @@
+[src]
+def = ['esc', 'ESC', 'A', 'unknown']
+[base]
+
+# Expected:
+# [invalid-source-keys.toml:2, 15]: duplicate source layer key "ESC"
+#    2 | def = ['esc', 'ESC', 'A', 'unknown']
+#      |               ^^^^^
+# [invalid-source-keys.toml:2, 22]: unsupported source layer key "A"
+#    2 | def = ['esc', 'ESC', 'A', 'unknown']
+#      |                      ^^^
+# [invalid-source-keys.toml:2, 27]: unsupported source layer key "unknown"
+#    2 | def = ['esc', 'ESC', 'A', 'unknown']
+#      |                           ^^^^^^^^^

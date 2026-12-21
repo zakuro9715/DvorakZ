@@ -1,0 +1,10 @@
+[meta]
+default = ''
+[src]
+def = ['a']
+[base]
+
+# Expected:
+# [empty-default.toml:2, 11]: [meta].default must be a non-empty string layer name
+#    2 | default = ''
+#      |           ^^

@@ -1,0 +1,41 @@
+[src]
+def = "a b c"
+
+[global.actions]
+hold = { keys = "ctrl A" }
+tap = { send-keys = ["A", "b", "C"] }
+tap-string = "A B"
+
+[caps]
+def = "A {B} c"
+
+[caps.remaps]
+a = "A"
+A = "a"
+x = "X"
+C-A = "Y"
+LS-A = "1"
+RS-A = "2"
+S-B = "@hold"
+
+# Expected:
+# default: caps
+# global:
+#   actions:
+#     hold: keys(ctrl, S-a)
+#     tap: send-keys(S-a, b, S-c)
+#     tap-string: keys(S-a, S-b)
+# layers:
+#   caps:
+#     def:
+#       a -> S-a
+#       b -> S-b
+#       c -> c
+#     remaps:
+#       C-S-a -> S-y
+#       LS-a -> 1
+#       RS-a -> 2
+#       S-a -> a
+#       S-b -> @hold
+#       a -> S-a
+#       x -> S-x

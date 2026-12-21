@@ -1,0 +1,38 @@
+[meta]
+default = "base"
+
+[global.actions]
+disable = { noop = [] }
+
+[global.remaps]
+caps = "@disable"
+a = "b"
+
+[src]
+def = ["a"]
+
+[base]
+def = ["a"]
+
+[base.remaps]
+z = "@disable"
+
+[base.actions]
+disable = { noop = [] }
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     disable: noop
+#   remaps:
+#     a -> b
+#     caps -> @disable
+# layers:
+#   base:
+#     actions:
+#       disable: noop
+#     def:
+#       a -> a
+#     remaps:
+#       z -> @disable

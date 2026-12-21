@@ -1,0 +1,6 @@
+[base]
+def = ["a", "b", "@send"]
+
+[base.remaps]
+z = "c"
+x = "a"
