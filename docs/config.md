@@ -347,16 +347,16 @@ Define rules in `[global.taps]` or `[<layer>.taps]`.
 
 ```toml
 [layer.taps]
-"a a a" = "3"                                              # default: mute = true, timeout = "200ms"
+"a a a" = "3"                                              # default: timeout = "200ms"
 "j k" = "esc"
-"b b b" = { to = "3", mute = true }                        # b b b -> 3
-"c c c" = { to = "3", mute = false, timeout = "300ms" }    # c c c -> c c 3
+"b b b" = { to = "3", timeout = "300ms" }                  # b b b -> 3
 "C-x C-s" = { to = "@save", timeout = "500ms" }
 ```
 
 - `to` (required in option tables): Target key, modifier chord, `@action`, or inline action (same syntax as `remaps`).
-- `mute` (default `true`): Holds back prefix keys until the sequence completes, times out, or is interrupted. When `false`, prefix keys are emitted immediately and only the final tap runs `to`.
 - `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
+
+Prefix keys are always buffered until the sequence completes, times out, or is interrupted. For immediate per-tap output (for example emitting prefix keys and transforming only the final tap), use `tap-dance` with `"_"`.
 
 See also [/examples/multi-tap.toml](/examples/multi-tap.toml).
 

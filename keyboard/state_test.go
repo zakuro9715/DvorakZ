@@ -12,10 +12,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-type discardOutput struct{}
-
-func (discardOutput) Send(keyboard.Event) error { return nil }
-
 func keyMust(t *testing.T, name string) keys.Key {
 	t.Helper()
 	k, ok := keys.Lookup(name)
@@ -67,7 +63,7 @@ func TestSimulatedKeyboardState(t *testing.T) {
 		},
 	)
 
-	kb := keyboard.NewSimulatedKeyboard(cfg, discardOutput{})
+	kb := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 
 	// Initial state.
 	st := kb.State()
@@ -81,22 +77,22 @@ func TestSimulatedKeyboardState(t *testing.T) {
 	assert.Equal(t, keys.Modifiers(0), st.ActiveModifiers)
 
 	// Switch base layer.
-	_, err := kb.Handle(keyboard.Event{Key: keySwitch, Kind: keyboard.Press})
+	_, err := kb.Handle(keyboard.Event{Key: keySwitch, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keySwitch, Kind: keyboard.Release})
+	_, err = kb.Handle(keyboard.Event{Key: keySwitch, Kind: keyboard.Release}, time.Time{})
 	require.NoError(t, err)
 	st = kb.State()
 	assert.Equal(t, "altlayer", st.BaseLayer)
 	assert.Equal(t, "altlayer", st.ActiveLayer)
 
 	// Stack two toggled layers and hold modifiers.
-	_, err = kb.Handle(keyboard.Event{Key: keyToggle1, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyToggle1, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keyToggle2, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyToggle2, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keyCtrl, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyCtrl, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keyShift, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyShift, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
 
 	st = kb.State()
@@ -106,20 +102,20 @@ func TestSimulatedKeyboardState(t *testing.T) {
 	assert.Equal(t, keys.ModLeftCtrl|keys.ModLeftShift, st.ActiveModifiers)
 
 	// Pause and resume.
-	_, err = kb.Handle(keyboard.Event{Key: keyPause, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyPause, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keyPause, Kind: keyboard.Release})
+	_, err = kb.Handle(keyboard.Event{Key: keyPause, Kind: keyboard.Release}, time.Time{})
 	require.NoError(t, err)
 	assert.True(t, kb.State().Paused)
 
-	_, err = kb.Handle(keyboard.Event{Key: keyResume, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyResume, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keyResume, Kind: keyboard.Release})
+	_, err = kb.Handle(keyboard.Event{Key: keyResume, Kind: keyboard.Release}, time.Time{})
 	require.NoError(t, err)
 	assert.False(t, kb.State().Paused)
 
 	// Exit.
-	_, err = kb.Handle(keyboard.Event{Key: keyExit, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyExit, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
 	assert.True(t, kb.State().Exited)
 }
@@ -178,7 +174,7 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 		},
 	)
 
-	kb := keyboard.NewSimulatedKeyboard(cfg, discardOutput{})
+	kb := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 
 	// Passthrough key.
 	assert.Equal(t, keyboard.BindingPreview{Passthrough: true}, kb.Preview(keyZ))
@@ -192,12 +188,12 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	assert.Equal(t, []keys.Key{keyB}, kb.Preview(keyA).Steps[0].Keys)
 
 	// Chord remap when modifier is held.
-	_, err := kb.Handle(keyboard.Event{Key: keyCtrl, Kind: keyboard.Press})
+	_, err := kb.Handle(keyboard.Event{Key: keyCtrl, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
 	previewCtrlA := kb.Preview(keyA)
 	require.Len(t, previewCtrlA.Steps, 1)
 	assert.Equal(t, []keys.Key{keyC}, previewCtrlA.Steps[0].Keys)
-	_, err = kb.Handle(keyboard.Event{Key: keyCtrl, Kind: keyboard.Release})
+	_, err = kb.Handle(keyboard.Event{Key: keyCtrl, Kind: keyboard.Release}, time.Time{})
 	require.NoError(t, err)
 
 	// Send-keys tap action.
@@ -232,9 +228,9 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	}, kb.Preview(keyF8))
 
 	// Pause keyboard: ordinary bindings become passthrough, control actions still resolve.
-	_, err = kb.Handle(keyboard.Event{Key: keyF8, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyF8, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
-	_, err = kb.Handle(keyboard.Event{Key: keyF8, Kind: keyboard.Release})
+	_, err = kb.Handle(keyboard.Event{Key: keyF8, Kind: keyboard.Release}, time.Time{})
 	require.NoError(t, err)
 
 	assert.Equal(t, keyboard.BindingPreview{Passthrough: true}, kb.Preview(keyA))
@@ -246,7 +242,7 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	}, kb.Preview(keyF10))
 
 	// Exit keyboard: all keys become passthrough.
-	_, err = kb.Handle(keyboard.Event{Key: keyF10, Kind: keyboard.Press})
+	_, err = kb.Handle(keyboard.Event{Key: keyF10, Kind: keyboard.Press}, time.Time{})
 	require.NoError(t, err)
 	assert.Equal(t, keyboard.BindingPreview{Passthrough: true}, kb.Preview(keyF9))
 }

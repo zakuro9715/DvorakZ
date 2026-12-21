@@ -3,6 +3,7 @@ package keyboard
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -58,5 +59,39 @@ func TestResolvePlanShiftedDefinitions(t *testing.T) {
 	}, nil))
 	if plan := resolvePlan(extCfg, "", a, 0, map[keys.Key]bool{enter: true, kpEnter: true}); plan.passthrough || !slices.Equal(plan.steps[0].keys, []keys.Key{y}) {
 		t.Errorf("extended key tie-break = %#v, want [y]", plan)
+	}
+	if compareKey(enter, kpEnter) >= 0 || compareKey(kpEnter, enter) <= 0 {
+		t.Errorf("compareKey(enter, kpEnter) = %d, reverse = %d; want < 0 and > 0", compareKey(enter, kpEnter), compareKey(kpEnter, enter))
+	}
+
+	// Synthetically held non-modifier shift key activates shifted definitions via isLogicallyActive.
+	synShiftCfg := config.NewConfig("base", config.NewLayer(
+		nil,
+		nil,
+		config.Remaps{keys.NewChord(b): config.NewKeyBinding(zero)},
+		nil,
+		nil,
+	), map[string]config.Layer{
+		"base": {
+			Definition: config.Bindings{a: config.NewKeyBinding(x)},
+			ShiftedDefinitions: config.ShiftedDefinitions{
+				{Key: zero}: {a: config.NewKeyBinding(y)},
+			},
+		},
+	})
+	synOut := new(testOutput)
+	kSyn := NewSimulatedKeyboard(synShiftCfg, synOut)
+	_, _ = kSyn.Handle(Event{Key: b, Kind: Press}, time.Time{})
+	_, _ = kSyn.Handle(Event{Key: a, Kind: Press}, time.Time{})
+	_, _ = kSyn.Handle(Event{Key: a, Kind: Release}, time.Time{})
+	_, _ = kSyn.Handle(Event{Key: b, Kind: Release}, time.Time{})
+	wantSyn := []Event{
+		{Key: zero, Kind: Press},
+		{Key: y, Kind: Press},
+		{Key: y, Kind: Release},
+		{Key: zero, Kind: Release},
+	}
+	if !slices.Equal(synOut.events, wantSyn) {
+		t.Errorf("synthetic shift key events = %v, want %v", synOut.events, wantSyn)
 	}
 }

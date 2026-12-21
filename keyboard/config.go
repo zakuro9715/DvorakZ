@@ -2,27 +2,38 @@ package keyboard
 
 import (
 	"cmp"
-	"maps"
 	"slices"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
+type compiledPlan struct {
+	passthrough bool
+	steps       []actionStep
+	switchLayer string
+	toggleLayer string
+	isMulti     bool
+	hasPassKey  bool
+}
+
+type compiledBinding struct {
+	nextKey  keys.Key
+	terminal *compiledPlan
+}
+
 type chordBinding struct {
 	modifiers keys.Modifiers
-	binding   config.Binding
+	binding   compiledBinding
 }
 
 type shiftedDefinition struct {
 	condition keys.Chord
-	bindings  map[keys.Key]config.Binding
+	bindings  map[keys.Key]compiledBinding
 }
 
 type compiledLayer struct {
-	actions            config.Actions
-	scope              config.ActionScope
-	definition         map[keys.Key]config.Binding
+	definition         map[keys.Key]compiledBinding
 	shiftedDefinitions []shiftedDefinition
 	remaps             map[keys.Key][]chordBinding
 	taps               *tapNode
@@ -33,41 +44,7 @@ type compiledConfig struct {
 	global       compiledLayer
 	layers       map[string]compiledLayer
 	shiftKeys    map[keys.Key]struct{}
-}
-
-func cloneAction(action config.Action) config.Action {
-	action.Keys = slices.Clone(action.Keys)
-	if len(action.Actions) != 0 {
-		children := make([]config.Action, len(action.Actions))
-		for i, child := range action.Actions {
-			children[i] = cloneAction(child)
-		}
-		action.Actions = children
-	}
-	return action
-}
-
-func cloneActions(actions config.Actions) config.Actions {
-	cloned := maps.Clone(actions)
-	for name, action := range cloned {
-		cloned[name] = cloneAction(action)
-	}
-	return cloned
-}
-
-func cloneBinding(binding config.Binding) config.Binding {
-	if binding.Kind == config.InlineAction {
-		binding.Action = cloneAction(binding.Action)
-	}
-	return binding
-}
-
-func cloneBindings(bindings config.Bindings) map[keys.Key]config.Binding {
-	cloned := maps.Clone(bindings)
-	for key, binding := range cloned {
-		cloned[key] = cloneBinding(binding)
-	}
-	return cloned
+	hasTaps      bool
 }
 
 func compareModifiers(a, b keys.Modifiers) int {
@@ -79,7 +56,26 @@ func compareModifiers(a, b keys.Modifiers) int {
 	)
 }
 
-func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
+func compileDefinition(
+	layers map[string]config.Layer,
+	scope config.ActionScope,
+	defs config.Bindings,
+) map[keys.Key]compiledBinding {
+	if len(defs) == 0 {
+		return nil
+	}
+	compiled := make(map[keys.Key]compiledBinding, len(defs))
+	for key, binding := range defs {
+		compiled[key] = compileBinding(layers, scope, binding)
+	}
+	return compiled
+}
+
+func compileRemaps(
+	layers map[string]config.Layer,
+	scope config.ActionScope,
+	remaps config.Remaps,
+) map[keys.Key][]chordBinding {
 	if len(remaps) == 0 {
 		return nil
 	}
@@ -87,7 +83,7 @@ func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	for chord, binding := range remaps {
 		compiled[chord.Key] = append(compiled[chord.Key], chordBinding{
 			modifiers: chord.Modifiers,
-			binding:   cloneBinding(binding),
+			binding:   compileBinding(layers, scope, binding),
 		})
 	}
 	for key, list := range compiled {
@@ -133,7 +129,12 @@ func compareShiftCondition(a, b keys.Chord) int {
 	)
 }
 
-func compileShiftedDefinitions(defs config.ShiftedDefinitions, shiftKeys map[keys.Key]struct{}) []shiftedDefinition {
+func compileShiftedDefinitions(
+	layers map[string]config.Layer,
+	scope config.ActionScope,
+	defs config.ShiftedDefinitions,
+	shiftKeys map[keys.Key]struct{},
+) []shiftedDefinition {
 	if len(defs) == 0 {
 		return nil
 	}
@@ -144,7 +145,7 @@ func compileShiftedDefinitions(defs config.ShiftedDefinitions, shiftKeys map[key
 		}
 		compiled = append(compiled, shiftedDefinition{
 			condition: cond,
-			bindings:  cloneBindings(bindings),
+			bindings:  compileDefinition(layers, scope, bindings),
 		})
 	}
 	slices.SortFunc(compiled, func(a, b shiftedDefinition) int {
@@ -153,33 +154,172 @@ func compileShiftedDefinitions(defs config.ShiftedDefinitions, shiftKeys map[key
 	return compiled
 }
 
-func compileLayer(layer config.Layer, globalActions config.Actions, shiftKeys map[keys.Key]struct{}) compiledLayer {
-	actions := cloneActions(layer.Actions)
-	scope := config.NewActionScope(actions, globalActions)
-	if globalActions == nil {
-		scope = config.NewActionScope(nil, actions)
+func compileBinding(layers map[string]config.Layer, scope config.ActionScope, binding config.Binding) compiledBinding {
+	switch binding.Kind {
+	case config.RemapKey:
+		if binding.Destination.Key == (keys.Key{}) {
+			return compiledBinding{terminal: &compiledPlan{passthrough: true}}
+		}
+		if binding.Destination.Modifiers != 0 {
+			modKeys := binding.Destination.Modifiers.Keys()
+			target := make([]keys.Key, 0, len(modKeys)+1)
+			target = append(target, modKeys...)
+			target = append(target, binding.Destination.Key)
+			return compiledBinding{terminal: &compiledPlan{
+				steps: []actionStep{{keys: target}},
+			}}
+		}
+		return compiledBinding{nextKey: binding.Destination.Key}
+	case config.ActionReference:
+		action, ok := scope.Lookup(binding.ActionName)
+		if !ok {
+			return compiledBinding{terminal: &compiledPlan{passthrough: true}}
+		}
+		return compileActionBinding(layers, action)
+	case config.InlineAction:
+		return compileActionBinding(layers, binding.Action)
+	default:
+		return compiledBinding{terminal: &compiledPlan{passthrough: true}}
 	}
+}
+
+func compileActionBinding(layers map[string]config.Layer, action config.Action) compiledBinding {
+	plan := compiledPlan{isMulti: action.Kind == config.MultiAction}
+	var passthroughCount int
+	if !appendActionSteps(layers, action, &plan, &passthroughCount) {
+		return compiledBinding{terminal: &compiledPlan{passthrough: true}}
+	}
+	return compiledBinding{terminal: &plan}
+}
+
+func appendActionSteps(layers map[string]config.Layer, action config.Action, plan *compiledPlan, passthroughCount *int) bool {
+	switch action.Kind {
+	case config.NoopAction:
+		return true
+	case config.PauseAction, config.ResumeAction:
+		plan.steps = append(plan.steps, actionStep{control: action.Kind})
+		return true
+	case config.ExitAction:
+		plan.steps = append(plan.steps, actionStep{control: action.Kind})
+		plan.switchLayer = ""
+		plan.toggleLayer = ""
+		return true
+	case config.PassthroughAction:
+		*passthroughCount++
+		if *passthroughCount > 1 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{passthroughKey: true})
+		plan.hasPassKey = true
+		return true
+	case config.KeysAction:
+		if len(action.Keys) == 0 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{keys: expandHoldChords(action.Keys)})
+		return true
+	case config.SendKeysAction:
+		plan.steps = append(plan.steps, actionStep{taps: slices.Clone(action.Keys)})
+		return true
+	case config.DelayAction:
+		if action.Delay <= 0 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{delay: action.Delay})
+		return true
+	case config.LayerSwitchAction:
+		if _, ok := layers[action.Layer]; action.Layer == "" || !ok {
+			return false
+		}
+		plan.switchLayer = action.Layer
+		return true
+	case config.LayerToggleAction:
+		if _, ok := layers[action.Layer]; action.Layer == "" || !ok {
+			return false
+		}
+		plan.toggleLayer = action.Layer
+		return true
+	case config.MultiAction:
+		if len(action.Actions) == 0 {
+			return false
+		}
+		for _, sub := range action.Actions {
+			if !appendActionSteps(layers, sub, plan, passthroughCount) {
+				return false
+			}
+			if len(plan.steps) > 0 && plan.steps[len(plan.steps)-1].control == config.ExitAction {
+				break
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+// expandHoldChords flattens chords into the keys to hold, adding each missing
+// modifier once before the key that needs it.
+func expandHoldChords(chords []keys.Chord) []keys.Key {
+	result := make([]keys.Key, 0, len(chords))
+	var heldMods keys.Modifiers
+	for _, chord := range chords {
+		result, heldMods = appendMissingModifiers(result, heldMods, chord.Modifiers)
+		result = append(result, chord.Key)
+		if mod, ok := keys.ModifierOf(chord.Key); ok {
+			heldMods |= mod
+		}
+	}
+	return result
+}
+
+func appendMissingModifiers(result []keys.Key, heldMods, req keys.Modifiers) ([]keys.Key, keys.Modifiers) {
+	if _, satisfied := heldMods.Match(req); satisfied {
+		return result, heldMods
+	}
+	for _, modKey := range req.Keys() {
+		mod, _ := keys.ModifierOf(modKey)
+		if heldMods.Contains(mod) {
+			continue
+		}
+		result = append(result, modKey)
+		heldMods |= mod
+	}
+	return result, heldMods
+}
+
+func compileLayer(
+	layers map[string]config.Layer,
+	layer config.Layer,
+	scope config.ActionScope,
+	shiftKeys map[keys.Key]struct{},
+) compiledLayer {
 	return compiledLayer{
-		actions:            actions,
-		scope:              scope,
-		definition:         cloneBindings(layer.Definition),
-		shiftedDefinitions: compileShiftedDefinitions(layer.ShiftedDefinitions, shiftKeys),
-		remaps:             compileRemaps(layer.Remaps),
-		taps:               compileTaps(layer.Taps, layer.TapDances),
+		definition:         compileDefinition(layers, scope, layer.Definition),
+		shiftedDefinitions: compileShiftedDefinitions(layers, scope, layer.ShiftedDefinitions, shiftKeys),
+		remaps:             compileRemaps(layers, scope, layer.Remaps),
+		taps:               compileTaps(layer.Taps, layer.TapDances, layers, scope),
 	}
 }
 
 func compileConfig(cfg config.Config) compiledConfig {
 	shiftKeys := make(map[keys.Key]struct{})
-	global := compileLayer(cfg.Global, nil, shiftKeys)
+	globalScope := config.NewActionScope(nil, cfg.Global.Actions)
+	globalLayer := compileLayer(cfg.Layers, cfg.Global, globalScope, shiftKeys)
+	hasTaps := globalLayer.taps != nil
 	compiled := compiledConfig{
 		defaultLayer: cfg.DefaultLayer,
-		global:       global,
+		global:       globalLayer,
 		layers:       make(map[string]compiledLayer, len(cfg.Layers)),
 	}
 	for name, layer := range cfg.Layers {
-		compiled.layers[name] = compileLayer(layer, global.actions, shiftKeys)
+		layerScope := config.NewActionScope(layer.Actions, cfg.Global.Actions)
+		cl := compileLayer(cfg.Layers, layer, layerScope, shiftKeys)
+		if cl.taps != nil {
+			hasTaps = true
+		}
+		compiled.layers[name] = cl
 	}
+	compiled.hasTaps = hasTaps
 	if len(shiftKeys) > 0 {
 		compiled.shiftKeys = shiftKeys
 	}

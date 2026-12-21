@@ -85,8 +85,3 @@ func (s *layerStack) clearToggles() {
 	clear(s.toggled)
 	s.toggled = s.toggled[:0]
 }
-
-func (s *layerStack) reset() {
-	s.base = ""
-	s.clearToggles()
-}

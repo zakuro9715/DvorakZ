@@ -19,13 +19,11 @@ type SimulatedKeyboard struct {
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
-	afterFunc     AfterFunc
-	nowFunc       NowFunc
-	onError       func(error)
 	exitRequested chan struct{}
 	pauseChanged  chan struct{}
 	paused        bool
 	taps          [2]tapTracker
+	nextSeq       uint64
 }
 
 type resolveEnv struct {
@@ -34,30 +32,18 @@ type resolveEnv struct {
 	shiftKeys map[keys.Key]bool
 }
 
-//nolint:ireturn // Matches AfterFunc signature returning Timer interface.
-func defaultAfterFunc(d time.Duration, f func()) Timer {
-	return time.AfterFunc(d, f)
-}
-
 // NewSimulatedKeyboard creates a remapping engine.
-func NewSimulatedKeyboard(cfg config.Config, output Output, opts ...OptionFunc) *SimulatedKeyboard {
+func NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
 		pressed:       make(map[keys.Key]*keyPress),
 		inFlight:      make(map[*keyPress]keys.Key),
 		out:           newOutputState(output),
-		afterFunc:     defaultAfterFunc,
-		nowFunc:       time.Now,
 		exitRequested: make(chan struct{}),
 		pauseChanged:  make(chan struct{}, 1),
 		taps: [2]tapTracker{
 			{stage: tapStageGlobal},
 			{stage: tapStageLayer},
 		},
-	}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(k)
-		}
 	}
 	k.ReplaceConfig(cfg)
 	return k
@@ -68,14 +54,7 @@ func (k *SimulatedKeyboard) ExitRequested() <-chan struct{} {
 	return k.exitRequested
 }
 
-// Paused reports whether remapping is paused.
-func (k *SimulatedKeyboard) Paused() bool {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return k.paused
-}
-
-// PauseChanged signals a single consumer to read Paused after the state changes.
+// PauseChanged signals a single consumer to read State().Paused after the state changes.
 // Multiple changes may share one pending notification.
 func (k *SimulatedKeyboard) PauseChanged() <-chan struct{} {
 	return k.pauseChanged
@@ -117,22 +96,10 @@ func (k *SimulatedKeyboard) exiting() bool {
 	}
 }
 
-// ReleaseAll releases synthetic output and clears physical state.
+// ReleaseAll cancels pending work, releases synthetic output, and clears physical state.
 func (k *SimulatedKeyboard) ReleaseAll() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.releaseAllLocked()
-}
-
-// Reset releases synthetic output, clears physical state, and restores the default layer.
-func (k *SimulatedKeyboard) Reset() error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.layers.reset()
-	return k.releaseAllLocked()
-}
-
-func (k *SimulatedKeyboard) releaseAllLocked() error {
 	k.cancelAllTapTrackers()
 	for p := range k.inFlight {
 		p.invalidate()
@@ -146,8 +113,74 @@ func (k *SimulatedKeyboard) releaseAllLocked() error {
 	return k.out.releaseAll()
 }
 
-// Handle processes a physical event and reports whether the original is consumed.
-func (k *SimulatedKeyboard) Handle(event Event) (Disposition, error) {
+func (k *SimulatedKeyboard) nextPendingLocked() (time.Time, tapStage, keys.Key, *keyPress, bool) {
+	var bestOK bool
+	var bestDeadline time.Time
+	var bestSeq uint64
+	var bestStage tapStage
+	var bestTrigger keys.Key
+	var bestPress *keyPress
+
+	consider := func(deadline time.Time, seq uint64, stage tapStage, trigger keys.Key, p *keyPress) {
+		if !bestOK || deadline.Before(bestDeadline) || (deadline.Equal(bestDeadline) && seq < bestSeq) {
+			bestOK = true
+			bestDeadline = deadline
+			bestSeq = seq
+			bestStage = stage
+			bestTrigger = trigger
+			bestPress = p
+		}
+	}
+
+	for p, trigger := range k.inFlight {
+		if p.pending {
+			consider(p.resumeAt, p.resumeSeq, 0, trigger, p)
+		}
+	}
+	for i := range k.taps {
+		if t := &k.taps[i]; t.hasDeadline {
+			consider(t.deadline, t.deadlineSeq, t.stage, keys.Key{}, nil)
+		}
+	}
+	return bestDeadline, bestStage, bestTrigger, bestPress, bestOK
+}
+
+// NextDeadline reports the earliest scheduled delay or multi-tap timeout deadline.
+func (k *SimulatedKeyboard) NextDeadline() (time.Time, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.exiting() {
+		return time.Time{}, false
+	}
+	deadline, _, _, _, ok := k.nextPendingLocked()
+	return deadline, ok
+}
+
+// Tick executes all pending delayed steps and multi-tap timeouts due at or before now.
+func (k *SimulatedKeyboard) Tick(now time.Time) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+
+	var totalErr error
+	for !k.exiting() {
+		deadline, stage, trigger, p, ok := k.nextPendingLocked()
+		if !ok || deadline.After(now) {
+			break
+		}
+		if p != nil {
+			p.pending = false
+			delete(k.inFlight, p)
+			totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, p, deadline))
+			continue
+		}
+		k.taps[stage].hasDeadline = false
+		totalErr = errors.Join(totalErr, k.resolvePendingTap(&k.taps[stage], deadline))
+	}
+	return totalErr
+}
+
+// Handle processes a physical event at now and reports whether the original is consumed.
+func (k *SimulatedKeyboard) Handle(event Event, now time.Time) (Disposition, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.exiting() {
@@ -158,73 +191,63 @@ func (k *SimulatedKeyboard) Handle(event Event) (Disposition, error) {
 	}
 	switch event.Kind {
 	case Press:
-		return k.press(event.Key)
+		return k.press(event.Key, now)
 	case Release:
-		return k.release(event.Key)
+		return k.release(event.Key, now)
 	default:
 		return PassThrough, nil
 	}
 }
 
-func (k *SimulatedKeyboard) press(key keys.Key) (Disposition, error) {
+func (k *SimulatedKeyboard) press(key keys.Key, now time.Time) (Disposition, error) {
 	if p, ok := k.pressed[key]; ok {
-		return k.repeat(key, p)
+		return k.repeat(key, p, now)
 	}
 	if k.paused {
 		return k.pressWhilePaused(key)
 	}
 	if key == (keys.Key{}) {
-		return k.executeLivePlan(key, pressPlan{passthrough: true})
+		return k.executeLivePlan(key, pressPlan{passthrough: true}, now)
 	}
-	return k.pressFromGlobal(key, k.nowFunc())
+	if !k.config.hasTaps && !k.hasActiveTap() {
+		plan := resolvePlan(k.config, k.activeLayerName(), key, k.activeModifiers(), k.activeShiftKeys())
+		return k.executeLivePlan(key, plan, now)
+	}
+	return k.pressFromGlobal(key, now)
 }
 
 func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time) (Disposition, error) {
-	if k.exiting() {
-		return Consume, nil
+	var totalErr error
+	for {
+		if k.exiting() {
+			return Consume, totalErr
+		}
+		if k.paused {
+			disp, err := k.pressWhilePaused(trigger)
+			return disp, errors.Join(totalErr, err)
+		}
+		res := keyResolution{
+			trigger:       trigger,
+			current:       trigger,
+			remainingMods: stripTriggerModifier(trigger, k.activeModifiers()),
+		}
+		res, plan, shortCircuit := resolveLayer(k.config.global, res, k.activeShiftKeys())
+		entry := &bufferedTap{res: res, at: at}
+		if shortCircuit {
+			disp, retry, err := k.handleShortCircuit(tapStageGlobal, entry, plan, tapFeedLive, at)
+			totalErr = errors.Join(totalErr, err)
+			if !retry {
+				return disp, totalErr
+			}
+			continue
+		}
+		ctx := tapContext{trie: k.config.global.taps}
+		disp, mismatch, err := k.feedTapStage(&k.taps[tapStageGlobal], ctx, entry, tapFeedLive, at)
+		totalErr = errors.Join(totalErr, err)
+		if !mismatch {
+			return disp, totalErr
+		}
 	}
-	if k.paused {
-		return k.pressWhilePaused(trigger)
-	}
-	env := k.captureEnv(trigger)
-	res := keyResolution{
-		trigger:       trigger,
-		current:       trigger,
-		remainingMods: env.mods,
-	}
-	res, plan, shortCircuit := resolveLayer(k.config.layers, k.config.global, res, env.shiftKeys)
-	if shortCircuit {
-		return k.handleGlobalShortCircuit(trigger, at, env, plan)
-	}
-	entry := &bufferedTap{
-		res: res,
-		at:  at,
-	}
-	disp, mismatch, err := k.feedTapStage(&k.taps[tapStageGlobal], k.config.global.taps, "", k.config.global.scope, entry, true)
-	if mismatch {
-		reDisp, reErr := k.pressFromGlobal(trigger, at)
-		return reDisp, errors.Join(err, reErr)
-	}
-	return disp, err
-}
-
-func (k *SimulatedKeyboard) handleGlobalShortCircuit(
-	trigger keys.Key,
-	at time.Time,
-	env resolveEnv,
-	plan pressPlan,
-) (Disposition, error) {
-	err := k.flushAllTapTrackers()
-	if k.exiting() {
-		return Consume, err
-	}
-	if err != nil {
-		return k.pressPassthrough(trigger), err
-	}
-	if !env.sameGlobal(k.captureEnv(trigger)) {
-		return k.pressFromGlobal(trigger, at)
-	}
-	return k.executeLivePlan(trigger, plan)
 }
 
 func (k *SimulatedKeyboard) activeLayerName() string {
@@ -247,75 +270,103 @@ func (e resolveEnv) equal(other resolveEnv) bool {
 	return e.layer == other.layer && e.sameGlobal(other)
 }
 
-func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, isLive bool) (Disposition, error) {
-	if k.exiting() {
-		return Consume, nil
+func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, mode tapFeedMode, now time.Time) (Disposition, error) {
+	var totalErr error
+	for {
+		if k.exiting() {
+			return Consume, totalErr
+		}
+		if mode == tapFeedLive && k.paused {
+			disp, err := k.pressWhilePaused(entry.res.trigger)
+			return disp, errors.Join(totalErr, err)
+		}
+		layerName := k.activeLayerName()
+		layer, ok := k.config.layers[layerName]
+		if !ok {
+			disp, err := k.executeEntryPlan(entry, finalizePlan(entry.res), mode == tapFeedLive, now)
+			return disp, errors.Join(totalErr, err)
+		}
+		res, plan, shortCircuit := resolveLayer(layer, entry.res, k.activeShiftKeys())
+		if shortCircuit {
+			disp, retry, err := k.handleShortCircuit(tapStageLayer, entry, plan, mode, now)
+			totalErr = errors.Join(totalErr, err)
+			if !retry {
+				return disp, totalErr
+			}
+			entry = k.refreshLayerEntry(entry, mode)
+			continue
+		}
+		layerEntry := &bufferedTap{
+			res:   res,
+			at:    entry.at,
+			press: entry.press,
+		}
+		ctx := tapContext{trie: layer.taps, layerName: layerName}
+		disp, mismatch, err := k.feedTapStage(&k.taps[tapStageLayer], ctx, layerEntry, mode, now)
+		totalErr = errors.Join(totalErr, err)
+		if !mismatch {
+			return disp, totalErr
+		}
+		entry = k.refreshLayerEntry(entry, mode)
 	}
-	if isLive && k.paused {
-		return k.pressWhilePaused(entry.res.trigger)
-	}
-	layerName := k.activeLayerName()
-	layer, ok := k.config.layers[layerName]
-	if !ok {
-		return k.executeEntryPlan(entry, finalizePlan(entry.res), isLive)
-	}
-	res, plan, shortCircuit := resolveLayer(k.config.layers, layer, entry.res, k.activeShiftKeys())
-	if shortCircuit {
-		return k.handleLayerShortCircuit(entry, layerName, plan, isLive)
-	}
-	layerEntry := &bufferedTap{
-		res:   res,
-		at:    entry.at,
-		press: entry.press,
-		muted: entry.muted,
-	}
-	disp, mismatch, err := k.feedTapStage(&k.taps[tapStageLayer], layer.taps, layerName, layer.scope, layerEntry, isLive)
-	if mismatch {
-		reDisp, reErr := k.continueToLayerStageWithFreshState(entry, isLive)
-		return reDisp, errors.Join(err, reErr)
-	}
-	return disp, err
 }
 
-func (k *SimulatedKeyboard) handleLayerShortCircuit(entry *bufferedTap, layerName string, plan pressPlan, isLive bool) (Disposition, error) {
-	if k.taps[tapStageLayer].node == nil {
-		return k.executeEntryPlan(entry, plan, isLive)
+func (k *SimulatedKeyboard) handleShortCircuit(
+	stage tapStage,
+	entry *bufferedTap,
+	plan pressPlan,
+	mode tapFeedMode,
+	now time.Time,
+) (Disposition, bool, error) {
+	isLive := mode == tapFeedLive
+	hasPending := k.taps[stage].node != nil
+	if stage == tapStageGlobal {
+		hasPending = k.hasActiveTap()
 	}
-	env := resolveEnv{
-		layer:     layerName,
-		mods:      k.activeModifiers(),
-		shiftKeys: k.activeShiftKeys(),
+	if !hasPending {
+		disp, err := k.executeEntryPlan(entry, plan, isLive, now)
+		return disp, false, err
 	}
-	err := k.flushTrackerCompletely(&k.taps[tapStageLayer])
+	env := k.captureEnv(entry.res.trigger)
+	var err error
+	if stage == tapStageGlobal {
+		err = k.flushAllTapTrackers(now)
+	} else {
+		err = k.flushTrackerCompletely(&k.taps[tapStageLayer], now)
+	}
 	if k.exiting() {
-		return Consume, err
+		return Consume, false, err
 	}
 	if err != nil {
 		entry.discardPress()
 		if isLive {
-			return k.pressPassthrough(entry.res.trigger), err
+			return k.pressPassthrough(entry.res.trigger), false, err
 		}
-		return Consume, err
+		return Consume, false, err
 	}
-	if !env.equal(resolveEnv{layer: k.activeLayerName(), mods: k.activeModifiers(), shiftKeys: k.activeShiftKeys()}) {
-		return k.continueToLayerStageWithFreshState(entry, isLive)
+	after := k.captureEnv(entry.res.trigger)
+	changed := !env.equal(after)
+	if stage == tapStageGlobal {
+		changed = !env.sameGlobal(after)
 	}
-	return k.executeEntryPlan(entry, plan, isLive)
+	if changed {
+		return Consume, true, nil
+	}
+	disp, execErr := k.executeEntryPlan(entry, plan, isLive, now)
+	return disp, false, execErr
 }
 
-func (k *SimulatedKeyboard) continueToLayerStageWithFreshState(entry *bufferedTap, isLive bool) (Disposition, error) {
-	if !isLive && entry.press == nil {
-		return k.continueToLayerStage(entry, false)
+func (k *SimulatedKeyboard) refreshLayerEntry(entry *bufferedTap, mode tapFeedMode) *bufferedTap {
+	if mode != tapFeedLive && entry.press == nil {
+		return entry
 	}
 	res := entry.res
 	res.remainingMods = stripTriggerModifier(res.trigger, k.activeModifiers()) &^ res.consumedMods
-	freshEntry := &bufferedTap{
+	return &bufferedTap{
 		res:   res,
 		at:    entry.at,
 		press: entry.press,
-		muted: entry.muted,
 	}
-	return k.continueToLayerStage(freshEntry, isLive)
 }
 
 func (k *SimulatedKeyboard) pressWhilePaused(key keys.Key) (Disposition, error) {
@@ -343,42 +394,42 @@ func (k *SimulatedKeyboard) pressPassthrough(key keys.Key) Disposition {
 	return k.out.passThroughPress(key)
 }
 
-func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress) (Disposition, error) {
+func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress, now time.Time) (Disposition, error) {
 	if p.released {
 		return Consume, nil
 	}
 	if p.tapEntry != nil {
-		flushErr := k.flushTrackerCompletely(&k.taps[p.tapStage])
+		flushErr := k.flushTrackerCompletely(&k.taps[p.tapStage], now)
 		if nextP, ok := k.pressed[key]; ok && nextP.tapEntry != nil {
-			flushErr = errors.Join(flushErr, k.flushTrackerCompletely(&k.taps[nextP.tapStage]))
+			flushErr = errors.Join(flushErr, k.flushTrackerCompletely(&k.taps[nextP.tapStage], now))
 		}
 		nextP, ok := k.pressed[key]
 		if k.exiting() || !ok || nextP.released || nextP.tapEntry != nil {
 			return Consume, flushErr
 		}
-		disp, repErr := k.repeat(key, nextP)
+		disp, repErr := k.repeat(key, nextP, now)
 		return disp, errors.Join(flushErr, repErr)
 	}
 	if p.passthrough {
-		k.cancelUnmutedTapTrackers()
+		k.cancelImmediateTapTrackers()
 		return k.out.passThroughRepeat(key), nil
 	}
-	if k.paused || p.timer.active() {
+	if k.paused || p.pending {
 		return Consume, nil
 	}
-	k.cancelUnmutedTapTrackers()
+	k.cancelImmediateTapTrackers()
 	p.repeating = true
-	paused, err := k.runStepsFrom(key, p, 0, true)
+	paused, err := k.runStepsFrom(key, p, 0, true, now)
 	if !paused {
 		p.repeating = false
 		if err == nil && p.toggled {
-			err = k.prioritizeToggle(key)
+			err = k.prioritizeToggle(key, now)
 		}
 	}
 	return Consume, err
 }
 
-func (k *SimulatedKeyboard) release(key keys.Key) (Disposition, error) {
+func (k *SimulatedKeyboard) release(key keys.Key, now time.Time) (Disposition, error) {
 	p, ok := k.pressed[key]
 	if !ok {
 		return PassThrough, nil
@@ -401,7 +452,7 @@ func (k *SimulatedKeyboard) release(key keys.Key) (Disposition, error) {
 	}
 	prevLayer := k.activeLayerName()
 	err := k.releasePress(key, p)
-	return Consume, errors.Join(err, k.flushLayerTapAfterChange(prevLayer))
+	return Consume, errors.Join(err, k.flushLayerTapAfterChange(prevLayer, now))
 }
 
 func (k *SimulatedKeyboard) activeModifiers() keys.Modifiers {
@@ -452,15 +503,15 @@ func (k *SimulatedKeyboard) physicalModifiers() keys.Modifiers {
 	return mods
 }
 
-func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key) error {
+func (k *SimulatedKeyboard) prioritizeToggle(trigger keys.Key, now time.Time) error {
 	prevLayer := k.activeLayerName()
 	if k.layers.prioritize(trigger) {
-		return k.flushLayerTapAfterChange(prevLayer)
+		return k.flushLayerTapAfterChange(prevLayer, now)
 	}
 	return nil
 }
 
-func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress) error {
+func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress, now time.Time) error {
 	prevLayer := k.activeLayerName()
 	if p.switchLayer != "" {
 		if _, ok := k.config.layers[p.switchLayer]; ok {
@@ -477,12 +528,12 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress) error {
 		}
 		p.toggleLayer = ""
 	}
-	return k.flushLayerTapAfterChange(prevLayer)
+	return k.flushLayerTapAfterChange(prevLayer, now)
 }
 
-func (k *SimulatedKeyboard) flushLayerTapAfterChange(prevLayer string) error {
+func (k *SimulatedKeyboard) flushLayerTapAfterChange(prevLayer string, now time.Time) error {
 	if k.activeLayerName() != prevLayer && k.taps[tapStageLayer].node != nil {
-		return k.flushTrackerCompletely(&k.taps[tapStageLayer])
+		return k.flushTrackerCompletely(&k.taps[tapStageLayer], now)
 	}
 	return nil
 }

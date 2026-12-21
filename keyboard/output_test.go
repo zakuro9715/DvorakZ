@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -21,10 +22,10 @@ a = "b"`)
 		out := &recordingOutput{err: wantErr}
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-		if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+		if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
 			t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, wantErr)
 		}
-		if got, err := k.Handle(releaseEvent(a)); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(releaseEvent(a), time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(a up) = (%t, %v), want PassThrough", got, err)
 		}
 		if err := k.ReleaseAll(); err != nil || len(out.events) != 1 {
@@ -40,10 +41,10 @@ emit = { send-keys = "b" }`)
 		out := &recordingOutput{err: wantErr}
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-		if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+		if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
 			t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, wantErr)
 		}
-		if got, err := k.Handle(releaseEvent(a)); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(releaseEvent(a), time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(a up) = (%t, %v), want PassThrough", got, err)
 		}
 	})
@@ -72,7 +73,7 @@ sequence = { send-keys = "ctrl a shift" }`)
 		for i := range sequenceEvents {
 			out := &recordingOutput{err: wantErr, failAt: i + 1}
 			k := keyboard.NewSimulatedKeyboard(cfg, out)
-			if got, err := k.Handle(pressEvent(b)); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+			if got, err := k.Handle(pressEvent(b), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
 				t.Fatalf("step %d: Handle = (%t, %v), want PassThrough with %v", i, got, err, wantErr)
 			}
 			if !slices.Equal(out.events, sequenceEvents[:i+1]) {
@@ -91,7 +92,7 @@ emit = { send-keys = "ctrl c" }`)
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 
 		for _, ev := range []keyboard.Event{pressEvent(a), pressEvent(b), releaseEvent(b), releaseEvent(a)} {
-			if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 				t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 			}
 		}
@@ -121,7 +122,7 @@ x = "@abc"
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 	x, a, b := key(keys.X), key(keys.A), key(keys.B)
 
-	if got, err := k.Handle(pressEvent(x)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+	if got, err := k.Handle(pressEvent(x), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
 		t.Fatalf("Handle(x down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
 	}
 	want := []keyboard.Event{
@@ -134,7 +135,7 @@ x = "@abc"
 	if !slices.Equal(out.events, want) {
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
-	if got, err := k.Handle(releaseEvent(x)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(x), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(x up) = (%t, %v), want PassThrough", got, err)
 	}
 	if err := k.ReleaseAll(); err != nil || len(out.events) != len(want) {
@@ -156,10 +157,10 @@ x = "@aa"
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 	x := key(keys.X)
 
-	if got, err := k.Handle(pressEvent(x)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+	if got, err := k.Handle(pressEvent(x), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
 		t.Fatalf("Handle(x down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
 	}
-	if got, err := k.Handle(releaseEvent(x)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(x), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(x up) = (%t, %v), want PassThrough", got, err)
 	}
 	if err := k.ReleaseAll(); err != nil || len(out.events) != 3 {
@@ -190,7 +191,7 @@ combo = [{ layer-switch = "second" }, { layer-toggle = "second" }, "a b", { send
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 	one, q, b, x := key(keys.Digit1), key(keys.Q), key(keys.B), key(keys.X)
 
-	if got, err := k.Handle(pressEvent(one)); got != keyboard.PassThrough || !errors.Is(err, sendErr) || !errors.Is(err, cleanupErr) {
+	if got, err := k.Handle(pressEvent(one), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) || !errors.Is(err, cleanupErr) {
 		t.Fatalf("Handle(1 down) = (%t, %v), want PassThrough with joined errors", got, err)
 	}
 
@@ -198,7 +199,7 @@ combo = [{ layer-switch = "second" }, { layer-toggle = "second" }, "a b", { send
 	out.failures = nil
 	out.events = nil
 	for _, ev := range []keyboard.Event{pressEvent(q), releaseEvent(q)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(q) = (%t, %v)", got, err)
 		}
 	}
@@ -240,10 +241,10 @@ combo = ["ctrl", { send-keys = "x" }, { layer-toggle = "second" }]
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 		one, a, b, c, ctrl := key(keys.Digit1), key(keys.A), key(keys.B), key(keys.C), key(keys.LeftCtrl)
 
-		if got, err := k.Handle(pressEvent(one)); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(pressEvent(one), time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("press = (%t, %v)", got, err)
 		}
-		if got, err := k.Handle(pressEvent(one)); got != keyboard.Consume || !errors.Is(err, failure) {
+		if got, err := k.Handle(pressEvent(one), time.Time{}); got != keyboard.Consume || !errors.Is(err, failure) {
 			t.Fatalf("repeat(failAt=%d) = (%t, %v), want Consume with %v", failAt, got, err, failure)
 		}
 
@@ -251,7 +252,7 @@ combo = ["ctrl", { send-keys = "x" }, { layer-toggle = "second" }]
 		out.failures = nil
 		out.events = nil
 		for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a), releaseEvent(one), pressEvent(a), releaseEvent(a)} {
-			if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 				t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 			}
 		}
@@ -284,10 +285,10 @@ x = "@abc"
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 		x, a, b, c := key(keys.X), key(keys.A), key(keys.B), key(keys.C)
 
-		if _, err := k.Handle(pressEvent(x)); err != nil {
+		if _, err := k.Handle(pressEvent(x), time.Time{}); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := k.Handle(releaseEvent(x)); got != keyboard.Consume || !errors.Is(err, releaseErr) {
+		if got, err := k.Handle(releaseEvent(x), time.Time{}); got != keyboard.Consume || !errors.Is(err, releaseErr) {
 			t.Fatalf("release = (%t, %v), want Consume with %v", got, err, releaseErr)
 		}
 		want := []keyboard.Event{
@@ -332,7 +333,7 @@ hold-second = ["x", { layer-toggle = "second" }]
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 		one, a, b, x := key(keys.Digit1), key(keys.A), key(keys.B), key(keys.X)
 
-		if _, err := k.Handle(pressEvent(one)); err != nil {
+		if _, err := k.Handle(pressEvent(one), time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 		if err := k.ReleaseAll(); !errors.Is(err, failure) {
@@ -347,7 +348,7 @@ hold-second = ["x", { layer-toggle = "second" }]
 			t.Fatal(err)
 		}
 		for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
-			if _, err := k.Handle(ev); err != nil {
+			if _, err := k.Handle(ev, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -379,11 +380,11 @@ C-S-a = "home"
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
 	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(shift)} {
-		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
 		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
 	}
 	want := []keyboard.Event{
@@ -410,10 +411,10 @@ C-a = "home"
 	out := &recordingOutput{failures: map[int]error{2: sendErr}}
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if _, err := k.Handle(pressEvent(ctrl)); err != nil {
+	if _, err := k.Handle(pressEvent(ctrl), time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
 		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
 	}
 	want := []keyboard.Event{
@@ -461,7 +462,7 @@ caps = "ctrl"
 		{releaseEvent(ctrl), keyboard.PassThrough},
 	}
 	for _, step := range steps {
-		if got, err := k.Handle(step.event); got != step.want || err != nil {
+		if got, err := k.Handle(step.event, time.Time{}); got != step.want || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.event, got, err, step.want)
 		}
 	}
@@ -499,7 +500,7 @@ C-a = "home"
 		releaseEvent(a),
 		releaseEvent(caps),
 	} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
 		}
 	}
@@ -534,21 +535,21 @@ C-b = "end"
 	out := &recordingOutput{failures: map[int]error{3: releaseErr}}
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("ctrl down = (%t, %v)", got, err)
 	}
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.Consume || err != nil {
 		t.Fatalf("a down = (%t, %v)", got, err)
 	}
-	if got, err := k.Handle(pressEvent(b)); got != keyboard.PassThrough || !errors.Is(err, releaseErr) {
+	if got, err := k.Handle(pressEvent(b), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, releaseErr) {
 		t.Fatalf("b down = (%t, %v), want PassThrough with %v", got, err, releaseErr)
 	}
 	// b was recorded as passthrough, so transient recovery keeps repeats and release in passthrough mode.
 	out.failures = nil
-	if got, err := k.Handle(pressEvent(b)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(b), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("b repeat = (%t, %v), want PassThrough", got, err)
 	}
-	if got, err := k.Handle(releaseEvent(b)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(b), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("b up = (%t, %v), want PassThrough", got, err)
 	}
 	// End was never emitted; ReleaseAll recovers the failed home:up and restored ctrl:down.
@@ -584,15 +585,15 @@ C-a = "@seq"
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
 	}
 	for _, ev := range []keyboard.Event{pressEvent(a), pressEvent(a), releaseEvent(a)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
-	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl up) = (%t, %v)", got, err)
 	}
 
@@ -630,10 +631,10 @@ C-a = "@seq"
 		out := &recordingOutput{err: sendErr, failAt: 2}
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-		if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
 		}
-		if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+		if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
 			t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
 		}
 		want := []keyboard.Event{
@@ -653,13 +654,13 @@ C-a = "@seq"
 		out := &recordingOutput{failures: map[int]error{7: releaseErr}}
 		k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-		if _, err := k.Handle(pressEvent(ctrl)); err != nil {
+		if _, err := k.Handle(pressEvent(ctrl), time.Time{}); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(a down) = (%t, %v)", got, err)
 		}
-		if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || !errors.Is(err, releaseErr) {
+		if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.Consume || !errors.Is(err, releaseErr) {
 			t.Fatalf("Handle(a repeat) = (%t, %v), want Consume with %v", got, err, releaseErr)
 		}
 		out.failures = nil
@@ -686,15 +687,15 @@ C-a = "@macro"
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
 	}
 	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
-	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl up) = (%t, %v)", got, err)
 	}
 
@@ -726,17 +727,17 @@ C-S-a = "@macro"
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
 	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(shift)} {
-		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
 	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
 	for _, ev := range []keyboard.Event{releaseEvent(shift), releaseEvent(ctrl)} {
-		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
@@ -773,18 +774,18 @@ C-S-a = "@macro"
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
 	for _, ev := range []keyboard.Event{pressEvent(ctrl), pressEvent(shift)} {
-		if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.PassThrough || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, restoreErr) {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, restoreErr) {
 		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, restoreErr)
 	}
 	// Rollback restored shift:down and never acquired c:down.
 	if got := out.events[len(out.events)-1]; got != (keyboard.Event{Key: shift, Kind: keyboard.Press}) {
 		t.Errorf("last rollback event = %v, want shift:down", got)
 	}
-	if got, err := k.Handle(releaseEvent(a)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(a), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(a up) = (%t, %v), want PassThrough", got, err)
 	}
 	if err := k.ReleaseAll(); err != nil {
@@ -804,22 +805,22 @@ a = "b"
 	out := &recordingOutput{err: wantErr}
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
 		t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, wantErr)
 	}
 	// Even after the output error clears, autorepeat and release stay passthrough.
 	out.err = nil
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(a repeat) = (%t, %v), want PassThrough", got, err)
 	}
-	if got, err := k.Handle(releaseEvent(a)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(a), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(a up) = (%t, %v), want PassThrough", got, err)
 	}
 	// A fresh press after release uses the remap normally.
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.Consume || err != nil {
 		t.Fatalf("Handle(second a down) = (%t, %v), want Consume", got, err)
 	}
-	if got, err := k.Handle(releaseEvent(a)); got != keyboard.Consume || err != nil {
+	if got, err := k.Handle(releaseEvent(a), time.Time{}); got != keyboard.Consume || err != nil {
 		t.Fatalf("Handle(second a up) = (%t, %v), want Consume", got, err)
 	}
 	want := []keyboard.Event{
@@ -843,11 +844,11 @@ caps = "ctrl"
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
 	}
 	for _, ev := range []keyboard.Event{pressEvent(caps), releaseEvent(ctrl)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
 		}
 	}
@@ -875,11 +876,11 @@ C-a = "home"
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
 	}
 	for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(ctrl), releaseEvent(a)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
 		}
 	}
@@ -906,15 +907,15 @@ C-b = "C-c"
 	out := new(recordingOutput)
 	k := keyboard.NewSimulatedKeyboard(cfg, out)
 
-	if got, err := k.Handle(pressEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl down) = (%t, %v)", got, err)
 	}
 	for _, ev := range []keyboard.Event{pressEvent(a), pressEvent(b), pressEvent(a), releaseEvent(a), releaseEvent(b)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
 		}
 	}
-	if got, err := k.Handle(releaseEvent(ctrl)); got != keyboard.PassThrough || err != nil {
+	if got, err := k.Handle(releaseEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
 		t.Fatalf("Handle(ctrl up) = (%t, %v)", got, err)
 	}
 	want := []keyboard.Event{

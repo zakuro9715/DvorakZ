@@ -12,7 +12,6 @@ remaps = { h = "left" }
 
 [main.taps]
 "a a" = "b"
-"c c" = { to = "d", mute = false, timeout = "200ms" }
 "t t" = { to = "@hold-nav", timeout = "200ms" }
 
 # Input:
@@ -24,12 +23,9 @@ remaps = { h = "left" }
 # a 50ms a:down a:down a:up
 # # Final tap held with layer-toggle keeps layer active while held
 # t 50ms t:down h t:up h
-# # Unmuted 1st tap held and repeated does not feed 2nd tap
-# c:down c:down c:up c:down c:up
 
 # Output:
 # a:down a:down a:up
 # a:down a:down a:down a:up
 # b:down b:down b:up
 # left h
-# c:down c:down c:up c:down c:up

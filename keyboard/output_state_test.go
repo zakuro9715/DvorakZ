@@ -7,20 +7,11 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-type recordingSink struct {
-	events []Event
-}
-
-func (s *recordingSink) Send(event Event) error {
-	s.events = append(s.events, event)
-	return nil
-}
-
 func TestOutputStateNestedSuppressionRefCount(t *testing.T) {
 	t.Parallel()
 
 	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
-	sink := new(recordingSink)
+	sink := new(testOutput)
 	out := newOutputState(sink)
 
 	if got, err := out.suppressModifiers(0); err != nil || got != nil {

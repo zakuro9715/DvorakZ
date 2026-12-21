@@ -9,8 +9,7 @@ import (
 )
 
 type compiledTapRule struct {
-	target    config.Binding
-	mute      bool
+	target    compiledBinding
 	timeout   time.Duration
 	immediate bool
 }
@@ -21,14 +20,18 @@ type tapEdge struct {
 }
 
 type tapNode struct {
-	children             map[keys.Key][]tapEdge
-	rule                 *compiledTapRule
-	maxSubtreeTimeout    time.Duration
-	maxChildTimeout      time.Duration
-	maxMutedChildTimeout time.Duration
+	children          map[keys.Key][]tapEdge
+	rule              *compiledTapRule
+	maxSubtreeTimeout time.Duration
+	maxChildTimeout   time.Duration
 }
 
-func compileTaps(taps config.Taps, tapDances config.TapDances) *tapNode {
+func compileTaps(
+	taps config.Taps,
+	tapDances config.TapDances,
+	layers map[string]config.Layer,
+	scope config.ActionScope,
+) *tapNode {
 	if len(taps) == 0 && len(tapDances) == 0 {
 		return nil
 	}
@@ -38,8 +41,7 @@ func compileTaps(taps config.Taps, tapDances config.TapDances) *tapNode {
 			continue
 		}
 		root.insertRule(tb.Sequence, &compiledTapRule{
-			target:  cloneBinding(tb.Target),
-			mute:    tb.Mute,
+			target:  compileBinding(layers, scope, tb.Target),
 			timeout: defaultTapTimeout(tb.Timeout),
 		})
 	}
@@ -47,7 +49,7 @@ func compileTaps(taps config.Taps, tapDances config.TapDances) *tapNode {
 		if !validTapSequence(td.Sequence) || len(td.Targets) != len(td.Sequence) || root.hasEdge(td.Sequence[0]) {
 			continue
 		}
-		root.insertDanceRule(td.Sequence, td.Targets, defaultTapTimeout(td.Timeout))
+		root.insertDanceRule(td.Sequence, td.Targets, defaultTapTimeout(td.Timeout), layers, scope)
 	}
 	if len(root.children) == 0 {
 		return nil
@@ -92,13 +94,18 @@ func (n *tapNode) insertRule(seq []keys.Chord, rule *compiledTapRule) {
 	cur.rule = rule
 }
 
-func (n *tapNode) insertDanceRule(seq []keys.Chord, targets []config.Binding, timeout time.Duration) {
+func (n *tapNode) insertDanceRule(
+	seq []keys.Chord,
+	targets []config.Binding,
+	timeout time.Duration,
+	layers map[string]config.Layer,
+	scope config.ActionScope,
+) {
 	cur := n
 	for i, chord := range seq {
 		cur = cur.getOrAddChild(chord)
 		cur.rule = &compiledTapRule{
-			target:    cloneBinding(targets[i]),
-			mute:      false,
+			target:    compileBinding(layers, scope, targets[i]),
 			timeout:   timeout,
 			immediate: true,
 		}
@@ -124,16 +131,10 @@ func (n *tapNode) getOrAddChild(chord keys.Chord) *tapNode {
 
 func (n *tapNode) finalize() {
 	var maxChild time.Duration
-	var maxMuted time.Duration
 	for key, edges := range n.children {
 		for _, edge := range edges {
 			edge.child.finalize()
 			maxChild = max(maxChild, edge.child.maxSubtreeTimeout)
-			childMuted := edge.child.maxMutedChildTimeout
-			if edge.child.rule != nil && edge.child.rule.mute {
-				childMuted = max(childMuted, edge.child.rule.timeout)
-			}
-			maxMuted = max(maxMuted, childMuted)
 		}
 		slices.SortFunc(edges, func(a, b tapEdge) int {
 			return compareModifiers(a.modifiers, b.modifiers)
@@ -141,7 +142,6 @@ func (n *tapNode) finalize() {
 		n.children[key] = edges
 	}
 	n.maxChildTimeout = maxChild
-	n.maxMutedChildTimeout = maxMuted
 	n.maxSubtreeTimeout = maxChild
 	if n.rule != nil {
 		n.maxSubtreeTimeout = max(n.maxSubtreeTimeout, n.rule.timeout)

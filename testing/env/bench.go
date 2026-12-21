@@ -2,8 +2,8 @@ package env
 
 import (
 	"testing"
+	"time"
 
-	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/cli"
 	"github.com/zakuro9715/DvorakZ/keyboard"
@@ -31,55 +31,46 @@ func (environment *Environment) Bench(input string) *Environment {
 
 	b.ReportAllocs()
 	// Batch setup to amortize the timer and allocation counter reads.
-	var iterations [64]struct {
-		keyboard *keyboard.SimulatedKeyboard
-		clock    *fakeClock
-	}
+	var iterations [64]*keyboard.SimulatedKeyboard
 	for i := 0; b.Loop(); i++ {
 		slot := i % len(iterations)
 		if slot == 0 {
 			b.StopTimer()
 			for j := range iterations {
-				iterations[j].keyboard, iterations[j].clock = newBenchmarkKeyboard(b, environment.config)
+				iterations[j] = keyboard.NewSimulatedKeyboard(environment.config, discardOutput{})
 			}
 			b.StartTimer()
 		}
-		runBenchmarkSteps(b, iterations[slot].keyboard, iterations[slot].clock, steps)
+		runBenchmarkSteps(b, iterations[slot], steps)
 	}
 	return environment
 }
 
-func newBenchmarkKeyboard(b *testing.B, cfg config.Config) (*keyboard.SimulatedKeyboard, *fakeClock) {
+func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, steps []inputStep) {
 	b.Helper()
-	clock := newFakeClock(func(msg string) {
-		b.Fatal(msg)
-	})
-	k := keyboard.NewSimulatedKeyboard(cfg, discardOutput{},
-		keyboard.WithAfterFunc(clock.AfterFunc),
-		keyboard.WithErrorHandler(func(err error) {
-			b.Fatalf("delayed event failed: %v", err)
-		}),
-	)
-	return k, clock
-}
-
-func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, clock *fakeClock, steps []inputStep) {
-	b.Helper()
+	var now time.Duration
 	for _, step := range steps {
 		if step.wait > 0 {
-			clock.Advance(step.wait)
+			target, ok := addDuration(now, step.wait)
+			if !ok {
+				b.Fatalf("simulated clock overflow advancing time")
+			}
+			now = target
+			if err := k.Tick(time.Time{}.Add(now)); err != nil {
+				b.Fatalf("delayed event failed: %v", err)
+			}
 			continue
 		}
+		nowTime := time.Time{}.Add(now)
 		for _, ev := range step.events {
-			if _, err := k.Handle(ev); err != nil {
+			if _, err := k.Handle(ev, nowTime); err != nil {
 				b.Fatalf("simulate event %#v: %v", ev, err)
 			}
 		}
 	}
-	if err := k.Reset(); err != nil {
-		b.Fatalf("reset keyboard: %v", err)
+	if err := k.ReleaseAll(); err != nil {
+		b.Fatalf("release keyboard: %v", err)
 	}
-	clock.Reset()
 }
 
 // BenchConfig benchmarks parsing and validating TOML configuration bytes.

@@ -40,26 +40,13 @@ func TestExpandHoldChords(t *testing.T) {
 	}
 }
 
-type failingSink struct {
-	events []Event
-	failAt map[int]bool
-}
-
-func (s *failingSink) Send(event Event) error {
-	s.events = append(s.events, event)
-	if s.failAt[len(s.events)] {
-		return errors.New("send failed")
-	}
-	return nil
-}
-
 func TestTapChordModifierPressFailureReleasesPressedModifiers(t *testing.T) {
 	t.Parallel()
 
 	a := keys.Key{ScanCode: keys.A}
 	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
 	shift := keys.Key{ScanCode: keys.LeftShift}
-	sink := &failingSink{failAt: map[int]bool{2: true}}
+	sink := &testOutput{failures: map[int]error{2: errors.New("send failed")}}
 	out := newOutputState(sink)
 
 	if err := out.tapChord(keys.NewChord(a, keys.ModCtrl, keys.ModShift)); err == nil {
@@ -85,7 +72,7 @@ func TestTapChordSuppressedModifierFailures(t *testing.T) {
 	t.Run("press", func(t *testing.T) {
 		t.Parallel()
 
-		sink := &failingSink{failAt: map[int]bool{1: true}}
+		sink := &testOutput{failures: map[int]error{1: errors.New("send failed")}}
 		out := newOutputState(sink)
 		out.suppressed[shift] = 1
 		if err := out.tapChord(chord); err == nil {
@@ -99,7 +86,7 @@ func TestTapChordSuppressedModifierFailures(t *testing.T) {
 	t.Run("release", func(t *testing.T) {
 		t.Parallel()
 
-		sink := &failingSink{failAt: map[int]bool{4: true}}
+		sink := &testOutput{failures: map[int]error{4: errors.New("send failed")}}
 		out := newOutputState(sink)
 		out.suppressed[shift] = 1
 		if err := out.tapChord(chord); err == nil {

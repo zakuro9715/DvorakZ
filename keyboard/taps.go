@@ -2,9 +2,9 @@ package keyboard
 
 import (
 	"errors"
+	"slices"
 	"time"
 
-	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -15,11 +15,29 @@ const (
 	tapStageLayer
 )
 
+type tapFeedMode uint8
+
+const (
+	tapFeedLive tapFeedMode = iota
+	tapFeedForwarded
+	tapFeedReplay
+)
+
+type tapContext struct {
+	trie      *tapNode
+	layerName string
+}
+
+type tapMatch struct {
+	length int
+	rule   *compiledTapRule
+	mods   keys.Modifiers
+}
+
 type bufferedTap struct {
 	res   keyResolution
 	at    time.Time
 	press *keyPress
-	muted bool
 }
 
 func (entry *bufferedTap) discardPress() {
@@ -31,32 +49,20 @@ func (entry *bufferedTap) discardPress() {
 }
 
 type tapTracker struct {
-	stage        tapStage
-	layerName    string
-	scope        config.ActionScope
-	trie         *tapNode
-	node         *tapNode
-	lastAt       time.Time
-	maxGap       time.Duration
-	entries      []*bufferedTap
-	lastMatchLen int
-	lastMatch    *compiledTapRule
-	lastMatchMod keys.Modifiers
-	timer        managedTimer
+	stage       tapStage
+	ctx         tapContext
+	node        *tapNode
+	lastAt      time.Time
+	maxGap      time.Duration
+	entries     []*bufferedTap
+	lastMatch   tapMatch
+	hasDeadline bool
+	deadline    time.Time
+	deadlineSeq uint64
 }
 
 func (t *tapTracker) reset() {
-	t.timer.stop()
-	t.layerName = ""
-	t.scope = config.ActionScope{}
-	t.trie = nil
-	t.node = nil
-	t.lastAt = time.Time{}
-	t.maxGap = 0
-	t.entries = nil
-	t.lastMatchLen = 0
-	t.lastMatch = nil
-	t.lastMatchMod = 0
+	*t = tapTracker{stage: t.stage}
 }
 
 func (t *tapTracker) cancel() {
@@ -66,13 +72,8 @@ func (t *tapTracker) cancel() {
 	t.reset()
 }
 
-func (t *tapTracker) hasMutedEntries() bool {
-	for _, e := range t.entries {
-		if e.muted {
-			return true
-		}
-	}
-	return false
+func (k *SimulatedKeyboard) hasActiveTap() bool {
+	return k.taps[tapStageGlobal].node != nil || k.taps[tapStageLayer].node != nil
 }
 
 func (k *SimulatedKeyboard) cancelAllTapTrackers() {
@@ -81,88 +82,68 @@ func (k *SimulatedKeyboard) cancelAllTapTrackers() {
 	}
 }
 
-func (k *SimulatedKeyboard) cancelUnmutedTapTrackers() {
+func (k *SimulatedKeyboard) cancelImmediateTapTrackers() {
 	for i := range k.taps {
 		t := &k.taps[i]
-		if t.node != nil && !t.hasMutedEntries() {
+		if t.node != nil && len(t.entries) == 0 {
 			t.reset()
 		}
 	}
 }
 
-func (k *SimulatedKeyboard) scheduleTapTimer(t *tapTracker, delay time.Duration) {
-	stage := t.stage
-	t.timer.schedule(k.afterFunc, delay, func(gen uint64) {
-		k.onTapTimeout(stage, gen)
-	})
+func (k *SimulatedKeyboard) setTapDeadline(t *tapTracker, at time.Time, delay time.Duration) {
+	k.nextSeq++
+	t.hasDeadline = true
+	t.deadline = at.Add(delay)
+	t.deadlineSeq = k.nextSeq
 }
 
-func (k *SimulatedKeyboard) onTapTimeout(stage tapStage, gen uint64) {
-	k.mu.Lock()
-	t := &k.taps[stage]
-	if k.exiting() || t.node == nil || !t.timer.isCurrent(gen) {
-		k.mu.Unlock()
-		return
-	}
-	t.timer.clear()
-	err := k.resolvePendingTap(t)
-	handler := k.onError
-	k.mu.Unlock()
-	if err != nil && handler != nil {
-		handler(err)
-	}
-}
-
-func (k *SimulatedKeyboard) resolvePendingTap(t *tapTracker) error {
-	now := k.nowFunc()
-	totalErr := k.stepResolveTapTracker(t)
+func (k *SimulatedKeyboard) resolvePendingTap(t *tapTracker, now time.Time) error {
+	totalErr := k.stepResolveTapTracker(t, now)
 	// Buffered successors have been matched using their original press times.
 	for t.node != nil {
 		remaining := t.node.maxChildTimeout - max(0, now.Sub(t.lastAt))
 		if remaining > 0 {
-			k.scheduleTapTimer(t, remaining)
+			k.setTapDeadline(t, now, remaining)
 			break
 		}
-		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t))
+		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t, now))
 	}
 	return totalErr
 }
 
-func (k *SimulatedKeyboard) flushTrackerCompletely(t *tapTracker) error {
+func (k *SimulatedKeyboard) flushTrackerCompletely(t *tapTracker, now time.Time) error {
 	var totalErr error
 	for t.node != nil {
-		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t))
+		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t, now))
 	}
 	return totalErr
 }
 
-func (k *SimulatedKeyboard) flushAllTapTrackers() error {
+func (k *SimulatedKeyboard) flushAllTapTrackers(now time.Time) error {
 	var totalErr error
 	for i := range k.taps {
-		totalErr = errors.Join(totalErr, k.flushTrackerCompletely(&k.taps[i]))
+		totalErr = errors.Join(totalErr, k.flushTrackerCompletely(&k.taps[i], now))
 	}
 	return totalErr
 }
 
-func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker) error {
+func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker, now time.Time) error {
 	entries := t.entries
-	lastMatchLen := t.lastMatchLen
-	lastMatch := t.lastMatch
-	lastMatchMod := t.lastMatchMod
-	scope := t.scope
-	trie := t.trie
-	layerName := t.layerName
+	match := t.lastMatch
+	ctx := t.ctx
 	stage := t.stage
 	t.reset()
 
 	var totalErr error
 	var rest []*bufferedTap
-	if lastMatchLen > 0 {
-		_, err := k.commitTapMatch(stage, scope, entries[:lastMatchLen], lastMatch, lastMatchMod, false)
+	if match.length > 0 {
+		_, err := k.commitTapMatch(stage, entries[:match.length], match.rule, match.mods, false, now)
 		totalErr = errors.Join(totalErr, err)
-		rest = entries[lastMatchLen:]
+		rest = entries[match.length:]
 	} else if len(entries) > 0 {
-		totalErr = errors.Join(totalErr, k.forwardMutedTap(stage, entries[0]))
+		_, err := k.forwardFromTapStage(stage, entries[0], tapFeedForwarded, now)
+		totalErr = errors.Join(totalErr, err)
 		rest = entries[1:]
 	}
 
@@ -170,27 +151,22 @@ func (k *SimulatedKeyboard) stepResolveTapTracker(t *tapTracker) error {
 		return totalErr
 	}
 	for _, entry := range rest {
-		totalErr = errors.Join(totalErr, k.feedTapStageReplay(t, trie, layerName, scope, entry))
+		totalErr = errors.Join(totalErr, k.feedTapStageReplay(t, ctx, entry, now))
 	}
 	return totalErr
 }
 
-func (k *SimulatedKeyboard) feedTapStageReplay(
-	t *tapTracker,
-	trie *tapNode,
-	layerName string,
-	scope config.ActionScope,
-	entry *bufferedTap,
-) error {
+func (k *SimulatedKeyboard) feedTapStageReplay(t *tapTracker, ctx tapContext, entry *bufferedTap, now time.Time) error {
 	var totalErr error
 	for {
 		if k.exiting() {
 			return totalErr
 		}
-		if t.stage == tapStageLayer && k.activeLayerName() != layerName {
-			return errors.Join(totalErr, k.forwardMutedTap(t.stage, entry))
+		if t.stage == tapStageLayer && k.activeLayerName() != ctx.layerName {
+			_, err := k.forwardFromTapStage(t.stage, entry, tapFeedForwarded, now)
+			return errors.Join(totalErr, err)
 		}
-		_, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, false, true)
+		_, matched, err := k.tryAdvanceTapTracker(t, ctx, entry, tapFeedReplay, now)
 		if err != nil {
 			return errors.Join(totalErr, err)
 		}
@@ -198,55 +174,45 @@ func (k *SimulatedKeyboard) feedTapStageReplay(
 			return totalErr
 		}
 		if t.node == nil {
-			return errors.Join(totalErr, k.forwardMutedTap(t.stage, entry))
+			_, err := k.forwardFromTapStage(t.stage, entry, tapFeedForwarded, now)
+			return errors.Join(totalErr, err)
 		}
-		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t))
+		totalErr = errors.Join(totalErr, k.stepResolveTapTracker(t, now))
 	}
-}
-
-func (k *SimulatedKeyboard) forwardMutedTap(stage tapStage, entry *bufferedTap) error {
-	if !entry.muted {
-		return nil
-	}
-	_, err := k.forwardFromTapStage(stage, entry, false)
-	return err
 }
 
 func (k *SimulatedKeyboard) feedTapStage(
 	t *tapTracker,
-	trie *tapNode,
-	layerName string,
-	scope config.ActionScope,
+	ctx tapContext,
 	entry *bufferedTap,
-	isLive bool,
+	mode tapFeedMode,
+	now time.Time,
 ) (Disposition, bool, error) {
 	if t.node != nil && t.node.isModifierForNextEdge(entry.res.current, entry.res.remainingMods, max(t.maxGap, max(0, entry.at.Sub(t.lastAt)))) {
-		disp, err := k.forwardFromTapStage(t.stage, entry, isLive)
+		disp, err := k.forwardFromTapStage(t.stage, entry, mode, now)
 		return disp, false, err
 	}
-	disp, matched, err := k.tryAdvanceTapTracker(t, trie, layerName, scope, entry, isLive, false)
+	disp, matched, err := k.tryAdvanceTapTracker(t, ctx, entry, mode, now)
 	if matched {
 		return disp, false, err
 	}
 	if t.node != nil {
-		flushErr := k.resolvePendingTap(t)
+		flushErr := k.resolvePendingTap(t, now)
 		return disp, true, flushErr
 	}
-	disp, err = k.forwardFromTapStage(t.stage, entry, isLive)
+	disp, err = k.forwardFromTapStage(t.stage, entry, mode, now)
 	return disp, false, err
 }
 
 func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 	t *tapTracker,
-	trie *tapNode,
-	layerName string,
-	scope config.ActionScope,
+	ctx tapContext,
 	entry *bufferedTap,
-	isLive bool,
-	isReplay bool,
+	mode tapFeedMode,
+	now time.Time,
 ) (Disposition, bool, error) {
 	var newMaxGap time.Duration
-	candidate := trie
+	candidate := ctx.trie
 	if t.node != nil {
 		newMaxGap = max(t.maxGap, max(0, entry.at.Sub(t.lastAt)))
 		candidate = t.node
@@ -261,77 +227,52 @@ func (k *SimulatedKeyboard) tryAdvanceTapTracker(
 	}
 
 	if t.node == nil {
-		t.trie = trie
-		t.layerName = layerName
-		t.scope = scope
+		t.ctx = ctx
 	}
 	t.node = child
 	t.lastAt = entry.at
 	t.maxGap = newMaxGap
 
-	needsEmit := !isReplay || entry.muted
+	isLive := mode == tapFeedLive
+	isReplay := mode == tapFeedReplay
 	hasValidRule := child.rule != nil && child.rule.timeout >= newMaxGap
 	hasValidChild := child.maxChildTimeout > 0 && child.maxChildTimeout >= newMaxGap
 
 	if hasValidRule && !hasValidChild {
-		entries := make([]*bufferedTap, len(t.entries)+1)
-		copy(entries, t.entries)
-		entries[len(t.entries)] = entry
-		stage, tScope := t.stage, t.scope
+		entries := append(slices.Clone(t.entries), entry)
+		stage := t.stage
 		t.reset()
-		if !needsEmit {
-			return Consume, true, nil
-		}
-		disp, err := k.commitTapMatch(stage, tScope, entries, child.rule, consumed, isLive)
+		disp, err := k.commitTapMatch(stage, entries, child.rule, consumed, isLive, now)
 		return disp, true, err
 	}
 
 	if hasValidRule && child.rule.immediate {
 		if !isReplay {
-			k.scheduleTapTimer(t, child.maxChildTimeout)
+			k.setTapDeadline(t, entry.at, child.maxChildTimeout)
 		}
-		if !needsEmit {
-			return Consume, true, nil
-		}
-		disp, err := k.executeMatchedTapTarget(t.stage, t.scope, entry, child.rule.target, consumed, isLive)
+		disp, err := k.executeMatchedTapTarget(t.stage, entry, child.rule.target, consumed, isLive, now)
 		return disp, true, err
 	}
 
 	if hasValidRule {
-		t.lastMatchLen = len(t.entries) + 1
-		t.lastMatch = child.rule
-		t.lastMatchMod = consumed
+		t.lastMatch = tapMatch{
+			length: len(t.entries) + 1,
+			rule:   child.rule,
+			mods:   consumed,
+		}
 	}
 
-	shouldBuffer := (child.maxMutedChildTimeout > 0 && child.maxMutedChildTimeout >= newMaxGap) || hasValidRule
-	if shouldBuffer {
-		if needsEmit {
-			k.attachBufferedPress(t.stage, entry, isLive)
-		}
-		t.entries = append(t.entries, entry)
-		if !isReplay {
-			k.scheduleTapTimer(t, child.maxChildTimeout)
-		}
-		return Consume, true, nil
-	}
-
-	entry.muted = false
-	// Only the next stage should own the physical press after forwarding.
-	trackedEntry := *entry
-	trackedEntry.press = nil
-	t.entries = append(t.entries, &trackedEntry)
 	if !isReplay {
-		k.scheduleTapTimer(t, child.maxChildTimeout)
+		k.attachBufferedPress(t.stage, entry, isLive)
 	}
-	if !needsEmit {
-		return Consume, true, nil
+	t.entries = append(t.entries, entry)
+	if !isReplay {
+		k.setTapDeadline(t, entry.at, child.maxChildTimeout)
 	}
-	disp, err := k.forwardFromTapStage(t.stage, entry, isLive)
-	return disp, true, err
+	return Consume, true, nil
 }
 
 func (k *SimulatedKeyboard) attachBufferedPress(stage tapStage, entry *bufferedTap, isLive bool) {
-	entry.muted = true
 	if entry.press != nil {
 		entry.press.tapEntry = entry
 		entry.press.tapStage = stage
@@ -346,67 +287,56 @@ func (k *SimulatedKeyboard) attachBufferedPress(stage tapStage, entry *bufferedT
 
 func (k *SimulatedKeyboard) commitTapMatch(
 	stage tapStage,
-	scope config.ActionScope,
 	entries []*bufferedTap,
 	rule *compiledTapRule,
 	matchedMod keys.Modifiers,
 	isLive bool,
+	now time.Time,
 ) (Disposition, error) {
-	var totalErr error
 	for _, prev := range entries[:len(entries)-1] {
-		totalErr = errors.Join(totalErr, k.handleMatchedPrefixEntry(stage, prev, rule.mute))
+		prev.discardPress()
 	}
 	last := entries[len(entries)-1]
-	disp, err := k.executeMatchedTapTarget(stage, scope, last, rule.target, matchedMod, isLive)
-	return disp, errors.Join(totalErr, err)
-}
-
-func (k *SimulatedKeyboard) handleMatchedPrefixEntry(stage tapStage, prev *bufferedTap, mute bool) error {
-	if mute {
-		prev.discardPress()
-		return nil
-	}
-	if !prev.muted {
-		return nil
-	}
-	_, err := k.forwardFromTapStage(stage, prev, false)
-	return err
+	return k.executeMatchedTapTarget(stage, last, rule.target, matchedMod, isLive, now)
 }
 
 func (k *SimulatedKeyboard) executeMatchedTapTarget(
 	stage tapStage,
-	scope config.ActionScope,
 	last *bufferedTap,
-	target config.Binding,
+	target compiledBinding,
 	matchedMod keys.Modifiers,
 	isLive bool,
+	now time.Time,
 ) (Disposition, error) {
 	res := last.res
 	res.consumedMods |= matchedMod
 	res.remainingMods &^= matchedMod
-	plan, nextKey, shortCircuit := resolveBindingPlan(k.config.layers, scope, target, res.trigger, res.current, res.consumedMods)
+	plan, nextKey, shortCircuit := resolveCompiledBinding(target, res)
 	if !shortCircuit {
 		res.current = nextKey
 		nextEntry := &bufferedTap{
 			res:   res,
 			at:    last.at,
 			press: last.press,
-			muted: last.muted,
 		}
-		return k.forwardFromTapStage(stage, nextEntry, isLive)
+		mode := tapFeedForwarded
+		if isLive {
+			mode = tapFeedLive
+		}
+		return k.forwardFromTapStage(stage, nextEntry, mode, now)
 	}
 	if stage == tapStageGlobal && k.taps[tapStageLayer].node != nil {
-		if err := k.flushTrackerCompletely(&k.taps[tapStageLayer]); err != nil {
+		if err := k.flushTrackerCompletely(&k.taps[tapStageLayer], now); err != nil {
 			last.discardPress()
 			return Consume, err
 		}
 	}
-	return k.executeEntryPlan(last, plan, isLive)
+	return k.executeEntryPlan(last, plan, isLive, now)
 }
 
-func (k *SimulatedKeyboard) forwardFromTapStage(stage tapStage, entry *bufferedTap, isLive bool) (Disposition, error) {
+func (k *SimulatedKeyboard) forwardFromTapStage(stage tapStage, entry *bufferedTap, mode tapFeedMode, now time.Time) (Disposition, error) {
 	if stage == tapStageGlobal {
-		return k.continueToLayerStage(entry, isLive)
+		return k.continueToLayerStage(entry, mode, now)
 	}
-	return k.executeEntryPlan(entry, finalizePlan(entry.res), isLive)
+	return k.executeEntryPlan(entry, finalizePlan(entry.res), mode == tapFeedLive, now)
 }

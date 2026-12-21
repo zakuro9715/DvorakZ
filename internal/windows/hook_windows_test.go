@@ -296,7 +296,7 @@ func TestWatchUpdates(t *testing.T) {
 	updates <- updated
 	close(updates)
 
-	if got, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}); got != keyboard.Consume || err != nil {
+	if got, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); got != keyboard.Consume || err != nil {
 		t.Fatalf("Handle(a down) = (%t, %v), want Consume", got, err)
 	}
 	if len(out.events) != 1 || out.events[0] != (keyboard.Event{Key: c, Kind: keyboard.Press}) {
@@ -311,45 +311,32 @@ func TestWatchUpdates(t *testing.T) {
 	}
 }
 
-func TestHookDispatcherCoalescesAndCloses(t *testing.T) {
-	posts := 0
+func TestHookTimerSyncAndStop(t *testing.T) {
+	posted := make(chan struct{}, 2)
 	stubProcedure(t, &procPostThreadMessageW, func(thread, msg, _, _ uintptr) uintptr {
 		if thread == threadID && msg == wmTimerCallback {
-			posts++
+			posted <- struct{}{}
 		}
 		return 1
 	})
 
-	d := &hookDispatcher{threadID: threadID}
-	var order []int
-	d.enqueue(func() { order = append(order, 1) })
-	d.enqueue(func() { order = append(order, 2) })
-	if posts != 1 {
-		t.Fatalf("posts before drain = %d, want 1", posts)
+	timer := &hookTimer{threadID: threadID}
+	timer.sync(time.Now().Add(time.Millisecond), true)
+	select {
+	case <-posted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for hookTimer post")
 	}
 
-	d.drain()
-	if !slices.Equal(order, []int{1, 2}) {
-		t.Fatalf("order = %v, want [1 2]", order)
-	}
-
-	d.enqueue(func() {
-		order = append(order, 3)
-		d.enqueue(func() { order = append(order, 4) })
-	})
-	if posts != 2 {
-		t.Fatalf("posts after second enqueue = %d, want 2", posts)
-	}
-	d.drain()
-	if posts != 2 || !slices.Equal(order, []int{1, 2, 3, 4}) {
-		t.Fatalf("posts=%d order=%v after re-entrant drain, want 2 and [1 2 3 4]", posts, order)
-	}
-
-	d.close()
-	d.enqueue(func() { order = append(order, 5) })
-	d.drain()
-	if posts != 2 || !slices.Equal(order, []int{1, 2, 3, 4}) {
-		t.Errorf("after close: posts=%d order=%v, want 2 and [1 2 3 4]", posts, order)
+	// Clearing deadline and stopping before callback fires suppresses further posts.
+	timer.sync(time.Time{}, false)
+	timer.sync(time.Now().Add(time.Hour), true)
+	timer.stop()
+	timer.sync(time.Now().Add(time.Millisecond), true)
+	select {
+	case <-posted:
+		t.Fatal("unexpected post after hookTimer.stop")
+	case <-time.After(20 * time.Millisecond):
 	}
 }
 
@@ -379,7 +366,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
 		sent = append(sent, in.Ki.ScanCode)
 		if len(sent) == 3 {
-			// Fail delayed 'c' press to verify WithErrorHandler logging on the hook loop.
+			// Fail delayed 'c' press to verify Tick error logging on the hook loop.
 			return 0
 		}
 		return 1

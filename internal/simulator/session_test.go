@@ -32,16 +32,22 @@ func (t *fakeTimer) Stop() bool {
 
 type fakeScheduler struct {
 	mu     sync.Mutex
+	now    time.Time
 	timers []*fakeTimer
 }
 
-//nolint:ireturn // Matches keyboard.AfterFunc signature.
-func (s *fakeScheduler) AfterFunc(_ time.Duration, fn func()) keyboard.Timer {
+func (s *fakeScheduler) Now() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.now
+}
+
+func (s *fakeScheduler) After(_ time.Duration, fn func()) func() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := &fakeTimer{mu: &s.mu, fn: fn}
 	s.timers = append(s.timers, t)
-	return t
+	return func() { t.Stop() }
 }
 
 func (s *fakeScheduler) FireAll() {
@@ -192,7 +198,7 @@ func TestSessionKeyHandlingAsyncAndReset(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
 	s := NewSession(
-		WithAfterFunc(sched.AfterFunc),
+		WithClock(sched.Now, sched.After),
 		WithOnUpdate(func(u Update) {
 			asyncUpdates = append(asyncUpdates, u)
 		}),
@@ -306,7 +312,7 @@ func TestSessionErrors(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
 	s := NewSession(
-		WithAfterFunc(sched.AfterFunc),
+		WithClock(sched.Now, sched.After),
 		WithOnUpdate(func(u Update) {
 			asyncUpdates = append(asyncUpdates, u)
 		}),
@@ -360,8 +366,13 @@ f1 = "@delayed"
 
 	// Test Exit ReleaseAll error + stale callbacks + default AfterFunc timer.
 	s.recordSynthetic(nil, keyboard.Event{})
-	s.onAsyncTick(nil)
-	s.onAsyncError(nil, errors.New("stale"))
+	s.onTimer(nil, time.Time{}, 0)
+
+	// Stale stop after keyboard replaced while afterFunc ran.
+	staleSess := NewSession(WithClock(nil, func(_ time.Duration, _ func()) func() {
+		return func() {}
+	}))
+	staleSess.syncTimer(staleSess.kb)
 
 	defaultSess := NewSession()
 	done := make(chan Update, 1)

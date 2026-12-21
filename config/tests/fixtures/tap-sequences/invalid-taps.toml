@@ -17,11 +17,11 @@ taps = [{ "a a" = "b" }]
 "c c" = 123
 "d d" = { unknown = "x" }
 "e e" = []
-"f f" = { mute = false }
+"f f" = { timeout = "100ms" }
 "g g" = { to = "1", foo = "bar" }
-"h h" = { send-keys = "a", mute = false }
+"h h" = { send-keys = "a", timeout = "100ms" }
 "i i" = { to = 123 }
-"j j" = { to = "1", mute = "yes" }
+"j j" = { to = "1", mute = false }
 "k k" = { to = "1", timeout = 100 }
 "l l" = { to = "1", timeout = "bad" }
 "m m" = { to = "1", timeout = "0ms" }
@@ -60,23 +60,23 @@ taps = [{ "a a" = "b" }]
 #   19 | "e e" = []
 #      |         ^^
 # [invalid-taps.toml:20, 9]: tap entry "f f" requires a "to" field
-#   20 | "f f" = { mute = false }
-#      |         ^^^^^^^^^^^^^^^^
+#   20 | "f f" = { timeout = "100ms" }
+#      |         ^^^^^^^^^^^^^^^^^^^^^
 # [invalid-taps.toml:21, 21]: unsupported tap option "foo"
 #   21 | "g g" = { to = "1", foo = "bar" }
 #      |                     ^^^
 # [invalid-taps.toml:22, 9]: tap entry "h h" requires a "to" field
-#   22 | "h h" = { send-keys = "a", mute = false }
-#      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+#   22 | "h h" = { send-keys = "a", timeout = "100ms" }
+#      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # [invalid-taps.toml:22, 11]: unsupported tap option "send-keys"
-#   22 | "h h" = { send-keys = "a", mute = false }
+#   22 | "h h" = { send-keys = "a", timeout = "100ms" }
 #      |           ^^^^^^^^^
 # [invalid-taps.toml:23, 16]: invalid remap destination: expected string, table, or array, got number
 #   23 | "i i" = { to = 123 }
 #      |                ^^^
-# [invalid-taps.toml:24, 28]: tap mute must be a boolean, got string
-#   24 | "j j" = { to = "1", mute = "yes" }
-#      |                            ^^^^^
+# [invalid-taps.toml:24, 21]: unsupported tap option "mute"
+#   24 | "j j" = { to = "1", mute = false }
+#      |                     ^^^^
 # [invalid-taps.toml:25, 31]: tap timeout must be a string, got number
 #   25 | "k k" = { to = "1", timeout = 100 }
 #      |                               ^^^

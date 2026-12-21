@@ -139,7 +139,7 @@ Chord matching inspects **logical active modifiers** (`SimulatedKeyboard.activeM
 
 1. **Passthrough physical modifiers** (`physicalMods`)
 2. **Synthetically held modifiers** (`syntheticHeld`, such as `caps = "ctrl"`)
-3. **Physical modifiers consumed by non-output actions** (`!p.passthrough && len(p.steps) == 0`, such as `layer-toggle`, `layer-switch`, or `noop`): this allows bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
+3. **Physical modifiers consumed by non-output actions** (`p.isPassiveHold()`, i.e. `!p.passthrough && !p.released && !hasKeyOutput(p.steps)`, such as `layer-toggle`, `layer-switch`, or `noop`): this allows bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
 
 Physical modifier keys remapped to another key (for example, `alt = "b"` or `shift = "alt"`) do **not** retain their original physical modifier identity.
 
