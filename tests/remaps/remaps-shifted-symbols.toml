@@ -1,0 +1,13 @@
+[global.remaps]
+a = "@"
+"%" = "b"
+"C-?" = "RS-+"
+"S-{" = "}"
+c = "{_}"
+d = "_"
+"LS-|" = "{#}"
+
+# Input:
+# a S-5 C-S-slash S-leftbracket c d S-backslash
+# Output:
+# shift:down 2 shift:up shift:down shift:up b shift:down shift:up ctrl:down shift:down ctrl:up shift:up rshift:down equal rshift:up shift:down ctrl:down shift:up ctrl:up shift:down rightbracket shift:up shift:down minus shift:up d shift:down 3 shift:up

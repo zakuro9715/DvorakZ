@@ -1,0 +1,24 @@
+[src]
+def = "a b c d e f g h i j k l m n o p q r s t u"
+
+[global]
+def = "% _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _"
+
+[base]
+def = '''
+_ ! @ {#} $ ^ & * ( ) ~ {_} + lbrace rbrace {|} : " < > ?
+'''
+def-ctrl = ['_', '{', '}', '#', '|', '@known', '_', '_', '_', '_', '_', '_', '_', '_', '_', '_', '_', '_', '_', '_', '_']
+
+[base.actions]
+known = { keys = 'z' }
+
+[base.remaps]
+5 = "noop"
+
+# Input:
+# a:down a:up b c d e f g h i j k l m n o p q r s t u
+# C-b C-c C-d C-e C-f
+# Output:
+# shift:down 5:down 5:up shift:up S-1 S-2 S-3 S-4 S-6 S-7 S-8 S-9 S-0 S-grave S-minus S-equal S-leftbracket S-rightbracket S-backslash S-semicolon S-quote S-comma S-period S-slash
+# ctrl:down ctrl:up S-leftbracket ctrl:down ctrl:up ctrl:down ctrl:up S-rightbracket ctrl:down ctrl:up ctrl:down ctrl:up S-3 ctrl:down ctrl:up ctrl:down ctrl:up S-backslash ctrl:down ctrl:up ctrl:down ctrl:up z ctrl:down ctrl:up

@@ -381,3 +381,22 @@ func Name(key Key) string {
 	}
 	return fmt.Sprintf("0x%X", key.ScanCode)
 }
+
+var usShiftedKeys = map[string]uint16{
+	"!": Digit1, "@": Digit2, "#": Digit3, "$": Digit4, "%": Digit5,
+	"^": Digit6, "&": Digit7, "*": Digit8, "(": Digit9, ")": Digit0,
+	"~": Grave, "_": Minus, "+": Equal,
+	"{": LeftBracket, "lbrace": LeftBracket,
+	"}": RightBracket, "rbrace": RightBracket,
+	"|": Backslash, ":": Semicolon, "\"": Quote,
+	"<": Comma, ">": Period, "?": Slash,
+}
+
+// LookupShiftedChord resolves a US keyboard symbol or brace alias to a Shift chord.
+func LookupShiftedChord(name string) (Chord, bool) {
+	base, ok := usShiftedKeys[name]
+	if !ok {
+		return Chord{}, false
+	}
+	return NewChord(Key{ScanCode: base}, ModShift), true
+}
