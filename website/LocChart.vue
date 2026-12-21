@@ -29,6 +29,7 @@ type PackageLines = {
 
 type Snapshot = {
   recordedAt: string
+  commitHash?: string
   packages: PackageLines[]
 }
 
@@ -55,7 +56,7 @@ const rows = computed(() => {
   let previousTotal: number | null = null
   return [...props.snapshots]
     .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
-    .map(({ recordedAt, packages }) => {
+    .map(({ recordedAt, commitHash, packages }) => {
       const counts = selectedPackage.value
         ? packages.find(
             ({ packagePath }) => packagePath === selectedPackage.value,
@@ -72,7 +73,7 @@ const rows = computed(() => {
       const change =
         total === null || previousTotal === null ? null : total - previousTotal
       previousTotal = total
-      return { recordedAt, counts, total, change }
+      return { recordedAt, commitHash, counts, total, change }
     })
 })
 const number = new Intl.NumberFormat('en')
@@ -92,6 +93,9 @@ watch(
     const textColor = style.getPropertyValue('--vp-c-text-2').trim()
     const gridColor = style.getPropertyValue('--vp-c-divider').trim()
     const timestamps = records.map(({ recordedAt }) => Date.parse(recordedAt))
+    const commits = new Map(
+      records.map(({ commitHash }, index) => [timestamps[index], commitHash]),
+    )
     const first = timestamps[0]
     const last = timestamps[timestamps.length - 1]
     const minute = 60_000
@@ -139,11 +143,32 @@ watch(
             suggestedMin: span ? undefined : first - 2 * minute,
             suggestedMax: span ? undefined : last + 2 * minute,
             grid: { color: gridColor },
+            afterBuildTicks: (scale) => {
+              const axisSpan = scale.max - scale.min
+              const minSpacing = (128 * axisSpan) / Math.max(scale.width, 1)
+              const ticks: { value: number }[] = []
+              let next = Infinity
+              for (const value of [...commits.keys()].reverse()) {
+                if (next - value >= minSpacing) {
+                  ticks.push({ value })
+                  next = value
+                }
+              }
+              scale.ticks = ticks.reverse()
+            },
             ticks: {
               color: textColor,
               maxTicksLimit: 5,
+              maxRotation: 0,
               precision: 0,
-              callback: (tick) => axisDate.format(Number(tick)),
+              callback: (tick) => {
+                const timestamp = Number(tick)
+                const commitHash = commits.get(timestamp)
+                return [
+                  commitHash?.slice(0, 7) ?? '',
+                  axisDate.format(timestamp),
+                ]
+              },
             },
             title: {
               display: true,
@@ -213,6 +238,9 @@ watch(
             <time :datetime="row.recordedAt">
               {{ date.format(new Date(row.recordedAt)) }} UTC
             </time>
+            <code v-if="row.commitHash" :title="row.commitHash">{{
+              row.commitHash.slice(0, 7)
+            }}</code>
             <strong v-if="row.total !== null"
               >{{ number.format(row.total) }} lines</strong
             >
