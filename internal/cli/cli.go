@@ -10,13 +10,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"syscall"
 	"time"
 
 	urfavecli "github.com/urfave/cli/v3"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -67,7 +68,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 		return err
 	}
 	if command.Bool("print-config") {
-		return configerrors.WithDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
+		return diag.WithDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
 	}
 	loaded, err := loadConfig(configPath, displayPath)
 	if err != nil {
@@ -128,7 +129,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 }
 
 func reportReloadFailure(path string, err error, lastFailure *string) {
-	if msg := configerrors.FormatReload(path, err, colorOutput(os.Stderr)); msg != *lastFailure {
+	if msg := formatReloadError(path, err, colorOutput(os.Stderr)); msg != *lastFailure {
 		fmt.Fprintln(os.Stderr, msg)
 		*lastFailure = msg
 	}
@@ -136,7 +137,27 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 
 func loadConfig(path, displayPath string) (config.Config, error) {
 	loaded, err := parser.LoadFile(path)
-	return loaded, configerrors.WithDisplayPath(err, path, displayPath)
+	return loaded, diag.WithDisplayPath(err, path, displayPath)
+}
+
+// FormatError renders a command failure for display on standard error.
+func FormatError(err error, color bool) string {
+	if message, ok := diag.FormatLocated(err, color); ok {
+		return message
+	}
+	return fmt.Sprintf("dvorakz: %s", err)
+}
+
+func formatReloadError(path string, err error, color bool) string {
+	if message, ok := diag.FormatLocated(err, color); ok {
+		return fmt.Sprintf("dvorakz: reload config %q:\n%s", path, message)
+	}
+	prefix := fmt.Sprintf("dvorakz: reload config %q", path)
+	lines := strings.Split(err.Error(), "\n")
+	for index, line := range lines {
+		lines[index] = prefix + ": " + line
+	}
+	return strings.Join(lines, "\n")
 }
 
 func colorOutput(file *os.File) bool {

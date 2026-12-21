@@ -119,7 +119,7 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 ### Config Parse Tests
 
-The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/format` against `# Expected:`.
+The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/diag` against `# Expected:`.
 
 Add a `.toml` file under the relevant category in [/config/tests/valid](/config/tests/valid).
 Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml` as the entry point.

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -80,7 +80,7 @@ func BenchConfig(b *testing.B, path string, data []byte) {
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := parser.ParseFile(path, data); err != nil {
-			b.Fatalf("\n%s", configerrors.Format(err, true))
+			b.Fatalf("\n%s", diag.FormatError(err, true))
 		}
 	}
 }

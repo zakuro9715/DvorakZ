@@ -10,7 +10,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -72,7 +72,7 @@ func parseDocument(path string, data []byte) (document, config.Config, error) {
 func (p *validator) validate(raw map[string]any) (config.Config, error) {
 	loaded := p.resolve(raw)
 	if len(p.issues) != 0 {
-		slices.SortStableFunc(p.issues, func(a, b *configerrors.FieldError) int {
+		slices.SortStableFunc(p.issues, func(a, b *diag.FieldError) int {
 			first, second := a.Location(), b.Location()
 			return cmp.Or(
 				cmp.Compare(first.Path, second.Path),
@@ -84,7 +84,7 @@ func (p *validator) validate(raw map[string]any) (config.Config, error) {
 		for i, issue := range p.issues {
 			issues[i] = issue
 		}
-		return config.Config{}, configerrors.NewValidationError(issues)
+		return config.Config{}, diag.NewValidationError(issues)
 	}
 	return loaded, nil
 }
@@ -92,7 +92,7 @@ func (p *validator) validate(raw map[string]any) (config.Config, error) {
 type validator struct {
 	positions     sourcePositions
 	rootSource    *configSource
-	issues        []*configerrors.FieldError
+	issues        []*diag.FieldError
 	referenceCost int
 	layers        map[string]bool
 	source        []keys.Key

@@ -1,7 +1,7 @@
-package errors
+package diag
 
 import (
-	stderrors "errors"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -23,12 +23,28 @@ type configDisplayError struct {
 
 func (e *configDisplayError) Unwrap() error { return e.error }
 
-// Format renders a DvorakZ command failure.
-func Format(err error, color bool) string {
-	if message, ok := formatLocatedErrors(err, color); ok {
+// Issues extracts the located configuration errors from err.
+// It supports *ValidationError, *SyntaxError, and standalone *FieldError.
+func Issues(err error) []error {
+	if validation, ok := errors.AsType[*ValidationError](err); ok {
+		return validation.Unwrap()
+	}
+	if syntax, ok := errors.AsType[*SyntaxError](err); ok {
+		return []error{syntax}
+	}
+	if field, ok := errors.AsType[*FieldError](err); ok {
+		return []error{field}
+	}
+	return nil
+}
+
+// FormatError renders located configuration errors.
+// If err contains no located configuration errors, it returns err.Error().
+func FormatError(err error, color bool) string {
+	if message, ok := FormatLocated(err, color); ok {
 		return message
 	}
-	return fmt.Sprintf("dvorakz: %s", err)
+	return err.Error()
 }
 
 type locatedError interface {
@@ -36,20 +52,17 @@ type locatedError interface {
 	Location() Location
 }
 
-func formatLocatedErrors(err error, color bool) (string, bool) {
-	var issues []error
-	if validation, ok := stderrors.AsType[*ValidationError](err); ok {
-		issues = validation.Unwrap()
-	} else if syntax, ok := stderrors.AsType[*SyntaxError](err); ok {
-		issues = []error{syntax}
-	}
+// FormatLocated renders located configuration errors and reports whether err
+// contained any located configuration errors.
+func FormatLocated(err error, color bool) (string, bool) {
+	issues := Issues(err)
 	if len(issues) == 0 {
 		return "", false
 	}
-	display, hasDisplay := stderrors.AsType[*configDisplayError](err)
+	display, hasDisplay := errors.AsType[*configDisplayError](err)
 	var output strings.Builder
 	for _, issue := range issues {
-		located, ok := stderrors.AsType[locatedError](issue)
+		located, ok := errors.AsType[locatedError](issue)
 		if !ok {
 			continue
 		}
@@ -58,11 +71,21 @@ func formatLocatedErrors(err error, color bool) (string, bool) {
 			at.Path = display.displayPath
 		}
 		if output.Len() > 0 {
-			output.WriteString("\n")
+			output.WriteByte('\n')
 		}
 		writeLocatedError(&output, at, located.Error(), color)
 	}
+	if output.Len() == 0 {
+		return "", false
+	}
 	return output.String(), true
+}
+
+// FormatLocation renders one diagnostic message with its source line and caret marker.
+func FormatLocation(at Location, message string, color bool) string {
+	var output strings.Builder
+	writeLocatedError(&output, at, message, color)
+	return output.String()
 }
 
 func writeLocatedError(output *strings.Builder, at Location, message string, color bool) {
@@ -81,17 +104,4 @@ func writeLocatedError(output *strings.Builder, at Location, message string, col
 		marker = "\x1b[31m" + marker + "\x1b[0m"
 	}
 	fmt.Fprintf(output, "%s\n%4d | %s\n     | %s", heading, at.Line, at.Text, marker)
-}
-
-// FormatReload renders a configuration reload failure.
-func FormatReload(path string, err error, color bool) string {
-	if message, ok := formatLocatedErrors(err, color); ok {
-		return fmt.Sprintf("dvorakz: reload config %q:\n%s", path, message)
-	}
-	prefix := fmt.Sprintf("dvorakz: reload config %q", path)
-	lines := strings.Split(err.Error(), "\n")
-	for index, line := range lines {
-		lines[index] = prefix + ": " + line
-	}
-	return strings.Join(lines, "\n")
 }

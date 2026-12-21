@@ -1,5 +1,5 @@
-// Package errors defines configuration parsing and validation errors.
-package errors
+// Package diag defines configuration diagnostics, errors, and text formatters.
+package diag
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ type Location struct {
 	Text   string
 }
 
-// SyntaxError indicates that TOML decoding failed.
+// SyntaxError indicates that configuration syntax decoding failed.
 type SyntaxError struct {
 	at      Location
 	cause   error
@@ -27,7 +27,7 @@ func NewSyntaxError(at Location, cause error, message string) *SyntaxError {
 	return &SyntaxError{at: at, cause: cause, message: message}
 }
 
-// Error returns the reason TOML decoding failed.
+// Error returns the reason configuration syntax decoding failed.
 func (e *SyntaxError) Error() string { return e.message }
 
 // Location returns the source location of the decoding failure.

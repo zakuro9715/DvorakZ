@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 func TestPrintConfig(t *testing.T) {
@@ -102,11 +102,11 @@ func TestPrintConfigInvalid(t *testing.T) {
 	command := newCommand(nil)
 	command.Writer = &output
 	err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config"})
-	if _, ok := errors.AsType[*configerrors.ValidationError](err); !ok {
+	if _, ok := errors.AsType[*diag.ValidationError](err); !ok {
 		t.Fatalf("expected validation error, got %v", err)
 	}
-	if output.Len() != 0 || !strings.Contains(configerrors.Format(err, false), path+":2, 1") {
-		t.Fatalf("stdout = %q, diagnostic = %q", output.String(), configerrors.Format(err, false))
+	if output.Len() != 0 || !strings.Contains(FormatError(err, false), path+":2, 1") {
+		t.Fatalf("stdout = %q, diagnostic = %q", output.String(), FormatError(err, false))
 	}
 }
 
@@ -118,7 +118,7 @@ func TestPrintHighlightedConfigInvalid(t *testing.T) {
 
 	var output strings.Builder
 	err := printHighlightedConfig(&output, path)
-	if _, ok := errors.AsType[*configerrors.ValidationError](err); !ok {
+	if _, ok := errors.AsType[*diag.ValidationError](err); !ok {
 		t.Fatalf("error = %v, want validation error", err)
 	}
 	if output.Len() != 0 {

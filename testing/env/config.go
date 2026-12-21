@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -25,7 +25,7 @@ func (environment *Environment) ConfigSource(path, text string) *Environment {
 	environment.t.Helper()
 	loaded, err := parser.ParseFile(path, []byte(text))
 	if err != nil {
-		environment.t.Fatalf("\n%s", configerrors.Format(err, environment.color))
+		environment.t.Fatalf("\n%s", diag.FormatError(err, environment.color))
 	}
 	environment.replaceConfig(loaded)
 	return environment
@@ -56,7 +56,7 @@ func (environment *Environment) loadConfig(path string, callerSkip int) *Environ
 	path = filepath.ToSlash(path)
 	loaded, err := parser.LoadFile(path)
 	if err != nil {
-		environment.t.Fatalf("\n%s", configerrors.Format(err, environment.color))
+		environment.t.Fatalf("\n%s", diag.FormatError(err, environment.color))
 	}
 	environment.replaceConfig(loaded)
 	return environment

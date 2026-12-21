@@ -11,8 +11,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
-	"github.com/zakuro9715/DvorakZ/config/format"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -150,7 +149,7 @@ func checkValid(f discoveredFixture, contents fixture) error {
 	if err != nil {
 		return fmt.Errorf("parse failed: %w", err)
 	}
-	if got := format.Config(cfg); got != contents.expected {
+	if got := diag.FormatConfig(cfg); got != contents.expected {
 		return fmt.Errorf("unexpected parsed config\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", contents.expected, got)
 	}
 	return nil
@@ -171,7 +170,7 @@ func checkError(path, expected string) error {
 	if err == nil {
 		return errors.New("parser accepted an invalid configuration")
 	}
-	if got := configerrors.Format(err, false); got != expected {
+	if got := diag.FormatError(err, false); got != expected {
 		return fmt.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", expected, got)
 	}
 	return nil
