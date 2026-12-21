@@ -407,3 +407,59 @@ f1 = "@delayed"
 	// Calling handleExitIfNeeded again is a no-op because exitRecorded is true.
 	s.handleExitIfNeeded(kb2)
 }
+
+func TestSessionSyncTimerRejectsStaleSync(t *testing.T) {
+	sched := &fakeScheduler{}
+	var asyncUpdates []Update
+	s := NewSession(
+		WithClock(sched.Now, sched.After),
+		WithOnUpdate(func(u Update) {
+			asyncUpdates = append(asyncUpdates, u)
+		}),
+	)
+
+	res := s.LoadConfig(`
+[meta]
+default = "base"
+
+[global.actions]
+macro = [{ send-keys = "h" }, "100ms", { send-keys = "i" }, { layer-switch = "alt" }]
+
+[global.remaps]
+f1 = "@macro"
+
+[base]
+[alt]
+`)
+	require.True(t, res.OK, res.Error)
+
+	// 1. Stale syncTimer for an old keyboard after Reset must not cancel the new keyboard's timer.
+	oldKB := s.kb
+	s.Reset()
+	_, err := s.HandleKey("f1", keyboard.Press)
+	require.NoError(t, err)
+	_, err = s.HandleKey("f1", keyboard.Release)
+	require.NoError(t, err)
+
+	s.syncTimer(oldKB)
+	sched.FireAll()
+	require.Len(t, asyncUpdates, 1)
+	assert.Equal(t, "alt", asyncUpdates[0].State.ActiveLayer)
+
+	// 2. Stale deadline snapshot on the current keyboard must not cancel a newer armed timer.
+	asyncUpdates = nil
+	s.Reset()
+	s.mu.Lock()
+	staleGen := s.timerSyncGen
+	s.mu.Unlock()
+
+	_, err = s.HandleKey("f1", keyboard.Press)
+	require.NoError(t, err)
+	_, err = s.HandleKey("f1", keyboard.Release)
+	require.NoError(t, err)
+
+	s.applyTimerSnapshot(s.kb, staleGen, time.Time{}, false)
+	sched.FireAll()
+	require.Len(t, asyncUpdates, 1)
+	assert.Equal(t, "alt", asyncUpdates[0].State.ActiveLayer)
+}

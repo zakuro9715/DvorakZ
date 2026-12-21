@@ -106,6 +106,7 @@ type Session struct {
 	afterFunc       func(time.Duration, func()) func()
 	timerStop       func()
 	timerSeq        uint64
+	timerSyncGen    uint64
 	onUpdate        func(Update)
 	previewKeys     []previewTarget
 	physicalPressed map[keys.Key]bool
@@ -328,6 +329,7 @@ func (s *Session) replaceKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard
 		s.timerStop = nil
 	}
 	s.timerSeq++
+	s.timerSyncGen++
 	s.mu.Unlock()
 
 	if old != nil {
@@ -361,15 +363,31 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 }
 
 func (s *Session) syncTimer(kb *keyboard.SimulatedKeyboard) {
-	deadline, ok := kb.NextDeadline()
-
 	s.mu.Lock()
+	if s.kb != kb {
+		s.mu.Unlock()
+		return
+	}
+	s.timerSyncGen++
+	gen := s.timerSyncGen
+	s.mu.Unlock()
+
+	deadline, ok := kb.NextDeadline()
+	s.applyTimerSnapshot(kb, gen, deadline, ok)
+}
+
+func (s *Session) applyTimerSnapshot(kb *keyboard.SimulatedKeyboard, gen uint64, deadline time.Time, ok bool) {
+	s.mu.Lock()
+	if s.kb != kb || s.timerSyncGen != gen {
+		s.mu.Unlock()
+		return
+	}
 	if s.timerStop != nil {
 		s.timerStop()
 		s.timerStop = nil
 	}
 	s.timerSeq++
-	if s.kb != kb || !ok {
+	if !ok {
 		s.mu.Unlock()
 		return
 	}
