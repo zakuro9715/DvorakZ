@@ -11,7 +11,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func TestParseReportsTomlSyntaxErrorPosition(t *testing.T) {
+func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
 	_, err := Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"))
 	syntax, ok := errors.AsType[*SyntaxError](err)
 	if !ok || errors.Unwrap(syntax) == nil {
@@ -83,7 +83,7 @@ func TestValidationErrorWithoutIssuesHasDefaultSummary(t *testing.T) {
 	}
 }
 
-func TestParseMultiActionReferenceBudget(t *testing.T) {
+func TestParseMultiActionAtAndAboveReferenceStepLimit(t *testing.T) {
 	data := `
 [meta]
 default = "base"
@@ -120,7 +120,7 @@ overflow = ["@full", "@leaf"]
 	}
 }
 
-func TestParseMultiActionConfigBudgetCountsKeysAcrossScopes(t *testing.T) {
+func TestParseConfigExpansionLimitCountsKeysAcrossScopes(t *testing.T) {
 	data := `
 [meta]
 default = "base"
@@ -145,7 +145,7 @@ unused = [` + strings.Repeat(`"@long",`, 9) + `]
 	}
 }
 
-func TestParseInlineRemapActionReferenceBudget(t *testing.T) {
+func TestParseInlineRemapEnforcesExpansionLimits(t *testing.T) {
 	repeatedSteps := strings.Repeat(`"@s", `, 2050)
 	overCostBody := "[global.actions]\ns = { keys = \"" + strings.Repeat("a ", 64) + "\" }\n[global.remaps]\na = [" + repeatedSteps[:len(repeatedSteps)-2] + "]\n"
 
@@ -175,7 +175,7 @@ func TestParseInlineRemapActionReferenceBudget(t *testing.T) {
 	}
 }
 
-func TestParseInlineDefinitionActionReferenceBudget(t *testing.T) {
+func TestParseInlineDefinitionRejectsExcessReferencedSteps(t *testing.T) {
 	steps := strings.Repeat(`"@s", `, 2049) + `"@s"`
 	data := "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + steps + "]]\n"
 	_, err := Parse([]byte(data))
@@ -185,7 +185,7 @@ func TestParseInlineDefinitionActionReferenceBudget(t *testing.T) {
 	}
 }
 
-func TestStringDefinitionTokensFallbackWithoutBracePosition(t *testing.T) {
+func TestStringDefinitionTokensReportsUnclosedBraceWithoutPosition(t *testing.T) {
 	p := validator{rootSource: &configSource{path: "config.toml", lines: []string{`def = "{unclosed"`}}}
 	if tokens := p.stringDefinitionTokens("{unclosed", "base.def"); tokens != nil {
 		t.Fatalf("stringDefinitionTokens() = %#v, want nil", tokens)
@@ -195,7 +195,7 @@ func TestStringDefinitionTokensFallbackWithoutBracePosition(t *testing.T) {
 	}
 }
 
-func TestParseShiftedDefinitionsWriteResolvedFile(t *testing.T) {
+func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
@@ -224,7 +224,7 @@ func TestParseShiftedDefinitionsWriteResolvedFile(t *testing.T) {
 	assertDestination(t, loaded.Layers["base"].ShiftedDefinitions[keys.NewChord(key("0"))], "2", "d")
 }
 
-func TestParseCRLFDefinition(t *testing.T) {
+func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
 	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
 	_, err := Parse([]byte(input))
 	field, ok := errors.AsType[*FieldError](err)
@@ -237,14 +237,14 @@ func TestParseCRLFDefinition(t *testing.T) {
 	}
 }
 
-func TestLoadFileMissingConfig(t *testing.T) {
+func TestLoadFileMissingPathReturnsErrNotExist(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.toml")
 	if _, err := LoadFile(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("LoadFile() = %v, want missing file error", err)
 	}
 }
 
-func TestValidationErrorSummary(t *testing.T) {
+func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
 	_, err := Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
 	validation, ok := errors.AsType[*ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 2 {
