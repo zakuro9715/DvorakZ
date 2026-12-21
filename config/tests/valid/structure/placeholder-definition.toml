@@ -1,0 +1,10 @@
+[src]
+def = "a"
+
+[base]
+def = "_"
+
+# Expected:
+# default: base
+# layers:
+#   base: {}

@@ -1,0 +1,31 @@
+[src]
+def = "1 2"
+
+[global]
+def = "pause resume"
+
+[global.actions]
+stop = { pause = [] }
+start = "resume"
+alias = "@start"
+macro = ["10ms", "resume", "@stop"]
+
+[global.remaps]
+a = "pause"
+b = { resume = [] }
+c = "@alias"
+
+# Expected:
+# global:
+#   actions:
+#     alias: resume
+#     macro: multi(delay(10ms), resume, pause)
+#     start: resume
+#     stop: pause
+#   def:
+#     1 -> inline(pause)
+#     2 -> inline(resume)
+#   remaps:
+#     a -> inline(pause)
+#     b -> inline(resume)
+#     c -> @alias

@@ -1,0 +1,35 @@
+[meta]
+default = "base"
+
+[global.actions]
+act = { send-keys = "g" }
+
+[global.taps]
+"t t" = "1"
+
+[global.tap-dance]
+a = ["x", "y", "z"]
+"1 2" = { to = ["@act", [{ send-keys = "h" }, "10ms"]], timeout = "350ms" }
+
+[base.actions]
+local-act = { layer-switch = "base" }
+
+[base.tap-dance]
+"C-a" = ["_", "C-b", { send-keys = "c d" }]
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     act: send-keys(g)
+#   taps:
+#     [t, t] (200ms) -> 1
+#   tap-dance:
+#     [1, 2] (350ms) -> [@act, inline(multi(send-keys(h), delay(10ms)))]
+#     [a, a, a] (200ms) -> [x, y, z]
+# layers:
+#   base:
+#     actions:
+#       local-act: layer-switch(base)
+#     tap-dance:
+#       [C-a, C-a, C-a] (200ms) -> [inline(passthrough), C-b, inline(send-keys(c, d))]

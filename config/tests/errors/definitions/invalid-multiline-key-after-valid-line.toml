@@ -1,0 +1,12 @@
+[src]
+def = 'a b'
+[base]
+def = '''
+ a
+ invalid-key
+'''
+
+# Expected:
+# [invalid-multiline-key-after-valid-line.toml:6, 2]: unsupported layer key "invalid-key"
+#    6 |  invalid-key
+#      |  ^^^^^^^^^^^

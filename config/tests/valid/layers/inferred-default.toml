@@ -1,0 +1,11 @@
+[meta]
+
+[base.remaps]
+a = "b"
+
+# Expected:
+# default: base
+# layers:
+#   base:
+#     remaps:
+#       a -> b

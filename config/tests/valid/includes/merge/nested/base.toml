@@ -1,0 +1,8 @@
+include = "../source.toml"
+
+[base]
+def = ["1", "2", "3", "4"]
+
+[base.remaps]
+a = "b"
+z = "b"

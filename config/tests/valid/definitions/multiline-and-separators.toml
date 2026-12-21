@@ -1,0 +1,22 @@
+[global]
+remaps = { a = "c" }
+
+[src]
+def = ["a", "b", "c"]
+
+[swap]
+def = """
+# The separators below are all accepted.
+b | _ , a
+"""
+
+# Expected:
+# default: swap
+# global:
+#   remaps:
+#     a -> c
+# layers:
+#   swap:
+#     def:
+#       a -> b
+#       c -> a

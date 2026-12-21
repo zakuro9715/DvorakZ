@@ -1,0 +1,42 @@
+[meta]
+default = "base"
+
+[src]
+def = ["a"]
+
+[base]
+
+[alt]
+def = ["b"]
+
+[global.actions]
+send-single-short = { send-keys = "a" }
+send-single-arr = { send-keys = ["a"] }
+send-seq-short = { send-keys = "ctrl c" }
+send-seq-arr = { send-keys = ["ctrl c"] }
+switch-short = { layer-switch = "base" }
+switch-arr = { layer-switch = ["base"] }
+explicit = { noop = [] }
+shorthand = "noop"
+combo = ["noop", { send-keys = "a" }]
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     combo: multi(noop, send-keys(a))
+#     explicit: noop
+#     send-seq-arr: send-keys(ctrl, c)
+#     send-seq-short: send-keys(ctrl, c)
+#     send-single-arr: send-keys(a)
+#     send-single-short: send-keys(a)
+#     shorthand: noop
+#     switch-arr: layer-switch(base)
+#     switch-short: layer-switch(base)
+# layers:
+#   alt:
+#     def:
+#       a -> b
+#   base:
+#     def:
+#       a -> a

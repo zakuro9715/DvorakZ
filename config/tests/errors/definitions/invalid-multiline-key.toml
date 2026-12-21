@@ -1,0 +1,13 @@
+[src]
+def = 'a b'
+[base]
+def = """
+  # skipped tokens
+  a \
+    \u0069nvalid-key
+"""
+
+# Expected:
+# [invalid-multiline-key.toml:7, 5]: unsupported layer key "invalid-key"
+#    7 |     \u0069nvalid-key
+#      |     ^^^^^^^^^^^^^^^^

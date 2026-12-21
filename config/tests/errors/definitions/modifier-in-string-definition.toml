@@ -1,0 +1,9 @@
+[src]
+def = "a"
+[l]
+def = "S-a"
+
+# Expected:
+# [modifier-in-string-definition.toml:4, 8]: unsupported layer key "S-a"
+#    4 | def = "S-a"
+#      |        ^^^

@@ -1,0 +1,9 @@
+[src]
+def = 'a b'
+[base]
+def = 'a invalid-key'
+
+# Expected:
+# [invalid-string-key.toml:4, 10]: unsupported layer key "invalid-key"
+#    4 | def = 'a invalid-key'
+#      |          ^^^^^^^^^^^

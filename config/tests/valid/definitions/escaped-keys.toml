@@ -1,0 +1,20 @@
+[global]
+remaps = { "{,}" = "{.}" }
+
+[src]
+def = ["a", "b", "c"]
+
+[symbols]
+def = "{,}|{'}|\u0061"
+
+# Expected:
+# default: symbols
+# global:
+#   remaps:
+#     , -> .
+# layers:
+#   symbols:
+#     def:
+#       a -> ,
+#       b -> quote
+#       c -> a

@@ -1,0 +1,7 @@
+[global]
+taps = []
+
+# Expected:
+# [global-taps-array.toml:2, 8]: [global].taps must be a TOML table
+#    2 | taps = []
+#      |        ^^

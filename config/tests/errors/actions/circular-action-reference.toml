@@ -1,0 +1,9 @@
+[global.actions]
+a = "@b"
+b = "@c"
+c = "@a"
+
+# Expected:
+# [circular-action-reference.toml:4, 6]: circular action reference "a"
+#    4 | c = "@a"
+#      |      ^^

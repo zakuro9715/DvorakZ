@@ -1,0 +1,7 @@
+[global]
+remaps = [1]
+
+# Expected:
+# [invalid-global-remap-entry.toml:2, 10]: [global].remaps must be a TOML table
+#    2 | remaps = [1]
+#      |          ^^^

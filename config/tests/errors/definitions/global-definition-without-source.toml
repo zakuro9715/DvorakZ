@@ -1,0 +1,7 @@
+[global]
+def = ['a']
+
+# Expected:
+# [global-definition-without-source.toml:1, 1]: layer definition requires [src]
+#    1 | [global]
+#      | ^

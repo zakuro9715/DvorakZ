@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -94,14 +95,15 @@ func canonicalPath(path string) (string, error) {
 	return filepath.EvalSymlinks(absolute)
 }
 
-func (doc document) loadInclude(field, path string, traversal *includeTraversal) (document, error) {
+func (doc document) loadInclude(field, name string, traversal *includeTraversal) (document, error) {
 	if traversal.reads >= maxIncludeReads {
 		return document{}, doc.includeError(field, "configuration exceeds the limit of %d includes", maxIncludeReads)
 	}
 	traversal.reads++
-	if err := doc.checkWindowsPath(field, path); err != nil {
+	if err := doc.checkWindowsPath(field, name); err != nil {
 		return document{}, err
 	}
+	path := name
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(doc.source.path), path)
 	}
@@ -110,6 +112,9 @@ func (doc document) loadInclude(field, path string, traversal *includeTraversal)
 	}
 	canonical, err := canonicalPath(path)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return document{}, doc.includeError(field, "include %q does not exist", name)
+		}
 		return document{}, doc.includeError(field, "resolve include %q: %v", path, err)
 	}
 	if traversal.active[canonical] {

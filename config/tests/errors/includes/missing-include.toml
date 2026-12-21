@@ -1,0 +1,6 @@
+include = "missing.toml"
+
+# Expected:
+# [missing-include.toml:1, 11]: include "missing.toml" does not exist
+#    1 | include = "missing.toml"
+#      |           ^^^^^^^^^^^^^^

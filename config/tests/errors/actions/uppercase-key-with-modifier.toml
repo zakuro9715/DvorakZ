@@ -1,0 +1,7 @@
+[global.actions]
+bad = { keys = "C-A" }
+
+# Expected:
+# [uppercase-key-with-modifier.toml:2, 17]: unsupported key "C-A"
+#    2 | bad = { keys = "C-A" }
+#      |                 ^^^

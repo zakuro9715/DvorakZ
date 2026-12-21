@@ -1,0 +1,15 @@
+[global.remaps]
+a = { exit = ['unexpected'] }
+b = { pause = ['unexpected'] }
+c = { resume = ['unexpected'] }
+
+# Expected:
+# [unexpected-action-arguments.toml:2, 14]: exit action does not accept arguments
+#    2 | a = { exit = ['unexpected'] }
+#      |              ^^^^^^^^^^^^^^
+# [unexpected-action-arguments.toml:3, 15]: pause action does not accept arguments
+#    3 | b = { pause = ['unexpected'] }
+#      |               ^^^^^^^^^^^^^^
+# [unexpected-action-arguments.toml:4, 16]: resume action does not accept arguments
+#    4 | c = { resume = ['unexpected'] }
+#      |                ^^^^^^^^^^^^^^

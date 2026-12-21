@@ -1,0 +1,79 @@
+[meta]
+default = "&alt"
+
+[global.actions]
+to-base = { layer-switch = "base" }
+to-ampersand-layer = { layer-switch = "&alt" }
+to-quoted-arr = { layer-switch = ["my.layer"] }
+to-alt-arr = { layer-switch = ["alt"] }
+
+[global.remaps]
+1 = "@to-base"
+2 = "@to-ampersand-layer"
+3 = "@to-quoted-arr"
+4 = "@to-alt-arr"
+
+[src]
+def = ["a"]
+
+[base]
+
+[base.actions]
+self-switch = { layer-switch = "base" }
+to-alt = { layer-switch = "alt" }
+
+[base.remaps]
+5 = "@self-switch"
+6 = "@to-alt"
+
+[alt]
+def = ["b"]
+
+[alt.actions]
+to-base = { layer-switch = ["base"] }
+
+[alt.remaps]
+1 = "@to-base"
+
+["my.layer"]
+def = ["c"]
+
+["&alt"]
+def = ["d"]
+
+# Expected:
+# default: &alt
+# global:
+#   actions:
+#     to-alt-arr: layer-switch(alt)
+#     to-ampersand-layer: layer-switch(&alt)
+#     to-base: layer-switch(base)
+#     to-quoted-arr: layer-switch(my.layer)
+#   remaps:
+#     1 -> @to-base
+#     2 -> @to-ampersand-layer
+#     3 -> @to-quoted-arr
+#     4 -> @to-alt-arr
+# layers:
+#   &alt:
+#     def:
+#       a -> d
+#   alt:
+#     actions:
+#       to-base: layer-switch(base)
+#     def:
+#       a -> b
+#     remaps:
+#       1 -> @to-base
+#   base:
+#     actions:
+#       self-switch: layer-switch(base)
+#       to-alt: layer-switch(alt)
+#     def:
+#       a -> a
+#     remaps:
+#       5 -> @self-switch
+#       6 -> @to-alt
+#   my.layer:
+#     def:
+#       a -> c

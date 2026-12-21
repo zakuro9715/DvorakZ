@@ -1,0 +1,73 @@
+[meta]
+default = "base"
+
+[global.actions]
+hold-base = { layer-toggle = "base" }
+hold-alt-arr = { layer-toggle = ["alt"] }
+hold-quoted = { layer-toggle = ["my.layer"] }
+hold-and-pass = [{ layer-toggle = "alt" }, "_"]
+
+[global.remaps]
+1 = "@hold-base"
+2 = "@hold-alt-arr"
+3 = "@hold-quoted"
+4 = "@hold-and-pass"
+
+[src]
+def = ["a"]
+
+[base]
+
+[base.actions]
+self-toggle = { layer-toggle = "base" }
+hold-alt = { layer-toggle = "alt" }
+
+[base.remaps]
+5 = "@self-toggle"
+6 = "@hold-alt"
+
+[alt]
+def = ["b"]
+
+[alt.actions]
+hold-base = { layer-toggle = ["base"] }
+
+[alt.remaps]
+1 = "@hold-base"
+
+["my.layer"]
+def = ["c"]
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     hold-alt-arr: layer-toggle(alt)
+#     hold-and-pass: multi(layer-toggle(alt), passthrough)
+#     hold-base: layer-toggle(base)
+#     hold-quoted: layer-toggle(my.layer)
+#   remaps:
+#     1 -> @hold-base
+#     2 -> @hold-alt-arr
+#     3 -> @hold-quoted
+#     4 -> @hold-and-pass
+# layers:
+#   alt:
+#     actions:
+#       hold-base: layer-toggle(base)
+#     def:
+#       a -> b
+#     remaps:
+#       1 -> @hold-base
+#   base:
+#     actions:
+#       hold-alt: layer-toggle(alt)
+#       self-toggle: layer-toggle(base)
+#     def:
+#       a -> a
+#     remaps:
+#       5 -> @self-toggle
+#       6 -> @hold-alt
+#   my.layer:
+#     def:
+#       a -> c
