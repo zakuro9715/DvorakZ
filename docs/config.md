@@ -2,7 +2,41 @@
 
 ## Format
 
-DvorakZ is configured by toml file.
+DvorakZ is configured by toml or `.dvk` file.
+
+### `.dvk` Format
+
+`.dvk` is a special format for DvorakZ config file.
+
+Since TOML is a general-purpose format, in some cases, `toml` file is not suitable for writing DvorakZ config.
+
+`.dvk` is desined specifically for DvorakZ. So it's easier to use than `toml` config.
+
+```
+# Line comment
+{# block comment #}
+src {
+  # definition is token sequence . Each token is separated by space or `|`. See examples.
+  definition
+}
+section-name {
+  key: value
+
+  # Quotes are optional. Type is inferred by context.
+  0: 0 # Infered as string
+  '1': 'value1'
+  "2": "value2"
+
+  subsection-name {
+    key: value
+  }
+}
+layer layer-name {
+    def { definition }
+}
+layer-name {}
+"layer#name" {}
+```
 
 ## Summary
 
@@ -13,6 +47,8 @@ DvorakZ is configured by toml file.
     - `#keyword` is pre-defined [keyword](#Keyword).
 
 ## Example
+
+### Toml
 
 ```toml
 # -- global config --
@@ -58,6 +94,45 @@ _|a|o|e|u|i|d|h|t|n|s|-|`|_
 _|;|q|j|k|x|b|m|w|v|z|_
 _, _, _, _, _, _, _,
 '''
+```
+
+### Dvk
+
+```
+meta {
+    default: qwerty
+}
+
+global {
+    remaps {
+        caps: ctrl
+        0   : @dv
+    }
+    actions {
+        dv: layer-switch dvorak
+    }
+}
+
+src {
+    grv 1 2 3 4 5 6 7 8 9 0 - = bspc
+    tab q w e r t y u i o p [ ] \
+    caps a s d f g h j k l ; {'} ret
+    lsft z x c v b n m , . / rsft
+    lctl lmet lalt spc ralt rmet rctl
+}
+
+qwerty {}
+
+dvorak {
+    def {
+        # separator is `|` or space.
+        _ 1 2 3 4 5 6 7 8 9 0 [ ] _
+        _|'|,|.|p|y|f|g|c|r|l|/|=|\
+        _|a|o|e|u|i|d|h|t|n|s|-|`|_
+        _|;|q|j|k|x|b|m|w|v|z|_
+        _, _, _, _, _, _, _,
+    }
+}
 ```
 
 ## Print the resolved configuration
