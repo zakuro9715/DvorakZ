@@ -1,0 +1,9 @@
+[meta]
+default = 'base'
+[src]
+def = 'a b'
+[base]
+def = """
+ a
+ invalid-key
+"""

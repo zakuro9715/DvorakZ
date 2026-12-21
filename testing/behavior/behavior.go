@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
+	"path"
 	"strings"
 	"testing"
 
@@ -29,13 +30,15 @@ type fixture struct {
 
 // Run discovers TOML fixtures in fixtures and runs each fixture as a subtest.
 //
+// Directories select where to look for fixtures. The default is the root.
+//
 // Fixtures must contain an "# Input:" marker followed by an "# Output:"
 // marker. Non-empty lines in either section must start with "# ".
 // Passing fixtures must detect a mismatch within five mutations each of the input and output.
-func Run(t *testing.T, fixtures fs.FS) error {
+func Run(t *testing.T, fixtures fs.FS, directories ...string) error {
 	t.Helper()
 
-	loaded, err := loadFixtures(fixtures)
+	loaded, err := loadFixtures(fixtures, directories)
 	if err != nil {
 		return err
 	}
@@ -64,10 +67,11 @@ func Run(t *testing.T, fixtures fs.FS) error {
 
 // Bench discovers TOML fixtures in fixtures and benchmarks configuration parsing
 // and keyboard event handling for each fixture as sub-benchmarks.
-func Bench(b *testing.B, fixtures fs.FS) error {
+// Directories select where to look for fixtures. The default is the root.
+func Bench(b *testing.B, fixtures fs.FS, directories ...string) error {
 	b.Helper()
 
-	loaded, err := loadFixtures(fixtures)
+	loaded, err := loadFixtures(fixtures, directories)
 	if err != nil {
 		return err
 	}
@@ -85,18 +89,20 @@ func Bench(b *testing.B, fixtures fs.FS) error {
 	return nil
 }
 
-func loadFixtures(fixtures fs.FS) ([]fixture, error) {
-	entries, err := fs.ReadDir(fixtures, ".")
-	if err != nil {
-		return nil, fmt.Errorf("find behavior fixtures: %w", err)
+func loadFixtures(fixtures fs.FS, directories []string) ([]fixture, error) {
+	if len(directories) == 0 {
+		directories = []string{"."}
 	}
-	paths := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
+	var paths []string
+	for _, directory := range directories {
+		entries, err := fs.ReadDir(fixtures, directory)
+		if err != nil {
+			return nil, fmt.Errorf("find behavior fixtures: %w", err)
 		}
-		if strings.HasSuffix(entry.Name(), ".toml") {
-			paths = append(paths, entry.Name())
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".toml") {
+				paths = append(paths, path.Join(directory, entry.Name()))
+			}
 		}
 	}
 	if len(paths) == 0 {

@@ -1,0 +1,26 @@
+[global.actions]
+explicit = [{ send-keys = "a" }, { delay = ["100ms"] }, { send-keys = "b" }]
+single = [{ send-keys = "d" }, { delay = "50ms" }, { send-keys = "e" }]
+chained = [{ send-keys = "f" }, "0.01s", { send-keys = "g" }, "1s", { send-keys = "h" }]
+
+[global.remaps]
+1 = "@explicit"
+2 = "@single"
+3 = "@chained"
+
+# Input:
+# # A key pressed before the deadline passes through before the delayed output.
+# 1 99ms c 1ms
+
+# # The shorthand delay runs the second action at the deadline.
+# 2 50ms
+
+# # Chained delays run actions in order.
+# 3 10ms 1s
+
+# Output:
+# a c b
+
+# d e
+
+# f g h

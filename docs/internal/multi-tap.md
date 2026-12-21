@@ -134,10 +134,10 @@ flowchart TD
 
 - **[/testing/env/clock.go](/testing/env/clock.go)**: `fakeClock.Now()` returns `time.Time{}.Add(c.now)`, wired into `SimulatedKeyboard` via `keyboard.WithNowFunc(clock.Now)` in [/testing/env/env.go](/testing/env/env.go).
 - **[/examples/multi-tap.toml](/examples/multi-tap.toml)** — Runnable example
-- **[/tests/multi-tap-basic.toml](/tests/multi-tap-basic.toml)** — Basic sequences, timeouts, interrupts, and rollover
-- **[/tests/multi-tap-mute.toml](/tests/multi-tap-mute.toml)** — `mute = true`/`false`, mixed prefixes, overlapping prefixes, and mixed timeouts
-- **[/tests/multi-tap-actions.toml](/tests/multi-tap-actions.toml)** — `@action`, inline actions, multi-actions, `delay`, layer actions, `pause`/`resume`/`exit`
-- **[/tests/multi-tap-modifiers.toml](/tests/multi-tap-modifiers.toml)** — Chord sequences, modifier re-presses, exact modifier matching, and timeout modifier restoration
-- **[/tests/multi-tap-stages.toml](/tests/multi-tap-stages.toml)** — Full 6-stage pipeline, stage propagation, backtracking, and layer transitions
-- **[/tests/multi-tap-repeat-and-hold.toml](/tests/multi-tap-repeat-and-hold.toml)** — Hold/repeat transition and target repeat behavior
-- **[/config/tests/invalid-taps.toml](/config/tests/invalid-taps.toml)** — Parser diagnostic fixtures for invalid `taps` configurations
+- **[/tests/multi-tap/multi-tap-basic.toml](/tests/multi-tap/multi-tap-basic.toml)** — Basic sequences, timeouts, interrupts, and rollover
+- **[/tests/multi-tap/multi-tap-mute.toml](/tests/multi-tap/multi-tap-mute.toml)** — `mute = true`/`false`, mixed prefixes, overlapping prefixes, and mixed timeouts
+- **[/tests/multi-tap/multi-tap-actions.toml](/tests/multi-tap/multi-tap-actions.toml)** — `@action`, inline actions, multi-actions, `delay`, layer actions, `pause`/`resume`/`exit`
+- **[/tests/multi-tap/multi-tap-modifiers.toml](/tests/multi-tap/multi-tap-modifiers.toml)** — Chord sequences, modifier re-presses, exact modifier matching, and timeout modifier restoration
+- **[/tests/multi-tap/multi-tap-stages.toml](/tests/multi-tap/multi-tap-stages.toml)** — Full 6-stage pipeline, stage propagation, backtracking, and layer transitions
+- **[/tests/multi-tap/multi-tap-repeat-and-hold.toml](/tests/multi-tap/multi-tap-repeat-and-hold.toml)** — Hold/repeat transition and target repeat behavior
+- **[/config/tests/fixtures/tap-sequences/invalid-taps.toml](/config/tests/fixtures/tap-sequences/invalid-taps.toml)** — Parser diagnostic fixtures for invalid `taps` configurations

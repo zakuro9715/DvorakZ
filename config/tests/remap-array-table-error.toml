@@ -1,8 +1,0 @@
-[[global.remaps]]
-a = 'b'
-[[global.remaps]]
-b = false
-# Output:
-# [remap-array-table-error.toml:1, 10]: [global].remaps must be a TOML table
-#    1 | [[global.remaps]]
-#      |          ^^^^^^

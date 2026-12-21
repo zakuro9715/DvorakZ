@@ -1,0 +1,9 @@
+[src]
+def = 1
+[base]
+def = ['a']
+
+# Output:
+# [invalid-source-definition-type.toml:2, 7]: src.def must be a string or string array
+#    2 | def = 1
+#      |       ^

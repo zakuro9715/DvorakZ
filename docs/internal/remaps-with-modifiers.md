@@ -183,10 +183,10 @@ Modifiers consumed in `[global].remaps` are removed from the remaining modifier 
 - [/docs/config.md](/docs/config.md) — TOML syntax and modifier prefix reference
 - [/docs/internal/simulated-keyboard.md](/docs/internal/simulated-keyboard.md) — Internal 4-stage engine architecture and `outputState` invariant
 - [/examples/remaps-with-modifiers.toml](/examples/remaps-with-modifiers.toml) — Working example configuration
-- [/tests/remap-modifiers-basic.toml](/tests/remap-modifiers-basic.toml) — Basic chord, alias, and left/right tests
-- [/tests/remap-modifiers-extra-passthrough.toml](/tests/remap-modifiers-extra-passthrough.toml) — Extra modifier passthrough and specificity tests
-- [/tests/remap-modifiers-logical.toml](/tests/remap-modifiers-logical.toml) — Logical modifier tests
-- [/tests/remap-modifiers-release-order.toml](/tests/remap-modifiers-release-order.toml) — Out-of-order release, consecutive, and overlapping chord tests
-- [/tests/remap-modifiers-actions.toml](/tests/remap-modifiers-actions.toml) — Action targets, shared held modifiers, repeat, and self-targets
-- [/tests/remap-modifiers-stages.toml](/tests/remap-modifiers-stages.toml) — Four-stage modifier consumption tests
-- [/tests/remap-modifiers-destination.toml](/tests/remap-modifiers-destination.toml) — Destination modifier chords, shared/partial suppression, and short-circuit tests
+- [/tests/modifiers/remap-modifiers-basic.toml](/tests/modifiers/remap-modifiers-basic.toml) — Basic chord, alias, and left/right tests
+- [/tests/modifiers/remap-modifiers-extra-passthrough.toml](/tests/modifiers/remap-modifiers-extra-passthrough.toml) — Extra modifier passthrough and specificity tests
+- [/tests/modifiers/remap-modifiers-logical.toml](/tests/modifiers/remap-modifiers-logical.toml) — Logical modifier tests
+- [/tests/modifiers/remap-modifiers-release-order.toml](/tests/modifiers/remap-modifiers-release-order.toml) — Out-of-order release, consecutive, and overlapping chord tests
+- [/tests/modifiers/remap-modifiers-actions.toml](/tests/modifiers/remap-modifiers-actions.toml) — Action targets, shared held modifiers, repeat, and self-targets
+- [/tests/modifiers/remap-modifiers-stages.toml](/tests/modifiers/remap-modifiers-stages.toml) — Four-stage modifier consumption tests
+- [/tests/modifiers/remap-modifiers-destination.toml](/tests/modifiers/remap-modifiers-destination.toml) — Destination modifier chords, shared/partial suppression, and short-circuit tests

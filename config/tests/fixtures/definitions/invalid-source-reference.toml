@@ -1,0 +1,16 @@
+[meta]
+default = 'base'
+[src]
+def = ['a']
+[base]
+def = '#src'
+[other]
+def = ' #src '
+
+# Output:
+# [invalid-source-reference.toml:6, 7]: base.def must contain at least one key
+#    6 | def = '#src'
+#      |       ^^^^^^
+# [invalid-source-reference.toml:8, 7]: other.def must contain at least one key
+#    8 | def = ' #src '
+#      |       ^^^^^^^^

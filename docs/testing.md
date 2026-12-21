@@ -7,6 +7,11 @@
 - Aim for at least 90%+ overall Go statement coverage.
 - Aim for at 100% Go statement coverage on added or modified code in each pull requesat.
 
+### Unit test vs fixture test
+
+- Use fixture tests like `/tests` and `/config/tests` instead of unit tests.
+- Create a fixture-based testing mechanism, rather than a property-based one.
+
 ## Testing library
 
 ### API
@@ -46,9 +51,23 @@ Use a new environment for another simulation after exit.
 
 ## Integration Tests
 
-- `/examples` contains testable examples. It's just a example.
-- `/tests` contains integration tests for the keyboard behavior with config. Cover as many cases as possible includes edge cases.
-- [/config/tests](/config/tests) contains integration tests for config parsing and validation. Cover as many cases as possible includes edge cases.
+### Testing Strategy
+
+- [/tests](/tests) — Keyboard behavior
+  - Cover a wide range of keyboard behavior, including typical use, interactions between features, and edge cases.
+  - Place each fixture in the directory for the feature it primarily exercises.
+  - Keep the configuration and event sequences easy to follow.
+  - Group related scenarios when they explain the same behavior.
+- [/examples](/examples) — Usage examples
+  - Show a typical way to use a feature.
+  - Include only the configuration needed for the example.
+  - Use the input and expected output to show what a user presses and what the keyboard sends.
+- [/config/tests](/config/tests) — Configuration parsing and validation
+  - Cover parsing and validation edge cases.
+  - For invalid configurations, focus each fixture on the intended diagnostic or interaction between diagnostics.
+- For every fixture
+  - Give it a clear purpose.
+  - Choose a filename that describes the behavior or condition it checks.
 
 ### Behavior Tests
 
@@ -100,16 +119,18 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 ### Config Error Tests
 
-Add a `.toml` file to [/config/tests](/config/tests).
-Place the exact CLI output after `# Output:`, with each line
-prefixed by `# `. Preserve the output's indentation.
+Add a `.toml` file under the relevant category in [/config/tests/fixtures](/config/tests/fixtures).
+Put cases that load a second configuration file in [/config/tests/includes](/config/tests/includes).
+
+Place the exact CLI output after `# Output:`, with each line prefixed by `# `.
+Preserve the output's indentation.
 
 ```toml
 [global]
 remaps = { "1" = 2 }
 
 # Output:
-# [sample.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
+# [invalid-numeric-remap-destination.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
 #    2 | remaps = { "1" = 2 }
 #      |                  ^
 ```

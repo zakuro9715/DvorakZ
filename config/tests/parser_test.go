@@ -4,14 +4,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 func TestParseCRLFDefinition(t *testing.T) {
-	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
-	_, err := parser.Parse([]byte(input))
+	input, err := os.ReadFile("testdata/parser/invalid-crlf-definition.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	normalized := strings.ReplaceAll(string(input), "\r\n", "\n")
+	_, err = parser.Parse([]byte(strings.ReplaceAll(normalized, "\n", "\r\n")))
 	field, ok := errors.AsType[*parser.FieldError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want field error", err)
@@ -30,7 +35,11 @@ func TestLoadFileMissingConfig(t *testing.T) {
 }
 
 func TestValidationErrorSummary(t *testing.T) {
-	_, err := parser.Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
+	input, err := os.ReadFile("testdata/parser/multiple-validation-issues.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = parser.Parse(input)
 	validation, ok := errors.AsType[*parser.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 2 {
 		t.Fatalf("Parse() = %v, want two validation errors", err)

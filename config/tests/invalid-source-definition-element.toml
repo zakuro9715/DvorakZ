@@ -1,8 +1,0 @@
-[src]
-def = ['a', 1]
-[base]
-def = ['a', 'b']
-# Output:
-# [invalid-source-definition-element.toml:2, 13]: src.def[1] must be a string
-#    2 | def = ['a', 1]
-#      |             ^

@@ -1,0 +1,19 @@
+[global.remaps]
+S-a = ["100ms", "b"]
+
+# Input:
+# # Rollover cancels the delay while the source key is held.
+# shift:down a:down c 100ms a:up shift:up
+
+# # Releasing the source key before the deadline cancels the delay.
+# shift:down a c 100ms shift:up
+
+# # Holding the source through the deadline sends the lowercase target.
+# shift:down a:down 100ms a:up shift:up
+
+# Output:
+# shift:down c shift:up
+
+# shift:down c shift:up
+
+# shift:down shift:up b shift:down shift:up
