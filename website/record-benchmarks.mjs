@@ -45,6 +45,7 @@ if (!benchmarks.length) throw new Error('The report contains no benchmarks')
 const recordedAt = new Date().toISOString()
 await appendFile(
   new URL('./benchmark-history.jsonl', import.meta.url),
-  JSON.stringify({ recordedAt, commitHash, goos, goarch, cpu, benchmarks }) + '\n',
+  JSON.stringify({ recordedAt, commitHash, goos, goarch, cpu, benchmarks }) +
+    '\n',
 )
 console.log(`Recorded ${benchmarks.length} benchmarks at ${recordedAt}`)

@@ -297,7 +297,10 @@ watch(
           </tr>
         </thead>
         <tbody>
-          <tr v-for="{ recordedAt, commitHash, result } in rows" :key="recordedAt">
+          <tr
+            v-for="{ recordedAt, commitHash, result } in rows"
+            :key="recordedAt"
+          >
             <td>
               <time :datetime="recordedAt">{{
                 date.format(new Date(recordedAt))
