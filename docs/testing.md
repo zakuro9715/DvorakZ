@@ -119,16 +119,18 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 ### Config Error Tests
 
-Add a `.toml` file to [/config/tests](/config/tests).
-Place the exact CLI output after `# Output:`, with each line
-prefixed by `# `. Preserve the output's indentation.
+Add a `.toml` file under the relevant category in [/config/tests/fixtures](/config/tests/fixtures).
+Put cases that load a second configuration file in [/config/tests/includes](/config/tests/includes).
+
+Place the exact CLI output after `# Output:`, with each line prefixed by `# `.
+Preserve the output's indentation.
 
 ```toml
 [global]
 remaps = { "1" = 2 }
 
 # Output:
-# [sample.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
+# [invalid-numeric-remap-destination.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
 #    2 | remaps = { "1" = 2 }
 #      |                  ^
 ```

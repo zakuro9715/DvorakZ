@@ -1,0 +1,9 @@
+[src]
+def = []
+[base]
+def = ['a']
+
+# Output:
+# [empty-source-definition.toml:2, 7]: src.def must contain at least one key
+#    2 | def = []
+#      |       ^^

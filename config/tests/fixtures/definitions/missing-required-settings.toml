@@ -1,0 +1,11 @@
+[base]
+def = 'a'
+unknown = true
+
+# Output:
+# [missing-required-settings.toml:1, 1]: layer definition requires [src]
+#    1 | [base]
+#      | ^
+# [missing-required-settings.toml:3, 1]: unsupported [base] field "unknown"
+#    3 | unknown = true
+#      | ^^^^^^^

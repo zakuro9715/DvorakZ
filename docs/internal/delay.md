@@ -171,4 +171,4 @@ Tests avoid wall-clock sleeps and flakiness via an injected synchronous clock in
 - [/tests/delay/delay-modifiers.toml](/tests/delay/delay-modifiers.toml) — Delayed modifier suppression, rollover, and hold exemption tests
 - [/tests/delay/delay-keys-and-layers.toml](/tests/delay/delay-keys-and-layers.toml) — Delayed `keys`, `layer-switch`, and `layer-toggle` tests
 - [/tests/delay/delay-reference.toml](/tests/delay/delay-reference.toml) — `@action` reference expansion with delays
-- [/config/tests/invalid-delay.toml](/config/tests/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values
+- [/config/tests/fixtures/actions/invalid-delay.toml](/config/tests/fixtures/actions/invalid-delay.toml) — Parser diagnostic fixtures for invalid `delay` values

@@ -140,4 +140,4 @@ flowchart TD
 - **[/tests/multi-tap/multi-tap-modifiers.toml](/tests/multi-tap/multi-tap-modifiers.toml)** — Chord sequences, modifier re-presses, exact modifier matching, and timeout modifier restoration
 - **[/tests/multi-tap/multi-tap-stages.toml](/tests/multi-tap/multi-tap-stages.toml)** — Full 6-stage pipeline, stage propagation, backtracking, and layer transitions
 - **[/tests/multi-tap/multi-tap-repeat-and-hold.toml](/tests/multi-tap/multi-tap-repeat-and-hold.toml)** — Hold/repeat transition and target repeat behavior
-- **[/config/tests/invalid-taps.toml](/config/tests/invalid-taps.toml)** — Parser diagnostic fixtures for invalid `taps` configurations
+- **[/config/tests/fixtures/tap-sequences/invalid-taps.toml](/config/tests/fixtures/tap-sequences/invalid-taps.toml)** — Parser diagnostic fixtures for invalid `taps` configurations

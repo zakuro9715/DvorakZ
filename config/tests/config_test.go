@@ -16,7 +16,7 @@ import (
 )
 
 func TestConfigErrors(t *testing.T) {
-	paths, err := filepath.Glob("*.toml")
+	paths, err := filepath.Glob("fixtures/*/*.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,13 +24,15 @@ func TestConfigErrors(t *testing.T) {
 		t.Fatal("no TOML fixtures found")
 	}
 	for _, path := range paths {
-		t.Run(path, func(t *testing.T) {
+		name := strings.TrimPrefix(filepath.ToSlash(path), "fixtures/")
+		t.Run(name, func(t *testing.T) {
 			input, want := readFixture(t, path)
-			configPath := filepath.Join(t.TempDir(), path)
+			filename := filepath.Base(path)
+			configPath := filepath.Join(t.TempDir(), filename)
 			if err := os.WriteFile(configPath, []byte(input), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			want = strings.ReplaceAll(want, "["+path+":", "["+configPath+":")
+			want = strings.ReplaceAll(want, "["+filename+":", "["+configPath+":")
 
 			assertConfigError(t, configPath, want)
 		})

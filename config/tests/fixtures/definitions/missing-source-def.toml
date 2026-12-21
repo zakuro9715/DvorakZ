@@ -1,0 +1,7 @@
+[src]
+[base]
+
+# Output:
+# [missing-source-def.toml:1, 2]: [src].def is required
+#    1 | [src]
+#      |  ^^^
