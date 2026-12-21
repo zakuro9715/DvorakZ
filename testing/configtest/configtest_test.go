@@ -8,21 +8,6 @@ import (
 	"testing"
 )
 
-type recordingT struct {
-	fatals []string
-	errors []string
-}
-
-func (r *recordingT) Helper() {}
-
-func (r *recordingT) Fatalf(format string, args ...any) {
-	r.fatals = append(r.fatals, fmt.Sprintf(format, args...))
-}
-
-func (r *recordingT) Errorf(format string, args ...any) {
-	r.errors = append(r.errors, fmt.Sprintf(format, args...))
-}
-
 func writeFile(t *testing.T, path, content string) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -129,84 +114,40 @@ func TestRunnerErrors(t *testing.T) {
 	}
 }
 
-func TestFailurePaths(t *testing.T) {
+func TestCheckFailures(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
+	valid := "[global.remaps]\na = 'b'\n"
+	invalid := "[global]\nunknown = true\n"
+	validPath := writeFile(t, filepath.Join(dir, "ok.toml"), valid)
+	invalidPath := writeFile(t, filepath.Join(dir, "invalid.toml"), invalid)
 
-	t.Run("runValidCase read error", func(t *testing.T) {
-		t.Parallel()
-		rec := &recordingT{}
-		runValidCase(rec, filepath.Join(dir, "missing.toml"), false)
-		if len(rec.fatals) != 1 {
-			t.Fatalf("fatals = %v, want 1", rec.fatals)
-		}
-	})
-
-	t.Run("runValidCase parse error", func(t *testing.T) {
-		t.Parallel()
-		p := writeFile(t, filepath.Join(dir, "bad.toml"), "[global]\nunknown = true\n# Expected:\n# (empty)\n")
-		rec := &recordingT{}
-		runValidCase(rec, p, false)
-		if len(rec.fatals) != 1 || !strings.Contains(rec.fatals[0], "parse failed") {
-			t.Fatalf("fatals = %v, want parse failed", rec.fatals)
-		}
-	})
-
-	t.Run("runValidCase output mismatch", func(t *testing.T) {
-		t.Parallel()
-		p := writeFile(t, filepath.Join(dir, "mismatch.toml"), "[global.remaps]\na = 'b'\n# Expected:\n# (empty)\n")
-		rec := &recordingT{}
-		runValidCase(rec, p, false)
-		if len(rec.errors) != 1 || !strings.Contains(rec.errors[0], "unexpected parsed config") {
-			t.Fatalf("errors = %v, want mismatch", rec.errors)
-		}
-	})
-
-	t.Run("runSingleErrorCase read error", func(t *testing.T) {
-		t.Parallel()
-		rec := &recordingT{}
-		runSingleErrorCase(rec, filepath.Join(dir, "missing.toml"), dir)
-		if len(rec.fatals) != 1 {
-			t.Fatalf("fatals = %v, want 1", rec.fatals)
-		}
-	})
-
-	t.Run("runSingleErrorCase write error", func(t *testing.T) {
-		t.Parallel()
-		p := writeFile(t, filepath.Join(dir, "err.toml"), "[global]\n# Expected:\n# err\n")
-		rec := &recordingT{}
-		runSingleErrorCase(rec, p, filepath.Join(dir, "no-such-dir"))
-		if len(rec.fatals) != 1 || !strings.Contains(rec.fatals[0], "write temp fixture") {
-			t.Fatalf("fatals = %v, want write temp fixture", rec.fatals)
-		}
-	})
-
-	t.Run("runIncludeErrorCase read error", func(t *testing.T) {
-		t.Parallel()
-		rec := &recordingT{}
-		runIncludeErrorCase(rec, filepath.Join(dir, "missing.toml"))
-		if len(rec.fatals) != 1 {
-			t.Fatalf("fatals = %v, want 1", rec.fatals)
-		}
-	})
-
-	t.Run("assertError valid config", func(t *testing.T) {
-		t.Parallel()
-		p := writeFile(t, filepath.Join(dir, "ok.toml"), "[global.remaps]\na = 'b'\n")
-		rec := &recordingT{}
-		assertError(rec, p, "want")
-		if len(rec.fatals) != 2 {
-			t.Fatalf("fatals = %v, want 2 (runner called + accepted)", rec.fatals)
-		}
-	})
-
-	t.Run("assertError mismatch", func(t *testing.T) {
-		t.Parallel()
-		p := writeFile(t, filepath.Join(dir, "invalid.toml"), "[global]\nunknown = true\n")
-		rec := &recordingT{}
-		assertError(rec, p, "wrong expected")
-		if len(rec.errors) != 1 || !strings.Contains(rec.errors[0], "unexpected error output") {
-			t.Fatalf("errors = %v, want mismatch", rec.errors)
-		}
-	})
+	for _, tc := range []struct {
+		name  string
+		check func() error
+		want  string
+	}{
+		{"parse error", func() error {
+			return checkValid(discoveredFixture{}, fixture{input: invalid})
+		}, "parse failed"},
+		{"parsed output mismatch", func() error {
+			return checkValid(discoveredFixture{}, fixture{input: valid, expected: "(empty)"})
+		}, "unexpected parsed config"},
+		{"temp fixture write error", func() error {
+			return checkSingleError("fixture.toml", fixture{}, filepath.Join(dir, "missing"))
+		}, "write temp fixture"},
+		{"accepted invalid fixture", func() error {
+			return checkError(validPath, "want")
+		}, "parser accepted an invalid configuration"},
+		{"diagnostic mismatch", func() error {
+			return checkError(invalidPath, "want")
+		}, "unexpected error output"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := tc.check(); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
 }

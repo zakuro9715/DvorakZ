@@ -2,9 +2,8 @@
 package configtest
 
 import (
-	"context"
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,12 +21,6 @@ const expectedMarker = "# Expected:"
 type fixture struct {
 	input    string
 	expected string
-}
-
-type testingT interface {
-	Helper()
-	Fatalf(string, ...any)
-	Errorf(string, ...any)
 }
 
 type discoveredFixture struct {
@@ -73,22 +66,17 @@ func readFixture(path string) (fixture, error) {
 // single-file fixtures (<dir>/<category>/*.toml) and include suites (<dir>/<category>/<suite>/config.toml).
 func RunValid(t *testing.T, dir string) error {
 	t.Helper()
-	fixtures, err := discoverFixtures(dir)
-	if err != nil {
-		return err
-	}
-	for _, f := range fixtures {
-		t.Run(f.name, func(t *testing.T) {
-			t.Parallel()
-			runValidCase(t, f.path, f.loadFile)
-		})
-	}
-	return nil
+	return run(t, dir, false)
 }
 
 // RunErrors runs error configuration fixtures under dir, covering both
 // single-file fixtures (<dir>/<category>/*.toml) and include suites (<dir>/<category>/<suite>/config.toml).
 func RunErrors(t *testing.T, dir string) error {
+	t.Helper()
+	return run(t, dir, true)
+}
+
+func run(t *testing.T, dir string, wantError bool) error {
 	t.Helper()
 	fixtures, err := discoverFixtures(dir)
 	if err != nil {
@@ -97,11 +85,21 @@ func RunErrors(t *testing.T, dir string) error {
 	for _, f := range fixtures {
 		t.Run(f.name, func(t *testing.T) {
 			t.Parallel()
-			if f.loadFile {
-				runIncludeErrorCase(t, f.path)
-				return
+			contents, err := readFixture(f.path)
+			if err != nil {
+				t.Fatal(err)
 			}
-			runSingleErrorCase(t, f.path, t.TempDir())
+			switch {
+			case !wantError:
+				err = checkValid(f, contents)
+			case f.loadFile:
+				err = checkError(f.path, filepath.FromSlash(contents.expected))
+			default:
+				err = checkSingleError(f.path, contents, t.TempDir())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 		})
 	}
 	return nil
@@ -141,66 +139,40 @@ func discoverFixtures(dir string) ([]discoveredFixture, error) {
 	return fixtures, nil
 }
 
-func runValidCase(t testingT, path string, loadFile bool) {
-	t.Helper()
-	loadedFixture, err := readFixture(path)
-	if err != nil {
-		t.Fatalf("%v", err)
-		return
-	}
+func checkValid(f discoveredFixture, contents fixture) error {
 	var cfg config.Config
-	if loadFile {
-		cfg, err = parser.LoadFile(path)
+	var err error
+	if f.loadFile {
+		cfg, err = parser.LoadFile(f.path)
 	} else {
-		cfg, err = parser.Parse([]byte(loadedFixture.input))
+		cfg, err = parser.Parse([]byte(contents.input))
 	}
 	if err != nil {
-		t.Fatalf("parse failed: %v", err)
-		return
+		return fmt.Errorf("parse failed: %w", err)
 	}
-	if got := format.Config(cfg); got != loadedFixture.expected {
-		t.Errorf("unexpected parsed config\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", loadedFixture.expected, got)
+	if got := format.Config(cfg); got != contents.expected {
+		return fmt.Errorf("unexpected parsed config\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", contents.expected, got)
 	}
+	return nil
 }
 
-func runSingleErrorCase(t testingT, path, tempDir string) {
-	t.Helper()
-	loadedFixture, err := readFixture(path)
-	if err != nil {
-		t.Fatalf("%v", err)
-		return
-	}
+func checkSingleError(path string, contents fixture, tempDir string) error {
 	filename := filepath.Base(path)
 	configPath := filepath.Join(tempDir, filename)
-	if err := os.WriteFile(configPath, []byte(loadedFixture.input), 0o600); err != nil {
-		t.Fatalf("write temp fixture %q: %v", configPath, err)
-		return
+	if err := os.WriteFile(configPath, []byte(contents.input), 0o600); err != nil {
+		return fmt.Errorf("write temp fixture %q: %w", configPath, err)
 	}
-	want := strings.ReplaceAll(loadedFixture.expected, "["+filename+":", "["+configPath+":")
-	assertError(t, configPath, want)
+	want := strings.ReplaceAll(contents.expected, "["+filename+":", "["+configPath+":")
+	return checkError(configPath, want)
 }
 
-func runIncludeErrorCase(t testingT, path string) {
-	t.Helper()
-	loadedFixture, err := readFixture(path)
-	if err != nil {
-		t.Fatalf("%v", err)
-		return
-	}
-	assertError(t, path, filepath.FromSlash(loadedFixture.expected))
-}
-
-func assertError(t testingT, path, expected string) {
-	t.Helper()
-	err := cli.Run(context.Background(), []string{"dvorakz", "--config", path}, func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
-		t.Fatalf("runner called for invalid configuration")
-		return nil
-	})
+func checkError(path, expected string) error {
+	_, err := parser.LoadFile(path)
 	if err == nil {
-		t.Fatalf("CLI accepted an invalid configuration")
-		return
+		return errors.New("parser accepted an invalid configuration")
 	}
 	if got := cli.FormatError(err, false); got != expected {
-		t.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", expected, got)
+		return fmt.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", expected, got)
 	}
+	return nil
 }
