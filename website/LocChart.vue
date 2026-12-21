@@ -232,75 +232,66 @@ watch(
     </div>
     <details>
       <summary>Record details</summary>
-      <ol class="loc-chart" aria-label="Line counts in chronological order">
-        <li v-for="row in rows" :key="row.recordedAt">
-          <div class="loc-label">
-            <time :datetime="row.recordedAt">
-              {{ date.format(new Date(row.recordedAt)) }} UTC
-            </time>
-            <code v-if="row.commitHash" :title="row.commitHash">{{
-              row.commitHash.slice(0, 7)
-            }}</code>
-            <strong v-if="row.total !== null"
-              >{{ number.format(row.total) }} lines</strong
-            >
-          </div>
-          <template v-if="row.counts && row.total !== null">
-            <div class="loc-breakdown">
-              <span v-for="category in categories" :key="category.key">
-                {{ category.label }}
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Recorded at (UTC)</th>
+            <th scope="col">Commit</th>
+            <th v-for="category in categories" :key="category.key" scope="col">
+              {{ category.label }}
+            </th>
+            <th scope="col">Total</th>
+            <th scope="col">Change from previous record</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.recordedAt">
+            <td>
+              <time :datetime="row.recordedAt">{{
+                date.format(new Date(row.recordedAt))
+              }}</time>
+            </td>
+            <td>
+              <code v-if="row.commitHash" :title="row.commitHash">{{
+                row.commitHash.slice(0, 7)
+              }}</code>
+              <span v-else>—</span>
+            </td>
+            <template v-if="row.counts && row.total !== null">
+              <td v-for="category in categories" :key="category.key">
                 {{ number.format(row.counts[category.key]) }}
-              </span>
-              <span v-if="row.change !== null">
-                Change from previous record
-                {{ signed.format(row.change) }} lines
-              </span>
-            </div>
-          </template>
-          <div v-else class="loc-breakdown">
-            Package absent from this record
-          </div>
-        </li>
-      </ol>
+              </td>
+              <td>{{ number.format(row.total) }}</td>
+              <td>
+                {{ row.change === null ? '—' : signed.format(row.change) }}
+              </td>
+            </template>
+            <td v-else :colspan="categories.length + 2">
+              Package absent from this record
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </details>
   </div>
   <p v-else>No line counts recorded yet.</p>
 </template>
 
 <style scoped>
-.loc-legend,
-.loc-chart {
+.loc-legend {
   list-style: none;
   padding: 0;
-}
-
-.loc-legend,
-.loc-label,
-.loc-breakdown {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
   align-items: baseline;
 }
 
-.loc-legend > li,
-.loc-chart > li {
-  margin: 0;
-}
-
 .loc-legend > li {
+  margin: 0;
   display: flex;
   align-items: center;
   gap: 0.4rem;
-}
-
-.loc-chart {
-  display: grid;
-  gap: 1.15rem;
-}
-
-.loc-label {
-  justify-content: space-between;
 }
 
 .loc-filter {
@@ -331,11 +322,5 @@ summary {
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 0.15rem;
-}
-
-.loc-breakdown {
-  color: var(--vp-c-text-2);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
 }
 </style>
