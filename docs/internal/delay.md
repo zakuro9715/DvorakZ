@@ -49,7 +49,7 @@ At Stage 0 (`compileConfig` in [/keyboard/config.go](/keyboard/config.go)), `app
 4. **Release during delay**:
    - Initial press (`p.isDelayingInitial()`, i.e. `p.pending && !p.repeating`): `release` deletes the key from `k.pressed`, sets `p.releasePending = true`, and lets `resumePressLocked` finish and call `releasePress`.
    - Repeat cycle (`p.repeating == true`): `release` cancels the pending delay immediately via `releasePress`.
-5. **Cancellation & errors**: Rollover (`releaseSuppressedPresses`), `ReleaseAll()`, and `ExitAction` clear `p.pending` and `k.inFlight`. Errors inside `resumePressLocked` clean up initial holds/layers (`releasePress`), clear `p.repeating` on repeat failures, and are returned directly by `Tick`.
+5. **Cancellation & errors**: Rollover (`releaseSuppressedPresses`) and `ReleaseAll()` clear `p.pending` and `k.inFlight`. `ExitAction` cancels tap trackers and closes `k.exitRequested` so `k.exiting()` guards prevent further scheduled execution. Errors inside `resumePressLocked` clean up initial holds/layers (`releasePress`), clear `p.repeating` on repeat failures, and are returned directly by `Tick`.
 
 ---
 
