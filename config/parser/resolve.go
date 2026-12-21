@@ -287,11 +287,22 @@ func (p *validator) defEntryBinding(raw any, itemPath string) (config.Binding, b
 		p.reportf(itemPath, "%s must be a string, table, or array", itemPath)
 		return config.Binding{}, false
 	}
+	if entry == "{" || entry == "}" {
+		return p.parseTokenBinding(definitionToken{value: entry}, itemPath, "layer", false)
+	}
 	token, ok := p.literal(entry, itemPath)
 	if !ok || (!token.escaped && token.value == "_") {
 		return config.Binding{}, false
 	}
 	return p.parseTokenBinding(token, itemPath, "layer", false)
+}
+
+func unescapeRemapKey(name string) (string, error) {
+	if name != "" && strings.IndexAny(name, "{}") == len(name)-1 &&
+		(len(name) == 1 || strings.ContainsRune("-+", rune(name[len(name)-2]))) {
+		return name, nil
+	}
+	return unescapeKeyName(name)
 }
 
 func (p *validator) remaps(value any, path string) config.Remaps {
@@ -304,11 +315,12 @@ func (p *validator) remaps(value any, path string) config.Remaps {
 	seen := make(map[keys.Chord]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
-		source, ok := p.literal(name, entry)
-		if !ok {
+		keyName, err := unescapeRemapKey(name)
+		if err != nil {
+			p.reportf(entry, "%v", err)
 			continue
 		}
-		chord, ok := p.parseChordToken(source, entry, "remap source", true, false)
+		chord, ok := p.parseChordToken(definitionToken{value: keyName, escaped: keyName != name}, entry, "remap source", true, false)
 		if !ok {
 			continue
 		}
@@ -346,7 +358,7 @@ func (p *validator) parseTargetBinding(raw any, path, name, errPrefix string) (c
 		p.reportValuef(path, "%s: expected string, table, or array, got %s", errPrefix, tomlValueType(raw))
 		return config.Binding{}, false
 	}
-	keyName, err := unescapeKeyName(dest)
+	keyName, err := unescapeRemapKey(dest)
 	if err != nil {
 		p.reportContentf(path, "%v", err)
 		return config.Binding{}, false
@@ -359,7 +371,7 @@ func (p *validator) parseTokenBinding(token definitionToken, path, context strin
 		chord, ok := p.parseChordToken(token, path, context, allowChord, true)
 		return config.NewChordBinding(chord), ok
 	}
-	if name, reference := strings.CutPrefix(token.value, "@"); reference {
+	if name, reference := strings.CutPrefix(token.value, "@"); reference && token.value != "@" {
 		if _, ok := p.scope.Lookup(name); !ok || name == "" {
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
@@ -379,6 +391,9 @@ func (p *validator) parseChordToken(token definitionToken, path, context string,
 		report = p.reportContentf
 	}
 	if token.escaped || !allowChord {
+		if chord, ok := keys.LookupShiftedChord(token.value); ok {
+			return chord, true
+		}
 		chord, ok := keys.LookupChord(token.value)
 		if !ok {
 			report(path, "unsupported %s key %q", context, token.value)

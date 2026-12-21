@@ -256,9 +256,16 @@ func LookupChord(name string) (Chord, bool) {
 	return NewChord(key), true
 }
 
+func lookupChordWithShiftedSymbols(name string) (Chord, bool) {
+	if chord, ok := LookupShiftedChord(name); ok {
+		return chord, true
+	}
+	return LookupChord(name)
+}
+
 // ParseChord parses a key name with optional modifier prefixes separated by '-' or '+'.
 func ParseChord(name string) (Chord, error) {
-	if chord, ok := LookupChord(name); ok {
+	if chord, ok := lookupChordWithShiftedSymbols(name); ok {
 		return chord, nil
 	}
 	var mods Modifiers
@@ -277,7 +284,7 @@ func ParseChord(name string) (Chord, error) {
 		}
 		mods |= bit
 		rest = rest[sep+1:]
-		if chord, ok := LookupChord(rest); ok {
+		if chord, ok := lookupChordWithShiftedSymbols(rest); ok {
 			if keyMod, isMod := ModifierOf(chord.Key); isMod && mods.Covers(keyMod) {
 				return Chord{}, fmt.Errorf("%w: %q", ErrSelfModifyingChord, name)
 			}

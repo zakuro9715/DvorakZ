@@ -315,6 +315,12 @@ See [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifie
 A = "B"
 ```
 
+US shifted symbols can also appear on either side of a remap. Quote TOML
+keys that contain symbols. For example, `"%" = "@"` maps Shift+5 to Shift+2,
+and `"C-%" = "RS-?"` maps Ctrl+Shift+5 to Right Shift+Slash. A source such
+as `"%"` and `"S-5"` refers to the same chord, so defining both is a duplicate.
+Use `"{_}"` as a destination to emit an underscore.
+
 ### Key names
 
 Letter key names (`a` through `z`) are case-sensitive.
@@ -327,18 +333,30 @@ Uppercase letters can be used in `[global].def`, `[<layer>].def`, `remaps`, [`ke
 In `remaps`, an uppercase letter combines with modifier prefixes: `C-A` is the same as `C-S-a`, while `S-A`, `LS-A`, and `RS-A` keep the specified side of `Shift` (`S-a`, `LS-a`, and `RS-a`).
 A remap source such as `A` and `S-a` refers to the same chord, so defining both is a duplicate.
 
+US keyboard symbols can be used as shorthand for Shift plus the corresponding key. For example,
+`def = '% ! ?'` emits Shift+5, Shift+1, and Shift+Slash.
+
+The supported symbols are `! @ # $ % ^ & * ( ) ~ _ + { } | : " < > ?`.
+In string definitions, use `{#}` and `{|}` to avoid comment and separator syntax.
+Use `{_}` for an underscore, since `_` is a placeholder in either form.
+Use `lbrace` and `rbrace` for braces in string definitions.
+Array definitions also accept literal brace entries such as `['{', '}']`.
+A standalone `@` is a symbol, while `@name` refers to an action.
+
+
 ```toml
 [src]
-def = "a b c"
+def = "a b c 1 2 3"
 [layer-caps]
-def = "A B C"
+def = "A B C ! @ {#}"
 [layer-caps.remaps]
 x = "X"
 y = "Y"
 z = "Z"
+5 = "%"
 ```
 
-See also [/examples/capital-letters.toml](/examples/capital-letters.toml).
+See also [/examples/shifted-letters.toml](/examples/shifted-letters.toml).
 
 ### Multi-tap
 
