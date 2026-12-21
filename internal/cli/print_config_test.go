@@ -105,8 +105,8 @@ func TestPrintConfigInvalid(t *testing.T) {
 	if _, ok := errors.AsType[*configerrors.ValidationError](err); !ok {
 		t.Fatalf("expected validation error, got %v", err)
 	}
-	if output.Len() != 0 || !strings.Contains(FormatError(err, false), path+":2, 1") {
-		t.Fatalf("stdout = %q, diagnostic = %q", output.String(), FormatError(err, false))
+	if output.Len() != 0 || !strings.Contains(configerrors.Format(err, false), path+":2, 1") {
+		t.Fatalf("stdout = %q, diagnostic = %q", output.String(), configerrors.Format(err, false))
 	}
 }
 

@@ -52,8 +52,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := parser.ParseFile(configPath, []byte("[global]\nunknown = true\n"))
-	err = withDisplayPath(err, configPath, "config.toml")
+	_, err := loadConfig(configPath, "config.toml")
 	validation, ok := errors.AsType[*configerrors.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -65,7 +64,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 	want := `[config.toml:2, 1]: unsupported [global] field "unknown"
    2 | unknown = true
      | ^^^^^^^`
-	assertErrorOutput(t, FormatError(err, false), want)
+	assertErrorOutput(t, configerrors.Format(err, false), want)
 }
 
 func TestFormatReloadErrorPrefixesEachLine(t *testing.T) {
@@ -73,7 +72,7 @@ func TestFormatReloadErrorPrefixesEachLine(t *testing.T) {
 file unavailable`)
 	want := `dvorakz: reload config "config.toml": read failed
 dvorakz: reload config "config.toml": file unavailable`
-	assertErrorOutput(t, formatReloadError("config.toml", err), want)
+	assertErrorOutput(t, configerrors.FormatReload("config.toml", err, false), want)
 }
 
 func TestFormatReloadErrorRendersValidationError(t *testing.T) {
@@ -90,7 +89,7 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 [%s:2, 1]: unsupported [global] field "unknown"
    2 | unknown = true
      | ^^^^^^^`, configPath, configPath)
-	assertErrorOutput(t, formatReloadError(configPath, err), want)
+	assertErrorOutput(t, configerrors.FormatReload(configPath, err, false), want)
 }
 
 func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
@@ -172,8 +171,8 @@ func TestFormatErrorPreservesReadErrorAndPath(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("loadConfig() = %v, want missing file error", err)
 	}
-	if got := FormatError(err, false); !strings.Contains(got, path) {
-		t.Errorf("FormatError() = %q, want actual path %q", got, path)
+	if got := configerrors.Format(err, false); !strings.Contains(got, path) {
+		t.Errorf("configerrors.Format() = %q, want actual path %q", got, path)
 	}
 }
 
@@ -182,8 +181,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := parser.ParseFile(path, []byte("[global]\nremaps = ]\n"))
-	err = withDisplayPath(err, path, "config.toml")
+	_, err := loadConfig(path, "config.toml")
 	syntax, ok := errors.AsType[*configerrors.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)
@@ -192,7 +190,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 [config.toml:2, 10]: unexpected character U+005D ']' at start of value
    2 | remaps = ]
      |          ^`, path)
-	rendered := formatReloadError(path, err, true)
+	rendered := configerrors.FormatReload(path, err, true)
 	const red, reset = "\x1b[31m", "\x1b[0m"
 	if strings.Count(rendered, red) != 2 || strings.Count(rendered, reset) != 2 {
 		t.Errorf("expected ANSI color around heading and caret, got %q", rendered)

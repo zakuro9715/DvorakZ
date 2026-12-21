@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 	"github.com/zakuro9715/DvorakZ/config/format"
 	"github.com/zakuro9715/DvorakZ/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/cli"
 )
 
 const expectedMarker = "# Expected:"
@@ -171,7 +171,7 @@ func checkError(path, expected string) error {
 	if err == nil {
 		return errors.New("parser accepted an invalid configuration")
 	}
-	if got := cli.FormatError(err, false); got != expected {
+	if got := configerrors.Format(err, false); got != expected {
 		return fmt.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", expected, got)
 	}
 	return nil

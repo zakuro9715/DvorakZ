@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"os"
 
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 	"github.com/zakuro9715/DvorakZ/internal/cli"
 )
 
 func main() {
 	if err := cli.Run(context.Background(), os.Args, run); err != nil {
-		exitf("%s", cli.FormatError(err, colorOutput(os.Stderr)))
+		exitf("%s", configerrors.Format(err, colorOutput(os.Stderr)))
 	}
 }
 
