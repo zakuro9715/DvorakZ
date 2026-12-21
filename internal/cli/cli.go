@@ -18,6 +18,7 @@ import (
 	urfavecli "github.com/urfave/cli/v3"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -165,14 +166,14 @@ func FormatError(err error, color bool) string {
 
 type locatedError interface {
 	error
-	Location() parser.Location
+	Location() configerrors.Location
 }
 
 func formatLocatedErrors(err error, color bool) (string, bool) {
 	var issues []error
-	if validation, ok := errors.AsType[*parser.ValidationError](err); ok {
+	if validation, ok := errors.AsType[*configerrors.ValidationError](err); ok {
 		issues = validation.Unwrap()
-	} else if syntax, ok := errors.AsType[*parser.SyntaxError](err); ok {
+	} else if syntax, ok := errors.AsType[*configerrors.SyntaxError](err); ok {
 		issues = []error{syntax}
 	}
 	if len(issues) == 0 {
@@ -197,7 +198,7 @@ func formatLocatedErrors(err error, color bool) (string, bool) {
 	return output.String(), true
 }
 
-func writeLocatedError(output *strings.Builder, at parser.Location, message string, color bool) {
+func writeLocatedError(output *strings.Builder, at configerrors.Location, message string, color bool) {
 	heading := fmt.Sprintf("[%s:%d, %d]: %s", at.Path, at.Line, at.Column, message)
 	offset := min(max(0, at.Column-1), len(at.Text))
 	prefix := strings.Map(func(r rune) rune {

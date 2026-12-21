@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
 	_, err := Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"))
-	syntax, ok := errors.AsType[*SyntaxError](err)
+	syntax, ok := errors.AsType[*configerrors.SyntaxError](err)
 	if !ok || errors.Unwrap(syntax) == nil {
 		t.Fatalf("Parse() = %v, want syntax error with decoder cause", err)
 	}
@@ -49,26 +50,26 @@ func assertDestination(t *testing.T, bindings config.Bindings, from, to string) 
 
 func TestValidationErrorUnwrapReturnsIndependentCopy(t *testing.T) {
 	_, err := Parse([]byte("[global]\nunknown = true\n"))
-	validation, ok := errors.AsType[*ValidationError](err)
+	validation, ok := errors.AsType[*configerrors.ValidationError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want validation error", err)
 	}
 	children := validation.Unwrap()
 	children[0] = nil
-	child, ok := errors.AsType[*FieldError](err)
+	child, ok := errors.AsType[*configerrors.FieldError](err)
 	if !ok || child.Field() != "global.unknown" || child.Location().Text != "unknown = true" {
 		t.Fatalf("field error = %#v, want global.unknown and its source line", child)
 	}
 }
 
-func validationIssues(err error) ([]*FieldError, bool) {
-	validation, ok := errors.AsType[*ValidationError](err)
+func validationIssues(err error) ([]*configerrors.FieldError, bool) {
+	validation, ok := errors.AsType[*configerrors.ValidationError](err)
 	if !ok {
 		return nil, false
 	}
-	issues := make([]*FieldError, 0)
+	issues := make([]*configerrors.FieldError, 0)
 	for _, child := range validation.Unwrap() {
-		field, ok := errors.AsType[*FieldError](child)
+		field, ok := errors.AsType[*configerrors.FieldError](child)
 		if !ok {
 			return nil, false
 		}
@@ -78,7 +79,7 @@ func validationIssues(err error) ([]*FieldError, bool) {
 }
 
 func TestValidationErrorWithoutIssuesHasDefaultSummary(t *testing.T) {
-	if got := (&ValidationError{}).Error(); got != "invalid configuration" {
+	if got := (&configerrors.ValidationError{}).Error(); got != "invalid configuration" {
 		t.Errorf("Error() = %q, want default summary", got)
 	}
 }
@@ -227,11 +228,11 @@ func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T
 func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
 	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
 	_, err := Parse([]byte(input))
-	field, ok := errors.AsType[*FieldError](err)
+	field, ok := errors.AsType[*configerrors.FieldError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want field error", err)
 	}
-	want := Location{Line: 8, Column: 2, Length: 11, Text: " invalid-key"}
+	want := configerrors.Location{Line: 8, Column: 2, Length: 11, Text: " invalid-key"}
 	if got := field.Location(); got != want {
 		t.Errorf("Location() = %#v, want %#v", got, want)
 	}
@@ -246,7 +247,7 @@ func TestLoadFileMissingPathReturnsErrNotExist(t *testing.T) {
 
 func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
 	_, err := Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
-	validation, ok := errors.AsType[*ValidationError](err)
+	validation, ok := errors.AsType[*configerrors.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 2 {
 		t.Fatalf("Parse() = %v, want two validation errors", err)
 	}

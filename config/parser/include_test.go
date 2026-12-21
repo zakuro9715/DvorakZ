@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 )
 
 func TestIncludeErrors(t *testing.T) {
@@ -33,7 +35,7 @@ func TestIncludeErrors(t *testing.T) {
 			_, err := LoadFile(root)
 			var located interface {
 				error
-				Location() Location
+				Location() configerrors.Location
 			}
 			if !errors.As(err, &located) || !strings.Contains(located.Error(), test.want) {
 				t.Fatalf("LoadFile() error = %v, want a location and %q", err, test.want)

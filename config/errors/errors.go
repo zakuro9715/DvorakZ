@@ -1,4 +1,5 @@
-package parser
+// Package errors defines configuration parsing and validation errors.
+package errors
 
 import (
 	"fmt"
@@ -21,6 +22,11 @@ type SyntaxError struct {
 	message string
 }
 
+// NewSyntaxError creates a syntax error with its original decoder error.
+func NewSyntaxError(at Location, cause error, message string) *SyntaxError {
+	return &SyntaxError{at: at, cause: cause, message: message}
+}
+
 // Error returns the reason TOML decoding failed.
 func (e *SyntaxError) Error() string { return e.message }
 
@@ -37,6 +43,11 @@ type FieldError struct {
 	message string
 }
 
+// NewFieldError creates a validation error for one setting.
+func NewFieldError(at Location, field, message string) *FieldError {
+	return &FieldError{at: at, field: field, message: message}
+}
+
 // Error returns the reason validation failed.
 func (e *FieldError) Error() string { return e.message }
 
@@ -49,6 +60,11 @@ func (e *FieldError) Location() Location { return e.at }
 // ValidationError groups invalid settings in source order.
 type ValidationError struct {
 	issues []error
+}
+
+// NewValidationError groups a copy of the supplied issues in their existing order.
+func NewValidationError(issues []error) *ValidationError {
+	return &ValidationError{issues: slices.Clone(issues)}
 }
 
 // Error summarizes the validation failures.

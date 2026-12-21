@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/zakuro9715/DvorakZ/config/parser"
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 )
 
 // Diagnostic describes one configuration parse or validation error.
@@ -22,7 +22,7 @@ type Diagnostic struct {
 
 type locatedIssue interface {
 	error
-	Location() parser.Location
+	Location() configerrors.Location
 }
 
 func formatConfigError(err error) (string, []Diagnostic) {
@@ -51,10 +51,10 @@ func formatLocatedIssues(issues []error) (string, []Diagnostic) {
 	return output.String(), diagnostics
 }
 
-func buildDiagnostic(issue error) (Diagnostic, parser.Location, bool) {
+func buildDiagnostic(issue error) (Diagnostic, configerrors.Location, bool) {
 	located, ok := errors.AsType[locatedIssue](issue)
 	if !ok {
-		return Diagnostic{}, parser.Location{}, false
+		return Diagnostic{}, configerrors.Location{}, false
 	}
 	at := located.Location()
 	diag := Diagnostic{
@@ -65,23 +65,23 @@ func buildDiagnostic(issue error) (Diagnostic, parser.Location, bool) {
 		LineText: at.Text,
 		Message:  located.Error(),
 	}
-	if fieldErr, ok := errors.AsType[*parser.FieldError](issue); ok {
+	if fieldErr, ok := errors.AsType[*configerrors.FieldError](issue); ok {
 		diag.Field = fieldErr.Field()
 	}
 	return diag, at, true
 }
 
 func extractIssues(err error) []error {
-	if validation, ok := errors.AsType[*parser.ValidationError](err); ok {
+	if validation, ok := errors.AsType[*configerrors.ValidationError](err); ok {
 		return validation.Unwrap()
 	}
-	if syntax, ok := errors.AsType[*parser.SyntaxError](err); ok {
+	if syntax, ok := errors.AsType[*configerrors.SyntaxError](err); ok {
 		return []error{syntax}
 	}
 	return nil
 }
 
-func writeLocatedIssue(output *strings.Builder, at parser.Location, message string) {
+func writeLocatedIssue(output *strings.Builder, at configerrors.Location, message string) {
 	offset := min(max(0, at.Column-1), len(at.Text))
 	prefix := strings.Map(func(r rune) rune {
 		if r == '\t' {

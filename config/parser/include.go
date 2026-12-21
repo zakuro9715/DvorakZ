@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 )
 
 const maxIncludeReads = 256
@@ -175,7 +176,7 @@ func isWindowsNamespacePath(path string) bool {
 func (doc document) includeError(field, format string, args ...any) error {
 	p := validator{positions: doc.positions, rootSource: doc.source}
 	p.reportValuef(field, format, args...)
-	return &ValidationError{issues: []error{p.issues[0]}}
+	return configerrors.NewValidationError([]error{p.issues[0]})
 }
 
 func (doc document) merge(other document) {

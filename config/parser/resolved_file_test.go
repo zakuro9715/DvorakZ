@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 )
 
 func TestWriteResolvedFile(t *testing.T) {
@@ -74,7 +76,7 @@ func TestWriteResolvedFileInvalidConfig(t *testing.T) {
 
 	var output strings.Builder
 	err := WriteResolvedFile(&output, path)
-	if _, ok := errors.AsType[*ValidationError](err); !ok {
+	if _, ok := errors.AsType[*configerrors.ValidationError](err); !ok {
 		t.Fatalf("error = %v, want validation error", err)
 	}
 	if output.Len() != 0 {

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	configerrors "github.com/zakuro9715/DvorakZ/config/errors"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -53,11 +54,11 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 
 	_, err := parser.ParseFile(configPath, []byte("[global]\nunknown = true\n"))
 	err = withDisplayPath(err, configPath, "config.toml")
-	validation, ok := errors.AsType[*parser.ValidationError](err)
+	validation, ok := errors.AsType[*configerrors.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
 	}
-	field, ok := errors.AsType[*parser.FieldError](err)
+	field, ok := errors.AsType[*configerrors.FieldError](err)
 	if !ok || field.Location().Path != configPath {
 		t.Fatalf("field error = %#v, want actual path %q", field, configPath)
 	}
@@ -183,7 +184,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	}
 	_, err := parser.ParseFile(path, []byte("[global]\nremaps = ]\n"))
 	err = withDisplayPath(err, path, "config.toml")
-	syntax, ok := errors.AsType[*parser.SyntaxError](err)
+	syntax, ok := errors.AsType[*configerrors.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)
 	}
