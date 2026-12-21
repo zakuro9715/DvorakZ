@@ -37,14 +37,17 @@ Core public types and options defined in [/keyboard/event.go](/keyboard/event.go
 
 ## Code Organization and Pipeline
 
-The [/keyboard](/keyboard) package separates concerns across five implementation files (plus [/keyboard/event.go](/keyboard/event.go) and [/keyboard/options.go](/keyboard/options.go)):
+The [/keyboard](/keyboard) package separates concerns across eight implementation files (plus [/keyboard/event.go](/keyboard/event.go), [/keyboard/options.go](/keyboard/options.go), and [/keyboard/state.go](/keyboard/state.go)):
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
-| [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists and compiled tap tries, and `effectiveLayer`. |
-| [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, `resolveStageSlice`, `resolveBindingPlan`, `compileAction`, and `computeSuppressMods`. |
-| [/keyboard/taps.go](/keyboard/taps.go) | Multi-Tap Trie & Tracker | `compileTaps`, exact chord edge matching, `tapTracker` state machine, timeout scheduling, and backtracking/replay. |
-| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, 6-stage press pipeline (`global.def` -> `global.remaps` -> `global.taps` -> `layer.def` -> `layer.remaps` -> `layer.taps`), `repeat`/`release`, `ReleaseAll`, `Reset`, and layer stack management. |
+| [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, immutable `compiledConfig` with pre-sorted per-key chord lists, pre-built `ActionScope`, and compiled tap tries. |
+| [/keyboard/layers.go](/keyboard/layers.go) | Layer Stack | `layerStack` and `toggledLayer` managing base/toggled layer priority, pruning on reload, and reset. |
+| [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, `resolveLayer`, `resolveBindingPlan`, `compileAction`, and `computeSuppressMods`. |
+| [/keyboard/tap_trie.go](/keyboard/tap_trie.go) | Multi-Tap Trie | `compileTaps`, `tapNode` prefix trie, exact chord edge matching, and modifier transparency checks. |
+| [/keyboard/taps.go](/keyboard/taps.go) | Multi-Tap Tracker | `tapTracker` state machine (`taps [2]tapTracker`), timeout scheduling, and backtracking/replay. |
+| [/keyboard/steps.go](/keyboard/steps.go) | Step & Timer Executor | `keyPress`, `executeLivePlan`/`executeSyntheticPlan`, `runStepsFrom`, `resumePress`, `releasePress`, and rollover auto-release. |
+| [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, 6-stage press pipeline (`global.def` -> `global.remaps` -> `global.taps` -> `layer.def` -> `layer.remaps` -> `layer.taps`), `repeat`/`release`, `ReleaseAll`, and `Reset`. |
 | [/keyboard/output.go](/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
 
 See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tapTracker` and 6-stage multi-tap runtime mechanics.
@@ -57,8 +60,7 @@ See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tap
 | --- | --- | --- |
 | `mu` | `sync.Mutex` | Serializes `Handle`, `ReplaceConfig`, `ReleaseAll`, `Reset`, and delayed timer callbacks. |
 | `config` | `compiledConfig` | Compiled immutable snapshot of the active configuration. |
-| `activeLayer` | `string` | Explicitly switched base layer name; empty means fall back to `config.defaultLayer`. |
-| `toggledLayers` | `[]toggledLayer` | Stack of `{trigger keys.Key, layer string}` entries ordered by priority (top is last). |
+| `layers` | `layerStack` | Base layer name (`base`) and stack of `{trigger keys.Key, layer string}` `toggled` entries ordered by priority (top is last). |
 | `pressed` | `map[keys.Key]*keyPress` | Active physical presses mapped by trigger key. |
 | `inFlight` | `map[*keyPress]keys.Key` | Presses with an active pending delay timer mapped to their trigger key (including already-released presses finishing asynchronously). |
 | `out` | `outputState` | Stage 3 output sink, physical modifier mask, synthetic reference counts, suppression counts, and emitted key tracking. |
@@ -79,8 +81,7 @@ Each active entry in `pressed` or `inFlight` is a `keyPress`:
 | `released` | `bool` | Whether this press was released or invalidated (`ReleaseAll` / rollover); prevents stale timer callbacks from executing. |
 | `releasePending` | `bool` | Set when the physical key is released during an initial press delay so `releasePress` runs upon sequence completion. |
 | `repeating` | `bool` | True while executing a repeat cycle so physical release cancels any pending repeat delay immediately. |
-| `timer` | `Timer` | Active timer handle when paused on a `delay` step; `nil` otherwise. |
-| `timerGen` | `uint64` | Monotonic generation counter guarding against stale timer callbacks. |
+| `timer` | `managedTimer` | Active timer handle and monotonic generation counter guarding against stale timer callbacks. |
 
 Resolved presses are represented transiently by `pressPlan` (`passthrough bool`, `steps []actionStep`, `suppressMods keys.Modifiers`, `switchLayer string`, `toggleLayer string`).
 
@@ -98,7 +99,7 @@ flowchart TD
     RepeatBusy -->|Yes| RetConsume["Return Consume, nil"]
     RepeatBusy -->|No| RunRep["runStepsFrom(..., repeat=true), prioritizeToggle if finished"]
 
-    PressedCheck -->|No| Resolve["resolvePlan(cfg, effectiveLayer, key, k.activeModifiers(), k.activeShiftKeys())"]
+    PressedCheck -->|No| Resolve["resolvePlan(cfg, k.activeLayerName(), key, k.activeModifiers(), k.activeShiftKeys())"]
     Resolve --> Rollover{"shouldReleaseSuppressed?"}
     Rollover -->|Yes| AutoRel["releaseSuppressedPresses()"]
     AutoRel -->|Error| RetPT
@@ -138,7 +139,7 @@ In summary:
 
 When `event.Kind == Press` and `event.Key` is not present in `k.pressed`:
 
-1. `resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers(), k.activeShiftKeys())` compiles the binding under the current effective layer, logical modifiers, and active non-modifier shift keys.
+1. `resolvePlan(k.config, k.activeLayerName(), key, k.activeModifiers(), k.activeShiftKeys())` compiles the binding under the current active layer, logical modifiers, and active non-modifier shift keys.
 2. **Rollover auto-release (`shouldReleaseSuppressed`)**: If the new press is a non-modifier passthrough key or produces key output (`hasKeyOutput(plan.steps)`), `k.releaseSuppressedPresses()` calls `releasePress` on any suppressing press (`len(p.suppressed) > 0`) in `k.pressed` or `k.inFlight`, canceling its timer if running, releasing its held output keys, restoring suppressed modifiers, deactivating any toggle, and marking `p.released = true` before the new press executes. (Non-suppressing `inFlight` macros continue finishing asynchronously.) If `releaseSuppressedPresses` returns an error, `press` records the new key as passthrough via `pressPassthrough(key)` and returns that disposition (`PassThrough` unless the key is a suppressed modifier) with `err`.
 3. **Passthrough plan (`plan.passthrough == true`)**: `k.pressed[key]` stores `&keyPress{passthrough: true}` and `k.out.passThroughPress(key)` updates `physicalMods` if `key` is a modifier. If that modifier is currently suppressed (`suppressed[key] > 0`), it returns `Consume`; otherwise `PassThrough`.
 4. **Action or remap plan**:
@@ -211,7 +212,7 @@ Each layer's `shiftedDefinitions` slice is similarly sorted once at compile time
 
 - `physicalMods`: physical modifier keys that passed through (`plan.passthrough == true`).
 - Any modifier key whose `syntheticHeld[key] > 0` (for example, `caps = "ctrl"`).
-- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`!p.passthrough && !p.released && !hasKeyOutput(p.steps)`, such as `layer-toggle`, `layer-switch`, `noop`, or standalone `delay`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
+- Physical modifier keys in `k.pressed` consumed by actions that emit no keys (`p.isPassiveHold()`, i.e. `!p.passthrough && !p.released && !hasKeyOutput(p.steps)`, such as `layer-toggle`, `layer-switch`, `noop`, or standalone `delay`), allowing bindings such as `ctrl = "@toggle-layer1"` and `C-1 = "@switch-layer1"` to coexist without emitting `ctrl` to the OS.
 
 Physical modifier keys remapped to another key (for example, `alt = "b"` or `shift = "alt"`) do **not** retain their original physical modifier identity.
 
@@ -219,7 +220,7 @@ Physical modifier keys remapped to another key (for example, `alt = "b"` or `shi
 
 ### Four-Stage Resolution Pipeline
 
-`resolvePlan(cfg, layerName, trigger, activeMods, activeKeys)` strips `trigger`'s own modifier bit (if `trigger` is a modifier) from `activeMods`, builds up to 4 stages, and walks them sequentially with `current := trigger`, `remainingMods := activeMods`, `consumedMods := 0`, and `consumedKey := keys.Key{}`:
+`resolvePlan(cfg, layerName, trigger, activeMods, activeKeys)` strips `trigger`'s own modifier bit (if `trigger` is a modifier) from `activeMods`, initializes a `keyResolution` cursor (`current := trigger`, `remainingMods := activeMods`, `consumedMods := 0`, `consumedKey := keys.Key{}`), and runs `resolveLayer` sequentially on `global` and then the active layer:
 
 1. `global.definition` / `global.shiftedDefinitions` (action scope: global actions)
 2. `global.remaps` (chord matching against `remainingMods`, action scope: global actions)
@@ -228,10 +229,10 @@ Physical modifier keys remapped to another key (for example, `alt = "b"` or `shi
 
 Within each stage, at most one transformation applies:
 
-- In `def` stages, `lookupStage` first scans the pre-sorted `shiftedDefinitions` slice for the first entry whose non-modifier `condition.Key` (if non-zero) is active in `activeKeys`, not equal to `trigger`, and not equal to `consumedKey`, and whose `condition.Modifiers` matches `remainingMods`. When a shifting `def` matches, it replaces the base `definition` for that stage: if `current` is bound in `shifted.bindings`, that binding is returned and its matched modifiers and non-modifier shift key are consumed; if `current` is absent (for example `_`), `lookupStage` returns no match without falling back to `s.definition` and without consuming modifiers. Otherwise `s.definition[current]` is used.
-- In `remaps` stages, the pre-sorted `remaps[current]` slice is scanned for the first entry where `consumed, ok := remainingMods.Match(entry.modifiers)` returns `ok == true`. `Match` requires every side-specific bit in `entry.modifiers` and at least one physical side (`left | right`) for every side-agnostic bit, returning the actual held physical modifier bits that matched. When `consumed != 0`, those physical modifiers are added to `consumedMods` and cleared from `remainingMods` so later stages do not re-match already consumed modifiers, while unmatched extra modifiers remain in `remainingMods` (and stay un-suppressed for OS passthrough).
+- `lookupDefinition` first scans the pre-sorted `shiftedDefinitions` slice for the first entry whose non-modifier `condition.Key` (if non-zero) is active in `activeKeys`, not equal to `trigger`, and not equal to `consumedKey`, and whose `condition.Modifiers` matches `remainingMods`. When a shifting `def` matches, it replaces the base `definition` for that layer: if `current` is bound in `shifted.bindings`, that binding is returned and its matched modifiers and non-modifier shift key are consumed; if `current` is absent (for example `_`), `lookupDefinition` returns no match without falling back to `layer.definition` and without consuming modifiers. Otherwise `layer.definition[current]` is used.
+- `lookupRemap` scans the pre-sorted `remaps[current]` slice for the first entry where `consumed, ok := remainingMods.Match(entry.modifiers)` returns `ok == true`. `Match` requires every side-specific bit in `entry.modifiers` and at least one physical side (`left | right`) for every side-agnostic bit, returning the actual held physical modifier bits that matched. When `consumed != 0`, those physical modifiers are added to `consumedMods` and cleared from `remainingMods` so later stages do not re-match already consumed modifiers, while unmatched extra modifiers remain in `remainingMods` (and stay un-suppressed for OS passthrough).
 - **`config.RemapKey`**: if `binding.Destination.Key` is zero, immediately returns `pressPlan{passthrough: true}` before branching on `binding.Destination.Modifiers`. Otherwise, if `binding.Destination.Modifiers != 0`, `resolveChordDestination` compiles a single hold step `[dest.Modifiers.Keys()..., dest.Key]` (where side-agnostic destination bits resolve to the left physical modifier key via `Modifiers.Keys()`, paired with `computeSuppressMods`), **short-circuiting** all remaining stages; for plain destinations, it sets `current = binding.Destination.Key` and continues to the next stage.
-- **`config.ActionReference`**: looks up `binding.ActionName` in `stage.actions` (local before global), compiles the action with `compileAction`, and **short-circuits** all remaining stages.
+- **`config.ActionReference`**: looks up `binding.ActionName` in `layer.scope` (local before global), compiles the action with `compileAction`, and **short-circuits** all remaining stages.
 
 If no `ActionReference` or modifier-chord destination short-circuits across the stages, `consumedMods == 0 && current == trigger` yields `pressPlan{passthrough: true}`; otherwise it yields a single hold step for `current`.
 
@@ -286,7 +287,7 @@ For every key `k`, `outputState` maintains the single invariant:
 
 ### Duplicate Keys Within One `keys` Action
 
-`acquireKeys(target)` maintains a per-step `seen` map:
+`acquireKeys(target)` checks `slices.Contains(target[:i], key)` for prior occurrences in `target`:
 
 - The first occurrence of a key in `target` calls `acquireOutput(key)`.
 - Each subsequent occurrence of the same key within that `keys` action (e.g., `"a a a"`) emits an extra `Event{Key: key, Kind: Press}` before calling `acquireOutput(key)` and appending `key` to `held`.
@@ -300,10 +301,10 @@ Non-modifier `passthrough` keys never enter `physicalMods`, `syntheticHeld`, `su
 
 ### Base Layer and Toggle Stack
 
-- `activeLayer` holds the persistent base layer selected by `layer-switch`.
-- `toggledLayers` holds temporary layer overrides for currently held `layer-toggle` keys:
-  - **Press**: appends `{trigger: key, layer: plan.toggleLayer}` to the top (end) of `toggledLayers`.
-  - **Repeat**: `prioritizeToggle` moves the trigger's entry to the end of `toggledLayers` if it is not already on top.
+- `layers.base` holds the persistent base layer selected by `layer-switch`.
+- `layers.toggled` holds temporary layer overrides for currently held `layer-toggle` keys:
+  - **Press**: appends `{trigger: key, layer: plan.toggleLayer}` to the top (end) of `layers.toggled`.
+  - **Repeat**: `prioritizeToggle` moves the trigger's entry to the end of `layers.toggled` if it is not already on top.
   - **Release**: removes the trigger's entry regardless of its position in the stack, allowing out-of-order toggle releases without disturbing other held toggles.
 
 Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` slices (or `passthrough: true`), switching layers, toggling layers, or reloading the configuration never alters the repeat or release behavior of keys already held down. When a pending delayed press later completes in `resumePress`, `commitLayers` verifies that `p.switchLayer` / `p.toggleLayer` still exist in `k.config.layers` so layers removed by `ReplaceConfig` mid-delay are not activated.
@@ -313,11 +314,11 @@ Because each `keyPress` stores its resolved `steps`, `held`, and `suppressed` sl
 `ReplaceConfig(cfg)` safely updates the configuration concurrently with `Handle`:
 
 1. **Compile outside lock**: `compileConfig(cfg)` clones actions/definitions and compiles sorted per-key chord lists before acquiring `k.mu`, preventing subsequent caller mutations from affecting the engine.
-2. **Atomic swap and pruning under lock**: acquires `k.mu`, assigns `k.config = compiled`, and prunes removed layers:
-   - If `k.activeLayer` is non-empty and no longer exists in `compiled.layers`, `k.activeLayer` is reset to `""`.
-   - Any entry in `k.toggledLayers` whose `layer` no longer exists in `compiled.layers` is removed immediately.
-3. **Immediate invalidation**: once a removed layer is pruned from `activeLayer` or `toggledLayers`, re-adding a layer with the same name in a subsequent `ReplaceConfig` call does not reactivate it automatically.
-4. **Default layer tracking**: when `k.activeLayer == ""` (either never switched or cleared after removal), `buildStages` reads `k.config.defaultLayer`, so changing `[meta].default` in a reloaded config takes effect immediately.
+2. **Atomic swap and pruning under lock**: acquires `k.mu`, assigns `k.config = compiled`, and prunes removed layers via `k.layers.prune(compiled.layers)`:
+   - If `layers.base` is non-empty and no longer exists in `compiled.layers`, `layers.base` is reset to `""`.
+   - Any entry in `layers.toggled` whose `layer` no longer exists in `compiled.layers` is removed immediately.
+3. **Immediate invalidation**: once a removed layer is pruned from `layers.base` or `layers.toggled`, re-adding a layer with the same name in a subsequent `ReplaceConfig` call does not reactivate it automatically.
+4. **Default layer tracking**: when `layers.base == ""` (either never switched or cleared after removal), `activeLayerName()` falls back to `k.config.defaultLayer`, so changing `[meta].default` in a reloaded config takes effect immediately.
 
 ## Concurrency and Error Handling
 
@@ -334,4 +335,4 @@ Every public method (`Handle`, `ReplaceConfig`, `ReleaseAll`, `Reset`) and delay
 - **Delayed step failure**: If `runStepsFrom` fails inside `resumePress` on an initial press (`!repeat`), `releasePress(trigger, p)` immediately runs best-effort cleanup (releasing any acquired holds, restoring suppressed modifiers, clearing pending layer changes, and marking `p.released = true` so subsequent repeats and release become no-op `Consume`), joining any cleanup error. On a repeat failure (`repeat`), `p.repeating` is cleared and existing holds stay active until physical release. The combined error is passed to `onError` (outside `k.mu`) if configured.
 - **Release failure**: `k.pressed[key]` and any `toggledLayers` entry are already removed before releasing outputs. `releaseKeys(p.held)` and `unsuppressModifiers(p.suppressed)` continue best-effort for every remaining key in reverse order and return `Consume` with all errors joined via `errors.Join`.
 - **`ReleaseAll()`**: stops all timers in `k.inFlight` and `k.pressed` and marks those presses `released = true`, clears `k.inFlight`, `k.pressed`, `k.toggledLayers`, `physicalMods`, `syntheticHeld`, and `suppressed`, then iterates over `k.out.emitted` sending `Release` for each key. Keys whose `Release` succeeds are deleted from `emitted`; keys that fail remain in `emitted` so a subsequent `ReleaseAll()` call can retry them. Returns any joined errors.
-- **`Reset()`** clears `k.activeLayer` before running the same cleanup as `ReleaseAll()`. The configured default layer takes effect even if a synthetic key release fails.
+- **`Reset()`** calls `k.layers.reset()` before running the same cleanup as `ReleaseAll()`. The configured default layer takes effect even if a synthetic key release fails.

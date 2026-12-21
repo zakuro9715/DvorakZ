@@ -41,3 +41,37 @@ func WithErrorHandler(fn func(error)) OptionFunc {
 		k.onError = fn
 	}
 }
+
+type managedTimer struct {
+	timer Timer
+	gen   uint64
+}
+
+func (t *managedTimer) active() bool {
+	return t.timer != nil
+}
+
+func (t *managedTimer) isCurrent(gen uint64) bool {
+	return t.gen == gen
+}
+
+func (t *managedTimer) clear() {
+	t.timer = nil
+}
+
+func (t *managedTimer) stop() {
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+		t.gen++
+	}
+}
+
+func (t *managedTimer) schedule(after AfterFunc, d time.Duration, fn func(gen uint64)) {
+	t.stop()
+	t.gen++
+	gen := t.gen
+	t.timer = after(d, func() {
+		fn(gen)
+	})
+}

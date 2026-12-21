@@ -189,18 +189,24 @@ func (m Modifiers) Match(req Modifiers) (Modifiers, bool) {
 	return consumed, true
 }
 
-// Keys returns the physical modifier keys set in m in deterministic bit order.
-// Side-agnostic modifier bits resolve to the corresponding left physical key.
-func (m Modifiers) Keys() []Key {
-	if m == 0 {
-		return nil
-	}
+// Physical resolves side-agnostic modifier bits in m to their corresponding left physical modifier bits.
+func (m Modifiers) Physical() Modifiers {
 	physical := m & physicalModifiersMask
 	for _, f := range modifierFamilies {
 		if m&f.any != 0 {
 			physical |= f.left
 		}
 	}
+	return physical
+}
+
+// Keys returns the physical modifier keys set in m in deterministic bit order.
+// Side-agnostic modifier bits resolve to the corresponding left physical key.
+func (m Modifiers) Keys() []Key {
+	if m == 0 {
+		return nil
+	}
+	physical := m.Physical()
 	result := make([]Key, 0, physical.Count())
 	for _, entry := range modifierEntries {
 		if physical&entry.bit != 0 {
@@ -223,12 +229,13 @@ func conflictsModifier(existing, incoming Modifiers) bool {
 	return false
 }
 
-func (m Modifiers) coversPhysical(physicalBit Modifiers) bool {
-	if m&physicalBit != 0 {
+// Covers reports whether m covers physical modifier bit physical, matching either exact physical bits or their side-agnostic family.
+func (m Modifiers) Covers(physical Modifiers) bool {
+	if m&physical != 0 {
 		return true
 	}
 	for _, f := range modifierFamilies {
-		if physicalBit&(f.left|f.right) != 0 && m&f.any != 0 {
+		if physical&(f.left|f.right) != 0 && m&f.any != 0 {
 			return true
 		}
 	}
@@ -271,7 +278,7 @@ func ParseChord(name string) (Chord, error) {
 		mods |= bit
 		rest = rest[sep+1:]
 		if chord, ok := LookupChord(rest); ok {
-			if keyMod, isMod := ModifierOf(chord.Key); isMod && mods.coversPhysical(keyMod) {
+			if keyMod, isMod := ModifierOf(chord.Key); isMod && mods.Covers(keyMod) {
 				return Chord{}, fmt.Errorf("%w: %q", ErrSelfModifyingChord, name)
 			}
 			if chord.Modifiers != 0 && mods&(ModShift|ModLeftShift|ModRightShift) == 0 {

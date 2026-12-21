@@ -41,23 +41,6 @@ func (k *SimulatedKeyboard) State() State {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
-	baseLayer := k.activeLayer
-	if baseLayer == "" {
-		baseLayer = k.config.defaultLayer
-	}
-	activeLayer := k.effectiveLayer()
-	if activeLayer == "" {
-		activeLayer = k.config.defaultLayer
-	}
-
-	var toggled []string
-	if len(k.toggledLayers) > 0 {
-		toggled = make([]string, len(k.toggledLayers))
-		for i, tl := range k.toggledLayers {
-			toggled[i] = tl.layer
-		}
-	}
-
 	var layers []string
 	if len(k.config.layers) > 0 {
 		layers = make([]string, 0, len(k.config.layers))
@@ -69,9 +52,9 @@ func (k *SimulatedKeyboard) State() State {
 
 	return State{
 		DefaultLayer:    k.config.defaultLayer,
-		BaseLayer:       baseLayer,
-		ActiveLayer:     activeLayer,
-		ToggledLayers:   toggled,
+		BaseLayer:       k.layers.baseName(k.config.defaultLayer),
+		ActiveLayer:     k.activeLayerName(),
+		ToggledLayers:   k.layers.toggledNames(),
 		Layers:          layers,
 		Paused:          k.paused,
 		Exited:          k.exiting(),
@@ -95,7 +78,7 @@ func (k *SimulatedKeyboard) Preview(key keys.Key) BindingPreview {
 		return BindingPreview{Steps: []StepPreview{{Control: action}}}
 	}
 
-	plan := resolvePlan(k.config, k.effectiveLayer(), key, k.activeModifiers(), k.activeShiftKeys())
+	plan := resolvePlan(k.config, k.activeLayerName(), key, k.activeModifiers(), k.activeShiftKeys())
 	if plan.passthrough {
 		return BindingPreview{Passthrough: true}
 	}

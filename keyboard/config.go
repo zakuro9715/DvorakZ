@@ -21,6 +21,7 @@ type shiftedDefinition struct {
 
 type compiledLayer struct {
 	actions            config.Actions
+	scope              config.ActionScope
 	definition         map[keys.Key]config.Binding
 	shiftedDefinitions []shiftedDefinition
 	remaps             map[keys.Key][]chordBinding
@@ -69,6 +70,15 @@ func cloneBindings(bindings config.Bindings) map[keys.Key]config.Binding {
 	return cloned
 }
 
+func compareModifiers(a, b keys.Modifiers) int {
+	// Match higher total modifier count first, then more side-specific modifiers, then deterministically.
+	return cmp.Or(
+		cmp.Compare(b.Count(), a.Count()),
+		cmp.Compare(b.SpecificCount(), a.SpecificCount()),
+		cmp.Compare(a, b),
+	)
+}
+
 func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	if len(remaps) == 0 {
 		return nil
@@ -82,14 +92,7 @@ func compileRemaps(remaps config.Remaps) map[keys.Key][]chordBinding {
 	}
 	for key, list := range compiled {
 		slices.SortFunc(list, func(a, b chordBinding) int {
-			// Match higher total modifier count first, then more side-specific modifiers, then deterministically.
-			if c := cmp.Compare(b.modifiers.Count(), a.modifiers.Count()); c != 0 {
-				return c
-			}
-			if c := cmp.Compare(b.modifiers.SpecificCount(), a.modifiers.SpecificCount()); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.modifiers, b.modifiers)
+			return compareModifiers(a.modifiers, b.modifiers)
 		})
 		compiled[key] = list
 	}
@@ -150,9 +153,15 @@ func compileShiftedDefinitions(defs config.ShiftedDefinitions, shiftKeys map[key
 	return compiled
 }
 
-func compileLayer(layer config.Layer, shiftKeys map[keys.Key]struct{}) compiledLayer {
+func compileLayer(layer config.Layer, globalActions config.Actions, shiftKeys map[keys.Key]struct{}) compiledLayer {
+	actions := cloneActions(layer.Actions)
+	scope := config.NewActionScope(actions, globalActions)
+	if globalActions == nil {
+		scope = config.NewActionScope(nil, actions)
+	}
 	return compiledLayer{
-		actions:            cloneActions(layer.Actions),
+		actions:            actions,
+		scope:              scope,
 		definition:         cloneBindings(layer.Definition),
 		shiftedDefinitions: compileShiftedDefinitions(layer.ShiftedDefinitions, shiftKeys),
 		remaps:             compileRemaps(layer.Remaps),
@@ -162,13 +171,14 @@ func compileLayer(layer config.Layer, shiftKeys map[keys.Key]struct{}) compiledL
 
 func compileConfig(cfg config.Config) compiledConfig {
 	shiftKeys := make(map[keys.Key]struct{})
+	global := compileLayer(cfg.Global, nil, shiftKeys)
 	compiled := compiledConfig{
 		defaultLayer: cfg.DefaultLayer,
-		global:       compileLayer(cfg.Global, shiftKeys),
+		global:       global,
 		layers:       make(map[string]compiledLayer, len(cfg.Layers)),
 	}
 	for name, layer := range cfg.Layers {
-		compiled.layers[name] = compileLayer(layer, shiftKeys)
+		compiled.layers[name] = compileLayer(layer, global.actions, shiftKeys)
 	}
 	if len(shiftKeys) > 0 {
 		compiled.shiftKeys = shiftKeys
@@ -181,24 +191,8 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	compiled := compileConfig(cfg)
 
 	k.mu.Lock()
-	k.cancelTapTracker(&k.globalTap)
-	k.cancelTapTracker(&k.layerTap)
+	k.cancelAllTapTrackers()
 	k.config = compiled
-	if k.activeLayer != "" {
-		if _, ok := compiled.layers[k.activeLayer]; !ok {
-			k.activeLayer = ""
-		}
-	}
-	k.toggledLayers = slices.DeleteFunc(k.toggledLayers, func(tl toggledLayer) bool {
-		_, ok := compiled.layers[tl.layer]
-		return !ok
-	})
+	k.layers.prune(compiled.layers)
 	k.mu.Unlock()
-}
-
-func (k *SimulatedKeyboard) effectiveLayer() string {
-	if n := len(k.toggledLayers); n > 0 {
-		return k.toggledLayers[n-1].layer
-	}
-	return k.activeLayer
 }

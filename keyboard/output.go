@@ -160,9 +160,8 @@ func (o *outputState) releaseOutput(key keys.Key) error {
 
 func (o *outputState) acquireKeys(target []keys.Key) ([]keys.Key, error) {
 	held := make([]keys.Key, 0, len(target))
-	seen := make(map[keys.Key]bool, len(target))
-	for _, key := range target {
-		if seen[key] && o.suppressed[key] == 0 {
+	for i, key := range target {
+		if slices.Contains(target[:i], key) && o.suppressed[key] == 0 {
 			if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
 				return held, err
 			}
@@ -170,7 +169,6 @@ func (o *outputState) acquireKeys(target []keys.Key) ([]keys.Key, error) {
 		if err := o.acquireOutput(key); err != nil {
 			return held, err
 		}
-		seen[key] = true
 		held = append(held, key)
 	}
 	return held, nil

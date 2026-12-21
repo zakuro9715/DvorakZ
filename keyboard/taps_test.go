@@ -116,29 +116,10 @@ func TestCompileTapsAndHelpers(t *testing.T) {
 		t.Errorf("overwritten rule timeout = %v, want 100ms", edges[4].child.children[b][0].child.rule.timeout)
 	}
 
-	// modifierCovers covers all modifier families and rejects non-matching bits.
-	if !modifierCovers(keys.ModLeftCtrl, keys.ModLeftCtrl) {
-		t.Error("modifierCovers should match exact physical bit")
-	}
-	if !modifierCovers(keys.ModShift, keys.ModLeftShift) || !modifierCovers(keys.ModShift, keys.ModRightShift) {
-		t.Error("modifierCovers should match Shift")
-	}
-	if !modifierCovers(keys.ModAlt, keys.ModLeftAlt) || !modifierCovers(keys.ModAlt, keys.ModRightAlt) {
-		t.Error("modifierCovers should match Alt")
-	}
-	if !modifierCovers(keys.ModWin, keys.ModLeftWin) || !modifierCovers(keys.ModWin, keys.ModRightWin) {
-		t.Error("modifierCovers should match Win")
-	}
-	if modifierCovers(keys.ModLeftCtrl, keys.ModLeftShift) {
-		t.Error("modifierCovers should not match Ctrl with Shift")
-	}
-	if modifierCovers(keys.ModLeftCtrl, 0) {
-		t.Error("modifierCovers should not match 0")
-	}
-	if isModifierForNextEdge(root, a, 0, 0) {
+	if root.isModifierForNextEdge(a, 0, 0) {
 		t.Error("non-modifier key should return false in isModifierForNextEdge")
 	}
-	if isModifierForNextEdge(root, keys.Key{ScanCode: keys.LeftAlt}, 0, 0) {
+	if root.isModifierForNextEdge(keys.Key{ScanCode: keys.LeftAlt}, 0, 0) {
 		t.Error("unrelated modifier should return false in isModifierForNextEdge")
 	}
 }
@@ -273,7 +254,7 @@ func TestTapTrackerCancelUnmuted(t *testing.T) {
 	if _, err := k.Handle(Event{Key: z, Kind: Press}); err != nil {
 		t.Fatal(err)
 	}
-	if k.globalTap.node == nil {
+	if k.taps[tapStageGlobal].node == nil {
 		t.Fatal("muted tap tracker should not be canceled by repeating another key")
 	}
 	if _, err := k.Handle(Event{Key: z, Kind: Release}); err != nil {
@@ -293,13 +274,13 @@ func TestTapTrackerCancelUnmuted(t *testing.T) {
 	if _, err := k.Handle(Event{Key: c, Kind: Release}); err != nil {
 		t.Fatal(err)
 	}
-	if k.globalTap.node == nil {
+	if k.taps[tapStageGlobal].node == nil {
 		t.Fatal("expected unmuted c tracker to be active")
 	}
 	if _, err := k.Handle(Event{Key: z, Kind: Press}); err != nil {
 		t.Fatal(err)
 	}
-	if k.globalTap.node != nil {
+	if k.taps[tapStageGlobal].node != nil {
 		t.Fatal("expected unmuted tracker to be canceled by repeating another key")
 	}
 	if _, err := k.Handle(Event{Key: z, Kind: Release}); err != nil {
@@ -815,7 +796,7 @@ func TestRepeatStopsWhenBufferedPressCannotAdvance(t *testing.T) {
 	k := NewSimulatedKeyboard(config.Config{}, new(tapTestOutput))
 	a := keys.Key{ScanCode: keys.A}
 	p := &keyPress{tapStage: tapStageGlobal}
-	p.tapEntry = &bufferedTap{trigger: a, press: p, muted: true}
+	p.tapEntry = &bufferedTap{res: keyResolution{trigger: a}, press: p, muted: true}
 	k.pressed[a] = p
 
 	if disp, err := k.Handle(Event{Key: a, Kind: Press}); disp != Consume || err != nil {
@@ -1315,8 +1296,8 @@ func TestTapCrossStageAndDelayedSwitchBranches(t *testing.T) {
 		_, _ = kSS.Handle(Event{Key: a, Kind: Press})
 		clock.now = clock.now.Add(250 * time.Millisecond)
 		clock.fireLatest() // Executes stillHeld && !waiting layer-switch!
-		if kSS.resolvedLayerName() != "nav" {
-			t.Errorf("resolvedLayerName = %q, want nav", kSS.resolvedLayerName())
+		if kSS.activeLayerName() != "nav" {
+			t.Errorf("activeLayerName = %q, want nav", kSS.activeLayerName())
 		}
 		_, _ = kSS.Handle(Event{Key: a, Kind: Release})
 
@@ -1448,7 +1429,7 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 		clock.now = clock.now.Add(50 * time.Millisecond)
 		_, _ = k.Handle(Event{Key: a, Kind: Press})
 		_, _ = k.Handle(Event{Key: a, Kind: Release})
-		if k.globalTap.node != nil {
+		if k.taps[tapStageGlobal].node != nil {
 			t.Fatal("expected terminal tap-dance step to reset tracker")
 		}
 		want := []Event{
@@ -1531,7 +1512,7 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 		_, _ = kExp.Handle(Event{Key: a, Kind: Release})
 		clock.now = clock.now.Add(150 * time.Millisecond)
 		clock.fireLatest()
-		if kExp.globalTap.node != nil {
+		if kExp.taps[tapStageGlobal].node != nil {
 			t.Fatal("expected expired replayed tap-dance step to reset tracker")
 		}
 		wantExp := []Event{
@@ -1603,8 +1584,8 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 		_, _ = kLayer.Handle(Event{Key: a, Kind: Release})
 		clock.now = clock.now.Add(150 * time.Millisecond)
 		clock.fireLatest() // Flushes x, replays muted a (expired) -> switches to nav (resets layerTap inside commitLayers!).
-		if kLayer.resolvedLayerName() != "nav" || kLayer.layerTap.node != nil {
-			t.Fatalf("layer=%q layerTap.node=%v, want nav and nil", kLayer.resolvedLayerName(), kLayer.layerTap.node)
+		if kLayer.activeLayerName() != "nav" || kLayer.taps[tapStageLayer].node != nil {
+			t.Fatalf("layer=%q layerTap.node=%v, want nav and nil", kLayer.activeLayerName(), kLayer.taps[tapStageLayer].node)
 		}
 	}
 }

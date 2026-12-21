@@ -15,7 +15,7 @@ DvorakZ extends its 4-stage resolution pipeline into a **6-stage** pipeline by i
 5. `layer.remaps`
 6. `layer.taps`
 
-Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and `layerTap` on `SimulatedKeyboard`) using press-to-press timestamps (`NowFunc`) and one-shot timeout timers (`AfterFunc`). A single-key destination in `global.taps` propagates into stages 4–6, while `@action`, inline actions, and modifier chords short-circuit all remaining stages.
+Each `taps` stage maintains a stateful trie-based `tapTracker` (`taps[tapStageGlobal]` and `taps[tapStageLayer]` on `SimulatedKeyboard`) using press-to-press timestamps (`NowFunc`) and one-shot timeout timers (`AfterFunc`). A single-key destination in `global.taps` propagates into stages 4–6, while `@action`, inline actions, and modifier chords short-circuit all remaining stages.
 
 ---
 
@@ -48,13 +48,13 @@ Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and 
 
 ---
 
-## Trie Compilation and Timeout Bounds ([/keyboard/taps.go](/keyboard/taps.go))
+## Trie Compilation and Timeout Bounds ([/keyboard/tap_trie.go](/keyboard/tap_trie.go))
 
 `compileTaps(taps config.Taps, tapDances config.TapDances)` builds a shared prefix trie (`*tapNode`) per layer at `compileConfig` time (see [/docs/internal/tap-dance.md](/docs/internal/tap-dance.md) for `tap-dance` immediate-step compilation and execution):
 
 - Entries with fewer than 2 sequence chords or any zero `keys.Key` are skipped; non-positive timeouts fall back to `config.DefaultTapTimeout`; targets are deep-cloned via `cloneBinding`.
-- `finalizeTapNode` runs bottom-up on each node:
-  - Sorts each `children[key]` slice via `compareTapEdges`: `modifiers.Count()` descending, `modifiers.SpecificCount()` descending, and `modifiers` bitmask ascending.
+- `finalize` runs bottom-up on each node:
+  - Sorts each `children[key]` slice via `compareModifiers`: `modifiers.Count()` descending, `modifiers.SpecificCount()` descending, and `modifiers` bitmask ascending.
   - Precomputes three timeout bounds used for $O(1)$ runtime decisions:
     - `maxChildTimeout`: maximum `maxSubtreeTimeout` across all child edges (`0` at leaves).
     - `maxSubtreeTimeout`: `max(rule.timeout, maxChildTimeout)`.
@@ -63,8 +63,8 @@ Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and 
 ### Exact Modifier Matching and Transparency
 
 - `matchExactModifiers(active, req)` checks `consumed, ok := active.Match(req); ok && active&^consumed == 0`, preventing extra unconsumed modifiers (such as `Shift` during `"j k"`) from triggering a tap rule.
-- `matchTapChild(node, key, mods, maxGap)` skips edges whose `maxSubtreeTimeout == 0 || maxSubtreeTimeout < maxGap` and selects the first matching edge.
-- `isModifierForNextEdge(node, key, mods, maxGap)` allows physical modifier press events to pass through without interrupting an in-progress sequence when `key` is a modifier (`keys.ModifierOf`), does not itself match a direct child edge (preserving rules such as `"lctl lctl"`), and `modifierCovers(edge.modifiers, mod)` holds for at least one live child edge (`maxSubtreeTimeout >= maxGap`).
+- `node.matchChild(key, mods, maxGap)` skips edges whose `maxSubtreeTimeout == 0 || maxSubtreeTimeout < maxGap` and selects the first matching edge.
+- `node.isModifierForNextEdge(key, mods, maxGap)` allows physical modifier press events to pass through without interrupting an in-progress sequence when `key` is a modifier (`keys.ModifierOf`), does not itself match a direct child edge (preserving rules such as `"lctl lctl"`), and `edge.modifiers.Covers(mod)` holds for at least one live child edge (`maxSubtreeTimeout >= maxGap`).
 
 ---
 
@@ -77,13 +77,13 @@ Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and 
 
 ### State (`tapTracker` and `bufferedTap`)
 
-`SimulatedKeyboard` owns `globalTap` (`tapStageGlobal`) and `layerTap` (`tapStageLayer`). Each `tapTracker` stores:
+`SimulatedKeyboard` owns `taps [2]tapTracker` indexed by `tapStageGlobal` and `tapStageLayer`. Each `tapTracker` stores:
 
 - `node *tapNode`, `trie *tapNode`, `layerName string`, `scope config.ActionScope`
 - `lastAt time.Time`, `maxGap time.Duration` (maximum consecutive press-to-press gap observed in the current prefix)
 - `entries []*bufferedTap` (slice of pointers so `keyPress.tapEntry` remains stable across appends)
 - `lastMatchLen int`, `lastMatch *compiledTapRule`, `lastMatchMod keys.Modifiers`
-- `timer Timer`, `timerGen uint64`
+- `timer managedTimer` (timer handle and generation counter)
 
 ### Six-Stage Pipeline and Tracker Flow
 
@@ -125,8 +125,8 @@ flowchart TD
      - If `entry.press == nil` (already released), any missing modifiers from `entry.remainingMod &^ k.out.activeModifiers() &^ plan.suppressMods` are temporarily acquired in `p.held`, and the sequence immediately releases (or sets `p.releasePending = true` if a `delay` step pauses execution).
    - If OS auto-repeat arrives while a key is buffered (`repeat` when `p.tapEntry != nil`), `flushTrackerCompletely` transitions the key into a normal hold before running `repeat`. Repeating any non-buffered key cancels unmuted trackers via `cancelUnmutedTapTrackers()`.
 4. **Layer changes, `ReplaceConfig`, `pause`, `exit`, and `ReleaseAll`**:
-   - Whenever committing a layer change, releasing a toggle, or repeating a toggle changes the effective layer, the engine flushes `layerTap` immediately.
-   - `PauseAction` flushes all tap trackers via `flushAllTapTrackers()`; `ExitAction`, `ReleaseAll()`, `Reset()`, and `ReplaceConfig()` cancel all tap trackers and bump `timerGen` (`cancelTapTracker`) so held buffered keys cleanly mark `released = true` and stale timer callbacks are ignored.
+   - Whenever committing a layer change, releasing a toggle, or repeating a toggle changes the effective layer, the engine flushes `taps[tapStageLayer]` immediately.
+   - `PauseAction` flushes all tap trackers via `flushAllTapTrackers()`; `ExitAction`, `ReleaseAll()`, `Reset()`, and `ReplaceConfig()` cancel all tap trackers via `cancelAllTapTrackers()` so held buffered keys cleanly mark `released = true` and stale timer callbacks are ignored.
 
 ---
 

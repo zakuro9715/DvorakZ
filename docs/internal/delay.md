@@ -88,8 +88,7 @@ Each `keyPress` adds:
 - `switchLayer string`, `toggleLayer string`: Pending layer targets copied from `pressPlan` and committed when initial steps finish.
 - `releasePending bool`: Marks that the physical key was released while an initial press delay was active.
 - `repeating bool`: Marks an active repeat cycle so releasing the trigger during a repeat delay stops immediately.
-- `timer Timer`: Active timer handle when paused on a `delay` step (`nil` otherwise).
-- `timerGen uint64`: Generation counter incremented on every schedule and cancel so already-queued callbacks cannot execute after cancellation.
+- `timer managedTimer`: Active timer handle and generation counter incremented on every schedule and stop so already-queued callbacks cannot execute after cancellation.
 
 ### Lifecycle Flow
 
@@ -112,7 +111,7 @@ flowchart TD
     InitialDelay -->|No| RelNow["releasePress(key, p): cancelTimer, releaseKeys, unsuppressModifiers"]
 
     Timer["resumePress(trigger, p, next, repeat, gen)"] --> Lock["Acquire k.mu"]
-    Lock --> Stale{"p.released || p.timerGen != gen?"}
+    Lock --> Stale{"p.released || !p.timer.isCurrent(gen)?"}
     Stale -->|Yes| Unlock["Unlock k.mu, return"]
     Stale -->|No| Cont["Clear p.timer & k.inFlight; runStepsFrom(..., next, repeat)"]
     Cont -->|Delay step| Unlock
@@ -122,17 +121,17 @@ flowchart TD
 
 ### Detailed Behaviors
 
-1. **Initial press and `runStepsFrom`**: `press` acquires `suppressed` modifiers and calls `runStepsFrom(key, p, 0, false)`. When `step.delay > 0` is encountered, `scheduleResume` increments `p.timerGen`, records `p` in `k.inFlight`, schedules `resumePress` via `k.afterFunc`, and returns `paused = true`. `commitLayers` does not run until all steps complete.
-2. **Timer resumption (`resumePress`) and `commitLayers`**: Under `k.mu`, `resumePress` ignores callbacks where `p.released || p.timerGen != gen`, clears `p.timer` and removes `p` from `k.inFlight`, and resumes `runStepsFrom` from `next`. Upon completion of an initial press (`!repeat`), `commitLayers`:
-   - Checks `k.config.layers` before setting `k.activeLayer = p.switchLayer` so a layer removed by a concurrent `ReplaceConfig` is never activated.
-   - Appends `toggledLayers` for `p.toggleLayer` only if `!p.releasePending` and the layer still exists in `k.config.layers`.
+1. **Initial press and `runStepsFrom`**: `press` acquires `suppressed` modifiers and calls `runStepsFrom(key, p, 0, false)`. When `step.delay > 0` is encountered, `scheduleResume` schedules `resumePress` via `p.timer.schedule(k.afterFunc, ...)` (incrementing the generation counter), records `p` in `k.inFlight`, and returns `paused = true`. `commitLayers` does not run until all steps complete.
+2. **Timer resumption (`resumePress`) and `commitLayers`**: Under `k.mu`, `resumePress` ignores callbacks where `p.released || !p.timer.isCurrent(gen)`, calls `p.timer.clear()` and removes `p` from `k.inFlight`, and resumes `runStepsFrom` from `next`. Upon completion of an initial press (`!repeat`), `commitLayers`:
+   - Checks `k.config.layers` before switching via `k.layers.switchTo(p.switchLayer)` so a layer removed by a concurrent `ReplaceConfig` is never activated.
+   - Records a toggle via `k.layers.toggle(trigger, p.toggleLayer)` only if `!p.releasePending` and the layer still exists in `k.config.layers`.
    - If `p.releasePending` is true, immediately invokes `releasePress(trigger, p)` to release `p.held` and restore `p.suppressed`.
 3. **Physical release during initial delay vs. repeat delay**:
    - **Initial press (`p.timer != nil && !p.repeating`)**: `release` removes the trigger from `k.pressed` (allowing a subsequent re-press to start an independent `keyPress`), sets `p.releasePending = true`, and returns `Consume, nil`. Remaining steps run to completion, then `releasePress` cleans up.
    - **Repeat cycle (`p.repeating == true`)**: If the user releases the key while a repeat cycle's `delay` is waiting, `release` calls `releasePress` immediately, canceling the repeat timer and releasing any held keys, toggles, or suppressed modifiers without waiting for the cooldown to expire.
 4. **Auto-repeat gating**: While `p.timer != nil`, incoming `Press` events for the already-held trigger key return `Consume, nil` immediately in `repeat`, preventing repeat queueing. Once the sequence finishes (`p.timer == nil`), the next OS repeat begins a new cycle.
 5. **Rollover auto-release**: `releaseSuppressedPresses` iterates both `k.pressed` and `k.inFlight` and calls `releasePress` on any suppressing press (`len(p.suppressed) > 0`), canceling its timer if paused on a delay and restoring suppressed modifiers before the incoming key executes. Non-suppressing `inFlight` macros (`len(p.suppressed) == 0`) continue finishing asynchronously.
-6. **`ReleaseAll()`**: Iterates both `k.inFlight` and `k.pressed`, calls `stopPressTimer` (calling `p.timer.Stop()`, clearing `p.timer`, and incrementing `p.timerGen`) and sets `p.released = true`, clears `k.inFlight`, `k.pressed`, and `k.toggledLayers`, and releases all `emitted` OS keys. Any timer callback that raced with `ReleaseAll` sees `p.released == true` after acquiring `k.mu` and exits safely.
+6. **`ReleaseAll()`**: Iterates both `k.inFlight` and `k.pressed`, calls `p.invalidate()` (stopping `p.timer`, incrementing its generation counter, and setting `p.released = true`), clears `k.inFlight`, `k.pressed`, and `k.layers.clearToggles()`, and releases all `emitted` OS keys. Any timer callback that raced with `ReleaseAll` sees `p.released == true` after acquiring `k.mu` and exits safely.
 7. **Error handling**:
    - **Before the first delay**: `press` handles errors synchronously via `cancelTimer`, `releaseKeys`, `unsuppressModifiers`, and `pressPassthrough`.
    - **Inside `resumePress`**: On an initial press (`!repeat`), immediately calls `releasePress(trigger, p)` (joining any cleanup error) to release already-acquired keys, restore suppressed modifiers, clear pending layer changes, and mark `p.released = true` so subsequent repeats cannot run against unacquired holds. On a repeat (`repeat`), clears `p.repeating` while keeping existing holds active until physical release. Copies `handler := k.onError`, unlocks `k.mu`, and calls `handler(err)` outside the lock so error handlers cannot deadlock if they inspect or call `SimulatedKeyboard`.

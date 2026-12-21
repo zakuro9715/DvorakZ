@@ -37,12 +37,12 @@ func TestResolvePlanFourStagesAndConsumedModifiers(t *testing.T) {
 		},
 	))
 
-	planA := resolvePlan(cfg, "", a, keys.ModLeftCtrl)
+	planA := resolvePlan(cfg, "", a, keys.ModLeftCtrl, nil)
 	if planA.passthrough || planA.suppressMods != keys.ModLeftCtrl || !slices.Equal(planA.steps[0].keys, []keys.Key{z}) {
 		t.Fatalf("resolvePlan(C-a) = %#v, want steps=[z] suppressMods=ModLeftCtrl", planA)
 	}
 
-	planB := resolvePlan(cfg, "", b, keys.ModLeftCtrl)
+	planB := resolvePlan(cfg, "", b, keys.ModLeftCtrl, nil)
 	if planB.passthrough || planB.suppressMods != keys.ModLeftCtrl || !slices.Equal(planB.steps[0].keys, []keys.Key{home}) {
 		t.Fatalf("resolvePlan(C-b) = %#v, want steps=[home] suppressMods=ModLeftCtrl", planB)
 	}
@@ -67,7 +67,7 @@ func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
 		nil,
 	))
 
-	plan2 := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift|keys.ModLeftAlt)
+	plan2 := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift|keys.ModLeftAlt, nil)
 	if !slices.Equal(plan2.steps[0].keys, []keys.Key{homeKey()}) || plan2.suppressMods != (keys.ModLeftCtrl|keys.ModLeftShift) {
 		t.Fatalf("resolvePlan(C-S-M-a) = %#v", plan2)
 	}
@@ -81,7 +81,7 @@ func TestResolvePlanSpecificityAndTieBreak(t *testing.T) {
 		}, nil, nil),
 		nil,
 	))
-	planTie := resolvePlan(cfgTie, "", a, keys.ModLeftCtrl|keys.ModLeftShift)
+	planTie := resolvePlan(cfgTie, "", a, keys.ModLeftCtrl|keys.ModLeftShift, nil)
 	if !slices.Equal(planTie.steps[0].keys, []keys.Key{c}) || planTie.suppressMods != keys.ModLeftCtrl {
 		t.Fatalf("resolvePlan tie = %#v, want destination c and suppress ModLeftCtrl", planTie)
 	}
@@ -123,34 +123,34 @@ func TestResolvePlanSuppressModsAndIdentityRules(t *testing.T) {
 	))
 
 	// C-a = "a" must NOT collapse to passthrough; it must suppress ModLeftCtrl.
-	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
 		t.Errorf("C-a = a plan = %#v, want passthrough=false suppressMods=ModLeftCtrl", plan)
 	}
 	// M-a = "@pass" must NOT collapse to passthrough; it must suppress ModLeftAlt.
-	if plan := resolvePlan(cfg, "", a, keys.ModLeftAlt); plan.passthrough || plan.suppressMods != keys.ModLeftAlt {
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftAlt, nil); plan.passthrough || plan.suppressMods != keys.ModLeftAlt {
 		t.Errorf("M-a = @pass plan = %#v, want passthrough=false suppressMods=ModLeftAlt", plan)
 	}
 	// C-c = { keys = "ctrl c" } keeps ctrl held -> suppressMods == 0.
-	if plan := resolvePlan(cfg, "", c, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 {
+	if plan := resolvePlan(cfg, "", c, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != 0 {
 		t.Errorf("C-c = @hold-copy plan = %#v, want suppressMods=0", plan)
 	}
 	// C-1 = { send-keys = "ctrl c" } is a tap sequence -> suppresses physical ctrl before sequence.
-	if plan := resolvePlan(cfg, "", one, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+	if plan := resolvePlan(cfg, "", one, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
 		t.Errorf("C-1 = @tap-copy plan = %#v, want suppressMods=ModLeftCtrl", plan)
 	}
 	// M-1 = layer-switch and S-1 = noop emit no keys -> suppressMods == 0.
-	if plan := resolvePlan(cfg, "", one, keys.ModLeftAlt); plan.passthrough || plan.suppressMods != 0 || plan.switchLayer != "base" {
+	if plan := resolvePlan(cfg, "", one, keys.ModLeftAlt, nil); plan.passthrough || plan.suppressMods != 0 || plan.switchLayer != "base" {
 		t.Errorf("M-1 = @switch plan = %#v", plan)
 	}
-	if plan := resolvePlan(cfg, "", one, keys.ModLeftShift); plan.passthrough || plan.suppressMods != 0 {
+	if plan := resolvePlan(cfg, "", one, keys.ModLeftShift, nil); plan.passthrough || plan.suppressMods != 0 {
 		t.Errorf("S-1 = @nop plan = %#v", plan)
 	}
 	// Trigger's own modifier bit is stripped.
-	if plan := resolvePlan(cfg, "", ctrl, keys.ModLeftCtrl); !plan.passthrough {
+	if plan := resolvePlan(cfg, "", ctrl, keys.ModLeftCtrl, nil); !plan.passthrough {
 		t.Errorf("ctrl with ModLeftCtrl = %#v, want passthrough", plan)
 	}
 	// Zero key resolves to passthrough.
-	if plan := resolvePlan(cfg, "", keys.Key{}, 0); !plan.passthrough {
+	if plan := resolvePlan(cfg, "", keys.Key{}, 0, nil); !plan.passthrough {
 		t.Errorf("zero key = %#v, want passthrough", plan)
 	}
 }
@@ -195,37 +195,37 @@ func TestResolvePlanChordDestination(t *testing.T) {
 	))
 
 	// M-a = "C-a" short-circuits before layer.def/layer.remaps and suppresses ModLeftAlt.
-	planMA := resolvePlan(cfg, "", a, keys.ModLeftAlt)
+	planMA := resolvePlan(cfg, "", a, keys.ModLeftAlt, nil)
 	if planMA.passthrough || planMA.suppressMods != keys.ModLeftAlt || len(planMA.steps) != 1 || len(planMA.steps[0].taps) != 0 || !slices.Equal(planMA.steps[0].keys, []keys.Key{ctrl, a}) {
 		t.Fatalf("resolvePlan(M-a) = %#v", planMA)
 	}
 
 	// C-a = "C-b" keeps ModLeftCtrl held without suppression.
-	planCA := resolvePlan(cfg, "", a, keys.ModLeftCtrl)
+	planCA := resolvePlan(cfg, "", a, keys.ModLeftCtrl, nil)
 	if planCA.passthrough || planCA.suppressMods != 0 || !slices.Equal(planCA.steps[0].keys, []keys.Key{ctrl, b}) {
 		t.Fatalf("resolvePlan(C-a) = %#v", planCA)
 	}
 
 	// C-S-a = "C-b" suppresses only ModLeftShift while keeping ModLeftCtrl.
-	planCSA := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift)
+	planCSA := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift, nil)
 	if planCSA.passthrough || planCSA.suppressMods != keys.ModLeftShift || !slices.Equal(planCSA.steps[0].keys, []keys.Key{ctrl, b}) {
 		t.Fatalf("resolvePlan(C-S-a) = %#v", planCSA)
 	}
 
 	// c = "C-c" short-circuits before layer.def and suppresses nothing.
-	planC := resolvePlan(cfg, "", c, 0)
+	planC := resolvePlan(cfg, "", c, 0, nil)
 	if planC.passthrough || planC.suppressMods != 0 || !slices.Equal(planC.steps[0].keys, []keys.Key{ctrl, c}) {
 		t.Fatalf("resolvePlan(c) = %#v", planC)
 	}
 
 	// Invalid destinations with zero main key fall back to passthrough without suppressing modifiers.
-	if planD := resolvePlan(cfg, "", d, 0); !planD.passthrough {
+	if planD := resolvePlan(cfg, "", d, 0, nil); !planD.passthrough {
 		t.Fatalf("resolvePlan(d) = %#v, want passthrough", planD)
 	}
-	if planE := resolvePlan(cfg, "", e, keys.ModLeftCtrl); !planE.passthrough || planE.suppressMods != 0 {
+	if planE := resolvePlan(cfg, "", e, keys.ModLeftCtrl, nil); !planE.passthrough || planE.suppressMods != 0 {
 		t.Fatalf("resolvePlan(C-e) = %#v, want passthrough without suppressMods", planE)
 	}
-	if planF := resolvePlan(cfg, "", f, 0); !planF.passthrough {
+	if planF := resolvePlan(cfg, "", f, 0, nil); !planF.passthrough {
 		t.Fatalf("resolvePlan(f) = %#v, want passthrough", planF)
 	}
 }
@@ -263,10 +263,10 @@ func TestResolvePlanMultiActionSuppression(t *testing.T) {
 		nil,
 	))
 
-	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
 		t.Errorf("C-a plan = %#v, want suppressMods=ModLeftCtrl before leading tap", plan)
 	}
-	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 {
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != 0 {
 		t.Errorf("C-b plan = %#v, want suppressMods=0 when hold starts first", plan)
 	}
 }
@@ -293,27 +293,27 @@ func TestResolvePlanSideAgnosticModifiers(t *testing.T) {
 	))
 
 	// Left Ctrl matches C-a (RC-a does not match).
-	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{home}) {
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{home}) {
 		t.Errorf("resolvePlan(a, ModLeftCtrl) = %#v, want home suppressing ModLeftCtrl", plan)
 	}
 	// Right Ctrl prefers side-specific RC-a over C-a.
-	if plan := resolvePlan(cfg, "", a, keys.ModRightCtrl); plan.passthrough || plan.suppressMods != keys.ModRightCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{end}) {
+	if plan := resolvePlan(cfg, "", a, keys.ModRightCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModRightCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{end}) {
 		t.Errorf("resolvePlan(a, ModRightCtrl) = %#v, want end suppressing ModRightCtrl", plan)
 	}
 	// Higher count C-S-a beats RC-a when both RightCtrl and RightShift are held.
-	if plan := resolvePlan(cfg, "", a, keys.ModRightCtrl|keys.ModRightShift); plan.passthrough || plan.suppressMods != (keys.ModRightCtrl|keys.ModRightShift) || !slices.Equal(plan.steps[0].keys, []keys.Key{b}) {
+	if plan := resolvePlan(cfg, "", a, keys.ModRightCtrl|keys.ModRightShift, nil); plan.passthrough || plan.suppressMods != (keys.ModRightCtrl|keys.ModRightShift) || !slices.Equal(plan.steps[0].keys, []keys.Key{b}) {
 		t.Errorf("resolvePlan(a, RightCtrl+RightShift) = %#v, want b suppressing both right mods", plan)
 	}
 	// More side-specific LC-S-a beats C-S-a when LeftCtrl and LeftShift are held.
-	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift); plan.passthrough || plan.suppressMods != (keys.ModLeftCtrl|keys.ModLeftShift) || !slices.Equal(plan.steps[0].keys, []keys.Key{home}) {
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftCtrl|keys.ModLeftShift, nil); plan.passthrough || plan.suppressMods != (keys.ModLeftCtrl|keys.ModLeftShift) || !slices.Equal(plan.steps[0].keys, []keys.Key{home}) {
 		t.Errorf("resolvePlan(a, LeftCtrl+LeftShift) = %#v, want LC-S-a home", plan)
 	}
 
 	// Destination Plan A: C-b -> C-a emits LeftCtrl+a; with ModLeftCtrl held no suppression, with ModRightCtrl held ModRightCtrl is suppressed.
-	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.suppressMods != 0 || !slices.Equal(plan.steps[0].keys, []keys.Key{ctrl, a}) {
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl, nil); plan.suppressMods != 0 || !slices.Equal(plan.steps[0].keys, []keys.Key{ctrl, a}) {
 		t.Errorf("resolvePlan(b, ModLeftCtrl) = %#v, want [ctrl a] suppress=0", plan)
 	}
-	if plan := resolvePlan(cfg, "", b, keys.ModRightCtrl); plan.suppressMods != keys.ModRightCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{ctrl, a}) {
+	if plan := resolvePlan(cfg, "", b, keys.ModRightCtrl, nil); plan.suppressMods != keys.ModRightCtrl || !slices.Equal(plan.steps[0].keys, []keys.Key{ctrl, a}) {
 		t.Errorf("resolvePlan(b, ModRightCtrl) = %#v, want [ctrl a] suppress=ModRightCtrl", plan)
 	}
 
@@ -321,7 +321,7 @@ func TestResolvePlanSideAgnosticModifiers(t *testing.T) {
 	bothCfg := compileConfig(config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(a, keys.ModCtrl): config.NewKeyBinding(home),
 	}, nil, nil), nil))
-	if plan := resolvePlan(bothCfg, "", a, keys.ModLeftCtrl|keys.ModRightCtrl); plan.suppressMods != (keys.ModLeftCtrl | keys.ModRightCtrl) {
+	if plan := resolvePlan(bothCfg, "", a, keys.ModLeftCtrl|keys.ModRightCtrl, nil); plan.suppressMods != (keys.ModLeftCtrl | keys.ModRightCtrl) {
 		t.Errorf("resolvePlan(a, both Ctrls) suppressMods = %#x, want both", plan.suppressMods)
 	}
 }
@@ -365,16 +365,16 @@ func TestResolvePlanDelayActions(t *testing.T) {
 		},
 	))
 
-	if plan := resolvePlan(cfg, "", a, 0); !plan.passthrough {
+	if plan := resolvePlan(cfg, "", a, 0, nil); !plan.passthrough {
 		t.Errorf("zero delay plan = %#v, want passthrough", plan)
 	}
-	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 || len(plan.steps) != 2 || plan.steps[0].delay != 50*time.Millisecond {
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != 0 || len(plan.steps) != 2 || plan.steps[0].delay != 50*time.Millisecond {
 		t.Errorf("C-b delay-hold plan = %#v, want suppressMods=0", plan)
 	}
-	if plan := resolvePlan(cfg, "", c, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
+	if plan := resolvePlan(cfg, "", c, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl {
 		t.Errorf("C-c tap-delay-hold plan = %#v, want suppressMods=ModLeftCtrl", plan)
 	}
-	if plan := resolvePlan(cfg, "", d, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != 0 || plan.switchLayer != "nav" {
+	if plan := resolvePlan(cfg, "", d, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != 0 || plan.switchLayer != "nav" {
 		t.Errorf("C-d delay-switch plan = %#v, want suppressMods=0 and switchLayer=nav", plan)
 	}
 }
@@ -410,16 +410,16 @@ func TestResolveInlineActions(t *testing.T) {
 		},
 	))
 
-	if plan := resolvePlan(cfg, "", a, 0); !plan.passthrough {
+	if plan := resolvePlan(cfg, "", a, 0, nil); !plan.passthrough {
 		t.Errorf("identity inline keys plan = %#v, want passthrough", plan)
 	}
-	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || len(plan.steps) != 1 || len(plan.steps[0].taps) == 0 {
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftCtrl, nil); plan.passthrough || plan.suppressMods != keys.ModLeftCtrl || len(plan.steps) != 1 || len(plan.steps[0].taps) == 0 {
 		t.Errorf("C-b inline send-keys plan = %#v, want suppressMods=ModLeftCtrl and tap", plan)
 	}
-	if plan := resolvePlan(cfg, "", c, 0); plan.passthrough || plan.switchLayer != "nav" || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].keys, []keys.Key{c}) {
+	if plan := resolvePlan(cfg, "", c, 0, nil); plan.passthrough || plan.switchLayer != "nav" || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].keys, []keys.Key{c}) {
 		t.Errorf("c inline multi plan = %#v, want switchLayer=nav and passthrough step", plan)
 	}
-	if plan := resolvePlan(cfg, "", d, 0); !plan.passthrough {
+	if plan := resolvePlan(cfg, "", d, 0, nil); !plan.passthrough {
 		t.Errorf("invalid inline keys plan = %#v, want passthrough", plan)
 	}
 
@@ -436,7 +436,7 @@ func TestResolveInlineActions(t *testing.T) {
 			}, nil, nil, nil),
 		},
 	))
-	if plan := resolvePlan(defCfg, "", a, 0); plan.passthrough || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].taps, []keys.Chord{keys.NewChord(x)}) {
+	if plan := resolvePlan(defCfg, "", a, 0, nil); plan.passthrough || len(plan.steps) != 1 || !slices.Equal(plan.steps[0].taps, []keys.Chord{keys.NewChord(x)}) {
 		t.Errorf("global.def inline action plan = %#v, want tap x short-circuiting remaps", plan)
 	}
 }
@@ -486,19 +486,36 @@ func TestResolvePlanTapSuppressionCommonMods(t *testing.T) {
 		nil,
 	))
 
-	if plan := resolvePlan(cfg, "", a, keys.ModLeftShift); plan.suppressMods != 0 {
+	if plan := resolvePlan(cfg, "", a, keys.ModLeftShift, nil); plan.suppressMods != 0 {
 		t.Errorf("single-upper suppressMods = %#x, want 0", plan.suppressMods)
 	}
-	if plan := resolvePlan(cfg, "", b, keys.ModLeftShift); plan.suppressMods != 0 {
+	if plan := resolvePlan(cfg, "", b, keys.ModLeftShift, nil); plan.suppressMods != 0 {
 		t.Errorf("all-upper suppressMods = %#x, want 0", plan.suppressMods)
 	}
-	if plan := resolvePlan(cfg, "", c, keys.ModLeftShift); plan.suppressMods != keys.ModLeftShift {
+	if plan := resolvePlan(cfg, "", c, keys.ModLeftShift, nil); plan.suppressMods != keys.ModLeftShift {
 		t.Errorf("mixed-upper suppressMods = %#x, want ModLeftShift", plan.suppressMods)
 	}
-	if plan := resolvePlan(cfg, "", d, keys.ModLeftShift); plan.suppressMods != 0 {
+	if plan := resolvePlan(cfg, "", d, keys.ModLeftShift, nil); plan.suppressMods != 0 {
 		t.Errorf("tap-delay-hold-upper suppressMods = %#x, want 0", plan.suppressMods)
 	}
-	if plan := resolvePlan(cfg, "", e, keys.ModLeftShift); plan.suppressMods != keys.ModLeftShift {
+	if plan := resolvePlan(cfg, "", e, keys.ModLeftShift, nil); plan.suppressMods != keys.ModLeftShift {
 		t.Errorf("tap-hold-lower suppressMods = %#x, want ModLeftShift", plan.suppressMods)
+	}
+
+	layerSC := compileConfig(config.NewConfig(
+		"base",
+		config.NewLayer(nil, nil, nil, nil),
+		map[string]config.Layer{
+			"base": config.NewLayer(
+				config.Actions{"jump": config.NewLayerSwitchAction("nav")},
+				nil,
+				config.Remaps{keys.NewChord(a): config.NewActionBinding("jump")},
+				nil,
+			),
+			"nav": config.NewLayer(nil, nil, nil, nil),
+		},
+	))
+	if plan := resolvePlan(layerSC, "", a, 0, nil); plan.passthrough || plan.switchLayer != "nav" {
+		t.Errorf("layer short-circuit = %#v, want switchLayer=nav", plan)
 	}
 }

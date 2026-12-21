@@ -342,3 +342,36 @@ func TestParseShiftErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestModifiersPhysicalAndCovers(t *testing.T) {
+	t.Parallel()
+
+	if got := Modifiers(0).Physical(); got != 0 {
+		t.Errorf("Modifiers(0).Physical() = %#x, want 0", got)
+	}
+	if got := (ModRightCtrl | ModShift | ModLeftAlt).Physical(); got != (ModRightCtrl | ModLeftShift | ModLeftAlt) {
+		t.Errorf("Physical() = %#x, want %#x", got, ModRightCtrl|ModLeftShift|ModLeftAlt)
+	}
+
+	if !ModLeftCtrl.Covers(ModLeftCtrl) {
+		t.Error("Covers should match exact physical bit")
+	}
+	if !ModCtrl.Covers(ModLeftCtrl) || !ModCtrl.Covers(ModRightCtrl) {
+		t.Error("ModCtrl should cover left and right Ctrl")
+	}
+	if !ModShift.Covers(ModLeftShift) || !ModShift.Covers(ModRightShift) {
+		t.Error("ModShift should cover left and right Shift")
+	}
+	if !ModAlt.Covers(ModLeftAlt) || !ModAlt.Covers(ModRightAlt) {
+		t.Error("ModAlt should cover left and right Alt")
+	}
+	if !ModWin.Covers(ModLeftWin) || !ModWin.Covers(ModRightWin) {
+		t.Error("ModWin should cover left and right Win")
+	}
+	if ModLeftCtrl.Covers(ModLeftShift) {
+		t.Error("ModLeftCtrl should not cover ModLeftShift")
+	}
+	if ModLeftCtrl.Covers(0) {
+		t.Error("ModLeftCtrl should not cover 0")
+	}
+}

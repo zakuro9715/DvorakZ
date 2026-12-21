@@ -37,44 +37,39 @@ This document explains how tap-dance sequences (`[global.tap-dance]` and `[<laye
 
 ---
 
-## Trie Compilation and Runtime Execution ([/keyboard/taps.go](/keyboard/taps.go))
+## Trie Compilation and Runtime Execution ([/keyboard/tap_trie.go](/keyboard/tap_trie.go), [/keyboard/taps.go](/keyboard/taps.go))
 
-### Compilation (`compileTaps`, `insertTapDanceRule`)
+### Compilation (`compileTaps`, `insertDanceRule`)
 
 `compileTaps(taps, tapDances)` compiles both `taps` and `tap-dance` rules into one `*tapNode` trie per layer:
 
-- `validTapDanceBinding` checks `len(Sequence) >= 2`, `len(Targets) == len(Sequence)`, and non-zero `chord.Key`.
-- `hasTapEdge(root, td.Sequence[0])` skips any programmatic `TapDanceBinding` whose first chord already exists at the trie root.
-- `insertTapDanceRule` walks `td.Sequence` and attaches a `compiledTapRule` at **every** depth `0 .. len(Sequence)-1` with `target = cloneBinding(td.Targets[i])`, `mute = false`, `timeout = timeout`, and `immediate = true`.
-- `finalizeTapNode` computes `maxChildTimeout` and `maxSubtreeTimeout` (`maxMutedChildTimeout` stays `0` for `tap-dance` subtrees).
+- `validTapSequence` checks `len(Sequence) >= 2` and non-zero `chord.Key` (and `len(Targets) == len(Sequence)` for tap-dance).
+- `root.hasEdge(td.Sequence[0])` skips any programmatic `TapDanceBinding` whose first chord already exists at the trie root.
+- `insertDanceRule` walks `td.Sequence` and attaches a `compiledTapRule` at **every** depth `0 .. len(Sequence)-1` with `target = cloneBinding(td.Targets[i])`, `mute = false`, `timeout = timeout`, and `immediate = true`.
+- `finalize` computes `maxChildTimeout` and `maxSubtreeTimeout` (`maxMutedChildTimeout` stays `0` for `tap-dance` subtrees).
 
-### Runtime Lifecycle (`tryAdvanceTapTracker`, `advanceImmediateTapStep`)
+### Runtime Lifecycle (`tryAdvanceTapTracker`)
 
 ```mermaid
 flowchart TD
     Press["Key press matches tap-dance edge"] --> Terminal{"Terminal node?\n(!hasValidChild)"}
-    Terminal -->|Yes| Reset["resetTapTracker(t)"]
-    Reset --> SkipReplay{"isReplay && !entry.muted?"}
+    Terminal -->|Yes| Reset["t.reset()"]
+    Reset --> SkipReplay{"!needsEmit?\n(isReplay && !entry.muted)"}
     SkipReplay -->|Yes| Consume["Return Consume (already emitted)"]
-    SkipReplay -->|No| ExecLast["executeMatchedTapTarget(Targets[N-1])"]
-    Terminal -->|No| Adv["advanceImmediateTapStep"]
-    Adv --> Expired{"isReplay && remaining <= 0?"}
-    Expired -->|No| Arm["scheduleTapTimer(t, remaining)"]
-    Expired -->|Yes| NoArm["Skip timer"]
-    Arm --> EmitCheck{"!isReplay || wasMuted?"}
-    NoArm --> EmitCheck
+    SkipReplay -->|No| ExecLast["commitTapMatch -> Targets[N-1]"]
+    Terminal -->|No| Arm{"!isReplay?"}
+    Arm -->|Yes| Sched["scheduleTapTimer(t, maxChildTimeout)"]
+    Arm -->|No| EmitCheck{"needsEmit?\n(!isReplay || entry.muted)"}
+    Sched --> EmitCheck
     EmitCheck -->|Yes| ExecStep["executeMatchedTapTarget(Targets[i])"]
     EmitCheck -->|No| Keep["Keep tracker at child node"]
-    ExecStep --> PostExp{"expired && t.node != nil?"}
-    PostExp -->|Yes| PostReset["resetTapTracker(t)"]
-    PostExp -->|No| Done["Return disp, err"]
 ```
 
 Key invariants:
-- **`t.entries` remains `nil`**: `advanceImmediateTapStep` advances `t.node`, `t.lastAt`, and `t.maxGap` without appending to `t.entries`.
+- **`t.entries` remains `nil`**: immediate tap-dance steps advance `t.node`, `t.lastAt`, and `t.maxGap` without appending to `t.entries`.
 - **Clean resets without replay**: Because `t.entries` is empty, `stepResolveTapTracker` (triggered by timeout, interrupting key, layer switch in `commitLayers`, or `PauseAction`) simply resets `t` without replaying already-executed steps into other rules.
 - **OS auto-repeat cancellation**: Because `t.entries` has no muted entries, `cancelUnmutedTapTrackers()` on key repeat automatically resets an active `tap-dance` tracker.
-- **Backtracking safety**: When a muted `taps` sequence aborts and replays its tail into a `tap-dance` rule (`entry.muted == true`), `wasMuted` triggers execution of the matched `tap-dance` step; when an unmuted `taps` sequence replays (`entry.muted == false`), both `advanceImmediateTapStep` and the terminal guard skip execution so already-emitted keys are never duplicated.
+- **Backtracking safety**: When a muted `taps` sequence aborts and replays its tail into a `tap-dance` rule (`entry.muted == true`), `needsEmit` triggers execution of the matched `tap-dance` step; when an unmuted `taps` sequence replays (`entry.muted == false`), both the immediate and terminal guards skip execution so already-emitted keys are never duplicated. When `resolvePendingTap` replays buffered entries into an immediate step, its post-replay loop checks remaining time and either schedules the remaining timeout or resets expired steps.
 
 ---
 

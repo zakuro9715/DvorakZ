@@ -46,4 +46,17 @@ func TestResolvePlanShiftedDefinitions(t *testing.T) {
 	if plan := resolvePlan(cfg, "", two, keys.ModLeftCtrl, map[keys.Key]bool{zero: true}); plan.passthrough || !slices.Equal(plan.steps[0].keys, []keys.Key{z}) {
 		t.Errorf("more specific shifted definition = %#v, want [z]", plan)
 	}
+
+	// Deterministic tie-breaking across shifted keys differing only by Extended flag.
+	kpEnter := keys.Key{ScanCode: keys.Enter, Extended: true}
+	enter := keys.Key{ScanCode: keys.Enter}
+	extCfg := compileConfig(config.NewConfig("", config.Layer{
+		ShiftedDefinitions: config.ShiftedDefinitions{
+			{Key: kpEnter}: {a: config.NewKeyBinding(x)},
+			{Key: enter}:   {a: config.NewKeyBinding(y)},
+		},
+	}, nil))
+	if plan := resolvePlan(extCfg, "", a, 0, map[keys.Key]bool{enter: true, kpEnter: true}); plan.passthrough || !slices.Equal(plan.steps[0].keys, []keys.Key{y}) {
+		t.Errorf("extended key tie-break = %#v, want [y]", plan)
+	}
 }
