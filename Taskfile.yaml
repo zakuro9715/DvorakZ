@@ -56,3 +56,7 @@ tasks:
   record:
     - task: loc.record
     - task: bench.record
+  record.commit:
+    - task: record
+    - git add website/loc-history.jsonl website/benchmark-history.jsonl
+    - git commit -m "task record"
