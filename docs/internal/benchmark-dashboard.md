@@ -2,8 +2,9 @@
 
 `task bench.record` runs the fixtures in [/benchmarks](/benchmarks) with Go's
 benchmark memory metrics enabled. The recorder appends one JSON Lines entry
-after a successful run. Each entry contains the UTC timestamp, operating system,
-architecture, CPU, and per-benchmark values for `ns/op`, `B/op`, and `allocs/op`.
+after a successful run. Each new entry contains the UTC timestamp, the full Git
+`HEAD` commit hash captured before the run, operating system, architecture, CPU,
+and per-benchmark values for `ns/op`, `B/op`, and `allocs/op`.
 Benchmark names retain Go's parallelism suffix.
 
 VitePress watches [/website/benchmark-history.jsonl](/website/benchmark-history.jsonl).

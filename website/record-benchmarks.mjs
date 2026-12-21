@@ -2,10 +2,15 @@ import { execFile } from 'node:child_process'
 import { appendFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
-const { stdout } = await promisify(execFile)(
+const run = promisify(execFile)
+const options = { cwd: new URL('..', import.meta.url), encoding: 'utf8' }
+const { stdout: revision } = await run('git', ['rev-parse', 'HEAD'], options)
+const commitHash = revision.trim()
+
+const { stdout } = await run(
   'task',
   ['--silent', 'bench', '--', '-count=1'],
-  { cwd: new URL('..', import.meta.url), encoding: 'utf8' },
+  options,
 )
 
 const lines = stdout.split(/\r?\n/)
@@ -40,6 +45,7 @@ if (!benchmarks.length) throw new Error('The report contains no benchmarks')
 const recordedAt = new Date().toISOString()
 await appendFile(
   new URL('./benchmark-history.jsonl', import.meta.url),
-  JSON.stringify({ recordedAt, goos, goarch, cpu, benchmarks }) + '\n',
+  JSON.stringify({ recordedAt, commitHash, goos, goarch, cpu, benchmarks }) +
+    '\n',
 )
 console.log(`Recorded ${benchmarks.length} benchmarks at ${recordedAt}`)

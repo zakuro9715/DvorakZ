@@ -3,10 +3,12 @@ import { appendFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 
 const modulePrefix = 'github.com/zakuro9715/DvorakZ/'
-const { stdout } = await promisify(execFile)('task', ['--silent', 'loc'], {
-  cwd: new URL('..', import.meta.url),
-  encoding: 'utf8',
-})
+const run = promisify(execFile)
+const options = { cwd: new URL('..', import.meta.url), encoding: 'utf8' }
+const { stdout: revision } = await run('git', ['rev-parse', 'HEAD'], options)
+const commitHash = revision.trim()
+
+const { stdout } = await run('task', ['--silent', 'loc'], options)
 const [header, ...rows] = stdout.trim().split(/\r?\n/)
 if (!/^Package\s+Code\s+Test\s+Fixture$/.test(header)) {
   throw new Error('Unexpected loc report header')
@@ -34,6 +36,6 @@ const packages = rows.map((row) => {
 const recordedAt = new Date().toISOString()
 await appendFile(
   new URL('./loc-history.jsonl', import.meta.url),
-  JSON.stringify({ recordedAt, packages }) + '\n',
+  JSON.stringify({ recordedAt, commitHash, packages }) + '\n',
 )
 console.log(`Recorded ${packages.length} packages at ${recordedAt}`)

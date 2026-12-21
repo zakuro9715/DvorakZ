@@ -29,6 +29,7 @@ type Benchmark = {
 
 type Snapshot = {
   recordedAt: string
+  commitHash?: string
   goos: string
   goarch: string
   cpu: string
@@ -84,7 +85,7 @@ const benchmark = computed(() =>
 const benchmarkLabel = (name: string) =>
   name.replace(/^BenchmarkBehavior\//, '')
 const rows = computed(() =>
-  runs.value.map(({ recordedAt, benchmarks }) => {
+  runs.value.map(({ recordedAt, commitHash, benchmarks }) => {
     const results = new Map(benchmarks.map((result) => [result.name, result]))
     const result = benchmark.value
       ? results.get(benchmark.value)
@@ -96,7 +97,7 @@ const rows = computed(() =>
           }),
           { nsPerOp: 0, bytesPerOp: 0, allocsPerOp: 0 },
         )
-    return { recordedAt, results, result }
+    return { recordedAt, commitHash, results, result }
   }),
 )
 
@@ -116,6 +117,9 @@ watch(
     const textColor = style.getPropertyValue('--vp-c-text-2').trim()
     const gridColor = style.getPropertyValue('--vp-c-divider').trim()
     const timestamps = records.map(({ recordedAt }) => Date.parse(recordedAt))
+    const commits = new Map(
+      records.map(({ commitHash }, index) => [timestamps[index], commitHash]),
+    )
     const first = timestamps[0]
     const last = timestamps[timestamps.length - 1]
     const minute = 60_000
@@ -166,10 +170,31 @@ watch(
             suggestedMin: span ? undefined : first - 2 * minute,
             suggestedMax: span ? undefined : last + 2 * minute,
             grid: { color: gridColor },
+            afterBuildTicks: (scale) => {
+              const axisSpan = scale.max - scale.min
+              const minSpacing = (128 * axisSpan) / Math.max(scale.width, 1)
+              const ticks: { value: number }[] = []
+              let next = Infinity
+              for (const value of [...commits.keys()].reverse()) {
+                if (next - value >= minSpacing) {
+                  ticks.push({ value })
+                  next = value
+                }
+              }
+              scale.ticks = ticks.reverse()
+            },
             ticks: {
               color: textColor,
               maxTicksLimit: 5,
-              callback: (tick) => axisDate.format(Number(tick)),
+              maxRotation: 0,
+              callback: (tick) => {
+                const timestamp = Number(tick)
+                const commitHash = commits.get(timestamp)
+                return [
+                  commitHash?.slice(0, 7) ?? '',
+                  axisDate.format(timestamp),
+                ]
+              },
             },
             title: {
               display: true,
@@ -265,17 +290,27 @@ watch(
         <thead>
           <tr>
             <th scope="col">Recorded at (UTC)</th>
+            <th scope="col">Commit</th>
             <th v-for="option in metrics" :key="option.unit" scope="col">
               {{ option.unit }}
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="{ recordedAt, result } in rows" :key="recordedAt">
+          <tr
+            v-for="{ recordedAt, commitHash, result } in rows"
+            :key="recordedAt"
+          >
             <td>
               <time :datetime="recordedAt">{{
                 date.format(new Date(recordedAt))
               }}</time>
+            </td>
+            <td>
+              <code v-if="commitHash" :title="commitHash">{{
+                commitHash.slice(0, 7)
+              }}</code>
+              <span v-else>—</span>
             </td>
             <template v-if="result">
               <td v-for="(option, key) in metrics" :key="option.unit">
