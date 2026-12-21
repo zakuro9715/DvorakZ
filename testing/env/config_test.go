@@ -32,7 +32,7 @@ func TestConfigSourceReportsNamedDiagnostic(t *testing.T) {
 	tester.AssertExpectations(t)
 }
 
-func TestLoadConfigReportsCLIDiagnostics(t *testing.T) {
+func TestLoadConfigReportsDiagnostics(t *testing.T) {
 	missingPath := filepath.ToSlash(filepath.Join(t.TempDir(), "missing.toml"))
 	_, readErr := os.ReadFile(missingPath)
 	if readErr == nil {
@@ -67,7 +67,7 @@ func TestLoadConfigReportsCLIDiagnostics(t *testing.T) {
 		{
 			name: "missing file",
 			path: missingPath,
-			want: fmt.Sprintf("dvorakz: read config %q: %v", missingPath, readErr),
+			want: fmt.Sprintf("read config %q: %v", missingPath, readErr),
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

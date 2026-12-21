@@ -1,4 +1,4 @@
-package format
+package diag
 
 import (
 	"testing"
@@ -8,14 +8,14 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func TestConfigEmpty(t *testing.T) {
+func TestFormatConfigEmpty(t *testing.T) {
 	t.Parallel()
-	if got := Config(config.Config{}); got != "(empty)" {
-		t.Errorf("Config(empty) = %q, want %q", got, "(empty)")
+	if got := FormatConfig(config.Config{}); got != "(empty)" {
+		t.Errorf("FormatConfig(empty) = %q, want %q", got, "(empty)")
 	}
 }
 
-func TestConfigFull(t *testing.T) {
+func TestFormatConfigFull(t *testing.T) {
 	t.Parallel()
 	keyA := keys.Key{ScanCode: keys.A}
 	keyB := keys.Key{ScanCode: keys.B}
@@ -109,12 +109,12 @@ layers:
     remaps:
       a -> c`
 
-	if got := Config(cfg); got != want {
-		t.Errorf("Config() mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)
+	if got := FormatConfig(cfg); got != want {
+		t.Errorf("FormatConfig() mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)
 	}
 }
 
-func TestConfigUnknownKinds(t *testing.T) {
+func TestFormatConfigUnknownKinds(t *testing.T) {
 	t.Parallel()
 	keyA := keys.Key{ScanCode: keys.A}
 	cfg := config.NewConfig("", config.NewLayer(
@@ -130,7 +130,7 @@ func TestConfigUnknownKinds(t *testing.T) {
   def:
     a -> unknown-binding(0)`
 
-	if got := Config(cfg); got != want {
-		t.Errorf("Config() = %q, want %q", got, want)
+	if got := FormatConfig(cfg); got != want {
+		t.Errorf("FormatConfig() = %q, want %q", got, want)
 	}
 }

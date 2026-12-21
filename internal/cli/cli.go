@@ -13,11 +13,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
 	urfavecli "github.com/urfave/cli/v3"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -68,7 +68,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 		return err
 	}
 	if command.Bool("print-config") {
-		return withDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
+		return diag.WithDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
 	}
 	loaded, err := loadConfig(configPath, displayPath)
 	if err != nil {
@@ -137,87 +137,19 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 
 func loadConfig(path, displayPath string) (config.Config, error) {
 	loaded, err := parser.LoadFile(path)
-	return loaded, withDisplayPath(err, path, displayPath)
+	return loaded, diag.WithDisplayPath(err, path, displayPath)
 }
-
-func withDisplayPath(err error, path, displayPath string) error {
-	if err != nil && displayPath != "" {
-		return &configDisplayError{error: err, path: path, displayPath: displayPath}
-	}
-	return err
-}
-
-type configDisplayError struct {
-	error
-	path        string
-	displayPath string
-}
-
-func (e *configDisplayError) Unwrap() error { return e.error }
 
 // FormatError renders a command failure for display on standard error.
 func FormatError(err error, color bool) string {
-	if message, ok := formatLocatedErrors(err, color); ok {
+	if message, ok := diag.FormatLocated(err, color); ok {
 		return message
 	}
 	return fmt.Sprintf("dvorakz: %s", err)
 }
 
-type locatedError interface {
-	error
-	Location() parser.Location
-}
-
-func formatLocatedErrors(err error, color bool) (string, bool) {
-	var issues []error
-	if validation, ok := errors.AsType[*parser.ValidationError](err); ok {
-		issues = validation.Unwrap()
-	} else if syntax, ok := errors.AsType[*parser.SyntaxError](err); ok {
-		issues = []error{syntax}
-	}
-	if len(issues) == 0 {
-		return "", false
-	}
-	display, hasDisplay := errors.AsType[*configDisplayError](err)
-	var output strings.Builder
-	for _, issue := range issues {
-		located, ok := errors.AsType[locatedError](issue)
-		if !ok {
-			continue
-		}
-		at := located.Location()
-		if hasDisplay && at.Path == display.path {
-			at.Path = display.displayPath
-		}
-		if output.Len() > 0 {
-			output.WriteString("\n")
-		}
-		writeLocatedError(&output, at, located.Error(), color)
-	}
-	return output.String(), true
-}
-
-func writeLocatedError(output *strings.Builder, at parser.Location, message string, color bool) {
-	heading := fmt.Sprintf("[%s:%d, %d]: %s", at.Path, at.Line, at.Column, message)
-	offset := min(max(0, at.Column-1), len(at.Text))
-	prefix := strings.Map(func(r rune) rune {
-		if r == '\t' {
-			return r
-		}
-		return ' '
-	}, at.Text[:offset])
-	end := offset + min(max(0, at.Length), len(at.Text)-offset)
-	marker := prefix + strings.Repeat("^", max(1, utf8.RuneCountInString(at.Text[offset:end])))
-	if color {
-		heading = "\x1b[31m" + heading + "\x1b[0m"
-		marker = "\x1b[31m" + marker + "\x1b[0m"
-	}
-	fmt.Fprintf(output, "%s\n%4d | %s\n     | %s", heading, at.Line, at.Text, marker)
-}
-
-func formatReloadError(path string, err error, colors ...bool) string {
-	color := len(colors) > 0 && colors[0]
-	if message, ok := formatLocatedErrors(err, color); ok {
+func formatReloadError(path string, err error, color bool) string {
+	if message, ok := diag.FormatLocated(err, color); ok {
 		return fmt.Sprintf("dvorakz: reload config %q:\n%s", path, message)
 	}
 	prefix := fmt.Sprintf("dvorakz: reload config %q", path)

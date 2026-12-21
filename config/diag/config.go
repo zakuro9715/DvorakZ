@@ -1,5 +1,4 @@
-// Package format formats parsed configurations into a deterministic text representation.
-package format
+package diag
 
 import (
 	"fmt"
@@ -30,8 +29,8 @@ var modifierTokens = [...]struct {
 	{keys.ModRightWin, "RW"},
 }
 
-// Config formats cfg into a deterministic, lossless text representation.
-func Config(cfg config.Config) string {
+// FormatConfig formats cfg into a deterministic, lossless text representation.
+func FormatConfig(cfg config.Config) string {
 	if cfg.DefaultLayer == "" && isEmptyLayer(cfg.Global) && len(cfg.Layers) == 0 {
 		return "(empty)"
 	}

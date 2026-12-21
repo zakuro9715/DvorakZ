@@ -2,11 +2,9 @@ package simulator
 
 import (
 	"errors"
-	"fmt"
 	"strings"
-	"unicode/utf8"
 
-	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 // Diagnostic describes one configuration parse or validation error.
@@ -22,11 +20,11 @@ type Diagnostic struct {
 
 type locatedIssue interface {
 	error
-	Location() parser.Location
+	Location() diag.Location
 }
 
 func formatConfigError(err error) (string, []Diagnostic) {
-	issues := extractIssues(err)
+	issues := diag.Issues(err)
 	if len(issues) == 0 {
 		return err.Error(), nil
 	}
@@ -37,27 +35,27 @@ func formatLocatedIssues(issues []error) (string, []Diagnostic) {
 	var output strings.Builder
 	diagnostics := make([]Diagnostic, 0, len(issues))
 	for _, issue := range issues {
-		diag, at, ok := buildDiagnostic(issue)
+		item, at, ok := buildDiagnostic(issue)
 		if !ok {
 			continue
 		}
-		diagnostics = append(diagnostics, diag)
+		diagnostics = append(diagnostics, item)
 
 		if output.Len() > 0 {
 			output.WriteByte('\n')
 		}
-		writeLocatedIssue(&output, at, diag.Message)
+		output.WriteString(diag.FormatLocation(at, item.Message, false))
 	}
 	return output.String(), diagnostics
 }
 
-func buildDiagnostic(issue error) (Diagnostic, parser.Location, bool) {
+func buildDiagnostic(issue error) (Diagnostic, diag.Location, bool) {
 	located, ok := errors.AsType[locatedIssue](issue)
 	if !ok {
-		return Diagnostic{}, parser.Location{}, false
+		return Diagnostic{}, diag.Location{}, false
 	}
 	at := located.Location()
-	diag := Diagnostic{
+	item := Diagnostic{
 		Path:     at.Path,
 		Line:     at.Line,
 		Column:   at.Column,
@@ -65,32 +63,8 @@ func buildDiagnostic(issue error) (Diagnostic, parser.Location, bool) {
 		LineText: at.Text,
 		Message:  located.Error(),
 	}
-	if fieldErr, ok := errors.AsType[*parser.FieldError](issue); ok {
-		diag.Field = fieldErr.Field()
+	if fieldErr, ok := errors.AsType[*diag.FieldError](issue); ok {
+		item.Field = fieldErr.Field()
 	}
-	return diag, at, true
-}
-
-func extractIssues(err error) []error {
-	if validation, ok := errors.AsType[*parser.ValidationError](err); ok {
-		return validation.Unwrap()
-	}
-	if syntax, ok := errors.AsType[*parser.SyntaxError](err); ok {
-		return []error{syntax}
-	}
-	return nil
-}
-
-func writeLocatedIssue(output *strings.Builder, at parser.Location, message string) {
-	offset := min(max(0, at.Column-1), len(at.Text))
-	prefix := strings.Map(func(r rune) rune {
-		if r == '\t' {
-			return r
-		}
-		return ' '
-	}, at.Text[:offset])
-	end := offset + min(max(0, at.Length), len(at.Text)-offset)
-	marker := prefix + strings.Repeat("^", max(1, utf8.RuneCountInString(at.Text[offset:end])))
-	fmt.Fprintf(output, "[%s:%d, %d]: %s\n%4d | %s\n     | %s",
-		at.Path, at.Line, at.Column, message, at.Line, at.Text, marker)
+	return item, at, true
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -51,13 +52,12 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := parser.ParseFile(configPath, []byte("[global]\nunknown = true\n"))
-	err = withDisplayPath(err, configPath, "config.toml")
-	validation, ok := errors.AsType[*parser.ValidationError](err)
+	_, err := loadConfig(configPath, "config.toml")
+	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
 	}
-	field, ok := errors.AsType[*parser.FieldError](err)
+	field, ok := errors.AsType[*diag.FieldError](err)
 	if !ok || field.Location().Path != configPath {
 		t.Fatalf("field error = %#v, want actual path %q", field, configPath)
 	}
@@ -72,7 +72,7 @@ func TestFormatReloadErrorPrefixesEachLine(t *testing.T) {
 file unavailable`)
 	want := `dvorakz: reload config "config.toml": read failed
 dvorakz: reload config "config.toml": file unavailable`
-	assertErrorOutput(t, formatReloadError("config.toml", err), want)
+	assertErrorOutput(t, formatReloadError("config.toml", err, false), want)
 }
 
 func TestFormatReloadErrorRendersValidationError(t *testing.T) {
@@ -89,7 +89,7 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 [%s:2, 1]: unsupported [global] field "unknown"
    2 | unknown = true
      | ^^^^^^^`, configPath, configPath)
-	assertErrorOutput(t, formatReloadError(configPath, err), want)
+	assertErrorOutput(t, formatReloadError(configPath, err, false), want)
 }
 
 func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
@@ -181,9 +181,8 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := parser.ParseFile(path, []byte("[global]\nremaps = ]\n"))
-	err = withDisplayPath(err, path, "config.toml")
-	syntax, ok := errors.AsType[*parser.SyntaxError](err)
+	_, err := loadConfig(path, "config.toml")
+	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 type span struct {
@@ -171,19 +172,19 @@ func (s *configSource) sourceLines() []string {
 	return s.lines
 }
 
-func (s *configSource) location(offset, length int) Location {
+func (s *configSource) location(offset, length int) diag.Location {
 	line := 1 + bytes.Count(s.data[:offset], []byte{'\n'})
 	col := offset - bytes.LastIndexByte(s.data[:offset], '\n')
-	return Location{Path: s.path, Line: line, Column: col, Length: length, Text: lineText(s.sourceLines(), line)}
+	return diag.Location{Path: s.path, Line: line, Column: col, Length: length, Text: lineText(s.sourceLines(), line)}
 }
 
-func syntaxError(data []byte, path string, err error) *SyntaxError {
-	at := Location{Path: path, Line: 1, Column: 1, Length: 1}
+func syntaxError(data []byte, path string, err error) *diag.SyntaxError {
+	at := diag.Location{Path: path, Line: 1, Column: 1, Length: 1}
 	if decodeError, ok := errors.AsType[*toml.DecodeError](err); ok {
 		at.Line, at.Column = decodeError.Position()
 	}
 	at.Text = lineText(splitSourceLines(data), at.Line)
-	return &SyntaxError{at: at, cause: err, message: strings.TrimPrefix(err.Error(), "toml: ")}
+	return diag.NewSyntaxError(at, err, strings.TrimPrefix(err.Error(), "toml: "))
 }
 
 func lineText(lines []string, line int) string {
@@ -243,9 +244,9 @@ func (p *validator) reportContentf(path, format string, args ...any) {
 }
 
 func (p *validator) addFieldError(path string, sp span, message string) {
-	at := Location{Path: p.rootSource.path, Line: 1, Column: 1, Text: lineText(p.rootSource.sourceLines(), 1)}
+	at := diag.Location{Path: p.rootSource.path, Line: 1, Column: 1, Text: lineText(p.rootSource.sourceLines(), 1)}
 	if sp.source != nil {
 		at = sp.source.location(sp.offset, sp.length)
 	}
-	p.issues = append(p.issues, &FieldError{at: at, field: path, message: message})
+	p.issues = append(p.issues, diag.NewFieldError(at, path, message))
 }
