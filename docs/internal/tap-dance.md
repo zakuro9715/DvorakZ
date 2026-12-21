@@ -19,20 +19,20 @@ This document explains how tap-dance sequences (`[global.tap-dance]` and `[<laye
 - `config.NewTapDanceBinding(sequence, targets, timeout)` defaults non-positive `timeout` values to `config.DefaultTapTimeout` (`200ms`).
 - `config.NewLayer(actions, definition, remaps, taps, tapDances)` constructs a `Layer`.
 
-### TOML Parsing and Validation ([/config/parser/tap_dance.go](/config/parser/tap_dance.go), [/config/parser/resolve.go](/config/parser/resolve.go))
+### TOML Parsing and Validation ([/config/parser/taps.go](/config/parser/taps.go), [/config/parser/resolve.go](/config/parser/resolve.go))
 
 `tap-dance` accepts a TOML table (`[global.tap-dance]` or `[<layer>.tap-dance]`). Non-table values are rejected.
 
-1. **Sequence parsing (`parseTapDanceSequence` & `expandTapDanceSequence`)**:
+1. **Sequence parsing (`parseChordSequence` & `expandTapDanceSequence`)**:
    - Splits the key with `strings.Fields`; rejects empty sequences (`len(fields) == 0`).
    - Parses each token with `literal` and `parseChordToken(..., allowChord = true)`.
    - Single-chord keys (`len(rawSeq) == 1`) expand into `len(targets)` copies of that chord; multi-chord keys must match `len(targets)` exactly.
 2. **Entry parsing (`parseTapDanceEntry`, `parseTapDanceOptions`, `parseTapDanceTargets`)**:
    - Array values `[...]` parse via `parseTapDanceTargets` with `DefaultTapTimeout`.
    - Table values must only contain `to` (required array) and `timeout` (optional positive duration string validated via `parsePositiveDuration`). Any other key, including `mute`, is rejected with `unsupported tap-dance option`.
-   - Target arrays must contain at least 2 elements; each element is parsed via `remapDestination` (supporting single keys, modifier chords, `@action`, inline string shorthands including `"_"` as `passthrough`, inline action tables, and nested inline multi-actions).
+   - Target arrays must contain at least 2 elements; each element is parsed via `parseTargetBinding` (supporting single keys, modifier chords, `@action`, inline string shorthands including `"_"` as `passthrough`, inline action tables, and nested inline multi-actions).
 3. **Conflict detection**:
-   - `p.taps` ([/config/parser/taps.go](/config/parser/taps.go)) returns `prefixes` mapping each valid tap rule's normalized first chord (`tapChordKey(seq[0])`) to its TOML entry name.
+   - `p.taps` ([/config/parser/taps.go](/config/parser/taps.go)) returns `prefixes` mapping each valid tap rule's normalized first chord (`seq[0]`) to its TOML entry name.
    - `tapDances` rejects any entry whose normalized first chord collides with an entry in `tapPrefixes` or with a previously seen `tap-dance` entry (`duplicate tap-dance sequence` when the full normalized sequence also matches, or `tap-dance sequence ... conflicts with tap-dance sequence ...` otherwise).
 
 ---

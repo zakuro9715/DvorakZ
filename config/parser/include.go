@@ -21,6 +21,7 @@ type includeTraversal struct {
 
 type configSource struct {
 	path  string
+	data  []byte
 	lines []string
 }
 
@@ -35,19 +36,10 @@ func loadDocument(path string, data []byte, traversal *includeTraversal) (docume
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return document{}, syntaxError(data, path, err)
 	}
-	positions, err := collectSourcePositions(data)
+	source := &configSource{path: path, data: data}
+	positions, err := collectSourcePositions(data, source)
 	if err != nil {
 		return document{}, fmt.Errorf("index config %q: %w", path, err)
-	}
-	source := &configSource{path: path, lines: splitSourceLines(data)}
-	for key, position := range positions {
-		position.source = source
-		for _, span := range []*sourcePosition{position.value, position.content, position.brace} {
-			if span != nil {
-				span.source = source
-			}
-		}
-		positions[key] = position
 	}
 	local := document{raw: raw, positions: positions, source: source}
 	value, exists := raw["include"]
@@ -107,14 +99,14 @@ func (doc document) loadInclude(field, path string, traversal *includeTraversal)
 		return document{}, doc.includeError(field, "configuration exceeds the limit of %d includes", maxIncludeReads)
 	}
 	traversal.reads++
-	if runtime.GOOS == "windows" && isWindowsNamespacePath(path) {
-		return document{}, doc.includeError(field, "include %q must use a local path without a Windows namespace prefix", path)
+	if err := doc.checkWindowsPath(field, path); err != nil {
+		return document{}, err
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(filepath.Dir(doc.source.path), path)
 	}
-	if runtime.GOOS == "windows" && isWindowsNamespacePath(path) {
-		return document{}, doc.includeError(field, "include %q must use a local path without a Windows namespace prefix", path)
+	if err := doc.checkWindowsPath(field, path); err != nil {
+		return document{}, err
 	}
 	canonical, err := canonicalPath(path)
 	if err != nil {
@@ -123,12 +115,8 @@ func (doc document) loadInclude(field, path string, traversal *includeTraversal)
 	if traversal.active[canonical] {
 		return document{}, doc.includeError(field, "include cycle through %q", path)
 	}
-	info, err := os.Stat(canonical)
-	if err != nil {
-		return document{}, doc.includeError(field, "stat include %q: %v", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return document{}, doc.includeError(field, "include %q must be a regular file", path)
+	if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
+		return document{}, err
 	}
 	data, err := doc.readInclude(field, path, canonical)
 	if err != nil {
@@ -147,18 +135,32 @@ func (doc document) readInclude(field, path, canonical string) ([]byte, error) {
 	defer func() { _ = file.Close() }()
 
 	// The path may have changed since the preflight check.
-	info, err := file.Stat()
-	if err != nil {
-		return nil, doc.includeError(field, "stat include %q: %v", path, err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, doc.includeError(field, "include %q must be a regular file", path)
+	if err := doc.checkRegularFile(field, path, file.Stat); err != nil {
+		return nil, err
 	}
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return nil, doc.includeError(field, "read include %q: %v", path, err)
 	}
 	return data, nil
+}
+
+func (doc document) checkWindowsPath(field, path string) error {
+	if runtime.GOOS == "windows" && isWindowsNamespacePath(path) {
+		return doc.includeError(field, "include %q must use a local path without a Windows namespace prefix", path)
+	}
+	return nil
+}
+
+func (doc document) checkRegularFile(field, path string, stat func() (os.FileInfo, error)) error {
+	info, err := stat()
+	if err != nil {
+		return doc.includeError(field, "stat include %q: %v", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return doc.includeError(field, "include %q must be a regular file", path)
+	}
+	return nil
 }
 
 func isWindowsNamespacePath(path string) bool {

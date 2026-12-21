@@ -33,7 +33,7 @@ Instead, `SimulatedKeyboard` remains a single mutex-guarded state machine and ha
 - Single-argument shorthand: `{ delay = "100ms" }`
 - Duration string shorthand: `"100ms"` (matched by `isDelayShorthand` inside `parseStringAction`: non-whitespace strings of length >= 2 starting with a digit or leading-dot fraction—with optional sign—such as `".5s"` or `"+.5s"`, and ending in `s`, `m`, or `h`, so key names such as `"0"` and `"."` remain `keys` shorthands)
 
-Validation rules enforced by `parseDelayTarget` and `parseDelayString`:
+Validation rules enforced by `parseActionTable` (`singleStringArg`) and `parsePositiveDuration`:
 
 1. **Argument count**: `{ delay = ... }` must contain exactly one duration (`len(args) == 1`).
 2. **Type**: The duration must decode as a TOML string (`string`); integers, floats, and booleans are rejected.

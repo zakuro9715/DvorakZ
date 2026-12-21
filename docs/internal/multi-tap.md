@@ -33,15 +33,15 @@ Each `taps` stage maintains a stateful trie-based `tapTracker` (`globalTap` and 
 
 `taps` accepts a TOML table (`[global.taps]` or `[<layer>.taps]`). Non-table values (including arrays) are rejected.
 
-1. **Sequence parsing (`parseTapSequence`)**:
+1. **Sequence parsing (`parseChordSequence`)**:
    - Splits the key with `strings.Fields`; rejects sequences shorter than 2 elements.
    - Each element supports `{...}` escaping (`literal`) and `keys.ParseChord` (`parseChordToken` with `allowChord = true`).
    - `tapSequenceKey` encodes each normalized `keys.Chord` to reject duplicate normalized sequences within the same table (`"a b"` vs `"A B"`).
 2. **Entry parsing (`tapEntry`)**:
-   - Strings and arrays reuse `stringRemapBinding` and `resolveInlineMultiAction` with defaults (`Mute: true`, `Timeout: DefaultTapTimeout`).
+   - Strings and arrays reuse `parseTokenBinding` and `resolveInlineMultiAction` via `parseTargetBinding` with defaults (`Mute: true`, `Timeout: DefaultTapTimeout`).
    - Inline tables containing any of `to`, `mute`, or `timeout` (`isTapOptionsTable`) are validated by `parseTapOptions`:
      - Only `to`, `mute`, and `timeout` are allowed.
-     - `to` is required and parsed via `remapDestination`.
+     - `to` is required and parsed via `parseTargetBinding`.
      - `mute` defaults to `true` and must be a boolean.
      - `timeout` defaults to `DefaultTapTimeout`, must be a string, and is validated as `d > 0` using `parsePositiveDuration` ([/config/parser/actions.go](/config/parser/actions.go)).
    - Inline tables without `to`, `mute`, or `timeout` are parsed as single inline actions via `parseActionTable` with default `mute` and `timeout`.
