@@ -14,8 +14,8 @@ import (
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/internal/tray"
+	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -118,17 +118,10 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
-	dispatcher := &hookDispatcher{threadID: threadID}
-	simulated := keyboard.NewSimulatedKeyboard(
-		cfg,
-		output{},
-		keyboard.WithAfterFunc(dispatcher.AfterFunc),
-		keyboard.WithErrorHandler(func(err error) {
-			debugf(debugOutput, "delayed SendInput failed: %v", err)
-		}),
-	)
+	timer := &hookTimer{threadID: threadID}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output{})
 	defer func() {
-		dispatcher.close()
+		timer.stop()
 		if err := simulated.ReleaseAll(); err != nil {
 			debugf(debugOutput, "release simulated keys: %v", err)
 		}
@@ -137,7 +130,7 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		defer startTray(simulated)()
 	}
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
-		return handleHookEvent(simulated, debugOutput, rawCode, wParam, event)
+		return handleHookEvent(simulated, timer, debugOutput, rawCode, wParam, event)
 	}
 
 	var msg message
@@ -164,67 +157,63 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 			return nil
 		default:
 			if msg.Message == wmTimerCallback {
-				dispatcher.drain()
+				if err := simulated.Tick(time.Now()); err != nil {
+					debugf(debugOutput, "delayed SendInput failed: %v", err)
+				}
+				timer.sync(simulated.NextDeadline())
 			}
 		}
 	}
 }
 
-type hookDispatcher struct {
+type hookTimer struct {
 	threadID uintptr
 	mu       sync.Mutex
 	closed   bool
-	posted   bool
-	queue    []func()
+	timer    *time.Timer
+	gen      uint64
 }
 
-//nolint:ireturn // Matches keyboard.AfterFunc signature returning keyboard.Timer.
-func (d *hookDispatcher) AfterFunc(delay time.Duration, f func()) keyboard.Timer {
-	return time.AfterFunc(delay, func() {
-		d.enqueue(f)
-	})
-}
-
-func (d *hookDispatcher) enqueue(f func()) {
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
+func (t *hookTimer) sync(deadline time.Time, ok bool) {
+	t.mu.Lock()
+	if t.closed {
+		t.mu.Unlock()
 		return
 	}
-	d.queue = append(d.queue, f)
-	shouldPost := !d.posted
-	d.posted = true
-	d.mu.Unlock()
-	if shouldPost {
-		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), d.threadID, wmTimerCallback, 0, 0)
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
 	}
-}
-
-func (d *hookDispatcher) drain() {
-	for {
-		d.mu.Lock()
-		if len(d.queue) == 0 {
-			d.posted = false
-			d.mu.Unlock()
-			return
-		}
-		batch := d.queue
-		d.queue = nil
-		d.mu.Unlock()
-		for _, fn := range batch {
-			fn()
-		}
+	t.gen++
+	if !ok {
+		t.mu.Unlock()
+		return
 	}
+	gen := t.gen
+	delay := max(0, time.Until(deadline))
+	t.timer = time.AfterFunc(delay, func() {
+		t.mu.Lock()
+		stale := t.closed || t.gen != gen
+		t.mu.Unlock()
+		if !stale {
+			_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), t.threadID, wmTimerCallback, 0, 0)
+		}
+	})
+	t.mu.Unlock()
 }
 
-func (d *hookDispatcher) close() {
-	d.mu.Lock()
-	d.closed = true
-	d.queue = nil
-	d.mu.Unlock()
+func (t *hookTimer) stop() {
+	t.mu.Lock()
+	t.closed = true
+	t.gen++
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer = nil
+	}
+	t.mu.Unlock()
 }
 
-func handleHookEvent(simulated *keyboard.SimulatedKeyboard, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
+func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
 	code := int(int32(rawCode))
 	if code < 0 || event.ExtraInfo == injectionMarker {
 		return callNext(code, wParam, event)
@@ -238,7 +227,8 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, debugOutput io.Write
 		eventType = "up"
 	}
 	key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
-	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind})
+	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, time.Now())
+	timer.sync(simulated.NextDeadline())
 	if err != nil {
 		debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
 	}

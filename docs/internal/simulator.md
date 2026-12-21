@@ -26,8 +26,8 @@ flowchart LR
 `SimulatedKeyboard` invokes `Output.Send` synchronously while holding its internal mutex (`k.mu`). To prevent deadlocks:
 
 1. `Session.mu` in [/internal/simulator/session.go](/internal/simulator/session.go) is strictly a leaf lock; `Session` never calls any `SimulatedKeyboard` method while holding `Session.mu`.
-2. Each `SimulatedKeyboard` instance created by `Session` wraps `AfterFunc` so that when a `delay` timer fires, `SimulatedKeyboard`'s callback finishes (releasing `k.mu`) before `onAsyncTick` drains updates and notifies `onUpdate`.
-3. Every `sessionOutput` and `AfterFunc` wrapper binds its originating `*keyboard.SimulatedKeyboard` pointer so stale callbacks from before `Reset()` are ignored cleanly.
+2. `Session.syncTimer` schedules at most one active timer from `kb.NextDeadline()`. When the timer fires, `Session.onTimer` runs `kb.Tick(now)`, checks exit, re-syncs the timer, and notifies `onUpdate` outside `Session.mu`.
+3. Every `sessionOutput` and `onTimer` callback binds its originating `*keyboard.SimulatedKeyboard` pointer (and timer generation `timerSeq`) so stale callbacks from before `Reset()` or superseded schedules are ignored cleanly.
 
 ## Build and Development
 

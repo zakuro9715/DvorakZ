@@ -30,7 +30,7 @@ func TestNewLayer(t *testing.T) {
 	actions := Actions{"nop": NewNoopAction()}
 	def := Bindings{a: NewKeyBinding(b)}
 	remaps := Remaps{keys.NewChord(a): NewKeyBinding(b)}
-	taps := Taps{NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, NewKeyBinding(b), true, 150*time.Millisecond)}
+	taps := Taps{NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, NewKeyBinding(b), 150*time.Millisecond)}
 	tapDances := TapDances{NewTapDanceBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, []Binding{NewKeyBinding(a), NewKeyBinding(b)}, 250*time.Millisecond)}
 
 	got := NewLayer(actions, def, remaps, taps, tapDances)
@@ -55,13 +55,13 @@ func TestNewTapBinding(t *testing.T) {
 	seq := []keys.Chord{keys.NewChord(a), keys.NewChord(a)}
 	target := NewKeyBinding(b)
 
-	explicit := NewTapBinding(seq, target, false, 300*time.Millisecond)
-	if explicit.Timeout != 300*time.Millisecond || explicit.Mute {
+	explicit := NewTapBinding(seq, target, 300*time.Millisecond)
+	if explicit.Timeout != 300*time.Millisecond {
 		t.Errorf("explicit NewTapBinding() = %#v", explicit)
 	}
 
-	defaulted := NewTapBinding(seq, target, true, 0)
-	if defaulted.Timeout != DefaultTapTimeout || !defaulted.Mute {
+	defaulted := NewTapBinding(seq, target, 0)
+	if defaulted.Timeout != DefaultTapTimeout {
 		t.Errorf("defaulted NewTapBinding() = %#v, want timeout=%v", defaulted, DefaultTapTimeout)
 	}
 }

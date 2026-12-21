@@ -10,66 +10,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-type tapTestOutput struct {
-	events   []Event
-	err      error
-	failAt   int
-	failures map[int]error
-}
-
-func (o *tapTestOutput) Send(ev Event) error {
-	o.events = append(o.events, ev)
-	if o.failures != nil {
-		return o.failures[len(o.events)]
-	}
-	if o.failAt != 0 && len(o.events) == o.failAt {
-		return o.err
-	}
-	if o.failAt == 0 {
-		return o.err
-	}
-	return nil
-}
-
-type tapManualTimer struct {
-	active bool
-	fn     func()
-}
-
-func (t *tapManualTimer) Stop() bool {
-	if !t.active {
-		return false
-	}
-	t.active = false
-	return true
-}
-
-type tapManualClock struct {
-	now    time.Time
-	timers []*tapManualTimer
-}
-
-func (c *tapManualClock) Now() time.Time {
-	return c.now
-}
-
-//nolint:ireturn // Matches AfterFunc signature returning Timer interface.
-func (c *tapManualClock) AfterFunc(_ time.Duration, f func()) Timer {
-	timer := &tapManualTimer{active: true, fn: f}
-	c.timers = append(c.timers, timer)
-	return timer
-}
-
-func (c *tapManualClock) fireLatest() {
-	for _, timer := range slices.Backward(c.timers) {
-		if timer.active {
-			timer.active = false
-			timer.fn()
-			return
-		}
-	}
-}
-
 func TestCompileTapsAndHelpers(t *testing.T) {
 	t.Parallel()
 
@@ -77,25 +17,25 @@ func TestCompileTapsAndHelpers(t *testing.T) {
 	b := keys.Key{ScanCode: keys.B}
 	c := keys.Key{ScanCode: keys.C}
 
-	if got := compileTaps(nil, nil); got != nil {
+	if got := compileTaps(nil, nil, nil, config.ActionScope{}); got != nil {
 		t.Fatalf("compileTaps(nil, nil) = %#v, want nil", got)
 	}
 	if got := compileTaps(config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a)}, config.NewKeyBinding(b), true, 0),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(keys.Key{})}, config.NewKeyBinding(b), true, 0),
-	}, nil); got != nil {
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a)}, config.NewKeyBinding(b), 0),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(keys.Key{})}, config.NewKeyBinding(b), 0),
+	}, nil, nil, config.ActionScope{}); got != nil {
 		t.Fatalf("compileTaps(invalid) = %#v, want nil", got)
 	}
 
 	// Duplicate sequences overwrite, non-positive timeout defaults, edges sort by specificity.
 	root := compileTaps(config.Taps{
-		{Sequence: []keys.Chord{keys.NewChord(a), keys.NewChord(b)}, Target: config.NewKeyBinding(c), Mute: true, Timeout: 0},
-		{Sequence: []keys.Chord{keys.NewChord(a), keys.NewChord(b)}, Target: config.NewKeyBinding(a), Mute: false, Timeout: 100 * time.Millisecond},
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModCtrl), keys.NewChord(b)}, config.NewKeyBinding(c), true, 150*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModLeftCtrl), keys.NewChord(b)}, config.NewKeyBinding(c), true, 150*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModLeftShift), keys.NewChord(b)}, config.NewKeyBinding(c), true, 150*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModCtrl, keys.ModShift), keys.NewChord(b)}, config.NewKeyBinding(c), true, 150*time.Millisecond),
-	}, nil)
+		{Sequence: []keys.Chord{keys.NewChord(a), keys.NewChord(b)}, Target: config.NewKeyBinding(c), Timeout: 0},
+		{Sequence: []keys.Chord{keys.NewChord(a), keys.NewChord(b)}, Target: config.NewKeyBinding(a), Timeout: 100 * time.Millisecond},
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModCtrl), keys.NewChord(b)}, config.NewKeyBinding(c), 150*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModLeftCtrl), keys.NewChord(b)}, config.NewKeyBinding(c), 150*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModLeftShift), keys.NewChord(b)}, config.NewKeyBinding(c), 150*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModCtrl, keys.ModShift), keys.NewChord(b)}, config.NewKeyBinding(c), 150*time.Millisecond),
+	}, nil, nil, config.ActionScope{})
 	if root == nil || len(root.children[a]) != 5 {
 		t.Fatalf("root.children[a] = %#v, want 5 sorted edges", root)
 	}
@@ -116,29 +56,10 @@ func TestCompileTapsAndHelpers(t *testing.T) {
 		t.Errorf("overwritten rule timeout = %v, want 100ms", edges[4].child.children[b][0].child.rule.timeout)
 	}
 
-	// modifierCovers covers all modifier families and rejects non-matching bits.
-	if !modifierCovers(keys.ModLeftCtrl, keys.ModLeftCtrl) {
-		t.Error("modifierCovers should match exact physical bit")
-	}
-	if !modifierCovers(keys.ModShift, keys.ModLeftShift) || !modifierCovers(keys.ModShift, keys.ModRightShift) {
-		t.Error("modifierCovers should match Shift")
-	}
-	if !modifierCovers(keys.ModAlt, keys.ModLeftAlt) || !modifierCovers(keys.ModAlt, keys.ModRightAlt) {
-		t.Error("modifierCovers should match Alt")
-	}
-	if !modifierCovers(keys.ModWin, keys.ModLeftWin) || !modifierCovers(keys.ModWin, keys.ModRightWin) {
-		t.Error("modifierCovers should match Win")
-	}
-	if modifierCovers(keys.ModLeftCtrl, keys.ModLeftShift) {
-		t.Error("modifierCovers should not match Ctrl with Shift")
-	}
-	if modifierCovers(keys.ModLeftCtrl, 0) {
-		t.Error("modifierCovers should not match 0")
-	}
-	if isModifierForNextEdge(root, a, 0, 0) {
+	if root.isModifierForNextEdge(a, 0, 0) {
 		t.Error("non-modifier key should return false in isModifierForNextEdge")
 	}
-	if isModifierForNextEdge(root, keys.Key{ScanCode: keys.LeftAlt}, 0, 0) {
+	if root.isModifierForNextEdge(keys.Key{ScanCode: keys.LeftAlt}, 0, 0) {
 		t.Error("unrelated modifier should return false in isModifierForNextEdge")
 	}
 }
@@ -155,181 +76,177 @@ func TestTapTrackerStaleTimeoutCancelAndChainedReplay(t *testing.T) {
 	z := keys.Key{ScanCode: keys.Z}
 	shift := keys.Key{ScanCode: keys.LeftShift}
 
-	clock := &tapManualClock{}
-	var asyncErrors []error
+	var now time.Time
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(z)}, config.NewKeyBinding(z), false, 150*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(a, keys.ModShift)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(shift), keys.NewChord(shift)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), 150*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(z)}, config.NewKeyBinding(z), 150*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(a, keys.ModShift)}, config.NewKeyBinding(x), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(shift), keys.NewChord(shift)}, config.NewKeyBinding(x), 200*time.Millisecond),
 	}, nil), nil)
 
-	out := &tapTestOutput{}
-	k := NewSimulatedKeyboard(
-		cfg,
-		out,
-		WithNowFunc(nil),
-		WithNowFunc(clock.Now),
-		WithAfterFunc(clock.AfterFunc),
-		WithErrorHandler(func(err error) { asyncErrors = append(asyncErrors, err) }),
-	)
+	out := &testOutput{}
+	k := NewSimulatedKeyboard(cfg, out)
 
 	// 1. Shift press passes through transparently while waiting for S-a edge (within 50ms), and shift self-tap matches direct child.
-	if _, err := k.Handle(Event{Key: d, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: d, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: d, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: d, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
-	clock.now = clock.now.Add(50 * time.Millisecond)
-	if _, err := k.Handle(Event{Key: shift, Kind: Press}); err != nil {
+	now = now.Add(50 * time.Millisecond)
+	if _, err := k.Handle(Event{Key: shift, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: shift, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: shift, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
-	clock.now = clock.now.Add(200 * time.Millisecond)
-	clock.fireLatest() // Should flush d -> release, without shift error.
-	if len(asyncErrors) != 0 {
-		t.Fatalf("unexpected asyncErrors: %v", asyncErrors)
+	now = now.Add(200 * time.Millisecond)
+	if err := k.Tick(now); err != nil {
+		t.Fatalf("unexpected Tick error: %v", err)
 	}
 	// Direct child modifier tap: "shift shift" -> x (exercises isModifierForNextEdge direct match).
-	if _, err := k.Handle(Event{Key: shift, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: shift, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: shift, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: shift, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: shift, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: shift, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: shift, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: shift, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
 
-	// 2. Chained timeout: a at t=0, b at t=100ms, fire timer at t=250ms -> a flushes, b still has 50ms remaining!
-	clock.now = time.Time{}
+	// 2. Chained timeout: a at t=0, b at t=100ms, tick at t=250ms -> a flushes, b still has 50ms remaining!
+	now = time.Time{}
 	out.events = nil
 	for _, ev := range []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}} {
-		if _, err := k.Handle(ev); err != nil {
+		if _, err := k.Handle(ev, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	clock.now = clock.now.Add(100 * time.Millisecond)
+	now = now.Add(100 * time.Millisecond)
 	for _, ev := range []Event{{Key: b, Kind: Press}, {Key: b, Kind: Release}} {
-		if _, err := k.Handle(ev); err != nil {
+		if _, err := k.Handle(ev, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	clock.now = clock.now.Add(150 * time.Millisecond) // t = 250ms
-	clock.fireLatest()                                // Flushes a, replays b (remaining 50ms -> schedules timer).
+	now = now.Add(150 * time.Millisecond) // t = 250ms
+	if err := k.Tick(now); err != nil {
+		t.Fatal(err)
+	}
 	if want := []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}}; !slices.Equal(out.events, want) {
 		t.Fatalf("after 1st timeout events = %v, want %v", out.events, want)
 	}
-	clock.now = clock.now.Add(60 * time.Millisecond) // t = 310ms
-	clock.fireLatest()                               // Flushes b.
+	now = now.Add(60 * time.Millisecond) // t = 310ms
+	if err := k.Tick(now); err != nil {
+		t.Fatal(err)
+	}
 	if want := []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}, {Key: b, Kind: Press}, {Key: b, Kind: Release}}; !slices.Equal(out.events, want) {
 		t.Fatalf("after 2nd timeout events = %v, want %v", out.events, want)
 	}
 
-	// 3. Stale timer after ReplaceConfig while key held in globalTap.
-	if _, err := k.Handle(Event{Key: a, Kind: Press}); err != nil {
+	// 3. Stale deadline cleared after ReplaceConfig while key held in globalTap.
+	if _, err := k.Handle(Event{Key: a, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	staleTimer := clock.timers[len(clock.timers)-1]
 	k.ReplaceConfig(cfg) // Cancels tracker and marks held key released.
-	staleTimer.fn()      // Stale callback must be ignored safely.
-	if disp, err := k.Handle(Event{Key: a, Kind: Release}); disp != Consume || err != nil {
+	if _, ok := k.NextDeadline(); ok {
+		t.Fatal("expected no deadline after ReplaceConfig")
+	}
+	if err := k.Tick(now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if disp, err := k.Handle(Event{Key: a, Kind: Release}, now); disp != Consume || err != nil {
 		t.Fatalf("release after ReplaceConfig = (%t, %v), want (Consume, nil)", disp, err)
 	}
 }
 
-func TestTapTrackerCancelUnmuted(t *testing.T) {
+func TestTapTrackerCancelImmediate(t *testing.T) {
 	t.Parallel()
 
 	a := keys.Key{ScanCode: keys.A}
 	b := keys.Key{ScanCode: keys.B}
 	c := keys.Key{ScanCode: keys.C}
 	z := keys.Key{ScanCode: keys.Z}
-	clock := &tapManualClock{}
+	var now time.Time
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(c), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(z)}, config.NewKeyBinding(z), false, 150*time.Millisecond),
-	}, nil), nil)
-	k := NewSimulatedKeyboard(cfg, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(c), 200*time.Millisecond),
+	}, config.TapDances{
+		config.NewTapDanceBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(c)}, []config.Binding{config.NewKeyBinding(c), config.NewKeyBinding(z)}, 150*time.Millisecond),
+	}), nil)
+	k := NewSimulatedKeyboard(cfg, new(testOutput))
 
-	// cancelUnmutedTapTrackers does NOT cancel a mixed muted+unmuted tracker when another key repeats.
-	// Hold z first, start "a" (muted), repeat z -> "a" must stay buffered.
-	if _, err := k.Handle(Event{Key: z, Kind: Press}); err != nil {
+	// cancelImmediateTapTrackers does NOT cancel a buffered tap tracker when another key repeats.
+	if _, err := k.Handle(Event{Key: z, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: a, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: a, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: a, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: a, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: z, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: z, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if k.globalTap.node == nil {
-		t.Fatal("muted tap tracker should not be canceled by repeating another key")
+	if k.taps[tapStageGlobal].node == nil {
+		t.Fatal("buffered tap tracker should not be canceled by repeating another key")
 	}
-	if _, err := k.Handle(Event{Key: z, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: z, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.Reset(); err != nil {
+	if err := k.ReleaseAll(); err != nil {
 		t.Fatal(err)
 	}
 
-	// 5. cancelUnmutedTapTrackers DOES cancel when all entries are unmuted and another held key repeats.
-	if _, err := k.Handle(Event{Key: z, Kind: Press}); err != nil {
+	// cancelImmediateTapTrackers DOES cancel an immediate tap-dance tracker when another held key repeats.
+	if _, err := k.Handle(Event{Key: z, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: c, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: c, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Handle(Event{Key: c, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: c, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
-	if k.globalTap.node == nil {
-		t.Fatal("expected unmuted c tracker to be active")
+	if k.taps[tapStageGlobal].node == nil {
+		t.Fatal("expected immediate c tracker to be active")
 	}
-	if _, err := k.Handle(Event{Key: z, Kind: Press}); err != nil {
+	if _, err := k.Handle(Event{Key: z, Kind: Press}, now); err != nil {
 		t.Fatal(err)
 	}
-	if k.globalTap.node != nil {
-		t.Fatal("expected unmuted tracker to be canceled by repeating another key")
+	if k.taps[tapStageGlobal].node != nil {
+		t.Fatal("expected immediate tracker to be canceled by repeating another key")
 	}
-	if _, err := k.Handle(Event{Key: z, Kind: Release}); err != nil {
+	if _, err := k.Handle(Event{Key: z, Kind: Release}, now); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestTapReplayAndUnmutedBranches(t *testing.T) {
+func TestTapReplayAndExpiredEdgeBranches(t *testing.T) {
 	t.Parallel()
 
 	a := keys.Key{ScanCode: keys.A}
 	b := keys.Key{ScanCode: keys.B}
 	c := keys.Key{ScanCode: keys.C}
 	d := keys.Key{ScanCode: keys.D}
+	e := keys.Key{ScanCode: keys.E}
 	x := keys.Key{ScanCode: keys.X}
 	y := keys.Key{ScanCode: keys.Y}
-	z := keys.Key{ScanCode: keys.Z}
 
-	// Replay chain: "a b d" + "b b c" + "b d" (unmuted) -> input a, b, c (with 10ms gaps), then force flush.
-	clock := &tapManualClock{}
+	// Replay chain: "a b d" + "b b c" -> input a, b, b, a (with 10ms gaps), then timeout.
+	var now time.Time
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(x), true, 100*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(y), true, 100*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(x), false, 100*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(y), false, 100*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(x), 100*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(y), 100*time.Millisecond),
 	}, nil), nil)
-	out := &tapTestOutput{}
-	k := NewSimulatedKeyboard(cfg, out, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
+	out := &testOutput{}
+	k := NewSimulatedKeyboard(cfg, out)
 
-	// Sequence: a(0ms) -> b(10ms) -> b(20ms) -> a(30ms) triggers chained replay mismatches.
 	for _, item := range []struct {
 		key keys.Key
 		dt  time.Duration
@@ -339,35 +256,35 @@ func TestTapReplayAndUnmutedBranches(t *testing.T) {
 		{b, 10 * time.Millisecond},
 		{a, 10 * time.Millisecond},
 	} {
-		clock.now = clock.now.Add(item.dt)
-		if _, err := k.Handle(Event{Key: item.key, Kind: Press}); err != nil {
+		now = now.Add(item.dt)
+		if _, err := k.Handle(Event{Key: item.key, Kind: Press}, now); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := k.Handle(Event{Key: item.key, Kind: Release}); err != nil {
+		if _, err := k.Handle(Event{Key: item.key, Kind: Release}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Advance past 100ms before triggering flush via short-circuit or timeout.
-	clock.now = clock.now.Add(200 * time.Millisecond)
-	clock.fireLatest()
+	now = now.Add(200 * time.Millisecond)
+	if err := k.Tick(now); err != nil {
+		t.Fatal(err)
+	}
 
-	// Test replay of unmuted entry with forceAll when remaining <= 0 and when remaining > 0.
+	// Force flush when tail is already expired.
 	out.events = nil
-	clock.now = time.Time{}
-	// "a b d" (muted) + "b" unmuted ("b d" unmuted) -> feed a, b, then c? Wait: a (t=0), b (t=50ms), wait to t=120ms, flushTrackerCompletely:
+	now = time.Time{}
 	for _, ev := range []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}} {
-		if _, err := k.Handle(ev); err != nil {
+		if _, err := k.Handle(ev, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	clock.now = clock.now.Add(50 * time.Millisecond)
+	now = now.Add(50 * time.Millisecond)
 	for _, ev := range []Event{{Key: b, Kind: Press}, {Key: b, Kind: Release}} {
-		if _, err := k.Handle(ev); err != nil {
+		if _, err := k.Handle(ev, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	clock.now = clock.now.Add(120 * time.Millisecond) // b is 120ms old > 100ms timeout!
-	if err := k.flushAllTapTrackers(); err != nil {
+	now = now.Add(120 * time.Millisecond)
+	if err := k.flushAllTapTrackers(now); err != nil {
 		t.Fatal(err)
 	}
 	want := []Event{
@@ -380,239 +297,62 @@ func TestTapReplayAndUnmutedBranches(t *testing.T) {
 		t.Errorf("forced flush events = %v, want %v", out.events, want)
 	}
 
-	// Test forceAll with non-expired unmuted tail ("b d" unmuted): c (t=0, unmuted? no, "c d" unmuted), feed a (muted), c (unmuted) at t=50ms, then forceAll at t=60ms.
-	out.events = nil
-	clock.now = time.Time{}
-	for _, ev := range []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}} {
-		if _, err := k.Handle(ev); err != nil {
-			t.Fatal(err)
-		}
-	}
-	clock.now = clock.now.Add(10 * time.Millisecond)
-	for _, ev := range []Event{{Key: c, Kind: Press}, {Key: c, Kind: Release}} {
-		if _, err := k.Handle(ev); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Mismatch on "a" -> steps a, replays c (muted=true, becomes unmuted for "c d"!), then forceAll flushes c!
-	if err := k.flushAllTapTrackers(); err != nil {
-		t.Fatal(err)
-	}
-
-	// Test unmuted match commit ("c d") and mixed mute commit ("b d" unmuted? "b" was muted then "d" is unmuted),
-	// plus replay chain error, matchTapChild skipping expired edge, and exiting stale callback.
-	clock.now = time.Time{}
-	out.events = nil
-	for _, ev := range []Event{
-		{Key: c, Kind: Press},
-		{Key: c, Kind: Release},
-		{Key: d, Kind: Press},
-		{Key: d, Kind: Release},
-	} {
-		if _, err := k.Handle(ev); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// Mixed mute: a(muted) -> b(muted) -> d(unmuted).
-	testTapMixedMuteAndSkipExpiredEdge(t, clock, a, b, c, d, x, y, z)
-}
-
-func testTapMixedMuteAndSkipExpiredEdge(t *testing.T, clock *tapManualClock, a, b, c, d, x, y, z keys.Key) {
-	t.Helper()
-	cfgMixed := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(y), false, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(z), true, 200*time.Millisecond),
-		// Edge with shorter timeout alongside longer-timeout sibling on same key ("a b C-a" 50ms vs "a b a" 200ms), plus "a b C-x" so ctrl passes through.
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(a, keys.ModLeftCtrl)}, config.NewKeyBinding(x), true, 50*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(x, keys.ModLeftCtrl)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(a)}, config.NewKeyBinding(y), true, 200*time.Millisecond),
+	// Skip expired edge in matchChild and chained replay mismatch error propagation.
+	cfgEdge := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(a, keys.ModLeftCtrl)}, config.NewKeyBinding(x), 50*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(x, keys.ModLeftCtrl)}, config.NewKeyBinding(x), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(a)}, config.NewKeyBinding(y), 200*time.Millisecond),
 	}, nil), nil)
-	outMix := &tapTestOutput{}
-	kMix := NewSimulatedKeyboard(cfgMixed, outMix, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	for _, ev := range []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}} {
-		_, _ = kMix.Handle(ev)
-	}
-	clock.now = clock.now.Add(50 * time.Millisecond)
-	for _, ev := range []Event{{Key: b, Kind: Press}, {Key: b, Kind: Release}} {
-		_, _ = kMix.Handle(ev)
-	}
-	clock.now = clock.now.Add(250 * time.Millisecond) // Timeout: "a b" fires with mute=false -> flushes muted 'a', then outputs 'y'!
-	clock.fireLatest()
-	if wantMix := []Event{{Key: a, Kind: Press}, {Key: a, Kind: Release}, {Key: y, Kind: Press}, {Key: y, Kind: Release}}; !slices.Equal(outMix.events, wantMix) {
-		t.Errorf("mixed mute commit events = %v, want %v", outMix.events, wantMix)
-	}
-
-	// Skip expired edge in matchTapChild: a (t=0) -> b (t=100ms, maxGap=100ms) -> C-a edge (50ms) is skipped via continue!
-	clock.now = time.Time{}
+	kEdge := NewSimulatedKeyboard(cfgEdge, new(testOutput))
+	now = time.Time{}
 	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
-	_, _ = kMix.Handle(Event{Key: a, Kind: Press})
-	_, _ = kMix.Handle(Event{Key: a, Kind: Release})
-	clock.now = clock.now.Add(100 * time.Millisecond)
-	_, _ = kMix.Handle(Event{Key: b, Kind: Press})
-	_, _ = kMix.Handle(Event{Key: b, Kind: Release})
-	clock.now = clock.now.Add(10 * time.Millisecond)
-	_, _ = kMix.Handle(Event{Key: ctrl, Kind: Press})
-	_, _ = kMix.Handle(Event{Key: a, Kind: Press})
-	_, _ = kMix.Handle(Event{Key: a, Kind: Release})
-	_, _ = kMix.Handle(Event{Key: ctrl, Kind: Release})
-	_ = kMix.flushAllTapTrackers()
+	_, _ = kEdge.Handle(Event{Key: a, Kind: Press}, now)
+	_, _ = kEdge.Handle(Event{Key: a, Kind: Release}, now)
+	now = now.Add(100 * time.Millisecond)
+	_, _ = kEdge.Handle(Event{Key: b, Kind: Press}, now)
+	_, _ = kEdge.Handle(Event{Key: b, Kind: Release}, now)
+	now = now.Add(10 * time.Millisecond)
+	_, _ = kEdge.Handle(Event{Key: ctrl, Kind: Press}, now)
+	_, _ = kEdge.Handle(Event{Key: a, Kind: Press}, now)
+	_, _ = kEdge.Handle(Event{Key: a, Kind: Release}, now)
+	_, _ = kEdge.Handle(Event{Key: ctrl, Kind: Release}, now)
+	_ = kEdge.flushAllTapTrackers(now)
 
-	// Test replay chain mismatch error propagation (`feedTapStageReplay` error during stepResolveTapTracker + remaining tail).
+	// Chained replay mismatch error and success paths.
 	cfgChain := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), true, 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(x), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), 200*time.Millisecond),
 	}, nil), nil)
-	outChainErr := &tapTestOutput{failAt: 3, err: errors.New("chain fail")}
-	kChainErr := NewSimulatedKeyboard(cfgChain, outChainErr, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	_, _ = kChainErr.Handle(Event{Key: a, Kind: Press})
-	_, _ = kChainErr.Handle(Event{Key: a, Kind: Release})
-	_, _ = kChainErr.Handle(Event{Key: b, Kind: Press})
-	_, _ = kChainErr.Handle(Event{Key: b, Kind: Release})
-	_, _ = kChainErr.Handle(Event{Key: c, Kind: Press})
-	_, _ = kChainErr.Handle(Event{Key: c, Kind: Release})
-	// Interrupt with e: flushes a (1,2), replays b (matches "b d"), replays c (mismatches inside feedTapStageReplay -> flushes b press=3 fails AND calls feedTapStageReplay(c)!).
-	e := keys.Key{ScanCode: keys.E}
-	if _, err := kChainErr.Handle(Event{Key: e, Kind: Press}); err == nil {
+	outChainErr := &testOutput{failAt: 3, err: errors.New("chain fail")}
+	kChainErr := NewSimulatedKeyboard(cfgChain, outChainErr)
+	now = time.Time{}
+	for _, key := range []keys.Key{a, b, c} {
+		_, _ = kChainErr.Handle(Event{Key: key, Kind: Press}, now)
+		_, _ = kChainErr.Handle(Event{Key: key, Kind: Release}, now)
+	}
+	if _, err := kChainErr.Handle(Event{Key: e, Kind: Press}, now); err == nil {
 		t.Fatal("expected error during chained replay mismatch")
 	}
-}
 
-func TestTapUnmutedReplayBranches(t *testing.T) {
-	t.Parallel()
-
-	a := keys.Key{ScanCode: keys.A}
-	b := keys.Key{ScanCode: keys.B}
-	c := keys.Key{ScanCode: keys.C}
-	d := keys.Key{ScanCode: keys.D}
-	e := keys.Key{ScanCode: keys.E}
-	x := keys.Key{ScanCode: keys.X}
-	y := keys.Key{ScanCode: keys.Y}
-	z := keys.Key{ScanCode: keys.Z}
-	clock := &tapManualClock{}
-	cfgChain := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), true, 200*time.Millisecond),
-	}, nil), nil)
-
-	// Success path for chained replay mismatch, forceAll expired/active tail replay, and unmuted replay paths.
-	kChainOK := NewSimulatedKeyboard(cfgChain, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	_, _ = kChainOK.Handle(Event{Key: a, Kind: Press})
-	_, _ = kChainOK.Handle(Event{Key: a, Kind: Release})
-	_, _ = kChainOK.Handle(Event{Key: b, Kind: Press})
-	_, _ = kChainOK.Handle(Event{Key: b, Kind: Release})
-	_, _ = kChainOK.Handle(Event{Key: c, Kind: Press})
-	_, _ = kChainOK.Handle(Event{Key: c, Kind: Release})
-	if _, err := kChainOK.Handle(Event{Key: e, Kind: Press}); err != nil {
-		t.Fatal(err)
-	}
-	_, _ = kChainOK.Handle(Event{Key: e, Kind: Release})
-
-	// A forced flush resolves the replayed tail even before its deadline.
-	cfgTail := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), true, 100*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(e)}, config.NewKeyBinding(z), false, 100*time.Millisecond),
-	}, nil), nil)
-	kTail := NewSimulatedKeyboard(cfgTail, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	_, _ = kTail.Handle(Event{Key: a, Kind: Press})
-	_, _ = kTail.Handle(Event{Key: a, Kind: Release})
-	clock.now = clock.now.Add(10 * time.Millisecond)
-	_, _ = kTail.Handle(Event{Key: b, Kind: Press})
-	_, _ = kTail.Handle(Event{Key: b, Kind: Release})
-	if err := kTail.flushAllTapTrackers(); err != nil {
-		t.Fatal(err)
-	}
-	// A forced flush also resolves a tail whose deadline has passed.
-	clock.now = time.Time{}
-	_, _ = kTail.Handle(Event{Key: a, Kind: Press})
-	_, _ = kTail.Handle(Event{Key: a, Kind: Release})
-	clock.now = clock.now.Add(10 * time.Millisecond)
-	_, _ = kTail.Handle(Event{Key: b, Kind: Press})
-	_, _ = kTail.Handle(Event{Key: b, Kind: Release})
-	clock.now = clock.now.Add(250 * time.Millisecond)
-	if err := kTail.flushAllTapTrackers(); err != nil {
-		t.Fatal(err)
+	kChainOK := NewSimulatedKeyboard(cfgChain, new(testOutput))
+	for _, key := range []keys.Key{a, b, c, e} {
+		_, _ = kChainOK.Handle(Event{Key: key, Kind: Press}, now)
+		_, _ = kChainOK.Handle(Event{Key: key, Kind: Release}, now)
 	}
 
-	// Unmuted replay branches:
-	// (a) muted "a b c" + unmuted "b d": feed a(0), b(50ms), wait 150ms, interrupt -> b (wasMuted) becomes unmuted with remaining<=0!
-	cfgUnmutedReplay := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), true, 300*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), false, 100*time.Millisecond),
+	// Terminal match error inside feedTapStageReplay.
+	cfgReplayTermErr := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(x), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(y), 200*time.Millisecond),
 	}, nil), nil)
-	outUR := &tapTestOutput{}
-	kUR := NewSimulatedKeyboard(cfgUnmutedReplay, outUR, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	_, _ = kUR.Handle(Event{Key: a, Kind: Press})
-	_, _ = kUR.Handle(Event{Key: a, Kind: Release})
-	clock.now = clock.now.Add(50 * time.Millisecond)
-	_, _ = kUR.Handle(Event{Key: b, Kind: Press})
-	_, _ = kUR.Handle(Event{Key: b, Kind: Release})
-	clock.now = clock.now.Add(150 * time.Millisecond)
-	_, _ = kUR.Handle(Event{Key: e, Kind: Press})
-	_, _ = kUR.Handle(Event{Key: e, Kind: Release})
-	// Also test error when forwarding wasMuted inside remaining<=0 replay.
-	outURErr := &tapTestOutput{failAt: 3, err: errors.New("replay unmuted fail")}
-	kURErr := NewSimulatedKeyboard(cfgUnmutedReplay, outURErr, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	_, _ = kURErr.Handle(Event{Key: a, Kind: Press})
-	_, _ = kURErr.Handle(Event{Key: a, Kind: Release})
-	clock.now = clock.now.Add(50 * time.Millisecond)
-	_, _ = kURErr.Handle(Event{Key: b, Kind: Press})
-	_, _ = kURErr.Handle(Event{Key: b, Kind: Release})
-	clock.now = clock.now.Add(150 * time.Millisecond)
-	if _, err := kURErr.Handle(Event{Key: e, Kind: Press}); err == nil {
-		t.Fatal("expected error forwarding expired unmuted replay entry")
+	outRTE := &testOutput{failAt: 3, err: errors.New("replay terminal fail")}
+	kRTE := NewSimulatedKeyboard(cfgReplayTermErr, outRTE)
+	for _, key := range []keys.Key{a, b, c} {
+		_, _ = kRTE.Handle(Event{Key: key, Kind: Press}, now)
+		_, _ = kRTE.Handle(Event{Key: key, Kind: Release}, now)
 	}
-
-	// (b) !wasMuted replay with remaining>0, plus !entry.muted tail in feedTapStageReplay, plus replay tryAdvanceTapTracker error.
-	cfgUnmuted2 := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(x), false, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), false, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(z), false, 200*time.Millisecond),
-	}, nil), nil)
-	kU2 := NewSimulatedKeyboard(cfgUnmuted2, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	clock.now = time.Time{}
-	_, _ = kU2.Handle(Event{Key: a, Kind: Press})
-	_, _ = kU2.Handle(Event{Key: a, Kind: Release})
-	_, _ = kU2.Handle(Event{Key: b, Kind: Press})
-	_, _ = kU2.Handle(Event{Key: b, Kind: Release})
-	_, _ = kU2.Handle(Event{Key: e, Kind: Press})
-	_, _ = kU2.Handle(Event{Key: e, Kind: Release})
-
-	cfgU3 := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(x), false, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(y), false, 200*time.Millisecond),
-	}, nil), nil)
-	kU3 := NewSimulatedKeyboard(cfgU3, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	_, _ = kU3.Handle(Event{Key: a, Kind: Press})
-	_, _ = kU3.Handle(Event{Key: a, Kind: Release})
-	_, _ = kU3.Handle(Event{Key: b, Kind: Press})
-	_, _ = kU3.Handle(Event{Key: b, Kind: Release})
-	_, _ = kU3.Handle(Event{Key: c, Kind: Press})
-	_, _ = kU3.Handle(Event{Key: c, Kind: Release})
-	_, _ = kU3.Handle(Event{Key: e, Kind: Press})
-	_, _ = kU3.Handle(Event{Key: e, Kind: Release})
-
-	// tryAdvanceTapTracker error inside feedTapStageReplay (terminal match on replay fails Send).
-	cfgReplayTermErr2 := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(x), true, 200*time.Millisecond),
-		config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(y), true, 200*time.Millisecond),
-	}, nil), nil)
-	outRTE2 := &tapTestOutput{failAt: 3, err: errors.New("replay terminal fail")}
-	kRTE2 := NewSimulatedKeyboard(cfgReplayTermErr2, outRTE2, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-	_, _ = kRTE2.Handle(Event{Key: a, Kind: Press})
-	_, _ = kRTE2.Handle(Event{Key: a, Kind: Release})
-	_, _ = kRTE2.Handle(Event{Key: b, Kind: Press})
-	_, _ = kRTE2.Handle(Event{Key: b, Kind: Release})
-	_, _ = kRTE2.Handle(Event{Key: c, Kind: Press})
-	_, _ = kRTE2.Handle(Event{Key: c, Kind: Release})
-	if _, err := kRTE2.Handle(Event{Key: e, Kind: Press}); err == nil {
+	if _, err := kRTE.Handle(Event{Key: e, Kind: Press}, now); err == nil {
 		t.Fatal("expected error from terminal match inside feedTapStageReplay")
 	}
 }
@@ -640,17 +380,17 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 				keys.NewChord(c):                   config.NewKeyBinding(e),
 			},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), 200*time.Millisecond),
 			},
 			nil,
 		), nil)
 
 		// Flush error during live global short-circuit.
-		outErr := &tapTestOutput{failAt: 1, err: sendErr}
+		outErr := &testOutput{failAt: 1, err: sendErr}
 		kErr := NewSimulatedKeyboard(cfg, outErr)
-		_, _ = kErr.Handle(Event{Key: a, Kind: Press})
-		_, _ = kErr.Handle(Event{Key: a, Kind: Release})
-		if disp, err := kErr.Handle(Event{Key: b, Kind: Press}); disp != PassThrough || !errors.Is(err, sendErr) {
+		_, _ = kErr.Handle(Event{Key: a, Kind: Press}, time.Time{})
+		_, _ = kErr.Handle(Event{Key: a, Kind: Release}, time.Time{})
+		if disp, err := kErr.Handle(Event{Key: b, Kind: Press}, time.Time{}); disp != PassThrough || !errors.Is(err, sendErr) {
 			t.Fatalf("short-circuit flush err = (%t, %v), want (PassThrough, sendErr)", disp, err)
 		}
 
@@ -662,12 +402,12 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 				keys.NewChord(c, keys.ModLeftCtrl): config.NewActionBinding("act"),
 			},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), true, 200*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), 200*time.Millisecond),
 			},
 			nil,
 		), nil)
-		out2 := &tapTestOutput{}
+		out2 := &testOutput{}
 		k2 := NewSimulatedKeyboard(cfgOverlap, out2)
 		for _, ev := range []Event{
 			{Key: a, Kind: Press},
@@ -675,7 +415,7 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 			{Key: a, Kind: Press}, // buffered as lastMatchLen=2
 			{Key: c, Kind: Press}, // short-circuit in global? No, C-c wasn't matched initially because ctrl wasn't held yet; if c itself is short-circuit or not:
 		} {
-			if _, err := k2.Handle(ev); err != nil {
+			if _, err := k2.Handle(ev, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -691,12 +431,12 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 				keys.NewChord(c, keys.ModLeftCtrl): config.NewActionBinding("act2"),
 			},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), true, 200*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), 200*time.Millisecond),
 			},
 			nil,
 		), nil)
-		out3 := &tapTestOutput{}
+		out3 := &testOutput{}
 		k3 := NewSimulatedKeyboard(cfgShort, out3)
 		for _, ev := range []Event{
 			{Key: a, Kind: Press},
@@ -704,7 +444,7 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 			{Key: a, Kind: Press},
 			{Key: c, Kind: Press},
 		} {
-			if _, err := k3.Handle(ev); err != nil {
+			if _, err := k3.Handle(ev, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -724,12 +464,12 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 				keys.NewChord(c, keys.ModLeftCtrl): config.NewKeyBinding(e),
 			},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), true, 200*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewKeysAction(keys.NewChord(ctrl))), 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), 200*time.Millisecond),
 			},
 			nil,
 		), nil)
-		out := &tapTestOutput{}
+		out := &testOutput{}
 		k := NewSimulatedKeyboard(cfg, out)
 		for _, ev := range []Event{
 			{Key: a, Kind: Press},
@@ -739,7 +479,7 @@ func TestTapGlobalShortCircuitErrors(t *testing.T) {
 			{Key: c, Kind: Release},
 			{Key: a, Kind: Release},
 		} {
-			if _, err := k.Handle(ev); err != nil {
+			if _, err := k.Handle(ev, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -764,20 +504,16 @@ func TestTapFlushErrorDetachesHeldPress(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			global := config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, target, true, 100*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(c), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, target, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(c), 100*time.Millisecond),
 			})
 			base := config.NewLayer(nil, nil, config.Remaps{keys.NewChord(c): action}, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(c), true, time.Second),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(c), time.Second),
 			})
 			cfg := config.NewConfig("base", global, map[string]config.Layer{"base": base})
-			clock := new(tapManualClock)
-			out := &tapTestOutput{failAt: 1, err: sendErr}
-			var asyncErr error
-			k := NewSimulatedKeyboard(cfg, out,
-				WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc),
-				WithErrorHandler(func(err error) { asyncErr = err }),
-			)
+			var now time.Time
+			out := &testOutput{failAt: 1, err: sendErr}
+			k := NewSimulatedKeyboard(cfg, out)
 			for _, ev := range []Event{
 				{Key: b, Kind: Press},
 				{Key: b, Kind: Release},
@@ -785,20 +521,19 @@ func TestTapFlushErrorDetachesHeldPress(t *testing.T) {
 				{Key: a, Kind: Release},
 				{Key: a, Kind: Press},
 			} {
-				if _, err := k.Handle(ev); err != nil {
+				if _, err := k.Handle(ev, now); err != nil {
 					t.Fatal(err)
 				}
 			}
-			clock.now = clock.now.Add(100 * time.Millisecond)
-			clock.fireLatest()
-			if !errors.Is(asyncErr, sendErr) {
-				t.Fatalf("timeout error = %v, want %v", asyncErr, sendErr)
+			now = now.Add(100 * time.Millisecond)
+			if err := k.Tick(now); !errors.Is(err, sendErr) {
+				t.Fatalf("timeout error = %v, want %v", err, sendErr)
 			}
 			if p := k.pressed[a]; p == nil || p.tapEntry != nil || !p.released {
 				t.Fatalf("failed tap retained a buffered press: %+v", p)
 			}
 			for _, kind := range []EventKind{Press, Release} {
-				if disp, err := k.Handle(Event{Key: a, Kind: kind}); disp != Consume || err != nil {
+				if disp, err := k.Handle(Event{Key: a, Kind: kind}, time.Time{}); disp != Consume || err != nil {
 					t.Fatalf("Handle(%v) = (%t, %v), want Consume, nil", kind, disp, err)
 				}
 			}
@@ -812,13 +547,13 @@ func TestTapFlushErrorDetachesHeldPress(t *testing.T) {
 func TestRepeatStopsWhenBufferedPressCannotAdvance(t *testing.T) {
 	t.Parallel()
 
-	k := NewSimulatedKeyboard(config.Config{}, new(tapTestOutput))
+	k := NewSimulatedKeyboard(config.Config{}, new(testOutput))
 	a := keys.Key{ScanCode: keys.A}
 	p := &keyPress{tapStage: tapStageGlobal}
-	p.tapEntry = &bufferedTap{trigger: a, press: p, muted: true}
+	p.tapEntry = &bufferedTap{res: keyResolution{trigger: a}, press: p}
 	k.pressed[a] = p
 
-	if disp, err := k.Handle(Event{Key: a, Kind: Press}); disp != Consume || err != nil {
+	if disp, err := k.Handle(Event{Key: a, Kind: Press}, time.Time{}); disp != Consume || err != nil {
 		t.Fatalf("repeat = (%t, %v), want Consume, nil", disp, err)
 	}
 }
@@ -859,16 +594,16 @@ func TestTapLayerTransitionsAndAsyncErrors(t *testing.T) {
 					keys.NewChord(b): config.NewActionBinding("act"),
 				},
 				config.Taps{
-					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewLayerSwitchAction("base")), true, 200*time.Millisecond),
-					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
-					config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(c)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewLayerSwitchAction("base")), 200*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), 200*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(c)}, config.NewKeyBinding(e), 200*time.Millisecond),
 				},
 				nil,
 			),
 		})
 
 		// Layer switch inside layerTap flush changes resolvedLayerName during handleLayerShortCircuit.
-		out := &tapTestOutput{}
+		out := &testOutput{}
 		k := NewSimulatedKeyboard(cfg, out)
 		for _, ev := range []Event{
 			{Key: f, Kind: Press},
@@ -878,15 +613,15 @@ func TestTapLayerTransitionsAndAsyncErrors(t *testing.T) {
 			{Key: a, Kind: Press},
 			{Key: a, Kind: Release},
 		} {
-			if _, err := k.Handle(ev); err != nil {
+			if _, err := k.Handle(ev, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 		}
 		// b is @act on nav, but flushing "a a" switches to base where b is PassThrough.
-		if disp, err := k.Handle(Event{Key: b, Kind: Press}); disp != PassThrough || err != nil {
+		if disp, err := k.Handle(Event{Key: b, Kind: Press}, time.Time{}); disp != PassThrough || err != nil {
 			t.Fatalf("b after layer switch = (%t, %v), want (PassThrough, nil)", disp, err)
 		}
-		if _, err := k.Handle(Event{Key: b, Kind: Release}); err != nil {
+		if _, err := k.Handle(Event{Key: b, Kind: Release}, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 		if len(out.events) != 0 {
@@ -894,41 +629,40 @@ func TestTapLayerTransitionsAndAsyncErrors(t *testing.T) {
 		}
 
 		// Flush error on toggle release and on handleLayerShortCircuit.
-		outFail := &tapTestOutput{failAt: 1, err: sendErr}
+		outFail := &testOutput{failAt: 1, err: sendErr}
 		kFail := NewSimulatedKeyboard(cfg, outFail)
-		_, _ = kFail.Handle(Event{Key: g, Kind: Press})
-		_, _ = kFail.Handle(Event{Key: c, Kind: Press})
-		_, _ = kFail.Handle(Event{Key: c, Kind: Release})
-		if _, err := kFail.Handle(Event{Key: b, Kind: Press}); !errors.Is(err, sendErr) {
+		_, _ = kFail.Handle(Event{Key: g, Kind: Press}, time.Time{})
+		_, _ = kFail.Handle(Event{Key: c, Kind: Press}, time.Time{})
+		_, _ = kFail.Handle(Event{Key: c, Kind: Release}, time.Time{})
+		if _, err := kFail.Handle(Event{Key: b, Kind: Press}, time.Time{}); !errors.Is(err, sendErr) {
 			t.Fatalf("handleLayerShortCircuit flush err = %v, want sendErr", err)
 		}
 
-		outFailRel := &tapTestOutput{failAt: 1, err: sendErr}
+		outFailRel := &testOutput{failAt: 1, err: sendErr}
 		kFailRel := NewSimulatedKeyboard(cfg, outFailRel)
-		_, _ = kFailRel.Handle(Event{Key: g, Kind: Press})
-		_, _ = kFailRel.Handle(Event{Key: c, Kind: Press})
-		_, _ = kFailRel.Handle(Event{Key: c, Kind: Release})
-		if _, err := kFailRel.Handle(Event{Key: g, Kind: Release}); !errors.Is(err, sendErr) {
+		_, _ = kFailRel.Handle(Event{Key: g, Kind: Press}, time.Time{})
+		_, _ = kFailRel.Handle(Event{Key: c, Kind: Press}, time.Time{})
+		_, _ = kFailRel.Handle(Event{Key: c, Kind: Release}, time.Time{})
+		if _, err := kFailRel.Handle(Event{Key: g, Kind: Release}, time.Time{}); !errors.Is(err, sendErr) {
 			t.Fatalf("toggle release flush err = %v, want sendErr", err)
 		}
 
 		// commitLayers error on executeLivePlan (switch to nav fails or switch back when layerTap active).
-		outFailCommit := &tapTestOutput{failAt: 1, err: sendErr}
+		outFailCommit := &testOutput{failAt: 1, err: sendErr}
 		kFailCommit := NewSimulatedKeyboard(cfg, outFailCommit)
-		_, _ = kFailCommit.Handle(Event{Key: g, Kind: Press})
-		_, _ = kFailCommit.Handle(Event{Key: c, Kind: Press})
-		_, _ = kFailCommit.Handle(Event{Key: c, Kind: Release})
-		if _, err := kFailCommit.Handle(Event{Key: f, Kind: Press}); !errors.Is(err, sendErr) {
+		_, _ = kFailCommit.Handle(Event{Key: g, Kind: Press}, time.Time{})
+		_, _ = kFailCommit.Handle(Event{Key: c, Kind: Press}, time.Time{})
+		_, _ = kFailCommit.Handle(Event{Key: c, Kind: Release}, time.Time{})
+		if _, err := kFailCommit.Handle(Event{Key: f, Kind: Press}, time.Time{}); !errors.Is(err, sendErr) {
 			t.Fatalf("commitLayers flush err = %v, want sendErr", err)
 		}
 		// Now layerTap wasn't cleared if flush failed? Actually resetTapTracker ran before flush error, so check continueToLayerStage layer mismatch path separately if needed.
 	}
 
-	// 4. executeSyntheticPlan errors, onTapTimeout async error, repeat flush error, global->layer flush error, PauseAction error.
+	// 4. executeSyntheticPlan errors, Tick timeout error, repeat flush error, global->layer flush error, PauseAction error.
 	{
 		ctrl := keys.Key{ScanCode: keys.LeftCtrl}
-		clock := &tapManualClock{}
-		var asyncErr error
+		var now time.Time
 		cfg := config.NewConfig("", config.NewLayer(
 			config.Actions{
 				"pause-act": config.NewPauseAction(),
@@ -944,39 +678,34 @@ func TestTapLayerTransitionsAndAsyncErrors(t *testing.T) {
 				keys.NewChord(b):                   config.NewKeyBinding(c),
 			},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(c, keys.ModLeftCtrl), keys.NewChord(c)}, config.NewKeyBinding(d), true, 100*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewActionBinding("delayed"), true, 100*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(e), keys.NewChord(e)}, config.NewActionBinding("switch"), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(c, keys.ModLeftCtrl), keys.NewChord(c)}, config.NewKeyBinding(d), 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewActionBinding("delayed"), 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(e), keys.NewChord(e)}, config.NewActionBinding("switch"), 100*time.Millisecond),
 			},
 			nil,
 		), map[string]config.Layer{
 			"other": config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(f), keys.NewChord(f)}, config.NewKeyBinding(g), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(f), keys.NewChord(f)}, config.NewKeyBinding(g), 100*time.Millisecond),
 			}, nil),
 		})
 
-		// Async timeout Send error triggers onError outside k.mu.
-		outTimeoutErr := &tapTestOutput{err: sendErr}
-		kTimeout := NewSimulatedKeyboard(cfg, outTimeoutErr,
-			WithNowFunc(clock.Now),
-			WithAfterFunc(clock.AfterFunc),
-			WithErrorHandler(func(err error) { asyncErr = err }),
-		)
-		_, _ = kTimeout.Handle(Event{Key: ctrl, Kind: Press})
-		_, _ = kTimeout.Handle(Event{Key: c, Kind: Press})
-		_, _ = kTimeout.Handle(Event{Key: c, Kind: Release})
-		_, _ = kTimeout.Handle(Event{Key: ctrl, Kind: Release})
-		clock.now = clock.now.Add(150 * time.Millisecond)
-		clock.fireLatest()
-		if !errors.Is(asyncErr, sendErr) {
-			t.Fatalf("async timeout err = %v, want sendErr", asyncErr)
+		// Timeout Send error returns from Tick.
+		outTimeoutErr := &testOutput{err: sendErr}
+		kTimeout := NewSimulatedKeyboard(cfg, outTimeoutErr)
+		_, _ = kTimeout.Handle(Event{Key: ctrl, Kind: Press}, now)
+		_, _ = kTimeout.Handle(Event{Key: c, Kind: Press}, now)
+		_, _ = kTimeout.Handle(Event{Key: c, Kind: Release}, now)
+		_, _ = kTimeout.Handle(Event{Key: ctrl, Kind: Release}, now)
+		now = now.Add(150 * time.Millisecond)
+		if err := kTimeout.Tick(now); !errors.Is(err, sendErr) {
+			t.Fatalf("Tick timeout err = %v, want sendErr", err)
 		}
 
 		// Repeat flush error when key held in tapTracker.
-		outRepErr := &tapTestOutput{err: sendErr}
-		kRep := NewSimulatedKeyboard(cfg, outRepErr, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kRep.Handle(Event{Key: d, Kind: Press})
-		if _, err := kRep.Handle(Event{Key: d, Kind: Press}); !errors.Is(err, sendErr) {
+		outRepErr := &testOutput{err: sendErr}
+		kRep := NewSimulatedKeyboard(cfg, outRepErr)
+		_, _ = kRep.Handle(Event{Key: d, Kind: Press}, now)
+		if _, err := kRep.Handle(Event{Key: d, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("repeat flush err = %v, want sendErr", err)
 		}
 
@@ -986,24 +715,20 @@ func TestTapLayerTransitionsAndAsyncErrors(t *testing.T) {
 			nil,
 			config.Remaps{keys.NewChord(b): config.NewActionBinding("pause-after")},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(e), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(e), 100*time.Millisecond),
 			},
 			nil,
 		), nil)
-		outPauseErr := &tapTestOutput{err: sendErr}
-		var pauseAsyncErr error
-		kPause := NewSimulatedKeyboard(cfgPause, outPauseErr,
-			WithNowFunc(clock.Now),
-			WithAfterFunc(clock.AfterFunc),
-			WithErrorHandler(func(err error) { pauseAsyncErr = err }),
-		)
-		_, _ = kPause.Handle(Event{Key: b, Kind: Press})
-		bTimer := clock.timers[len(clock.timers)-1]
-		_, _ = kPause.Handle(Event{Key: d, Kind: Press})
-		_, _ = kPause.Handle(Event{Key: d, Kind: Release})
-		bTimer.fn()
-		if !errors.Is(pauseAsyncErr, sendErr) {
-			t.Fatalf("PauseAction flush err = %v, want sendErr", pauseAsyncErr)
+		outPauseErr := &testOutput{err: sendErr}
+		kPause := NewSimulatedKeyboard(cfgPause, outPauseErr)
+		now = time.Time{}
+		_, _ = kPause.Handle(Event{Key: b, Kind: Press}, now)
+		now = now.Add(5 * time.Millisecond)
+		_, _ = kPause.Handle(Event{Key: d, Kind: Press}, now)
+		_, _ = kPause.Handle(Event{Key: d, Kind: Release}, now)
+		now = now.Add(5 * time.Millisecond)
+		if err := kPause.Tick(now); !errors.Is(err, sendErr) {
+			t.Fatalf("PauseAction flush err = %v, want sendErr", err)
 		}
 	}
 }
@@ -1023,7 +748,7 @@ func TestTapSyntheticFailureAndDelayBranches(t *testing.T) {
 
 	// 5. executeSyntheticPlan failure branches: suppressModifiers, acquireKeys(extraModKeys), runStepsFrom, releaseSuppressedPresses, stillHeld delay.
 	{
-		clock := &tapManualClock{}
+		var now time.Time
 		// Trigger synthetic C-c timeout with ctrl released while C-c maps to "e" in global.remaps?
 		// Wait: if "c c" is in global.taps and "C-c = e" in layer.remaps, then flushing "c" (with remainingMod=ModLeftCtrl) runs layer.remaps C-c = e (suppressMods=ModLeftCtrl)!
 		cfg := config.NewConfig("base", config.NewLayer(
@@ -1033,10 +758,10 @@ func TestTapSyntheticFailureAndDelayBranches(t *testing.T) {
 			nil,
 			nil,
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(c, keys.ModLeftCtrl), keys.NewChord(c)}, config.NewKeyBinding(d), true, 100*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(e), keys.NewChord(e)}, config.NewActionBinding("delayed"), true, 100*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(e), keys.NewChord(e), keys.NewChord(e)}, config.NewKeyBinding(f), true, 100*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(c, keys.ModLeftCtrl), keys.NewChord(c)}, config.NewKeyBinding(d), 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(e), keys.NewChord(e)}, config.NewActionBinding("delayed"), 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(e), keys.NewChord(e), keys.NewChord(e)}, config.NewKeyBinding(f), 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), 100*time.Millisecond),
 			},
 			nil,
 		), map[string]config.Layer{
@@ -1046,80 +771,82 @@ func TestTapSyntheticFailureAndDelayBranches(t *testing.T) {
 		})
 
 		// suppressModifiers error in executeSyntheticPlan when ctrl is held and C-c flushes (1: ctrl:up inside suppressModifiers).
-		outSup := &tapTestOutput{failAt: 1, err: sendErr}
-		kSup := NewSimulatedKeyboard(cfg, outSup, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kSup.Handle(Event{Key: ctrl, Kind: Press})
-		_, _ = kSup.Handle(Event{Key: c, Kind: Press})
-		if _, err := kSup.Handle(Event{Key: a, Kind: Press}); !errors.Is(err, sendErr) {
+		outSup := &testOutput{failAt: 1, err: sendErr}
+		kSup := NewSimulatedKeyboard(cfg, outSup)
+		_, _ = kSup.Handle(Event{Key: ctrl, Kind: Press}, now)
+		_, _ = kSup.Handle(Event{Key: c, Kind: Press}, now)
+		if _, err := kSup.Handle(Event{Key: a, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("suppressModifiers err = %v, want sendErr", err)
 		}
 
 		// runStepsFrom error in executeSyntheticPlan (fail on step key press).
-		outStep := &tapTestOutput{failAt: 1, err: sendErr}
-		kStep := NewSimulatedKeyboard(cfg, outStep, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kStep.Handle(Event{Key: a, Kind: Press})
-		if _, err := kStep.Handle(Event{Key: b, Kind: Press}); !errors.Is(err, sendErr) {
+		outStep := &testOutput{failAt: 1, err: sendErr}
+		kStep := NewSimulatedKeyboard(cfg, outStep)
+		_, _ = kStep.Handle(Event{Key: a, Kind: Press}, now)
+		if _, err := kStep.Handle(Event{Key: b, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("runStepsFrom synthetic err = %v, want sendErr", err)
 		}
 
 		// acquireKeys(extraModKeys) error when flushing released C-c with unknown/unmapped C-c.
 		cfgModErr := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(c, keys.ModLeftCtrl), keys.NewChord(c)}, config.NewKeyBinding(d), true, 100*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(c, keys.ModLeftCtrl), keys.NewChord(c)}, config.NewKeyBinding(d), 100*time.Millisecond),
 		}, nil), nil)
-		outModErr := &tapTestOutput{failAt: 3, err: sendErr} // 1: ctrl down (passthrough), 2: ctrl up (passthrough), 3: ctrl down (extraModKeys)
-		kModErr := NewSimulatedKeyboard(cfgModErr, outModErr, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kModErr.Handle(Event{Key: ctrl, Kind: Press})
-		_, _ = kModErr.Handle(Event{Key: c, Kind: Press})
-		_, _ = kModErr.Handle(Event{Key: c, Kind: Release})
-		_, _ = kModErr.Handle(Event{Key: ctrl, Kind: Release})
-		if _, err := kModErr.Handle(Event{Key: b, Kind: Press}); !errors.Is(err, sendErr) {
+		outModErr := &testOutput{failAt: 3, err: sendErr} // 1: ctrl down (passthrough), 2: ctrl up (passthrough), 3: ctrl down (extraModKeys)
+		kModErr := NewSimulatedKeyboard(cfgModErr, outModErr)
+		_, _ = kModErr.Handle(Event{Key: ctrl, Kind: Press}, now)
+		_, _ = kModErr.Handle(Event{Key: c, Kind: Press}, now)
+		_, _ = kModErr.Handle(Event{Key: c, Kind: Release}, now)
+		_, _ = kModErr.Handle(Event{Key: ctrl, Kind: Release}, now)
+		if _, err := kModErr.Handle(Event{Key: b, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("acquireKeys(extraModKeys) err = %v, want sendErr", err)
 		}
 
 		// releaseSuppressedPresses error in executeSyntheticPlan: hold C-c (suppresses ctrl via layer.remaps C-c=e? Wait: C-a isn't suppressing; put C-b=d in base.remaps).
 		cfgRoll := config.NewConfig("base", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), true, 100*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), 100*time.Millisecond),
 		}, nil), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, config.Remaps{
 				keys.NewChord(b, keys.ModLeftCtrl): config.NewKeyBinding(d),
 			}, nil, nil),
 		})
-		outRoll := &tapTestOutput{failAt: 3, err: sendErr} // 1: ctrl:up, 2: d:down, 3: d:up (releaseSuppressedPresses on flush of a)
-		kRoll := NewSimulatedKeyboard(cfgRoll, outRoll, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kRoll.Handle(Event{Key: ctrl, Kind: Press})
-		_, _ = kRoll.Handle(Event{Key: b, Kind: Press})
-		_, _ = kRoll.Handle(Event{Key: ctrl, Kind: Release})
-		_, _ = kRoll.Handle(Event{Key: a, Kind: Press})
-		if _, err := kRoll.Handle(Event{Key: c, Kind: Press}); !errors.Is(err, sendErr) {
+		outRoll := &testOutput{failAt: 3, err: sendErr} // 1: ctrl:up, 2: d:down, 3: d:up (releaseSuppressedPresses on flush of a)
+		kRoll := NewSimulatedKeyboard(cfgRoll, outRoll)
+		_, _ = kRoll.Handle(Event{Key: ctrl, Kind: Press}, now)
+		_, _ = kRoll.Handle(Event{Key: b, Kind: Press}, now)
+		_, _ = kRoll.Handle(Event{Key: ctrl, Kind: Release}, now)
+		_, _ = kRoll.Handle(Event{Key: a, Kind: Press}, now)
+		if _, err := kRoll.Handle(Event{Key: c, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("releaseSuppressedPresses synthetic err = %v, want sendErr", err)
 		}
 
 		// Delayed action fired while 2nd tap already released (`!stillHeld && waiting`).
-		outDelayRel := &tapTestOutput{}
-		kDelayRel := NewSimulatedKeyboard(cfg, outDelayRel, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Press})
-		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Release})
-		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Press})
-		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Release})
-		clock.now = clock.now.Add(150 * time.Millisecond)
-		clock.fireLatest() // Fires "e e" -> delayed while already released (`releasePending = true`)!
-		clock.now = clock.now.Add(20 * time.Millisecond)
-		clock.fireLatest() // Delay finishes and releases cleanly.
+		outDelayRel := &testOutput{}
+		kDelayRel := NewSimulatedKeyboard(cfg, outDelayRel)
+		now = time.Time{}
+		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Press}, now)
+		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Release}, now)
+		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Press}, now)
+		_, _ = kDelayRel.Handle(Event{Key: e, Kind: Release}, now)
+		now = now.Add(150 * time.Millisecond)
+		_ = kDelayRel.Tick(now) // Fires "e e" -> delayed while already released (`releasePending = true`)!
+		now = now.Add(20 * time.Millisecond)
+		_ = kDelayRel.Tick(now) // Delay finishes and releases cleanly.
 		if want := []Event{{Key: g, Kind: Press}, {Key: g, Kind: Release}}; !slices.Equal(outDelayRel.events, want) {
 			t.Errorf("released delayed events = %v, want %v", outDelayRel.events, want)
 		}
 
 		// Delayed action fired while 2nd tap still held (`stillHeld && waiting`).
-		outDelay := &tapTestOutput{}
-		kDelay := NewSimulatedKeyboard(cfg, outDelay, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kDelay.Handle(Event{Key: e, Kind: Press})
-		_, _ = kDelay.Handle(Event{Key: e, Kind: Release})
-		_, _ = kDelay.Handle(Event{Key: e, Kind: Press})
-		clock.now = clock.now.Add(150 * time.Millisecond)
-		clock.fireLatest() // Fires "e e" -> delayed while e is still held!
-		clock.now = clock.now.Add(20 * time.Millisecond)
-		clock.fireLatest() // Delay finishes while e held.
-		if _, err := kDelay.Handle(Event{Key: e, Kind: Release}); err != nil {
+		outDelay := &testOutput{}
+		kDelay := NewSimulatedKeyboard(cfg, outDelay)
+		now = time.Time{}
+		_, _ = kDelay.Handle(Event{Key: e, Kind: Press}, now)
+		_, _ = kDelay.Handle(Event{Key: e, Kind: Release}, now)
+		_, _ = kDelay.Handle(Event{Key: e, Kind: Press}, now)
+		now = now.Add(150 * time.Millisecond)
+		_ = kDelay.Tick(now) // Fires "e e" -> delayed while e is still held!
+		now = now.Add(20 * time.Millisecond)
+		_ = kDelay.Tick(now) // Delay finishes while e held.
+		if _, err := kDelay.Handle(Event{Key: e, Kind: Release}, now); err != nil {
 			t.Fatal(err)
 		}
 		if want := []Event{{Key: g, Kind: Press}, {Key: g, Kind: Release}}; !slices.Equal(outDelay.events, want) {
@@ -1128,23 +855,24 @@ func TestTapSyntheticFailureAndDelayBranches(t *testing.T) {
 
 		// Global.taps -> global.taps RemapKey target fired via timeout (isLive=false, !shortCircuit).
 		cfgRemapTap := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), true, 100*time.Millisecond),
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(g), true, 100*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(f), 100*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(g), 100*time.Millisecond),
 		}, nil), nil)
-		outRemap := &tapTestOutput{}
-		kRemap := NewSimulatedKeyboard(cfgRemapTap, outRemap, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
+		outRemap := &testOutput{}
+		kRemap := NewSimulatedKeyboard(cfgRemapTap, outRemap)
+		now = time.Time{}
 		for _, ev := range []Event{
 			{Key: a, Kind: Press},
 			{Key: a, Kind: Release},
 			{Key: a, Kind: Press},
 			{Key: a, Kind: Release},
 		} {
-			if _, err := kRemap.Handle(ev); err != nil {
+			if _, err := kRemap.Handle(ev, now); err != nil {
 				t.Fatal(err)
 			}
 		}
-		clock.now = clock.now.Add(150 * time.Millisecond)
-		clock.fireLatest()
+		now = now.Add(150 * time.Millisecond)
+		_ = kRemap.Tick(now)
 		if want := []Event{{Key: f, Kind: Press}, {Key: f, Kind: Release}}; !slices.Equal(outRemap.events, want) {
 			t.Errorf("timeout RemapKey target events = %v, want %v", outRemap.events, want)
 		}
@@ -1155,21 +883,21 @@ func TestTapSyntheticFailureAndDelayBranches(t *testing.T) {
 			nil,
 			nil,
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewActionBinding("act"), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewActionBinding("act"), 100*time.Millisecond),
 			},
 			nil,
 		), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(f), true, 100*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(f), 100*time.Millisecond),
 			}, nil),
 		})
-		outGL := &tapTestOutput{failAt: 1, err: sendErr}
+		outGL := &testOutput{failAt: 1, err: sendErr}
 		kGL := NewSimulatedKeyboard(cfgGlobalOverLayer, outGL)
-		_, _ = kGL.Handle(Event{Key: b, Kind: Press})
-		_, _ = kGL.Handle(Event{Key: b, Kind: Release})
-		_, _ = kGL.Handle(Event{Key: a, Kind: Press})
-		_, _ = kGL.Handle(Event{Key: a, Kind: Release})
-		if _, err := kGL.Handle(Event{Key: a, Kind: Press}); !errors.Is(err, sendErr) {
+		_, _ = kGL.Handle(Event{Key: b, Kind: Press}, now)
+		_, _ = kGL.Handle(Event{Key: b, Kind: Release}, now)
+		_, _ = kGL.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kGL.Handle(Event{Key: a, Kind: Release}, now)
+		if _, err := kGL.Handle(Event{Key: a, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("global.taps flush layerTap err = %v, want sendErr", err)
 		}
 	}
@@ -1189,7 +917,7 @@ func TestTapCrossStageAndDelayedSwitchBranches(t *testing.T) {
 
 	// 6. Additional branches: global->layer held press re-attach, repeat marked released, resumePress layer-switch flushing layerTap, fallbackOrConsume synthetic error.
 	{
-		clock := &tapManualClock{}
+		var now time.Time
 		// global.taps "a b", layer.taps "a c" -> holding a, tapping x flushes a (stillHeld!) into layer.taps "a c" (`entry.press != nil` in attachBufferedPress).
 		cfgCross := config.NewConfig("base", config.NewLayer(
 			config.Actions{
@@ -1198,24 +926,24 @@ func TestTapCrossStageAndDelayedSwitchBranches(t *testing.T) {
 			nil,
 			config.Remaps{keys.NewChord(f): config.NewActionBinding("delayed-switch")},
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(g), true, 200*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(g), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(g), 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(e), 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(g), 200*time.Millisecond),
 			},
 			nil,
 		), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(c)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
-				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(c)}, config.NewKeyBinding(e), 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(d), keys.NewChord(d)}, config.NewKeyBinding(e), 200*time.Millisecond),
 			}, nil),
 			"nav": config.NewLayer(nil, nil, nil, nil, nil),
 		})
-		outCross := &tapTestOutput{}
-		kCross := NewSimulatedKeyboard(cfgCross, outCross, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kCross.Handle(Event{Key: a, Kind: Press})
-		_, _ = kCross.Handle(Event{Key: c, Kind: Press}) // Mismatch in globalTap -> flushes a (still held!) -> enters layerTap "a c" -> matches c -> outputs e!
-		_, _ = kCross.Handle(Event{Key: c, Kind: Release})
-		_, _ = kCross.Handle(Event{Key: a, Kind: Release})
+		outCross := &testOutput{}
+		kCross := NewSimulatedKeyboard(cfgCross, outCross)
+		_, _ = kCross.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kCross.Handle(Event{Key: c, Kind: Press}, now) // Mismatch in globalTap -> flushes a (still held!) -> enters layerTap "a c" -> matches c -> outputs e!
+		_, _ = kCross.Handle(Event{Key: c, Kind: Release}, now)
+		_, _ = kCross.Handle(Event{Key: a, Kind: Release}, now)
 		if want := []Event{{Key: e, Kind: Press}, {Key: e, Kind: Release}}; !slices.Equal(outCross.events, want) {
 			t.Errorf("cross-stage held press events = %v, want %v", outCross.events, want)
 		}
@@ -1223,57 +951,56 @@ func TestTapCrossStageAndDelayedSwitchBranches(t *testing.T) {
 		// Repeat on 1st held tap when 2nd tap is ALSO held as part of overlapping prefix ("d d" + "d d d"):
 		// Wait: "d" 1st press cannot stay in k.pressed with same key if 2nd "d" is pressed without releasing 1st "d" (different physical key needed: e.g. "a b" + "a b c"!).
 		cfgTwoKeys := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(f), true, 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(e), 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(f), 200*time.Millisecond),
 		}, nil), nil)
-		kTwo := NewSimulatedKeyboard(cfgTwoKeys, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kTwo.Handle(Event{Key: a, Kind: Press})
-		_, _ = kTwo.Handle(Event{Key: b, Kind: Press})
+		kTwo := NewSimulatedKeyboard(cfgTwoKeys, new(testOutput))
+		_, _ = kTwo.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kTwo.Handle(Event{Key: b, Kind: Press}, now)
 		// Repeat a while both a and b are buffered (lastMatchLen=2 -> "a b" commits and marks 'a' released!).
-		if disp, err := kTwo.Handle(Event{Key: a, Kind: Press}); disp != Consume || err != nil {
+		if disp, err := kTwo.Handle(Event{Key: a, Kind: Press}, now); disp != Consume || err != nil {
 			t.Fatalf("repeat a after rollover match = (%t, %v)", disp, err)
 		}
-		_, _ = kTwo.Handle(Event{Key: a, Kind: Release})
-		_, _ = kTwo.Handle(Event{Key: b, Kind: Release})
+		_, _ = kTwo.Handle(Event{Key: a, Kind: Release}, now)
+		_, _ = kTwo.Handle(Event{Key: b, Kind: Release}, now)
 
 		// Repeat on 1st held tap in layer.taps (exercises trackerFor(tapStageLayer) and normal repeat continuation after flush).
 		cfgLayerRep := config.NewConfig("base", config.NewLayer(nil, nil, nil, nil, nil), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), 200*time.Millisecond),
 			}, nil),
 		})
-		outLR2 := &tapTestOutput{}
-		kLR2 := NewSimulatedKeyboard(cfgLayerRep, outLR2, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kLR2.Handle(Event{Key: a, Kind: Press})
-		if _, err := kLR2.Handle(Event{Key: a, Kind: Press}); err != nil {
+		outLR2 := &testOutput{}
+		kLR2 := NewSimulatedKeyboard(cfgLayerRep, outLR2)
+		_, _ = kLR2.Handle(Event{Key: a, Kind: Press}, now)
+		if _, err := kLR2.Handle(Event{Key: a, Kind: Press}, now); err != nil {
 			t.Fatal(err)
 		}
-		_, _ = kLR2.Handle(Event{Key: a, Kind: Release})
+		_, _ = kLR2.Handle(Event{Key: a, Kind: Release}, now)
 		if want := []Event{{Key: a, Kind: Press}, {Key: a, Kind: Press}, {Key: a, Kind: Release}}; !slices.Equal(outLR2.events, want) {
 			t.Errorf("layer tap repeat flush events = %v, want %v", outLR2.events, want)
 		}
 
 		// Global.taps (mute=true) held key repeats -> flushes globalTap into layerTap ("a c") -> nextP.tapEntry != nil -> flushes layerTap too!
 		cfgGlobalToLayerRepeat := config.NewConfig("base", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(e), 200*time.Millisecond),
 		}, nil), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(c)}, config.NewKeyBinding(f), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(c)}, config.NewKeyBinding(f), 200*time.Millisecond),
 			}, nil),
 		})
-		outGTLR := &tapTestOutput{}
-		kGTLR := NewSimulatedKeyboard(cfgGlobalToLayerRepeat, outGTLR, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kGTLR.Handle(Event{Key: a, Kind: Press})
-		if _, err := kGTLR.Handle(Event{Key: a, Kind: Press}); err != nil {
+		outGTLR := &testOutput{}
+		kGTLR := NewSimulatedKeyboard(cfgGlobalToLayerRepeat, outGTLR)
+		_, _ = kGTLR.Handle(Event{Key: a, Kind: Press}, now)
+		if _, err := kGTLR.Handle(Event{Key: a, Kind: Press}, now); err != nil {
 			t.Fatal(err)
 		}
-		_, _ = kGTLR.Handle(Event{Key: a, Kind: Release})
+		_, _ = kGTLR.Handle(Event{Key: a, Kind: Release}, now)
 		if want := []Event{{Key: a, Kind: Press}, {Key: a, Kind: Press}, {Key: a, Kind: Release}}; !slices.Equal(outGTLR.events, want) {
 			t.Errorf("global->layer tap repeat flush events = %v, want %v", outGTLR.events, want)
 		}
 
 		// resumePress commitLayers flush of layerTap (error).
-		var delayErr error
 		cfgLayerResume := config.NewConfig("base", config.NewLayer(
 			config.Actions{"delayed-switch": config.NewMultiAction(config.NewDelayAction(10*time.Millisecond), config.NewLayerSwitchAction("nav"))},
 			nil,
@@ -1282,77 +1009,75 @@ func TestTapCrossStageAndDelayedSwitchBranches(t *testing.T) {
 			nil,
 		), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, nil, config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(c)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(c)}, config.NewKeyBinding(e), 200*time.Millisecond),
 			}, nil),
 			"nav": config.NewLayer(nil, nil, nil, nil, nil),
 		})
-		outLR := &tapTestOutput{failAt: 1, err: sendErr}
-		kLR := NewSimulatedKeyboard(cfgLayerResume, outLR,
-			WithNowFunc(clock.Now),
-			WithAfterFunc(clock.AfterFunc),
-			WithErrorHandler(func(err error) { delayErr = err }),
-		)
-		_, _ = kLR.Handle(Event{Key: f, Kind: Press})
-		fTimer := clock.timers[len(clock.timers)-1]
-		_, _ = kLR.Handle(Event{Key: c, Kind: Press})
-		_, _ = kLR.Handle(Event{Key: c, Kind: Release})
-		fTimer.fn()
-		if !errors.Is(delayErr, sendErr) {
-			t.Fatalf("resumePress commitLayers flush err = %v, want sendErr", delayErr)
+		outLR := &testOutput{failAt: 1, err: sendErr}
+		kLR := NewSimulatedKeyboard(cfgLayerResume, outLR)
+		now = time.Time{}
+		_, _ = kLR.Handle(Event{Key: f, Kind: Press}, now)
+		now = now.Add(5 * time.Millisecond)
+		_, _ = kLR.Handle(Event{Key: c, Kind: Press}, now)
+		_, _ = kLR.Handle(Event{Key: c, Kind: Release}, now)
+		now = now.Add(5 * time.Millisecond)
+		if err := kLR.Tick(now); !errors.Is(err, sendErr) {
+			t.Fatalf("resumePress commitLayers flush err = %v, want sendErr", err)
 		}
 
 		// stillHeld && !waiting with layer-switch inside executeSyntheticPlan, and fallbackOrConsume(isLive=false).
 		cfgStillSwitch := config.NewConfig("base", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewLayerSwitchAction("nav")), true, 200*time.Millisecond),
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewLayerSwitchAction("nav")), 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)}, config.NewKeyBinding(e), 200*time.Millisecond),
 		}, nil), map[string]config.Layer{
 			"base": config.NewLayer(nil, nil, config.Remaps{keys.NewChord(b): config.NewActionBinding("missing")}, nil, nil),
 			"nav":  config.NewLayer(nil, nil, nil, nil, nil),
 		})
-		kSS := NewSimulatedKeyboard(cfgStillSwitch, new(tapTestOutput), WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kSS.Handle(Event{Key: a, Kind: Press})
-		_, _ = kSS.Handle(Event{Key: a, Kind: Release})
-		_, _ = kSS.Handle(Event{Key: a, Kind: Press})
-		clock.now = clock.now.Add(250 * time.Millisecond)
-		clock.fireLatest() // Executes stillHeld && !waiting layer-switch!
-		if kSS.resolvedLayerName() != "nav" {
-			t.Errorf("resolvedLayerName = %q, want nav", kSS.resolvedLayerName())
+		kSS := NewSimulatedKeyboard(cfgStillSwitch, new(testOutput))
+		now = time.Time{}
+		_, _ = kSS.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kSS.Handle(Event{Key: a, Kind: Release}, now)
+		_, _ = kSS.Handle(Event{Key: a, Kind: Press}, now)
+		now = now.Add(250 * time.Millisecond)
+		_ = kSS.Tick(now) // Executes stillHeld && !waiting layer-switch!
+		if kSS.activeLayerName() != "nav" {
+			t.Errorf("activeLayerName = %q, want nav", kSS.activeLayerName())
 		}
-		_, _ = kSS.Handle(Event{Key: a, Kind: Release})
+		_, _ = kSS.Handle(Event{Key: a, Kind: Release}, now)
 
 		// fallbackOrConsume(isLive=false): layerTap flush error when globalTap flushes an entry into handleLayerShortCircuit.
 		cfgSynFallback := config.NewConfig("base", config.NewLayer(nil, nil, nil, config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(c)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(c)}, config.NewKeyBinding(e), 200*time.Millisecond),
 		}, nil), map[string]config.Layer{
 			"base": config.NewLayer(
 				config.Actions{"act": config.NewSendKeysAction(keys.NewChord(g))},
 				nil,
 				config.Remaps{keys.NewChord(a): config.NewActionBinding("act")},
 				config.Taps{
-					config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(e), true, 200*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewKeyBinding(e), 200*time.Millisecond),
 				},
 				nil,
 			),
 		})
-		outSF := &tapTestOutput{failAt: 1, err: sendErr}
-		kSF := NewSimulatedKeyboard(cfgSynFallback, outSF, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kSF.Handle(Event{Key: b, Kind: Press})
-		_, _ = kSF.Handle(Event{Key: b, Kind: Release}) // buffered in layerTap
-		_, _ = kSF.Handle(Event{Key: a, Kind: Press})
-		_, _ = kSF.Handle(Event{Key: a, Kind: Release}) // buffered in globalTap
+		outSF := &testOutput{failAt: 1, err: sendErr}
+		kSF := NewSimulatedKeyboard(cfgSynFallback, outSF)
+		_, _ = kSF.Handle(Event{Key: b, Kind: Press}, now)
+		_, _ = kSF.Handle(Event{Key: b, Kind: Release}, now) // buffered in layerTap
+		_, _ = kSF.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kSF.Handle(Event{Key: a, Kind: Release}, now) // buffered in globalTap
 		// Flush globalTap ('a') -> forwards 'a' (isLive=false!) into base.remaps short-circuit -> handleLayerShortCircuit fails flushing 'b'!
-		if _, err := kSF.Handle(Event{Key: d, Kind: Press}); !errors.Is(err, sendErr) {
+		if _, err := kSF.Handle(Event{Key: d, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("synthetic fallback err = %v, want sendErr", err)
 		}
 
 		// handleLayerShortCircuit when layerTap flush succeeds WITHOUT changing layer.
-		outLayerOK := &tapTestOutput{}
-		kLayerOK := NewSimulatedKeyboard(cfgSynFallback, outLayerOK, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kLayerOK.Handle(Event{Key: b, Kind: Press})
-		_, _ = kLayerOK.Handle(Event{Key: b, Kind: Release})
-		_, _ = kLayerOK.Handle(Event{Key: a, Kind: Press})
-		_, _ = kLayerOK.Handle(Event{Key: a, Kind: Release})
-		if _, err := kLayerOK.Handle(Event{Key: d, Kind: Press}); err != nil {
+		outLayerOK := &testOutput{}
+		kLayerOK := NewSimulatedKeyboard(cfgSynFallback, outLayerOK)
+		_, _ = kLayerOK.Handle(Event{Key: b, Kind: Press}, now)
+		_, _ = kLayerOK.Handle(Event{Key: b, Kind: Release}, now)
+		_, _ = kLayerOK.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kLayerOK.Handle(Event{Key: a, Kind: Release}, now)
+		if _, err := kLayerOK.Handle(Event{Key: d, Kind: Press}, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1371,14 +1096,14 @@ func TestCompileTapDances(t *testing.T) {
 		config.NewTapDanceBinding([]keys.Chord{keys.NewChord(a)}, []config.Binding{config.NewKeyBinding(b)}, 0),
 		config.NewTapDanceBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, []config.Binding{config.NewKeyBinding(b)}, 0),
 		config.NewTapDanceBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(keys.Key{})}, []config.Binding{config.NewKeyBinding(b), config.NewKeyBinding(c)}, 0),
-	}); got != nil {
+	}, nil, config.ActionScope{}); got != nil {
 		t.Fatalf("compileTaps(invalid tapDances) = %#v, want nil", got)
 	}
 
 	// Duplicate/conflicting root edges are skipped; distinct modifiers on same key are allowed; non-positive timeout defaults.
 	root := compileTaps(
 		config.Taps{
-			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(c), true, 150*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewKeyBinding(c), 150*time.Millisecond),
 		},
 		config.TapDances{
 			// Conflicts with tap rule starting with plain 'a' -> skipped.
@@ -1388,6 +1113,8 @@ func TestCompileTapDances(t *testing.T) {
 			// Conflicts with previous tap-dance starting with C-a -> skipped.
 			{Sequence: []keys.Chord{keys.NewChord(a, keys.ModCtrl), keys.NewChord(d)}, Targets: []config.Binding{config.NewKeyBinding(c), config.NewKeyBinding(d)}, Timeout: 100 * time.Millisecond},
 		},
+		nil,
+		config.ActionScope{},
 	)
 	if root == nil || len(root.children[a]) != 2 {
 		t.Fatalf("root.children[a] = %#v, want 2 edges (plain a from taps, C-a from tap-dance)", root)
@@ -1418,7 +1145,7 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 
 	// 1. Live tap-dance execution, timeout reset, interrupt reset, wrap-around, and error return.
 	{
-		clock := &tapManualClock{}
+		var now time.Time
 		cfg := config.NewConfig("", config.NewLayer(nil, nil, nil, nil, config.TapDances{
 			config.NewTapDanceBinding(
 				[]keys.Chord{keys.NewChord(a), keys.NewChord(a), keys.NewChord(a)},
@@ -1426,29 +1153,29 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 				150*time.Millisecond,
 			),
 		}), nil)
-		out := &tapTestOutput{}
-		k := NewSimulatedKeyboard(cfg, out, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
+		out := &testOutput{}
+		k := NewSimulatedKeyboard(cfg, out)
 
 		// Tap 1 -> x immediately; tap 2 within 100ms -> y immediately; timeout -> resets.
-		_, _ = k.Handle(Event{Key: a, Kind: Press})
-		_, _ = k.Handle(Event{Key: a, Kind: Release})
-		clock.now = clock.now.Add(100 * time.Millisecond)
-		_, _ = k.Handle(Event{Key: a, Kind: Press})
-		_, _ = k.Handle(Event{Key: a, Kind: Release})
+		_, _ = k.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = k.Handle(Event{Key: a, Kind: Release}, now)
+		now = now.Add(100 * time.Millisecond)
+		_, _ = k.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = k.Handle(Event{Key: a, Kind: Release}, now)
 		if want := []Event{{Key: x, Kind: Press}, {Key: x, Kind: Release}, {Key: y, Kind: Press}, {Key: y, Kind: Release}}; !slices.Equal(out.events, want) {
 			t.Fatalf("after 2 taps events = %v, want %v", out.events, want)
 		}
-		clock.now = clock.now.Add(200 * time.Millisecond)
-		clock.fireLatest() // Resolves empty entries cleanly; next tap starts from x again.
-		_, _ = k.Handle(Event{Key: a, Kind: Press})
-		_, _ = k.Handle(Event{Key: a, Kind: Release})
-		clock.now = clock.now.Add(50 * time.Millisecond)
-		_, _ = k.Handle(Event{Key: a, Kind: Press})
-		_, _ = k.Handle(Event{Key: a, Kind: Release})
-		clock.now = clock.now.Add(50 * time.Millisecond)
-		_, _ = k.Handle(Event{Key: a, Kind: Press})
-		_, _ = k.Handle(Event{Key: a, Kind: Release})
-		if k.globalTap.node != nil {
+		now = now.Add(200 * time.Millisecond)
+		_ = k.Tick(now) // Resolves empty entries cleanly; next tap starts from x again.
+		_, _ = k.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = k.Handle(Event{Key: a, Kind: Release}, now)
+		now = now.Add(50 * time.Millisecond)
+		_, _ = k.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = k.Handle(Event{Key: a, Kind: Release}, now)
+		now = now.Add(50 * time.Millisecond)
+		_, _ = k.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = k.Handle(Event{Key: a, Kind: Release}, now)
+		if k.taps[tapStageGlobal].node != nil {
 			t.Fatal("expected terminal tap-dance step to reset tracker")
 		}
 		want := []Event{
@@ -1468,23 +1195,23 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 		}
 
 		// Error during advanceImmediateTapStep.
-		outErr := &tapTestOutput{failAt: 1, err: sendErr}
-		kErr := NewSimulatedKeyboard(cfg, outErr, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		if _, err := kErr.Handle(Event{Key: a, Kind: Press}); !errors.Is(err, sendErr) {
+		outErr := &testOutput{failAt: 1, err: sendErr}
+		kErr := NewSimulatedKeyboard(cfg, outErr)
+		if _, err := kErr.Handle(Event{Key: a, Kind: Press}, now); !errors.Is(err, sendErr) {
 			t.Fatalf("advanceImmediateTapStep err = %v, want sendErr", err)
 		}
 	}
 
 	// 2. Replay from muted `taps` into `tap-dance` (remaining > 0 and remaining <= 0) and from unmuted `taps` (non-terminal and terminal).
 	{
-		clock := &tapManualClock{}
+		var now time.Time
 		// Muted "x a d" (timeout 300ms) + tap-dance "a b c" = [y, z, d] (timeout 100ms).
 		cfgMuted := config.NewConfig("", config.NewLayer(
 			nil,
 			nil,
 			nil,
 			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a), keys.NewChord(d)}, config.NewKeyBinding(e), true, 300*time.Millisecond),
+				config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a), keys.NewChord(d)}, config.NewKeyBinding(e), 300*time.Millisecond),
 			},
 			config.TapDances{
 				config.NewTapDanceBinding(
@@ -1496,18 +1223,18 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 		), nil)
 
 		// (a) remaining > 0: x(0), a(20ms), e(40ms) -> flushes x, replays muted a (remaining=80ms > 0) -> executes y, then e interrupts (PassThrough) and resets tap-dance.
-		outPos := &tapTestOutput{}
-		kPos := NewSimulatedKeyboard(cfgMuted, outPos, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kPos.Handle(Event{Key: x, Kind: Press})
-		_, _ = kPos.Handle(Event{Key: x, Kind: Release})
-		clock.now = clock.now.Add(20 * time.Millisecond)
-		_, _ = kPos.Handle(Event{Key: a, Kind: Press})
-		_, _ = kPos.Handle(Event{Key: a, Kind: Release})
-		clock.now = clock.now.Add(20 * time.Millisecond)
-		if disp, err := kPos.Handle(Event{Key: e, Kind: Press}); disp != PassThrough || err != nil {
+		outPos := &testOutput{}
+		kPos := NewSimulatedKeyboard(cfgMuted, outPos)
+		_, _ = kPos.Handle(Event{Key: x, Kind: Press}, now)
+		_, _ = kPos.Handle(Event{Key: x, Kind: Release}, now)
+		now = now.Add(20 * time.Millisecond)
+		_, _ = kPos.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kPos.Handle(Event{Key: a, Kind: Release}, now)
+		now = now.Add(20 * time.Millisecond)
+		if disp, err := kPos.Handle(Event{Key: e, Kind: Press}, now); disp != PassThrough || err != nil {
 			t.Fatalf("interrupting e press = (%t, %v), want (PassThrough, nil)", disp, err)
 		}
-		if disp, err := kPos.Handle(Event{Key: e, Kind: Release}); disp != PassThrough || err != nil {
+		if disp, err := kPos.Handle(Event{Key: e, Kind: Release}, now); disp != PassThrough || err != nil {
 			t.Fatalf("interrupting e release = (%t, %v), want (PassThrough, nil)", disp, err)
 		}
 		wantPos := []Event{
@@ -1520,18 +1247,18 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 			t.Errorf("muted replay remaining>0 events = %v, want %v", outPos.events, wantPos)
 		}
 
-		// (b) remaining <= 0: x(0), a(50ms), wait 150ms -> fire timeout -> flushes x, replays muted a (now-at=150ms >= 100ms) -> executes y AND resets tracker!
-		outExp := &tapTestOutput{}
-		kExp := NewSimulatedKeyboard(cfgMuted, outExp, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		clock.now = time.Time{}
-		_, _ = kExp.Handle(Event{Key: x, Kind: Press})
-		_, _ = kExp.Handle(Event{Key: x, Kind: Release})
-		clock.now = clock.now.Add(50 * time.Millisecond)
-		_, _ = kExp.Handle(Event{Key: a, Kind: Press})
-		_, _ = kExp.Handle(Event{Key: a, Kind: Release})
-		clock.now = clock.now.Add(150 * time.Millisecond)
-		clock.fireLatest()
-		if kExp.globalTap.node != nil {
+		// (b) remaining <= 0: x(0), a(50ms), wait 300ms (past 300ms timeout) -> flushes x, replays muted a (now-at=300ms >= 100ms) -> executes y AND resets tracker!
+		outExp := &testOutput{}
+		kExp := NewSimulatedKeyboard(cfgMuted, outExp)
+		now = time.Time{}
+		_, _ = kExp.Handle(Event{Key: x, Kind: Press}, now)
+		_, _ = kExp.Handle(Event{Key: x, Kind: Release}, now)
+		now = now.Add(50 * time.Millisecond)
+		_, _ = kExp.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kExp.Handle(Event{Key: a, Kind: Release}, now)
+		now = now.Add(300 * time.Millisecond)
+		_ = kExp.Tick(now)
+		if kExp.taps[tapStageGlobal].node != nil {
 			t.Fatal("expected expired replayed tap-dance step to reset tracker")
 		}
 		wantExp := []Event{
@@ -1543,46 +1270,18 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 		if !slices.Equal(outExp.events, wantExp) {
 			t.Errorf("muted replay remaining<=0 events = %v, want %v", outExp.events, wantExp)
 		}
-
-		// (c) Unmuted `taps` replay into non-terminal AND terminal `tap-dance` nodes (must not double-emit!).
-		cfgUnmuted := config.NewConfig("", config.NewLayer(
-			nil,
-			nil,
-			nil,
-			config.Taps{
-				config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a), keys.NewChord(b), keys.NewChord(d)}, config.NewKeyBinding(e), false, 200*time.Millisecond),
-			},
-			config.TapDances{
-				config.NewTapDanceBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, []config.Binding{config.NewKeyBinding(y), config.NewKeyBinding(z)}, 200*time.Millisecond),
-			},
-		), nil)
-		outUnm := &tapTestOutput{}
-		kUnm := NewSimulatedKeyboard(cfgUnmuted, outUnm, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		clock.now = time.Time{}
-		for _, key := range []keys.Key{x, a, b, e} {
-			if disp, err := kUnm.Handle(Event{Key: key, Kind: Press}); disp != PassThrough || err != nil {
-				t.Fatalf("unmuted key %v press = (%t, %v), want (PassThrough, nil)", key, disp, err)
-			}
-			if disp, err := kUnm.Handle(Event{Key: key, Kind: Release}); disp != PassThrough || err != nil {
-				t.Fatalf("unmuted key %v release = (%t, %v), want (PassThrough, nil)", key, disp, err)
-			}
-		}
-		// Since "x a b d" has mute=false, x, a, b passed through immediately; replaying a (non-terminal) and b (terminal) into tap-dance "a b" must NOT emit y or z.
-		if len(outUnm.events) != 0 {
-			t.Errorf("unmuted replay events = %v, want none", outUnm.events)
-		}
 	}
 
 	// 3. Layer switch during layer tap-dance step 1 resets layerTap cleanly (including expired replay path).
 	{
-		clock := &tapManualClock{}
+		var now time.Time
 		cfgLayer := config.NewConfig("base", config.NewLayer(nil, nil, nil, nil, nil), map[string]config.Layer{
 			"base": config.NewLayer(
 				nil,
 				nil,
 				nil,
 				config.Taps{
-					config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a), keys.NewChord(d)}, config.NewKeyBinding(e), true, 300*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a), keys.NewChord(d)}, config.NewKeyBinding(e), 300*time.Millisecond),
 				},
 				config.TapDances{
 					config.NewTapDanceBinding(
@@ -1594,17 +1293,246 @@ func TestTapDanceImmediateRuntimeAndReplay(t *testing.T) {
 			),
 			"nav": config.NewLayer(nil, nil, nil, nil, nil),
 		})
-		outLayer := &tapTestOutput{}
-		kLayer := NewSimulatedKeyboard(cfgLayer, outLayer, WithNowFunc(clock.Now), WithAfterFunc(clock.AfterFunc))
-		_, _ = kLayer.Handle(Event{Key: x, Kind: Press})
-		_, _ = kLayer.Handle(Event{Key: x, Kind: Release})
-		clock.now = clock.now.Add(50 * time.Millisecond)
-		_, _ = kLayer.Handle(Event{Key: a, Kind: Press})
-		_, _ = kLayer.Handle(Event{Key: a, Kind: Release})
-		clock.now = clock.now.Add(150 * time.Millisecond)
-		clock.fireLatest() // Flushes x, replays muted a (expired) -> switches to nav (resets layerTap inside commitLayers!).
-		if kLayer.resolvedLayerName() != "nav" || kLayer.layerTap.node != nil {
-			t.Fatalf("layer=%q layerTap.node=%v, want nav and nil", kLayer.resolvedLayerName(), kLayer.layerTap.node)
+		outLayer := &testOutput{}
+		kLayer := NewSimulatedKeyboard(cfgLayer, outLayer)
+		_, _ = kLayer.Handle(Event{Key: x, Kind: Press}, now)
+		_, _ = kLayer.Handle(Event{Key: x, Kind: Release}, now)
+		now = now.Add(50 * time.Millisecond)
+		_, _ = kLayer.Handle(Event{Key: a, Kind: Press}, now)
+		_, _ = kLayer.Handle(Event{Key: a, Kind: Release}, now)
+		now = now.Add(300 * time.Millisecond)
+		_ = kLayer.Tick(now) // Flushes x, replays muted a (expired) -> switches to nav (resets layerTap inside commitLayers!).
+		if kLayer.activeLayerName() != "nav" || kLayer.taps[tapStageLayer].node != nil {
+			t.Fatalf("layer=%q layerTap.node=%v, want nav and nil", kLayer.activeLayerName(), kLayer.taps[tapStageLayer].node)
 		}
 	}
+}
+
+func TestTapFlushLazySuppression(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	x := keys.Key{ScanCode: keys.X}
+	y := keys.Key{ScanCode: keys.Y}
+	z := keys.Key{ScanCode: keys.Z}
+	shift := keys.Key{ScanCode: keys.LeftShift}
+
+	cfg := config.NewConfig("base", config.NewLayer(
+		nil,
+		nil,
+		nil,
+		config.Taps{
+			config.NewTapBinding([]keys.Chord{keys.NewChord(a, keys.ModShift), keys.NewChord(b)}, config.NewKeyBinding(z), 200*time.Millisecond),
+		},
+		nil,
+	), map[string]config.Layer{
+		"base": config.NewLayer(nil, nil, config.Remaps{
+			keys.NewChord(a, keys.ModShift): config.NewInlineActionBinding(
+				config.NewSendKeysAction(keys.NewChord(x, keys.ModShift), keys.NewChord(y)),
+			),
+		}, nil, nil),
+	})
+	out := new(testOutput)
+	k := NewSimulatedKeyboard(cfg, out)
+	var now time.Time
+	_, _ = k.Handle(Event{Key: shift, Kind: Press}, now)
+	_, _ = k.Handle(Event{Key: a, Kind: Press}, now)
+	_, _ = k.Handle(Event{Key: a, Kind: Release}, now)
+	_, _ = k.Handle(Event{Key: c, Kind: Press}, now)
+	_, _ = k.Handle(Event{Key: c, Kind: Release}, now)
+	_, _ = k.Handle(Event{Key: shift, Kind: Release}, now)
+	want := []Event{
+		{Key: x, Kind: Press},
+		{Key: x, Kind: Release},
+		{Key: shift, Kind: Release},
+		{Key: y, Kind: Press},
+		{Key: y, Kind: Release},
+		{Key: shift, Kind: Press},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("synthetic lazy pendingSuppress = %v, want %v", out.events, want)
+	}
+}
+
+func TestTapFlushPauseAndExitTransitions(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	e := keys.Key{ScanCode: keys.E}
+	z := keys.Key{ScanCode: keys.Z}
+
+	for _, tc := range []struct {
+		name   string
+		action config.Action
+		short  bool
+		paused bool
+		exited bool
+	}{
+		{name: "mismatch triggers pause", action: config.NewPauseAction(), paused: true},
+		{name: "mismatch triggers exit", action: config.NewExitAction(), exited: true},
+		{name: "short-circuit triggers pause", action: config.NewPauseAction(), short: true, paused: true},
+		{name: "short-circuit triggers exit", action: config.NewExitAction(), short: true, exited: true},
+	} {
+		t.Run("global_"+tc.name, func(t *testing.T) {
+			remaps := config.Remaps{}
+			if tc.short {
+				remaps[keys.NewChord(c)] = config.NewInlineActionBinding(tc.action)
+				remaps[keys.NewChord(d)] = config.NewInlineActionBinding(config.NewSendKeysAction(keys.NewChord(z)))
+			}
+			cfg := config.NewConfig("", config.NewLayer(
+				nil,
+				nil,
+				remaps,
+				config.Taps{
+					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewInlineActionBinding(tc.action), 200*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(z), 200*time.Millisecond),
+				},
+				nil,
+			), nil)
+			k := NewSimulatedKeyboard(cfg, new(testOutput))
+			_, _ = k.Handle(Event{Key: a, Kind: Press}, time.Time{})
+			_, _ = k.Handle(Event{Key: a, Kind: Release}, time.Time{})
+			_, _ = k.Handle(Event{Key: b, Kind: Press}, time.Time{})
+			_, _ = k.Handle(Event{Key: b, Kind: Release}, time.Time{})
+			trigger := e
+			if tc.short {
+				trigger = d
+			}
+			disp, err := k.Handle(Event{Key: trigger, Kind: Press}, time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st := k.State(); st.Paused != tc.paused || st.Exited != tc.exited {
+				t.Fatalf("state = %+v, want paused=%t exited=%t", st, tc.paused, tc.exited)
+			}
+			if tc.paused && !tc.short && disp != PassThrough {
+				t.Fatalf("disp after pause = %t, want PassThrough", disp)
+			}
+			if tc.exited && disp != Consume {
+				t.Fatalf("disp after exit = %t, want Consume", disp)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name   string
+		action config.Action
+		paused bool
+		exited bool
+	}{
+		{name: "layer mismatch triggers pause", action: config.NewPauseAction(), paused: true},
+		{name: "layer mismatch triggers exit", action: config.NewExitAction(), exited: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.NewConfig("base", config.NewLayer(nil, nil, nil, nil, nil), map[string]config.Layer{
+				"base": config.NewLayer(nil, nil, nil, config.Taps{
+					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b)}, config.NewInlineActionBinding(tc.action), 200*time.Millisecond),
+					config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(z), 200*time.Millisecond),
+				}, nil),
+			})
+			k := NewSimulatedKeyboard(cfg, new(testOutput))
+			_, _ = k.Handle(Event{Key: a, Kind: Press}, time.Time{})
+			_, _ = k.Handle(Event{Key: a, Kind: Release}, time.Time{})
+			_, _ = k.Handle(Event{Key: b, Kind: Press}, time.Time{})
+			_, _ = k.Handle(Event{Key: b, Kind: Release}, time.Time{})
+			_, _ = k.Handle(Event{Key: d, Kind: Press}, time.Time{})
+			if st := k.State(); st.Paused != tc.paused || st.Exited != tc.exited {
+				t.Fatalf("state = %+v, want paused=%t exited=%t", st, tc.paused, tc.exited)
+			}
+		})
+	}
+}
+
+func TestTapReplayLayerSwitchExitAndRefresh(t *testing.T) {
+	t.Parallel()
+
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	c := keys.Key{ScanCode: keys.C}
+	d := keys.Key{ScanCode: keys.D}
+	e := keys.Key{ScanCode: keys.E}
+	x := keys.Key{ScanCode: keys.X}
+	y := keys.Key{ScanCode: keys.Y}
+	z := keys.Key{ScanCode: keys.Z}
+
+	// feedTapStageReplay layer switch after replay match.
+	cfg := config.NewConfig("base", config.NewLayer(
+		nil,
+		nil,
+		nil,
+		config.Taps{
+			config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a)}, config.NewKeyBinding(z), 200*time.Millisecond),
+		},
+		nil,
+	), map[string]config.Layer{
+		"base": config.NewLayer(nil, nil, nil, config.Taps{
+			config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(x), keys.NewChord(d), keys.NewChord(e)}, config.NewKeyBinding(z), 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(d)}, config.NewInlineActionBinding(config.NewLayerSwitchAction("nav")), 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(d), keys.NewChord(e)}, config.NewKeyBinding(z), 200*time.Millisecond),
+		}, nil),
+		"nav": config.NewLayer(nil, nil, nil, nil, nil),
+	})
+	k := NewSimulatedKeyboard(cfg, new(testOutput))
+	for _, key := range []keys.Key{c, x, d, y} {
+		_, _ = k.Handle(Event{Key: key, Kind: Press}, time.Time{})
+		_, _ = k.Handle(Event{Key: key, Kind: Release}, time.Time{})
+	}
+	if k.State().ActiveLayer != "nav" {
+		t.Fatalf("ActiveLayer = %q, want nav", k.State().ActiveLayer)
+	}
+
+	// feedTapStageReplay hitting exit during recursive replay.
+	cfgExitReplay := config.NewConfig("", config.NewLayer(nil, nil, nil, config.Taps{
+		config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(x), keys.NewChord(d), keys.NewChord(a), keys.NewChord(e)}, config.NewKeyBinding(z), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(d)}, config.NewInlineActionBinding(config.NewExitAction()), 200*time.Millisecond),
+		config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(d), keys.NewChord(e)}, config.NewKeyBinding(z), 200*time.Millisecond),
+	}, nil), nil)
+	kExit := NewSimulatedKeyboard(cfgExitReplay, new(testOutput))
+	for _, key := range []keys.Key{c, x, d, a, y} {
+		_, _ = kExit.Handle(Event{Key: key, Kind: Press}, time.Time{})
+		_, _ = kExit.Handle(Event{Key: key, Kind: Release}, time.Time{})
+	}
+	if !kExit.State().Exited {
+		t.Fatal("expected Exited = true after replay exit")
+	}
+
+	// executeEntryPlan sees exiting() when global.taps action flushes layer.taps exit rule.
+	cfgExitFlush := config.NewConfig("base", config.NewLayer(nil, nil, nil, config.Taps{
+		config.NewTapBinding([]keys.Chord{keys.NewChord(a), keys.NewChord(a)}, config.NewInlineActionBinding(config.NewSendKeysAction(keys.NewChord(z))), 200*time.Millisecond),
+	}, nil), map[string]config.Layer{
+		"base": config.NewLayer(nil, nil, nil, config.Taps{
+			config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b)}, config.NewInlineActionBinding(config.NewExitAction()), 200*time.Millisecond),
+			config.NewTapBinding([]keys.Chord{keys.NewChord(b), keys.NewChord(b), keys.NewChord(c)}, config.NewKeyBinding(z), 200*time.Millisecond),
+		}, nil),
+	})
+	outExitFlush := new(testOutput)
+	kExitFlush := NewSimulatedKeyboard(cfgExitFlush, outExitFlush)
+	for _, key := range []keys.Key{b, b, a, a} {
+		_, _ = kExitFlush.Handle(Event{Key: key, Kind: Press}, time.Time{})
+		_, _ = kExitFlush.Handle(Event{Key: key, Kind: Release}, time.Time{})
+	}
+	if !kExitFlush.State().Exited || len(outExitFlush.events) != 0 {
+		t.Fatalf("exited=%t events=%v, want true and empty", kExitFlush.State().Exited, outExitFlush.events)
+	}
+
+	// refreshLayerEntry when mode != tapFeedLive && entry.press == nil.
+	cfgRefresh := config.NewConfig("base", config.NewLayer(nil, nil, nil, config.Taps{
+		config.NewTapBinding([]keys.Chord{keys.NewChord(x), keys.NewChord(a)}, config.NewKeyBinding(z), 200*time.Millisecond),
+	}, nil), map[string]config.Layer{
+		"base": config.NewLayer(nil, nil, nil, config.Taps{
+			config.NewTapBinding([]keys.Chord{keys.NewChord(c), keys.NewChord(d)}, config.NewKeyBinding(z), 200*time.Millisecond),
+		}, nil),
+	})
+	kRef := NewSimulatedKeyboard(cfgRefresh, new(testOutput))
+	_, _ = kRef.Handle(Event{Key: c, Kind: Press}, time.Time{})
+	_, _ = kRef.Handle(Event{Key: c, Kind: Release}, time.Time{})
+	_, _ = kRef.Handle(Event{Key: x, Kind: Press}, time.Time{})
+	_, _ = kRef.Handle(Event{Key: x, Kind: Release}, time.Time{})
+	_, _ = kRef.Handle(Event{Key: b, Kind: Press}, time.Time{})
+	_, _ = kRef.Handle(Event{Key: b, Kind: Release}, time.Time{})
 }

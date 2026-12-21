@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -17,7 +18,7 @@ type dispositionStep struct {
 func runDispositionSteps(t *testing.T, k *keyboard.SimulatedKeyboard, steps []dispositionStep) {
 	t.Helper()
 	for _, step := range steps {
-		if got, err := k.Handle(step.ev); got != step.want || err != nil {
+		if got, err := k.Handle(step.ev, time.Time{}); got != step.want || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v), want (%t, nil)", step.ev, got, err, step.want)
 		}
 	}
@@ -72,7 +73,7 @@ x = "@emit"
 
 			out := &recordingOutput{failures: map[int]error{test.failAt: sendErr}}
 			k := keyboard.NewSimulatedKeyboard(cfg, out)
-			if got, err := k.Handle(pressEvent(x)); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
+			if got, err := k.Handle(pressEvent(x), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, sendErr) {
 				t.Fatalf("Handle(x down) = (%t, %v), want PassThrough with %v", got, err, sendErr)
 			}
 			if test.want != nil && !slices.Equal(out.events, test.want) {
@@ -270,11 +271,11 @@ func TestSendKeysLazyModifierSuppressionFailures(t *testing.T) {
 			out := &recordingOutput{failures: map[int]error{test.failAt: test.wantErr}}
 			k := keyboard.NewSimulatedKeyboard(parseConfig(t, test.config), out)
 			for _, mod := range test.mods {
-				if got, err := k.Handle(pressEvent(mod)); got != keyboard.PassThrough || err != nil {
+				if got, err := k.Handle(pressEvent(mod), time.Time{}); got != keyboard.PassThrough || err != nil {
 					t.Fatalf("Handle(%v) = (%t, %v)", mod, got, err)
 				}
 			}
-			if got, err := k.Handle(pressEvent(a)); got != keyboard.PassThrough || !errors.Is(err, test.wantErr) {
+			if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, test.wantErr) {
 				t.Fatalf("Handle(a down) = (%t, %v), want PassThrough with %v", got, err, test.wantErr)
 			}
 			if !slices.Equal(out.events, test.want) {

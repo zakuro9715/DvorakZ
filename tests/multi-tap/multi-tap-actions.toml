@@ -28,7 +28,7 @@ C-r = "resume"
 "n n" = "noop"
 "k k" = [{ send-keys = "1" }, { send-keys = "2" }]
 "i i" = { send-keys = "x y" }
-"x x" = { to = "passthrough", mute = true }
+"x x" = "passthrough"
 
 # Input:
 # g g

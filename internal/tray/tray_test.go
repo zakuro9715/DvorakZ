@@ -36,7 +36,7 @@ func TestTrayMenu(t *testing.T) {
 			pause:  pause,
 			resume: resume,
 			exit:   exit,
-			update: func() { states <- simulated.Paused() },
+			update: func() { states <- simulated.State().Paused },
 		}
 	})
 	t.Cleanup(stop)
@@ -59,7 +59,7 @@ func TestTrayMenu(t *testing.T) {
 	resume <- struct{}{}
 	checkPaused(false)
 	for _, key := range []keys.Key{pauseKey, resumeKey} {
-		got, err := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Press})
+		got, err := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Press}, time.Time{})
 		if got != keyboard.Consume || err != nil {
 			t.Fatalf("configured control %v: disposition = %v, error = %v", key, got, err)
 		}

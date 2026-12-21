@@ -123,7 +123,7 @@ type toggleItem interface {
 }
 
 func updateTrayState(simulated *keyboard.SimulatedKeyboard, status statusItem, pause, resume toggleItem) {
-	if simulated.Paused() {
+	if simulated.State().Paused {
 		status.SetTitle("Paused")
 		status.Uncheck()
 		pause.Hide()

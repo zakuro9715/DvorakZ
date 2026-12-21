@@ -13,7 +13,6 @@ import (
 
 const (
 	tapOptionTo      = "to"
-	tapOptionMute    = "mute"
 	tapOptionTimeout = "timeout"
 	tapLabel         = "tap"
 	tapDanceLabel    = "tap-dance"
@@ -137,18 +136,17 @@ func (p *validator) tapEntry(seq []keys.Chord, raw any, entry, name string) (con
 	if !ok {
 		return config.TapBinding{}, false
 	}
-	return config.NewTapBinding(seq, target, true, config.DefaultTapTimeout), true
+	return config.NewTapBinding(seq, target, config.DefaultTapTimeout), true
 }
 
 func isTapOptionsTable(table map[string]any) bool {
 	_, hasTo := table[tapOptionTo]
-	_, hasMute := table[tapOptionMute]
 	_, hasTimeout := table[tapOptionTimeout]
-	return hasTo || hasMute || hasTimeout
+	return hasTo || hasTimeout
 }
 
 func (p *validator) parseTapOptions(seq []keys.Chord, table map[string]any, entry, name string) (config.TapBinding, bool) {
-	rawTo, timeout, valid := p.parseTapOptionHeader(table, entry, name, tapLabel, tapOptionTo, tapOptionMute, tapOptionTimeout)
+	rawTo, timeout, valid := p.parseTapOptionHeader(table, entry, name, tapLabel, tapOptionTo, tapOptionTimeout)
 	var target config.Binding
 	if rawTo != nil {
 		var ok bool
@@ -156,22 +154,10 @@ func (p *validator) parseTapOptions(seq []keys.Chord, table map[string]any, entr
 		valid = valid && ok
 	}
 
-	mute := true
-	if rawMute, hasMute := table[tapOptionMute]; hasMute {
-		mutePath := joinPath(entry, tapOptionMute)
-		b, ok := rawMute.(bool)
-		if !ok {
-			p.reportValuef(mutePath, "tap mute must be a boolean, got %s", tomlValueType(rawMute))
-			valid = false
-		} else {
-			mute = b
-		}
-	}
-
 	if !valid {
 		return config.TapBinding{}, false
 	}
-	return config.NewTapBinding(seq, target, mute, timeout), true
+	return config.NewTapBinding(seq, target, timeout), true
 }
 
 func (p *validator) expandTapDanceSequence(rawSeq []keys.Chord, targetLen int, targetsPath string) ([]keys.Chord, bool) {

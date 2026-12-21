@@ -42,7 +42,6 @@ type Remaps map[keys.Chord]Binding
 type TapBinding struct {
 	Sequence []keys.Chord
 	Target   Binding
-	Mute     bool
 	Timeout  time.Duration
 }
 
@@ -50,14 +49,13 @@ type TapBinding struct {
 type Taps []TapBinding
 
 // NewTapBinding constructs a TapBinding, defaulting non-positive timeouts to DefaultTapTimeout.
-func NewTapBinding(sequence []keys.Chord, target Binding, mute bool, timeout time.Duration) TapBinding {
+func NewTapBinding(sequence []keys.Chord, target Binding, timeout time.Duration) TapBinding {
 	if timeout <= 0 {
 		timeout = DefaultTapTimeout
 	}
 	return TapBinding{
 		Sequence: sequence,
 		Target:   target,
-		Mute:     mute,
 		Timeout:  timeout,
 	}
 }

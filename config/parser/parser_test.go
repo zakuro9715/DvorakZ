@@ -1652,7 +1652,7 @@ local-act = { layer-switch = "base" }
 func TestParseTaps(t *testing.T) {
 	cfg, err := Parse([]byte(`
 [global.taps]
-"a b" = { to = "c", mute = false, timeout = "250ms" }
+"a b" = { to = "c", timeout = "250ms" }
 "c d" = { send-keys = "e" }
 "e f" = ["g", "h"]
 "g h" = "i"
@@ -1665,13 +1665,11 @@ func TestParseTaps(t *testing.T) {
 		config.NewTapBinding(
 			[]keys.Chord{chord("a"), chord("b")},
 			config.NewKeyBinding(key("c")),
-			false,
 			250*time.Millisecond,
 		),
 		config.NewTapBinding(
 			[]keys.Chord{chord("c"), chord("d")},
 			config.NewInlineActionBinding(config.NewSendKeysAction(chord("e"))),
-			true,
 			config.DefaultTapTimeout,
 		),
 		config.NewTapBinding(
@@ -1680,13 +1678,11 @@ func TestParseTaps(t *testing.T) {
 				config.NewKeysAction(chord("g")),
 				config.NewKeysAction(chord("h")),
 			)),
-			true,
 			config.DefaultTapTimeout,
 		),
 		config.NewTapBinding(
 			[]keys.Chord{chord("g"), chord("h")},
 			config.NewKeyBinding(key("i")),
-			true,
 			config.DefaultTapTimeout,
 		),
 	}
@@ -1729,7 +1725,7 @@ a = "b"`,
 		{
 			name: "missing to option",
 			data: `[global.taps]
-"a b" = { mute = false }`,
+"a b" = { timeout = "100ms" }`,
 			want: `requires a "to" field`,
 		},
 		{
@@ -1739,10 +1735,10 @@ a = "b"`,
 			want: "unsupported tap option",
 		},
 		{
-			name: "invalid mute option",
+			name: "unsupported mute option",
 			data: `[global.taps]
-"a b" = { to = "c", mute = "false" }`,
-			want: "tap mute must be a boolean",
+"a b" = { to = "c", mute = false }`,
+			want: `unsupported tap option "mute"`,
 		},
 		{
 			name: "invalid timeout type",

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -116,20 +117,19 @@ delayed = [{ send-keys = "a" }, { delay = "10ms" }, { send-keys = "b" }]
 [global.remaps]
 1 = "@delayed"
 `).config
-		k, clock := newBenchmarkKeyboard(b, cfg)
+		k := keyboard.NewSimulatedKeyboard(cfg, discardOutput{})
 		for _, step := range parseInputSteps(b, "1") {
 			for _, event := range step.events {
-				if _, err := k.Handle(event); err != nil {
+				if _, err := k.Handle(event, time.Time{}); err != nil {
 					b.Fatal(err)
 				}
 			}
 		}
-		if len(clock.entries) != 1 || !clock.entries[0].active || clock.now != 0 {
-			b.Fatal("expected a pending delay on the simulated clock at time zero")
+		if _, ok := k.NextDeadline(); !ok {
+			b.Fatal("expected a pending delay at time zero")
 		}
-		pending := clock.entries[0]
-		runBenchmarkSteps(b, k, clock, nil)
-		if pending.active || len(clock.entries) != 0 {
+		runBenchmarkSteps(b, k, nil)
+		if _, ok := k.NextDeadline(); ok {
 			b.Fatal("expected the pending delay to be cleared between iterations")
 		}
 	}) {
@@ -155,7 +155,7 @@ func TestRunBenchmarkStepsOutputError(t *testing.T) {
 				cfg := Config(b, "[global.remaps]\na = 'b'\n").config
 				steps := parseInputSteps(b, tt.input)
 				k := keyboard.NewSimulatedKeyboard(cfg, failOnRelease{})
-				runBenchmarkSteps(b, k, newFakeClock(nil), steps)
+				runBenchmarkSteps(b, k, steps)
 			}) {
 				t.Fatal("runBenchmarkSteps succeeded after output failed")
 			}

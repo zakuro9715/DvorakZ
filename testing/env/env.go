@@ -5,6 +5,7 @@
 package env
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ import (
 // Environment applies keyboard events to a simulated keyboard and records its output.
 type Environment struct {
 	t           testingT
-	clock       *fakeClock
+	now         time.Duration
 	output      *recordingOutput
 	keyboard    *keyboard.SimulatedKeyboard
 	config      config.Config
@@ -35,39 +36,41 @@ type testingT interface {
 	Errorf(string, ...any)
 }
 
+func addDuration(base, delta time.Duration) (time.Duration, bool) {
+	if delta > 0 && base > math.MaxInt64-delta {
+		return 0, false
+	}
+	return base + delta, true
+}
+
 // New returns a new testing environment with an empty configuration.
 func New(t testingT) *Environment {
 	t.Helper()
-	clock := newFakeClock(func(msg string) {
-		t.Fatalf("%s", msg)
-	})
 	output := new(recordingOutput)
-	environment := &Environment{
+	return &Environment{
 		t:         t,
-		clock:     clock,
 		color:     true,
 		output:    output,
 		formatter: diff.NewFormatter(),
-		keyboard: keyboard.NewSimulatedKeyboard(
-			config.Config{},
-			output,
-			keyboard.WithAfterFunc(clock.AfterFunc),
-			keyboard.WithNowFunc(clock.Now),
-			keyboard.WithErrorHandler(func(err error) {
-				t.Fatalf("delayed event failed: %v", err)
-			}),
-		),
+		keyboard:  keyboard.NewSimulatedKeyboard(config.Config{}, output),
 	}
-	return environment
 }
 
 // Advance moves the simulated clock forward by d, executing due delayed actions until exit.
 func (environment *Environment) Advance(d time.Duration) *Environment {
 	environment.t.Helper()
-	if environment.exited {
+	if environment.exited || d <= 0 {
 		return environment
 	}
-	environment.clock.Advance(d)
+	target, ok := addDuration(environment.now, d)
+	if !ok {
+		environment.t.Fatalf("simulated clock overflow advancing time")
+		return environment
+	}
+	environment.now = target
+	if err := environment.keyboard.Tick(time.Time{}.Add(target)); err != nil {
+		environment.t.Fatalf("delayed event failed: %v", err)
+	}
 	environment.finishIfRequested()
 	return environment
 }
@@ -95,9 +98,10 @@ func (environment *Environment) Simulate(text string) *Environment {
 			continue
 		}
 		start := len(environment.inputEvents)
+		now := time.Time{}.Add(environment.now)
 		for _, event := range step.events {
 			environment.inputEvents = append(environment.inputEvents, event)
-			handled, err := environment.keyboard.Handle(event)
+			handled, err := environment.keyboard.Handle(event, now)
 			if err != nil {
 				environment.t.Fatalf("simulate event %#v: %v", event, err)
 			}

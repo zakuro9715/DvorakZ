@@ -77,11 +77,14 @@ type ConfigResult struct {
 // Option configures a Session.
 type Option func(*Session)
 
-// WithAfterFunc overrides the timer scheduler used by the underlying SimulatedKeyboard.
-func WithAfterFunc(fn keyboard.AfterFunc) Option {
+// WithClock overrides the clock and timer scheduler used by the simulator session.
+func WithClock(now func() time.Time, after func(time.Duration, func()) func()) Option {
 	return func(s *Session) {
-		if fn != nil {
-			s.baseAfter = fn
+		if now != nil {
+			s.nowFunc = now
+		}
+		if after != nil {
+			s.afterFunc = after
 		}
 	}
 }
@@ -99,7 +102,11 @@ type Session struct {
 	mu              sync.Mutex
 	cfg             config.Config
 	kb              *keyboard.SimulatedKeyboard
-	baseAfter       keyboard.AfterFunc
+	nowFunc         func() time.Time
+	afterFunc       func(time.Duration, func()) func()
+	timerStop       func()
+	timerSeq        uint64
+	timerSyncGen    uint64
 	onUpdate        func(Update)
 	previewKeys     []previewTarget
 	physicalPressed map[keys.Key]bool
@@ -128,12 +135,16 @@ func (o *sessionOutput) Send(event keyboard.Event) error {
 	return nil
 }
 
+func defaultAfterFunc(d time.Duration, f func()) func() {
+	t := time.AfterFunc(d, f)
+	return func() { t.Stop() }
+}
+
 // NewSession creates a simulator session initialized with an empty configuration.
 func NewSession(opts ...Option) *Session {
 	s := &Session{
-		baseAfter: func(d time.Duration, f func()) keyboard.Timer {
-			return time.AfterFunc(d, f)
-		},
+		nowFunc:         time.Now,
+		afterFunc:       defaultAfterFunc,
 		physicalPressed: make(map[keys.Key]bool),
 		outputPressed:   make(map[keys.Key]bool),
 	}
@@ -152,24 +163,8 @@ func (s *Session) newKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
 }
 
 func (s *Session) newKeyboardWithOutput(cfg config.Config, out *sessionOutput) *keyboard.SimulatedKeyboard {
-	var origin *keyboard.SimulatedKeyboard
-	afterFn := func(d time.Duration, f func()) keyboard.Timer {
-		return s.baseAfter(d, func() {
-			f()
-			s.onAsyncTick(origin)
-		})
-	}
-	errFn := func(err error) {
-		s.onAsyncError(origin, err)
-	}
-	kb := keyboard.NewSimulatedKeyboard(
-		cfg,
-		out,
-		keyboard.WithAfterFunc(afterFn),
-		keyboard.WithErrorHandler(errFn),
-	)
+	kb := keyboard.NewSimulatedKeyboard(cfg, out)
 	out.owner = kb
-	origin = kb
 	return kb
 }
 
@@ -216,6 +211,7 @@ func (s *Session) LoadConfig(source string) ConfigResult {
 		kb = s.replaceKeyboard(cfg)
 	} else {
 		kb.ReplaceConfig(cfg)
+		s.syncTimer(kb)
 	}
 
 	update := s.drainUpdate(kb)
@@ -233,6 +229,7 @@ func (s *Session) HandleKey(keyName string, kind keyboard.EventKind) (Update, er
 
 	s.mu.Lock()
 	kb := s.kb
+	nowFn := s.nowFunc
 	repeat := kind == keyboard.Press && s.physicalPressed[key]
 	if kind == keyboard.Press {
 		s.physicalPressed[key] = true
@@ -251,7 +248,7 @@ func (s *Session) HandleKey(keyName string, kind keyboard.EventKind) (Update, er
 	})
 	s.mu.Unlock()
 
-	disp, err := kb.Handle(keyboard.Event{Key: key, Kind: kind})
+	disp, err := kb.Handle(keyboard.Event{Key: key, Kind: kind}, nowFn())
 
 	s.mu.Lock()
 	if s.kb == kb && inputIndex < len(s.pendingEvents) && s.pendingEvents[inputIndex].Seq == inputSeq {
@@ -277,6 +274,7 @@ func (s *Session) HandleKey(keyName string, kind keyboard.EventKind) (Update, er
 	s.mu.Unlock()
 
 	s.handleExitIfNeeded(kb)
+	s.syncTimer(kb)
 	return s.drainUpdate(kb), nil
 }
 
@@ -301,6 +299,7 @@ func (s *Session) ReleaseAll() Update {
 		}
 	}
 	s.mu.Unlock()
+	s.syncTimer(kb)
 	return s.drainUpdate(kb)
 }
 
@@ -325,6 +324,12 @@ func (s *Session) Snapshot() Update {
 func (s *Session) replaceKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
 	s.mu.Lock()
 	old := s.kb
+	if s.timerStop != nil {
+		s.timerStop()
+		s.timerStop = nil
+	}
+	s.timerSeq++
+	s.timerSyncGen++
 	s.mu.Unlock()
 
 	if old != nil {
@@ -357,15 +362,80 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 	})
 }
 
-func (s *Session) onAsyncTick(origin *keyboard.SimulatedKeyboard) {
+func (s *Session) syncTimer(kb *keyboard.SimulatedKeyboard) {
 	s.mu.Lock()
-	active := s.kb == origin
+	if s.kb != kb {
+		s.mu.Unlock()
+		return
+	}
+	s.timerSyncGen++
+	gen := s.timerSyncGen
+	s.mu.Unlock()
+
+	deadline, ok := kb.NextDeadline()
+	s.applyTimerSnapshot(kb, gen, deadline, ok)
+}
+
+func (s *Session) applyTimerSnapshot(kb *keyboard.SimulatedKeyboard, gen uint64, deadline time.Time, ok bool) {
+	s.mu.Lock()
+	if s.kb != kb || s.timerSyncGen != gen {
+		s.mu.Unlock()
+		return
+	}
+	if s.timerStop != nil {
+		s.timerStop()
+		s.timerStop = nil
+	}
+	s.timerSeq++
+	if !ok {
+		s.mu.Unlock()
+		return
+	}
+	seq := s.timerSeq
+	delay := max(0, deadline.Sub(s.nowFunc()))
+	after := s.afterFunc
+	s.mu.Unlock()
+
+	stop := after(delay, func() {
+		s.onTimer(kb, deadline, seq)
+	})
+
+	s.mu.Lock()
+	if s.kb == kb && s.timerSeq == seq {
+		s.timerStop = stop
+	} else if stop != nil {
+		stop()
+	}
+	s.mu.Unlock()
+}
+
+func (s *Session) onTimer(origin *keyboard.SimulatedKeyboard, deadline time.Time, seq uint64) {
+	s.mu.Lock()
+	active := s.kb == origin && s.timerSeq == seq
+	nowFn := s.nowFunc
 	s.mu.Unlock()
 	if !active {
 		return
 	}
 
+	now := nowFn()
+	if now.Before(deadline) {
+		now = deadline
+	}
+	if err := origin.Tick(now); err != nil {
+		s.mu.Lock()
+		if s.kb == origin {
+			s.appendEventLocked(LogEvent{
+				Source:  SourceControl,
+				Kind:    eventKindError,
+				Message: err.Error(),
+			})
+		}
+		s.mu.Unlock()
+	}
+
 	s.handleExitIfNeeded(origin)
+	s.syncTimer(origin)
 	update := s.drainUpdate(origin)
 
 	s.mu.Lock()
@@ -373,25 +443,6 @@ func (s *Session) onAsyncTick(origin *keyboard.SimulatedKeyboard) {
 	s.mu.Unlock()
 	if cb != nil {
 		cb(update)
-	}
-}
-
-func (s *Session) onAsyncError(origin *keyboard.SimulatedKeyboard, err error) {
-	s.mu.Lock()
-	if s.kb != origin {
-		s.mu.Unlock()
-		return
-	}
-	s.appendEventLocked(LogEvent{
-		Source:  SourceControl,
-		Kind:    eventKindError,
-		Message: err.Error(),
-	})
-	cb := s.onUpdate
-	s.mu.Unlock()
-
-	if cb != nil {
-		cb(s.drainUpdate(origin))
 	}
 }
 

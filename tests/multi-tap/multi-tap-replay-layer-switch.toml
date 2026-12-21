@@ -9,9 +9,6 @@ default = "base"
 "f f" = { layer-switch = "nav" }
 "f f y" = "z"
 "g d" = "x"
-"i i" = { layer-switch = "nav" }
-"i i j k" = { to = "z", mute = false }
-"j d" = "x"
 
 [nav.remaps]
 r = { layer-switch = "base" }
@@ -20,10 +17,8 @@ r = { layer-switch = "base" }
 # a a b d
 # r a a b:down 250ms d b:up
 # r e f f g d
-# r i i j d
 
 # Output:
 # b d
 # b:down d b:up
 # e g d
-# j d

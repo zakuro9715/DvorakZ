@@ -4,6 +4,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
@@ -29,17 +30,17 @@ combo = ["d", { send-keys = "e" }]
 	cfg.Global.Actions["combo"].Actions[0].Keys[0] = keys.NewChord(f)
 	cfg.Global.Actions["combo"].Actions[1].Keys[0] = keys.NewChord(f)
 
-	if got, err := k.Handle(pressEvent(a)); got != keyboard.Consume || err != nil {
+	if got, err := k.Handle(pressEvent(a), time.Time{}); got != keyboard.Consume || err != nil {
 		t.Fatalf("Handle(a down) = (%t, %v)", got, err)
 	}
-	if got, err := k.Handle(pressEvent(c)); got != keyboard.Consume || err != nil {
+	if got, err := k.Handle(pressEvent(c), time.Time{}); got != keyboard.Consume || err != nil {
 		t.Fatalf("Handle(c down) = (%t, %v)", got, err)
 	}
 
 	// Reload while A and C are held; held keys keep their original destinations/steps.
 	k.ReplaceConfig(cfg)
 	for _, ev := range []keyboard.Event{pressEvent(c), releaseEvent(a), releaseEvent(c), pressEvent(a), releaseEvent(a), pressEvent(c), releaseEvent(c)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
@@ -87,7 +88,7 @@ h = ["g", { send-keys = "x" }]
 	cfg.Layers["base"].Definition[a].Action.Keys[0] = keys.NewChord(z)
 
 	for _, ev := range []keyboard.Event{pressEvent(h), releaseEvent(h), pressEvent(a), releaseEvent(a)} {
-		if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 			t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 		}
 	}
@@ -126,7 +127,7 @@ to-other = { layer-switch = "other" }
 	tapA := func(t *testing.T, k *keyboard.SimulatedKeyboard) {
 		t.Helper()
 		for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a)} {
-			if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 				t.Fatalf("Handle(A) = (%t, %v)", got, err)
 			}
 		}
@@ -153,7 +154,7 @@ def = ["c"]
 		// Reload preserving "other" retains explicit activeLayer.
 		k.ReplaceConfig(parseConfig(t, initial))
 		for _, ev := range []keyboard.Event{pressEvent(one), releaseEvent(one)} {
-			if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 				t.Fatalf("switch = (%t, %v)", got, err)
 			}
 		}
@@ -187,7 +188,7 @@ def = ["d"]
 		k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out)
 
 		for _, ev := range []keyboard.Event{pressEvent(one), releaseEvent(one)} {
-			if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+			if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 				t.Fatalf("switch = (%t, %v)", got, err)
 			}
 		}
@@ -301,14 +302,14 @@ a = "d"
 			out := new(recordingOutput)
 			k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), out)
 
-			if got, err := k.Handle(pressEvent(one)); got != keyboard.Consume || err != nil {
+			if got, err := k.Handle(pressEvent(one), time.Time{}); got != keyboard.Consume || err != nil {
 				t.Fatalf("toggle press = (%t, %v)", got, err)
 			}
 			for _, reload := range tc.reloads {
 				k.ReplaceConfig(parseConfig(t, reload))
 			}
 			for _, ev := range []keyboard.Event{pressEvent(a), releaseEvent(a), releaseEvent(one), pressEvent(a), releaseEvent(a)} {
-				if got, err := k.Handle(ev); got != keyboard.Consume || err != nil {
+				if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
 					t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
 				}
 			}
@@ -393,7 +394,7 @@ def = ["c"]
 			releaseEvent(a),
 			releaseEvent(one),
 		} {
-			if _, err := k.Handle(ev); err != nil {
+			if _, err := k.Handle(ev, time.Time{}); err != nil {
 				close(stop)
 				wg.Wait()
 				t.Fatalf("Handle(%v) error = %v", ev, err)
@@ -496,7 +497,7 @@ func TestInvalidProgrammaticConfigPassesThrough(t *testing.T) {
 			out := new(recordingOutput)
 			k := keyboard.NewSimulatedKeyboard(cfg, out)
 			for _, ev := range []keyboard.Event{pressEvent(one), releaseEvent(one)} {
-				if got, err := k.Handle(ev); got != keyboard.PassThrough || err != nil {
+				if got, err := k.Handle(ev, time.Time{}); got != keyboard.PassThrough || err != nil {
 					t.Fatalf("Handle(%v) = (%t, %v), want PassThrough", ev, got, err)
 				}
 			}
@@ -534,7 +535,7 @@ def-0 = "y"
 		pressEvent(ctrl), pressEvent(a), releaseEvent(a), releaseEvent(ctrl),
 		pressEvent(zero), pressEvent(a), releaseEvent(a), releaseEvent(zero),
 	} {
-		if _, err := k.Handle(ev); err != nil {
+		if _, err := k.Handle(ev, time.Time{}); err != nil {
 			t.Fatalf("Handle(%v) error = %v", ev, err)
 		}
 	}
@@ -556,7 +557,7 @@ def-0 = "y"
 	k.ReplaceConfig(cfg)
 	out.events = nil
 	for _, ev := range []keyboard.Event{pressEvent(zero), pressEvent(a), releaseEvent(a), releaseEvent(zero)} {
-		if _, err := k.Handle(ev); err != nil {
+		if _, err := k.Handle(ev, time.Time{}); err != nil {
 			t.Fatalf("Handle(%v) after reload error = %v", ev, err)
 		}
 	}
