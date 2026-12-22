@@ -1,0 +1,50 @@
+package dvk_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/dvk"
+)
+
+func TestLoadFileErrorsAndCRLF(t *testing.T) {
+	t.Parallel()
+
+	_, err := dvk.LoadFile(filepath.Join(t.TempDir(), "missing.dvk"))
+	require.Error(t, err)
+
+	dir := t.TempDir()
+	crlfPath := filepath.Join(dir, "crlf.dvk")
+	require.NoError(t, os.WriteFile(crlfPath, []byte("meta {\r\n  default: missing\r\n}\r\nbase {}\r\n"), 0o600))
+	_, err = dvk.LoadFile(crlfPath)
+	require.Error(t, err)
+	assert.Contains(t, diag.FormatError(err, false), "undefined layer")
+}
+
+func TestParseIncludes(t *testing.T) {
+	t.Parallel()
+
+	t.Run("parse without path rejects include", func(t *testing.T) {
+		t.Parallel()
+		_, err := dvk.Parse([]byte("include: base.dvk\n"))
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "include requires a configuration file path")
+	})
+
+	t.Run("invalid include values", func(t *testing.T) {
+		t.Parallel()
+		for _, input := range []string{
+			"include: \"\"\n",
+			"include: [\"\"]\n",
+			"include { a: b }\n",
+		} {
+			_, err := dvk.ParseFile("root.dvk", []byte(input))
+			require.Error(t, err, input)
+		}
+	})
+}

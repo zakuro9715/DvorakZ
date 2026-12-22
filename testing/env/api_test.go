@@ -108,3 +108,9 @@ func runBench(t *testing.T, fn func(*testing.B)) bool {
 	})
 	return failed
 }
+
+func TestConfigSourceParsesDVK(t *testing.T) {
+	t.Parallel()
+
+	env.New(t).ConfigSource("config.dvk", "global { remaps { a: b } }").Test("a", "b")
+}

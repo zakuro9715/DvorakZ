@@ -1,4 +1,3 @@
-// Package dvk parses DvorakZ .dvk configuration files.
 package dvk
 
 import (
@@ -12,22 +11,15 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-// LoadFile reads, parses, and validates a .dvk configuration file.
-func LoadFile(path string) (config.Config, error) {
+func loadFile(path string) (config.Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return config.Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
-	return ParseFile(path, data)
+	return parseFile(path, data)
 }
 
-// Parse parses and validates .dvk configuration bytes.
-func Parse(data []byte) (config.Config, error) {
-	return ParseFile("", data)
-}
-
-// ParseFile parses and validates .dvk configuration bytes and attaches path to diagnostics.
-func ParseFile(path string, data []byte) (config.Config, error) {
+func parseFile(path string, data []byte) (config.Config, error) {
 	doc, err := loadDocument(path, data, false, &includeTraversal{active: make(map[string]bool)})
 	if err != nil {
 		return config.Config{}, err

@@ -1,4 +1,3 @@
-// Package toml parses DvorakZ TOML configuration files.
 package toml
 
 import (
@@ -15,14 +14,12 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-// LoadFile reads, parses, and validates a configuration file.
-func LoadFile(path string) (config.Config, error) {
+func loadFile(path string) (config.Config, error) {
 	_, loaded, err := loadValidatedFile(path)
 	return loaded, err
 }
 
-// WriteResolvedFile writes the validated configuration with includes expanded.
-func WriteResolvedFile(w io.Writer, path string) error {
+func writeResolvedFile(w io.Writer, path string) error {
 	doc, loaded, err := loadValidatedFile(path)
 	if err != nil {
 		return err
@@ -49,13 +46,7 @@ func loadValidatedFile(path string) (document, config.Config, error) {
 	return parseDocument(path, data)
 }
 
-// Parse decodes TOML and validates action references and configured bindings.
-func Parse(data []byte) (config.Config, error) {
-	return ParseFile("", data)
-}
-
-// ParseFile validates configuration bytes and attaches path to diagnostics.
-func ParseFile(path string, data []byte) (config.Config, error) {
+func parseFile(path string, data []byte) (config.Config, error) {
 	_, loaded, err := parseDocument(path, data)
 	return loaded, err
 }
