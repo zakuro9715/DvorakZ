@@ -7,6 +7,11 @@ timeout = "100ms"
 [global.tap-dance.x]
 to = ["y", "z"]
 "timeout:env:SLOW=1" = "400ms"
+"timeout:env:VERY_SLOW=1" = "900ms"
+
+[global.tap-dance."p q"]
+to = ["y", "z"]
+"timeout:env:VERY_SLOW=1" = "900ms"
 
 [global.actions.act]
 "send-keys:env:SLOW=1" = "x"
@@ -22,4 +27,5 @@ send-keys = "y"
 #   taps:
 #     [a, b] (500ms) -> c
 #   tap-dance:
+#     [p, q] (200ms) -> [y, z]
 #     [x, x] (400ms) -> [y, z]

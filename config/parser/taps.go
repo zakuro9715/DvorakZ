@@ -68,6 +68,9 @@ func (p *validator) tapDances(value any, path string, tapPrefixes map[keys.Chord
 		if !ok {
 			continue
 		}
+		if p.partialTapOptions && len(targets) == 0 {
+			continue
+		}
 		seq, ok := p.expandTapDanceSequence(rawSeq, len(targets), targetsPath)
 		if !ok {
 			continue
