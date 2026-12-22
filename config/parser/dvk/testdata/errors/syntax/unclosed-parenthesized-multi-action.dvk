@@ -1,0 +1,10 @@
+global {
+  remaps {
+    a: ([x, y] z)
+  }
+}
+
+# Expected:
+# [unclosed-parenthesized-multi-action.dvk:3, 16]: expected ")" after inline multi-action
+#    3 |     a: ([x, y] z)
+#      |                ^

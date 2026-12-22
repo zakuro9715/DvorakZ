@@ -378,7 +378,7 @@ func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
 			flush(p.pos)
 			p.skipLineComment()
 		case r == '(':
-			item, err := p.parseLayerDefDelimited(tok.Len(), "( must start an inline action", p.parseLayerDefAction)
+			item, err := p.parseLayerDefDelimited(tok.Len(), "( must start an inline action", p.parseParenthesized)
 			if err != nil {
 				return nil, err
 			}
@@ -409,7 +409,8 @@ func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
 	return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
 }
 
-func (p *dvkParser) parseLayerDefAction(openOffset int) (*valueNode, error) {
+// parseParenthesized parses "(action args)", "(k1 k2)", or a multi-action "([step1, step2])".
+func (p *dvkParser) parseParenthesized(openOffset int) (*valueNode, error) {
 	if err := p.skipTrivia(); err != nil {
 		return nil, err
 	}
@@ -630,7 +631,7 @@ func (p *dvkParser) parseTargetListItem() (*valueNode, error) {
 	case '(':
 		openOffset := p.pos
 		p.pos++
-		return p.parseActionCall(openOffset)
+		return p.parseParenthesized(openOffset)
 	case '[':
 		openOffset := p.pos
 		p.pos++
@@ -793,7 +794,7 @@ func (p *dvkParser) parseValue(inArray bool) (*valueNode, error) {
 	case '(':
 		openOffset := p.pos
 		p.pos++
-		return p.parseActionCall(openOffset)
+		return p.parseParenthesized(openOffset)
 	default:
 		if p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
 			return nil, p.syntaxError(p.pos, 1, `unexpected "{"`)

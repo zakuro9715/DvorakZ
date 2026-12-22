@@ -569,6 +569,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"global { actions { a: (unclosed } }\n",
 		"global { actions { a: (\"unterminated) } }\n",
 		"global { actions { a: ( {# unclosed ) } }\n",
+		"global { actions { a: (noop {# unclosed ) } }\n",
 		"global { actions { a: (send-keys (a)) } }\n",
 		"global { remaps { : a } }\n",
 		"global { remaps { \"unterminated\n",

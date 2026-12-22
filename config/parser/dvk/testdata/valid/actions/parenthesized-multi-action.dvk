@@ -1,0 +1,39 @@
+global {
+  actions {
+    act: ([send-keys a, 10ms])
+    multiline: (
+      [ # comment
+        (ctrl c)
+        _
+      ]
+    )
+  }
+  remaps {
+    a: ([x, y])
+    b: ( [ x , y, ] ), c: ({[} a)
+  }
+  taps {
+    d e: ([x, y])
+    f g { to: ([x, y]), timeout: 1s }
+  }
+  tap-dance {
+    h: ([x, y]) z
+    i { to: z|([x, y]) }
+  }
+}
+
+# Expected:
+# global:
+#   actions:
+#     act: multi(send-keys(a), delay(10ms))
+#     multiline: multi(keys(ctrl, c), passthrough)
+#   remaps:
+#     a -> inline(multi(keys(x), keys(y)))
+#     b -> inline(multi(keys(x), keys(y)))
+#     c -> inline(keys([, a))
+#   taps:
+#     [d, e] (200ms) -> inline(multi(keys(x), keys(y)))
+#     [f, g] (1s) -> inline(multi(keys(x), keys(y)))
+#   tap-dance:
+#     [h, h] (200ms) -> [inline(multi(keys(x), keys(y))), z]
+#     [i, i] (200ms) -> [z, inline(multi(keys(x), keys(y)))]

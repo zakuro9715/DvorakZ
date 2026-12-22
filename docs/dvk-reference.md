@@ -46,7 +46,7 @@ tap-dance { d: {,} {'} }     # Targets
 
 On the right side, `,` is a key at the start of a value (`a: ,`) or right after modifiers (`a: C-,`), and a separator elsewhere (`a: -, b: c`). Inside `[...]`, as an argument without parentheses, or as a later tap-dance target, write `{,}`.
 
-Inside `(...)`, `,` and `[` are literal (`(send-keys , [)`), but `'` needs `{'}`.
+Inside `(...)`, `,` and `[` are literal (`(send-keys , [)`), but `'` needs `{'}`, and a leading `[` needs `{[}` because `([` starts a multi-action.
 
 Quoted forms such as `"'"` and `","` also work on both sides.
 
@@ -79,7 +79,7 @@ layer {}                     # Defines a layer literally named "layer"
 
 Blocks open with `name { ... }` (`name: { ... }` is a syntax error) and contain settings, or keys for `src` and `def`; scalar, array, and `(...)` values use `key: value`.
 
-Multi-actions are arrays: `[step1, step2]` as a value, and `([step1, step2])` inside `def`, where `[` and `]` are keys.
+Multi-actions are arrays. `([step1, step2])` works everywhere; the parentheses are required inside `def`, where `[` and `]` are keys, and optional elsewhere (`[step1, step2]`). Multi-actions cannot be nested.
 
 ```dvk
 # Key-value tables (newlines or `,` separate entries; `,` and `[` are literal in keys)
@@ -129,7 +129,7 @@ src {
 
 - `<cond>` is a key, or modifier key names optionally followed by a key. Use names such as `ctrl` and `lsft`; short forms such as `C-S` are not accepted. The TOML spelling `def:<cond>` is rejected in `.dvk`.
 - Every layer `def` and shifting `def` must match `src` in length. Omitting `def` on a layer inherits all keys from `src` unchanged.
-- `[a, b]` without parentheses is not a multi-action in `def`; it is read as the tokens `[a,` and `b]` and rejected. Conversely, `([a, b])` is accepted only in `def`.
+- `[a, b]` without parentheses is not a multi-action in `def`; it is read as the tokens `[a,` and `b]` and rejected.
 - `(action args)` calls an inline action, `(k1 k2 ...)` is the `keys` shorthand, and `{key}` escapes a key.
 - Chords such as `C-c` are not accepted in `def`; use `(ctrl c)`.
 
@@ -194,7 +194,7 @@ remaps {
   {'}: {pause}               # Escaped keys work on both sides
   x: (ctrl c)                # Parenthesized multi-key shorthand
   y: send-keys 1 2           # Inline action; `(send-keys 1 2)` is the same
-  z: [layer-toggle nav, _]   # Inline multi-action
+  z: [layer-toggle nav, _]   # Inline multi-action; `([layer-toggle nav, _])` is the same
 }
 ```
 
@@ -211,7 +211,7 @@ taps {
 
 tap-dance {
   # 1 chord (repeated) or N chords (N >= 2) -> N targets
-  # Target lists accept keys, chords, `_`, `@action`, `(action args)`, `(k1 k2)`, `[multi]`, `{x}`, and quotes,
+  # Target lists accept keys, chords, `_`, `@action`, `(action args)`, `(k1 k2)`, `[multi]` or `([multi])`, `{x}`, and quotes,
   # separated by whitespace or `|` on one line. `[...]` is always one multi-action target.
   f: x y z                             # Space-separated targets
   b: (ctrl c) (send-keys x) | @act     # Calls and shorthands as targets
