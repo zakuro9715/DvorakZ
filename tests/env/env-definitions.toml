@@ -1,0 +1,17 @@
+[src]
+def = "1 2 3"
+"def:env:LAYOUT=alt" = "4 5 6"
+
+[global]
+def = "a b c"
+"def:env:LAYOUT=alt" = "d e f"
+"def:shift:env:LAYOUT=alt" = "g h i"
+
+# Env:
+# LAYOUT=alt
+
+# Input:
+# 1 2 3 4 5 6 S-4
+
+# Output:
+# 1 2 3 d e f shift:down shift:up g shift:down shift:up

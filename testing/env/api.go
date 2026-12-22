@@ -2,13 +2,15 @@ package env
 
 import (
 	"testing"
+
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 // BenchConfig benchmarks parsing and validating TOML configuration bytes.
 // Path is used for diagnostics and resolving relative includes.
-func BenchConfig(b *testing.B, path string, data []byte) {
+func BenchConfig(b *testing.B, path string, data []byte, opts ...parser.Option) {
 	b.Helper()
-	benchConfig(b, path, data)
+	benchConfig(b, path, data, opts...)
 }
 
 // Config configures the environment from TOML text.

@@ -236,7 +236,7 @@ func (p *validator) parseTapOptionHeader(table map[string]any, entry, name, labe
 		}
 	}
 	rawTo, hasTo := table[tapOptionTo]
-	if !hasTo {
+	if !hasTo && !p.partialTapOptions {
 		p.reportValuef(entry, "%s entry %q requires a \"to\" field", label, name)
 		valid = false
 	}

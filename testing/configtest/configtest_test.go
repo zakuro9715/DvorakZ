@@ -43,6 +43,15 @@ func TestReadFixture(t *testing.T) {
 		t.Errorf("got = %#v", f)
 	}
 
+	withEnv := writeFile(t, filepath.Join(dir, "env.toml"), "[global.remaps.\"env:MODE=1\"]\na = 'b'\n\n# Env:\n\n# MODE=1\n\n# Expected:\n# global:\n#   remaps:\n#     a -> b\n")
+	f, err = readFixture(withEnv)
+	if err != nil {
+		t.Fatalf("readFixture(withEnv) error = %v", err)
+	}
+	if f.env["MODE"] != "1" {
+		t.Errorf("env = %#v", f.env)
+	}
+
 	if _, err := readFixture(filepath.Join(dir, "missing.toml")); err == nil {
 		t.Error("readFixture(missing) succeeded, want error")
 	}
@@ -54,6 +63,9 @@ func TestReadFixture(t *testing.T) {
 	}{
 		{"missing marker", "[global]\n", `missing "# Expected:" marker`},
 		{"duplicate marker", "# Expected:\n# a\n# Expected:\n# b\n", `duplicate "# Expected:" marker`},
+		{"duplicate env marker", "# Env:\n# A=1\n# Env:\n# B=2\n# Expected:\n# (empty)\n", `duplicate "# Env:" marker`},
+		{"env missing prefix", "# Env:\nA=1\n# Expected:\n# (empty)\n", `env line must start with "# "`},
+		{"env missing equals", "# Env:\n# A\n# Expected:\n# (empty)\n", `env line must be KEY=VALUE`},
 		{"missing prefix", "# Expected:\nbad\n", `expected line must start with "# "`},
 		{"empty expected", "# Expected:\n#   \n", "expected output is empty"},
 	}
@@ -92,10 +104,10 @@ func TestCheckFailures(t *testing.T) {
 			return checkSingleError("fixture.toml", fixture{}, filepath.Join(dir, "missing"))
 		}, "write temp fixture"},
 		{"accepted invalid fixture", func() error {
-			return checkError(validPath, "want")
+			return checkError(validPath, "want", nil)
 		}, "parser accepted an invalid configuration"},
 		{"diagnostic mismatch", func() error {
-			return checkError(invalidPath, "want")
+			return checkError(invalidPath, "want", nil)
 		}, "unexpected error output"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

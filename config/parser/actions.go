@@ -256,6 +256,9 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 			if globalAct, inGlobal := global[step.ref]; inGlobal {
 				return actionSteps(globalAct), true
 			}
+			if p.inactive && p.hasAction(step.ref) {
+				return nil, true
+			}
 			p.reportContentf(step.refPath, "undefined action %q", step.ref)
 			return nil, false
 		})
@@ -346,6 +349,9 @@ func (p *validator) resolveInlineMultiAction(entries []any, path, name string) (
 	flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
 		target, ok := p.scope.Lookup(step.ref)
 		if !ok {
+			if p.inactive && p.hasAction(step.ref) {
+				return nil, true
+			}
 			p.reportContentf(step.refPath, "undefined action %q", step.ref)
 			return nil, false
 		}
@@ -428,7 +434,7 @@ func (p *validator) parseLayerTarget(args []actionArg, path, actionName string) 
 		p.reportContentf(argPath, "%s must specify a layer name", actionName)
 		return "", false
 	}
-	if !p.layers[name] {
+	if !p.layers[name] && (!p.inactive || !p.hasSkippedInclude) {
 		p.reportContentf(argPath, "%s references undefined layer %q", actionName, name)
 		return "", false
 	}

@@ -757,6 +757,41 @@ Exit DvorakZ immediately with status 0.
 
 See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
+## Environment conditional configuration
+
+Insert `"env:<condition>"` as a table segment or append `:env:<condition>` to any key to conditionally apply settings based on environment variables:
+
+```toml
+[global.remaps]
+a = "b"
+[global.remaps."env:VAR_NAME=value"]
+a = "c"
+
+[global.actions]
+act = { send-keys = "x" }
+[global."env:VAR_NAME=value".actions]
+act = { send-keys = "y" }
+
+[src]
+def = '1 2 3'
+"def:env:VAR_NAME=value" = '4 5 6'
+
+[global]
+def = 'a b c'
+"def:env:VAR_NAME=value" = 'd e f'
+"def:shift:env:VAR_NAME=value" = 'g h i'
+```
+
+- **Conditions** (unset variables are treated as `""`; spaces around `=` / `!=` are allowed):
+  - `env:VAR` — set and non-empty
+  - `env:VAR=value` / `env:VAR = value` — equals `value`
+  - `env:VAR!=value` / `env:VAR != value` — does not equal `value`
+- **AND**: Nest `"env:..."` tables (e.g., `[global."env:A=1"."env:B=2"]`) or chain `:env:` suffixes (e.g., `"a:env:A=1:env:B!=2"`).
+- **Precedence**: More conditions beat fewer conditions; ties use the later declaration in the file. Conditions are resolved per file before `include` merging, and entry tables (such as actions or tap options) replace as a whole.
+- **Inspecting**: Run `dvorakz --print-config` to see the resolved configuration.
+
+See also [/examples/env-conditional.toml](/examples/env-conditional.toml) and [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
+
 ## Tips
 
 ### One-shot layer

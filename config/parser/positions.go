@@ -27,13 +27,18 @@ type sourcePosition struct {
 type sourcePositions map[string]sourcePosition
 
 type positionIndexer struct {
-	parser    unstable.Parser
-	source    *configSource
-	positions sourcePositions
+	parser         unstable.Parser
+	source         *configSource
+	positions      sourcePositions
+	explicitTables map[string]bool
 }
 
-func collectSourcePositions(data []byte, source *configSource) (sourcePositions, error) {
-	ix := positionIndexer{source: source, positions: make(sourcePositions)}
+func collectSourcePositions(data []byte, source *configSource) (sourcePositions, map[string]bool, error) {
+	ix := positionIndexer{
+		source:         source,
+		positions:      make(sourcePositions),
+		explicitTables: make(map[string]bool),
+	}
 	ix.parser.Reset(data)
 	tablePath := ""
 	arrayCounts := make(map[string]int)
@@ -50,9 +55,9 @@ func collectSourcePositions(data []byte, source *configSource) (sourcePositions,
 		}
 	}
 	if err := ix.parser.Error(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return ix.positions, nil
+	return ix.positions, ix.explicitTables, nil
 }
 
 func (ix *positionIndexer) recordTablePositions(expression *unstable.Node, arrayCounts map[string]int) string {
@@ -73,6 +78,9 @@ func (ix *positionIndexer) recordTablePositions(expression *unstable.Node, array
 		} else if count := arrayCounts[tablePath]; count > 0 {
 			tablePath = indexPath(tablePath, count-1)
 		}
+	}
+	if tablePath != "" {
+		ix.explicitTables[tablePath] = true
 	}
 	return tablePath
 }
@@ -121,6 +129,7 @@ func (ix *positionIndexer) recordValuePositions(node *unstable.Node, path string
 		return skipContainerTrivia(data, end) + 1
 	}
 	if node.Kind == unstable.InlineTable {
+		ix.explicitTables[path] = true
 		end := start + 1
 		for child := node.Child(); child != nil; child = child.Next() {
 			if key := child.Key(); key.Next() {
@@ -241,6 +250,68 @@ func (p *validator) reportContentf(path, format string, args ...any) {
 		return
 	}
 	p.reportValuef(path, format, args...)
+}
+
+func joinPathSlice(parts []string) string {
+	path := ""
+	for _, part := range parts {
+		path = joinPath(path, part)
+	}
+	return path
+}
+
+func positionOffset(positions sourcePositions, path string) int {
+	if pos := positions[path]; pos.key.source != nil {
+		return pos.key.offset
+	}
+	return 0
+}
+
+func remapPositionPath(key, oldPrefix, newPrefix string) (string, bool) {
+	if oldPrefix == "" {
+		if key == "" {
+			return newPrefix, true
+		}
+		if newPrefix == "" {
+			return key, true
+		}
+		if strings.HasPrefix(key, "[") {
+			return newPrefix + key, true
+		}
+		return newPrefix + "." + key, true
+	}
+	if key == oldPrefix {
+		return newPrefix, true
+	}
+	if rest, ok := strings.CutPrefix(key, oldPrefix+"."); ok {
+		if newPrefix == "" {
+			return rest, true
+		}
+		return newPrefix + "." + rest, true
+	}
+	if rest, ok := strings.CutPrefix(key, oldPrefix+"["); ok {
+		return newPrefix + "[" + rest, true
+	}
+	return "", false
+}
+
+func extractPositions(positions sourcePositions, oldPrefix, newPrefix string) sourcePositions {
+	out := make(sourcePositions)
+	for key, pos := range positions {
+		if mapped, ok := remapPositionPath(key, oldPrefix, newPrefix); ok && (mapped != "" || key == oldPrefix) {
+			out[mapped] = pos
+		}
+	}
+	return out
+}
+
+func copyRemappedPositions(dst, src sourcePositions, oldPrefix, newPrefix string) {
+	removePositions(dst, newPrefix)
+	for key, pos := range src {
+		if mapped, ok := remapPositionPath(key, oldPrefix, newPrefix); ok && mapped != "" {
+			dst[mapped] = pos
+		}
+	}
 }
 
 func (p *validator) addFieldError(path string, sp span, message string) {

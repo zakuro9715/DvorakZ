@@ -1,0 +1,47 @@
+"env:" = {}
+"env:=v" = {}
+"env:!=v" = {}
+":env:A=1" = "x"
+"env:A B=1" = {}
+"env:A!B" = {}
+"env:A=1" = "not-a-table"
+
+[global]
+"def:env:A=1:env:" = "a"
+
+[global.actions.act]
+send-keys = "a"
+"env:BAD" = "x"
+"send-keys:env:" = "a"
+
+# Expected:
+# [invalid-env-syntax.toml:1, 1]: invalid env condition in key "env:": missing variable name
+#    1 | "env:" = {}
+#      | ^^^^^^
+# [invalid-env-syntax.toml:2, 1]: invalid env condition in key "env:=v": missing variable name
+#    2 | "env:=v" = {}
+#      | ^^^^^^^^
+# [invalid-env-syntax.toml:3, 1]: invalid env condition in key "env:!=v": missing variable name
+#    3 | "env:!=v" = {}
+#      | ^^^^^^^^^
+# [invalid-env-syntax.toml:4, 1]: invalid env condition key ":env:A=1": missing key before ":env:"
+#    4 | ":env:A=1" = "x"
+#      | ^^^^^^^^^^
+# [invalid-env-syntax.toml:5, 1]: invalid env condition variable name "A B" in key "env:A B=1"
+#    5 | "env:A B=1" = {}
+#      | ^^^^^^^^^^^
+# [invalid-env-syntax.toml:6, 1]: invalid env condition variable name "A!B" in key "env:A!B"
+#    6 | "env:A!B" = {}
+#      | ^^^^^^^^^
+# [invalid-env-syntax.toml:7, 13]: env condition "env:A=1" must be a TOML table
+#    7 | "env:A=1" = "not-a-table"
+#      |             ^^^^^^^^^^^^^
+# [invalid-env-syntax.toml:10, 1]: invalid env condition in key "def:env:A=1:env:": missing variable name
+#   10 | "def:env:A=1:env:" = "a"
+#      | ^^^^^^^^^^^^^^^^^^
+# [invalid-env-syntax.toml:14, 13]: env condition "env:BAD" must be a TOML table
+#   14 | "env:BAD" = "x"
+#      |             ^^^
+# [invalid-env-syntax.toml:15, 1]: invalid env condition in key "send-keys:env:": missing variable name
+#   15 | "send-keys:env:" = "a"
+#      | ^^^^^^^^^^^^^^^^

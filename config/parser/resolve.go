@@ -15,12 +15,17 @@ import (
 )
 
 const (
-	metaSection = "meta"
-	srcSection  = "src"
-	defField    = "def"
+	metaSection   = "meta"
+	srcSection    = "src"
+	globalSection = "global"
+	defaultField  = "default"
+	defField      = "def"
+	actionsField  = "actions"
+	remapsField   = "remaps"
+	tapsField     = "taps"
 )
 
-var layerFields = []string{defField, "actions", "remaps", "taps", "tap-dance"}
+var layerFields = []string{defField, actionsField, remapsField, tapsField, tapDanceLabel}
 
 func (p *validator) resolve(raw map[string]any) config.Config {
 	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil, nil, nil), nil)
@@ -29,9 +34,10 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		p.source = p.parseSource(raw)
 	}
 
-	if value, ok := raw["global"]; ok {
-		if table := p.table(value, "global", true, layerFields...); table != nil {
-			loaded.Global = p.parseLayer(table, "global", nil)
+	if value, ok := raw[globalSection]; ok {
+		if table := p.table(value, globalSection, true, layerFields...); table != nil {
+			p.currentSection = globalSection
+			loaded.Global = p.parseLayer(table, globalSection, nil)
 		}
 	}
 
@@ -41,6 +47,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 		path := joinPath("", name)
 		if table := p.table(raw[name], path, true, layerFields...); table != nil {
+			p.currentSection = name
 			loaded.Layers[name] = p.parseLayer(table, path, loaded.Global.Actions)
 		}
 	}
@@ -50,15 +57,15 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 }
 
 func (p *validator) parseLayer(table map[string]any, path string, globalActions config.Actions) config.Layer {
-	actions := p.parseActions(table["actions"], path+".actions", globalActions)
+	actions := p.parseActions(table[actionsField], path+".actions", globalActions)
 	p.scope = config.NewActionScope(actions, globalActions)
 	var definition config.Bindings
-	if path != "global" || table[defField] != nil {
+	if path != globalSection || table[defField] != nil {
 		definition = p.layerDefinition(table[defField], path+".def")
 	}
-	remaps := p.remaps(table["remaps"], path+".remaps")
-	taps, tapPrefixes := p.taps(table["taps"], path+".taps")
-	tapDances := p.tapDances(table["tap-dance"], path+".tap-dance", tapPrefixes)
+	remaps := p.remaps(table[remapsField], path+".remaps")
+	taps, tapPrefixes := p.taps(table[tapsField], path+".taps")
+	tapDances := p.tapDances(table[tapDanceLabel], path+".tap-dance", tapPrefixes)
 	layer := config.NewLayer(actions, definition, remaps, taps, tapDances)
 	layer.ShiftedDefinitions = p.shiftedDefinitions(table, path)
 	return layer
@@ -101,7 +108,7 @@ func (p *validator) shiftedDefinitions(table map[string]any, path string) config
 }
 
 func isReservedSection(name string) bool {
-	return name == "global" || name == metaSection || name == srcSection
+	return name == globalSection || name == metaSection || name == srcSection
 }
 
 func hasDefinition(raw map[string]any) bool {
@@ -138,12 +145,12 @@ func layerNames(raw map[string]any) map[string]bool {
 func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
 	var meta map[string]any
 	if value != nil {
-		meta = p.table(value, metaSection, false, "default")
+		meta = p.table(value, metaSection, false, defaultField)
 		if meta == nil {
 			return ""
 		}
 	}
-	rawName, exists := meta["default"]
+	rawName, exists := meta[defaultField]
 	if !exists {
 		if len(layers) > 1 {
 			p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
@@ -154,12 +161,19 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 		}
 		return ""
 	}
+	return p.validateDefaultLayerValue(rawName)
+}
+
+func (p *validator) validateDefaultLayerValue(rawName any) string {
 	name, _ := rawName.(string)
 	if name == "" {
 		p.reportContentf("meta.default", "[meta].default must be a non-empty string layer name")
 		return ""
 	}
-	if _, exists := layers[name]; !exists {
+	if !p.layers[name] {
+		if p.inactive && p.hasSkippedInclude {
+			return name
+		}
 		p.reportContentf("meta.default", "[meta].default references undefined layer %q", name)
 		return ""
 	}
@@ -201,7 +215,11 @@ func (p *validator) parseSource(raw map[string]any) []keys.Key {
 	if table == nil {
 		return nil
 	}
-	tokens := p.tokens(table[defField], "src.def")
+	return p.parseSourceDef(table[defField])
+}
+
+func (p *validator) parseSourceDef(value any) []keys.Key {
+	tokens := p.tokens(value, "src.def")
 	if tokens == nil {
 		return nil
 	}
@@ -271,6 +289,9 @@ func (p *validator) layerDefinition(value any, path string) config.Bindings {
 }
 
 func (p *validator) checkDefinitionLength(path string, count int) bool {
+	if p.inactive {
+		return false
+	}
 	aligned := p.source != nil && len(p.source) == count
 	if p.source != nil && !aligned {
 		p.reportValuef(path, "source and layer definitions have different lengths: %d and %d", len(p.source), count)
@@ -372,7 +393,7 @@ func (p *validator) parseTokenBinding(token definitionToken, path, context strin
 		return config.NewChordBinding(chord), ok
 	}
 	if name, reference := strings.CutPrefix(token.value, "@"); reference && token.value != "@" {
-		if _, ok := p.scope.Lookup(name); !ok || name == "" {
+		if !p.hasAction(name) {
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
 		}
@@ -383,6 +404,19 @@ func (p *validator) parseTokenBinding(token definitionToken, path, context strin
 	}
 	chord, ok := p.parseChordToken(token, path, context, allowChord, true)
 	return config.NewChordBinding(chord), ok
+}
+
+func (p *validator) hasAction(name string) bool {
+	if _, ok := p.scope.Lookup(name); ok {
+		return true
+	}
+	if !p.inactive {
+		return false
+	}
+	if p.hasSkippedInclude {
+		return true
+	}
+	return p.allActions[p.currentSection][name] || p.allActions[globalSection][name]
 }
 
 func (p *validator) parseChordToken(token definitionToken, path, context string, allowChord, content bool) (keys.Chord, bool) {

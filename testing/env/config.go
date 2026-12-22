@@ -22,7 +22,7 @@ func (environment *Environment) Config(text string) *Environment {
 // ConfigSource configures the environment from TOML text and names its source in diagnostics.
 func (environment *Environment) ConfigSource(path, text string) *Environment {
 	environment.t.Helper()
-	loaded, err := parser.ParseFile(path, []byte(text))
+	loaded, err := parser.ParseFile(path, []byte(text), environment.parserOptions()...)
 	if err != nil {
 		environment.t.Fatalf("\n%s", diag.FormatError(err, environment.color))
 	}
@@ -52,10 +52,21 @@ func (environment *Environment) loadConfig(path string, callerSkip int) *Environ
 		path = filepath.Join(filepath.Dir(file), path)
 	}
 	path = filepath.ToSlash(path)
-	loaded, err := parser.LoadFile(path)
+	loaded, err := parser.LoadFile(path, environment.parserOptions()...)
 	if err != nil {
 		environment.t.Fatalf("\n%s", diag.FormatError(err, environment.color))
 	}
 	environment.replaceConfig(loaded)
 	return environment
+}
+
+func (environment *Environment) parserOptions() []parser.Option {
+	if !environment.hasEnv {
+		return nil
+	}
+	vars := environment.envVars
+	return []parser.Option{parser.WithLookupEnv(func(key string) (string, bool) {
+		val, ok := vars[key]
+		return val, ok
+	})}
 }

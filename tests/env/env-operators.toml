@@ -1,0 +1,20 @@
+[global.remaps]
+"a:env:FLAG" = "1"
+"b:env:MISSING" = "2"
+"c:env:MODE != prod" = "3"
+"d:env:A = 1 :env:B = 2" = "4"
+
+[global.remaps."env:A = 1"."env:B = 2"]
+e = "5"
+
+# Env:
+# FLAG=yes
+# MODE=dev
+# A=1
+# B=2
+
+# Input:
+# a b c d e
+
+# Output:
+# 1 b 3 4 5

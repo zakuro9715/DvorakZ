@@ -88,3 +88,15 @@ func TestLoadConfigReportsUnavailableTestSource(t *testing.T) {
 	New(tester).loadConfig("config.toml", 1<<20)
 	tester.AssertExpectations(t)
 }
+
+func TestEnvironmentEnvOverrides(t *testing.T) {
+	const cfg = `
+[global.remaps]
+a = "b"
+[global.remaps."env:MODE=dvorak"]
+a = "c"
+`
+	New(t).Env("MODE", "dvorak").Config(cfg).Test("a", "c")
+	New(t).EnvMap(map[string]string{"MODE": "qwerty"}).Config(cfg).Test("a", "b")
+	New(t).EnvMap(nil).Config(cfg).Test("a", "b")
+}

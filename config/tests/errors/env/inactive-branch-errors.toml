@@ -1,0 +1,75 @@
+[meta]
+default = "base"
+
+[src]
+def = "1 2"
+["env:OTHER=1".src]
+def = "1 badsrc"
+
+[base]
+def = "a b"
+
+["env:OTHER=1".meta]
+unknown_meta = 1
+
+["env:OTHER=1".global]
+unknown_global = true
+def = "a baddef"
+"def:badshift" = "a b"
+
+["env:OTHER=1".global.actions]
+bad_act = { send-keys = "badkey" }
+cyc1 = "@cyc2"
+cyc2 = "@cyc1"
+
+["env:OTHER=1".global.remaps]
+A = "b"
+"S-a" = "c"
+
+["env:OTHER=1".global.taps."x y"]
+timeout = "not-a-duration"
+
+["env:OTHER=1"]
+include = 123
+
+[global.taps."p q"]
+to = "r"
+"timeout:env:OTHER=1" = "bad-duration"
+
+# Expected:
+# [inactive-branch-errors.toml:7, 10]: unsupported source layer key "badsrc"
+#    7 | def = "1 badsrc"
+#      |          ^^^^^^
+# [inactive-branch-errors.toml:13, 1]: unsupported [meta] field "unknown_meta"
+#   13 | unknown_meta = 1
+#      | ^^^^^^^^^^^^
+# [inactive-branch-errors.toml:16, 1]: unsupported [global] field "unknown_global"
+#   16 | unknown_global = true
+#      | ^^^^^^^^^^^^^^
+# [inactive-branch-errors.toml:17, 10]: unsupported layer key "baddef"
+#   17 | def = "a baddef"
+#      |          ^^^^^^
+# [inactive-branch-errors.toml:18, 1]: unsupported shifting definition key "def:badshift"
+#   18 | "def:badshift" = "a b"
+#      | ^^^^^^^^^^^^^^
+# [inactive-branch-errors.toml:21, 26]: unsupported send-keys key "badkey"
+#   21 | bad_act = { send-keys = "badkey" }
+#      |                          ^^^^^^
+# [inactive-branch-errors.toml:23, 9]: circular action reference "cyc1"
+#   23 | cyc2 = "@cyc1"
+#      |         ^^^^^
+# [inactive-branch-errors.toml:27, 1]: duplicate remap source key "S-a"
+#   27 | "S-a" = "c"
+#      | ^^^^^
+# [inactive-branch-errors.toml:29, 28]: tap entry "x y" requires a "to" field
+#   29 | ["env:OTHER=1".global.taps."x y"]
+#      |                            ^^^^^
+# [inactive-branch-errors.toml:30, 12]: invalid tap timeout duration "not-a-duration"
+#   30 | timeout = "not-a-duration"
+#      |            ^^^^^^^^^^^^^^
+# [inactive-branch-errors.toml:33, 11]: include must be a string or an array of strings
+#   33 | include = 123
+#      |           ^^^
+# [inactive-branch-errors.toml:37, 26]: invalid tap timeout duration "bad-duration"
+#   37 | "timeout:env:OTHER=1" = "bad-duration"
+#      |                          ^^^^^^^^^^^^

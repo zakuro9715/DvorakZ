@@ -1,0 +1,27 @@
+[global.remaps]
+a = "badbase"
+"a:env:MODE=on" = "b"
+
+[global.actions]
+act = { send-keys = "badaction" }
+[global."env:MODE=on".actions]
+act = { send-keys = "x" }
+
+[global.taps."a b"]
+to = "c"
+timeout = "bad-timeout"
+"timeout:env:MODE=on" = "200ms"
+
+# Env:
+# MODE=on
+
+# Expected:
+# [shadowed-base-errors.toml:2, 6]: unsupported remap destination key "badbase"
+#    2 | a = "badbase"
+#      |      ^^^^^^^
+# [shadowed-base-errors.toml:6, 22]: unsupported send-keys key "badaction"
+#    6 | act = { send-keys = "badaction" }
+#      |                      ^^^^^^^^^
+# [shadowed-base-errors.toml:12, 12]: invalid tap timeout duration "bad-timeout"
+#   12 | timeout = "bad-timeout"
+#      |            ^^^^^^^^^^^

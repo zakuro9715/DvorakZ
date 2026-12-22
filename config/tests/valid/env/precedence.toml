@@ -1,0 +1,33 @@
+[global.remaps]
+# Conditional beats unconditional even when unconditional appears later.
+"a:env:A=1" = "1"
+a = "0"
+
+# Same condition count: later in source wins.
+"b:env:A=1" = "1"
+[global.remaps."env:B=2"]
+b = "2"
+
+# More conditions beat fewer conditions regardless of order.
+"c:env:A=1:env:B=2" = "2"
+[global.remaps."env:A=1"]
+c = "1"
+
+# Action tables at depth 3 replace whole instead of merging.
+[global.actions.act]
+send-keys = "a"
+[global."env:A=1".actions.act]
+keys = "b"
+
+# Env:
+# A=1
+# B=2
+
+# Expected:
+# global:
+#   actions:
+#     act: keys(b)
+#   remaps:
+#     a -> 1
+#     b -> 2
+#     c -> 2

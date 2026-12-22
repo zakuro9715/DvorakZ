@@ -1,0 +1,352 @@
+package parser
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/zakuro9715/DvorakZ/config/diag"
+)
+
+func lookupEnvOption(vars map[string]string) Option {
+	return WithLookupEnv(func(k string) (string, bool) {
+		v, ok := vars[k]
+		return v, ok
+	})
+}
+
+func TestEnvEmptyConditionalLayer(t *testing.T) {
+	t.Parallel()
+	const src = `
+["env:ON=1"."my.layer"]
+[global."env:ON=1".remaps]
+`
+	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1"}))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if _, exists := cfg.Layers["my.layer"]; !exists {
+		t.Fatalf("expected my.layer in %#v", cfg.Layers)
+	}
+}
+
+func TestEnvInactiveCrossBranchValidation(t *testing.T) {
+	t.Parallel()
+	const src = `
+"include:env:OTHER=1" = "skip-suffix.toml"
+
+[meta]
+default = "base"
+
+[src]
+def = "1 2"
+
+[base]
+def = "a b"
+"def:env:OTHER=1" = "a b"
+"def:shift:env:OTHER=1" = "c d"
+"remaps:env:OTHER=1" = { a = "b" }
+"taps:env:OTHER=1" = { "a b" = "c" }
+"tap-dance:env:OTHER=1" = { d = ["b", "c"] }
+"actions:env:OTHER=1" = { local_act = "@other_inactive_act", multi_act = ["@other_inactive_act", "10ms"] }
+
+[base.actions]
+"only_base_inactive:env:OTHER=1" = { send-keys = "x" }
+
+[isolated.actions."only_isolated_inactive:env:OTHER=1"]
+send-keys = "x"
+
+[global.actions]
+active_act = { send-keys = "x" }
+
+[global.actions."act:env:OTHER=1"]
+send-keys = "y"
+
+["env:OTHER=1"]
+include = "skip1.toml"
+[base."env:OTHER=1"]
+def = "a b"
+"def:shift" = "c d"
+remaps = { a = "b", m = ["@other_inactive_act", "10ms"] }
+taps = { "a b" = "c" }
+tap-dance = { d = ["b", "c"] }
+actions = { local_act = "@active_act", multi_act = ["@active_act", "10ms"] }
+
+["env:OTHER=1".meta]
+default = "missing_but_has_include"
+
+["env:OTHER=1".src]
+def = "1 2"
+
+["env:OTHER=1".extra.actions]
+extra_act = { send-keys = "z" }
+other_inactive_act = "@extra_act"
+
+["env:OTHER=1".extra]
+remaps = { x = "@extra_act", y = ["@other_inactive_act", "10ms"] }
+`
+	if _, err := Parse([]byte(src), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+}
+
+func TestEnvInactiveRootAndFieldErrors(t *testing.T) {
+	t.Parallel()
+	const src = `
+["env:OTHER=1"]
+include = ""
+bad_top = 1
+[meta]
+default = "base"
+"bad_meta_suffix:env:OTHER=1" = 1
+["env:OTHER=1".meta]
+default = 123
+bad_meta = true
+[src]
+def = "1 2"
+"bad_src_suffix:env:OTHER=1" = 1
+["env:OTHER=1".src]
+bad_src = true
+["env:OTHER=1".global]
+"def:shift" = "a bad"
+"def:ctrl-lctl" = "a b"
+["env:OTHER=2".global]
+taps = { "a b" = "c" }
+tap-dance = { x = ["y", "z"] }
+["env:OTHER=1".global.actions.a1]
+send-keys = "badkey"
+["env:OTHER=1".global.remaps]
+a = "bad"
+["env:OTHER=1".global.taps."a b"]
+to = "bad"
+["env:OTHER=1".global.tap-dance.a]
+to = ["b", "bad"]
+[global.tap-dance]
+"z:env:OTHER=1" = ["b", "bad"]
+[global.taps]
+"q w:env:OTHER=1" = "bad"
+["env:OTHER=1".global.unknown_sub]
+foo = "bar"
+["env:OTHER=1".meta.bad_deep]
+k = "v"
+[meta.bad_sub]
+"x:env:OTHER=1" = "v"
+[meta.bad_sub.deep]
+"y:env:OTHER=1" = "v"
+[base]
+"bad_layer_suffix:env:OTHER=1" = 1
+"def:bad_shift_suffix:env:OTHER=1" = "a b"
+"def:ctrl-lctl:env:OTHER=1" = "a b"
+[base.bad_sub]
+"x:env:OTHER=1" = "v"
+[base.bad_sub.deep]
+"y:env:OTHER=1" = "v"
+`
+	_, err := Parse([]byte(src), lookupEnvOption(nil))
+	if err == nil {
+		t.Fatal("expected validation errors")
+	}
+	text := diag.FormatError(err, false)
+	for _, want := range []string{
+		`include path must be a non-empty string`,
+		`unsupported [meta] field "bad_meta"`,
+		`unsupported [meta] field "bad_meta_suffix"`,
+		`unsupported [src] field "bad_src"`,
+		`unsupported [src] field "bad_src_suffix"`,
+		`duplicate modifier in shifting definition key "def:ctrl-lctl"`,
+		`unsupported shifting definition key "def:bad_shift_suffix"`,
+		`unsupported [global] field "unknown_sub"`,
+		`unsupported [base] field "bad_layer_suffix"`,
+		`unsupported [base] field "bad_sub"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
+func TestEnvInactiveIncludeArrayAndTapDancePartial(t *testing.T) {
+	t.Parallel()
+	const src = `
+["env:OTHER=1"]
+include = [""]
+
+[global.tap-dance.a]
+to = ["b", "c"]
+"timeout:env:OTHER=1" = "bad"
+"extra:env:OTHER=1" = "val"
+
+[global.actions.a1]
+"send-keys:env:OTHER=1" = "bad"
+`
+	_, err := Parse([]byte(src), lookupEnvOption(nil))
+	if err == nil {
+		t.Fatal("expected validation errors")
+	}
+	text := diag.FormatError(err, false)
+	for _, want := range []string{
+		`include path must be a non-empty string`,
+		`invalid tap-dance timeout duration "bad"`,
+		`unsupported send-keys key "bad"`,
+		`unsupported tap-dance option "extra"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
+func TestEnvScalarTableConflictsAndDepth3(t *testing.T) {
+	t.Parallel()
+	const src = `
+[global]
+"remaps:env:ON=1" = "not-a-table"
+[global.remaps]
+a = "b"
+
+[base]
+remaps = "bad-base"
+["env:ON=1".base.remaps]
+c = "d"
+
+[other."env:ON=1"]
+remaps = "bad-cond"
+[other.remaps]
+c = "d"
+
+[global.actions.act]
+"send-keys" = "a"
+"send-keys:env:ON=1" = "c"
+[global.actions.act."env:ON=1"."env:B=2"]
+send-keys = "b"
+[global.actions.act."env:OTHER=1"]
+send-keys = "bad"
+[global.actions.act."sub:env:ON=1"]
+k = "v"
+[global.actions.act."env:ON=1".deep]
+k = "v"
+[global.actions.act."sub:env:OTHER=1"]
+k = "v"
+[global.actions.act.dup]
+k = "v"
+`
+	_, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1", "B": "2"}))
+	if err == nil {
+		t.Fatal("expected validation errors")
+	}
+	text := diag.FormatError(err, false)
+	for _, want := range []string{
+		`[global].remaps must be a TOML table`,
+		`[base].remaps must be a TOML table`,
+		`[other].remaps must be a TOML table`,
+		`action "act" must contain exactly one action`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+}
+
+func TestEnvUnmatchedNestedAndShadowedDepth3(t *testing.T) {
+	t.Parallel()
+	const src = `
+["env:OTHER=1"]
+"env:" = {}
+"env:BAD" = "not-table"
+"a:env:X=1" = 1
+"a:env:Y=1" = 2
+[remaps]
+x = "y"
+[remaps."env:X=1"]
+z = "w"
+[global.actions.a1]
+"send-keys:env:ON=1" = "x"
+"send-keys:env:ON=1:env:B=2" = "y"
+"send-keys:env:OFF=1" = "z"
+"env:" = "bad-syntax"
+"env:BAD_NEST" = "not-table"
+[global.actions.a1."env:OFF=1"]
+send-keys = "w"
+[global.actions.a2]
+"send-keys:env:ON=1:env:B=2" = "x"
+"send-keys:env:ON=1" = "y"
+[global.remaps]
+"m:env:ON=1:env:B=2" = "1"
+"m:env:ON=1" = "2"
+["env:OTHER=1".empty_explicit]
+[base]
+["env:OTHER=1".base."env:NEST=1"]
+[global.actions."arr_act:env:OTHER=1"]
+send-keys = ["a", "b"]
+`
+	_, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1", "B": "2"}))
+	if err == nil {
+		t.Fatal("expected validation errors")
+	}
+	text := diag.FormatError(err, false)
+	if !strings.Contains(text, `invalid env condition in key "env:"`) || !strings.Contains(text, `env condition "env:BAD" must be a TOML table`) {
+		t.Fatalf("unexpected diagnostics:\n%s", text)
+	}
+}
+
+func TestEnvQuotedDotsAndHelperEdgeCases(t *testing.T) {
+	t.Parallel()
+	const src = `
+[meta]
+default = 'd"e.f'
+["a\"b.c"."env:ON=1"]
+remaps = { x = "y" }
+["d\"e.f"."env:ON=1".remaps]
+x = "y"
+
+[global.remaps]
+"p:env:ON=1" = "1"
+"p:env:OTHER=1" = "2"
+`
+	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1"}))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if _, ok := cfg.Layers[`a"b.c`]; !ok {
+		t.Fatalf("expected layer a\"b.c, got %#v", cfg.Layers)
+	}
+	if _, ok := cfg.Layers[`d"e.f`]; !ok {
+		t.Fatalf("expected layer d\"e.f, got %#v", cfg.Layers)
+	}
+
+	if _, ok := lookupRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"}); ok {
+		t.Fatal("expected lookupRawPath through scalar to fail")
+	}
+	deleteRawPath(map[string]any{}, nil)
+	deleteRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"})
+	if mapped, ok := remapPositionPath("", "", ""); !ok || mapped != "" {
+		t.Fatalf("remapPositionPath(empty) = %q, %v", mapped, ok)
+	}
+	if mapped, ok := remapPositionPath("k", "", ""); !ok || mapped != "k" {
+		t.Fatalf("remapPositionPath(k) = %q, %v", mapped, ok)
+	}
+	if mapped, ok := remapPositionPath("[0]", "", "arr"); !ok || mapped != "arr[0]" {
+		t.Fatalf("remapPositionPath([0]) = %q, %v", mapped, ok)
+	}
+	if mapped, ok := remapPositionPath("a[0]", "a", "b"); !ok || mapped != "b[0]" {
+		t.Fatalf("remapPositionPath(a[0]) = %q, %v", mapped, ok)
+	}
+	if off := positionOffset(sourcePositions{}, "missing"); off != 0 {
+		t.Fatalf("positionOffset(missing) = %d, want 0", off)
+	}
+
+	var v validator
+	v.validateInactiveRoot("not-a-map", nil)
+	if (envCondition{name: "X", op: envOp(99)}).match(func(string) (string, bool) { return "1", true }) {
+		t.Log("unknown op defaulted to non-empty")
+	}
+
+	r := envResolver{positions: sourcePositions{}, source: &configSource{path: filepath.Join(t.TempDir(), "x.toml")}}
+	if _, ok := r.findAncestorPos("leaf", 2); ok {
+		t.Fatal("expected findAncestorPos to fail when no parent dot exists")
+	}
+	r.reportValueError("missing", "msg")
+	if len(r.issues) != 1 || !strings.Contains(r.issues[0].Error(), "msg") {
+		t.Fatalf("unexpected issues: %#v", r.issues)
+	}
+}

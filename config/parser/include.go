@@ -31,20 +31,22 @@ type document struct {
 	raw       map[string]any
 	positions sourcePositions
 	source    *configSource
+	inactive  []inactiveBranch
+	issues    []*diag.FieldError
 }
 
-func loadDocument(path string, data []byte, traversal *includeTraversal) (document, error) {
+func loadDocument(path string, data []byte, traversal *includeTraversal, lookup func(string) (string, bool)) (document, error) {
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		return document{}, syntaxError(data, path, err)
 	}
 	source := &configSource{path: path, data: data}
-	positions, err := collectSourcePositions(data, source)
+	positions, explicitTables, err := collectSourcePositions(data, source)
 	if err != nil {
 		return document{}, fmt.Errorf("index config %q: %w", path, err)
 	}
-	local := document{raw: raw, positions: positions, source: source}
-	value, exists := raw["include"]
+	local := resolveEnvDocument(document{raw: raw, positions: positions, source: source}, explicitTables, lookup)
+	value, exists := local.raw["include"]
 	if _, layer := value.(map[string]any); !exists || layer {
 		return local, nil
 	}
@@ -76,7 +78,7 @@ func loadDocument(path string, data []byte, traversal *includeTraversal) (docume
 		if !valid || name == "" {
 			return document{}, local.includeError(field, "include path must be a non-empty string")
 		}
-		child, err := local.loadInclude(field, name, traversal)
+		child, err := local.loadInclude(field, name, traversal, lookup)
 		if err != nil {
 			return document{}, err
 		}
@@ -96,7 +98,7 @@ func canonicalPath(path string) (string, error) {
 	return filepath.EvalSymlinks(absolute)
 }
 
-func (doc document) loadInclude(field, name string, traversal *includeTraversal) (document, error) {
+func (doc document) loadInclude(field, name string, traversal *includeTraversal, lookup func(string) (string, bool)) (document, error) {
 	if traversal.reads >= maxIncludeReads {
 		return document{}, doc.includeError(field, "configuration exceeds the limit of %d includes", maxIncludeReads)
 	}
@@ -130,7 +132,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal)
 	}
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
-	return loadDocument(path, data, traversal)
+	return loadDocument(path, data, traversal, lookup)
 }
 
 func (doc document) readInclude(field, path, canonical string) ([]byte, error) {
@@ -179,19 +181,23 @@ func (doc document) includeError(field, format string, args ...any) error {
 	return diag.NewValidationError([]error{p.issues[0]})
 }
 
-func (doc document) merge(other document) {
-	mergeTables(doc.raw, other.raw, "", doc.positions)
+func (doc *document) merge(other document) {
+	mergeTables(doc.raw, other.raw, "", 0, doc.positions)
 	maps.Copy(doc.positions, other.positions)
+	doc.inactive = append(doc.inactive, other.inactive...)
+	doc.issues = append(doc.issues, other.issues...)
 }
 
-func mergeTables(target, incoming map[string]any, parent string, positions sourcePositions) {
+func mergeTables(target, incoming map[string]any, parent string, depth int, positions sourcePositions) {
 	for key, value := range incoming {
 		path := joinPath(parent, key)
 		current, exists := target[key]
-		if oldTable, ok := current.(map[string]any); ok {
-			if newTable, ok := value.(map[string]any); ok {
-				mergeTables(oldTable, newTable, path, positions)
-				continue
+		if depth < 2 {
+			if oldTable, ok := current.(map[string]any); ok {
+				if newTable, ok := value.(map[string]any); ok {
+					mergeTables(oldTable, newTable, path, depth+1, positions)
+					continue
+				}
 			}
 		}
 		if exists {

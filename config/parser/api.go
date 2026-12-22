@@ -6,22 +6,30 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 )
 
-// LoadFile reads, parses, and validates a configuration file.
-func LoadFile(path string) (config.Config, error) {
-	return loadFile(path)
+// Option configures configuration parsing.
+type Option func(*parseOptions)
+
+// WithLookupEnv sets the environment variable lookup function used during conditional resolution.
+func WithLookupEnv(fn func(string) (string, bool)) Option {
+	return withLookupEnv(fn)
 }
 
-// WriteResolvedFile writes the validated configuration with includes expanded.
-func WriteResolvedFile(w io.Writer, path string) error {
-	return writeResolvedFile(w, path)
+// LoadFile reads, parses, and validates a configuration file.
+func LoadFile(path string, opts ...Option) (config.Config, error) {
+	return loadFile(path, opts...)
+}
+
+// WriteResolvedFile writes the validated configuration with includes and environment conditions expanded.
+func WriteResolvedFile(w io.Writer, path string, opts ...Option) error {
+	return writeResolvedFile(w, path, opts...)
 }
 
 // Parse decodes TOML and validates action references and configured bindings.
-func Parse(data []byte) (config.Config, error) {
-	return parseFile("", data)
+func Parse(data []byte, opts ...Option) (config.Config, error) {
+	return parseFile("", data, opts...)
 }
 
 // ParseFile validates configuration bytes and attaches path to diagnostics.
-func ParseFile(path string, data []byte) (config.Config, error) {
-	return parseFile(path, data)
+func ParseFile(path string, data []byte, opts ...Option) (config.Config, error) {
+	return parseFile(path, data, opts...)
 }

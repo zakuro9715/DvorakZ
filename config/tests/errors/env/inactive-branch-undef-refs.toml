@@ -1,0 +1,28 @@
+[meta]
+default = "base"
+
+[base]
+
+["env:OTHER=1".meta]
+default = "missing_layer"
+
+["env:OTHER=1".global.actions]
+undef = "@missing_action"
+to_missing = { layer-switch = "missing_layer" }
+
+["env:OTHER=1".global.remaps]
+a = "@missing_remap_action"
+
+# Expected:
+# [inactive-branch-undef-refs.toml:7, 12]: [meta].default references undefined layer "missing_layer"
+#    7 | default = "missing_layer"
+#      |            ^^^^^^^^^^^^^
+# [inactive-branch-undef-refs.toml:10, 10]: undefined action "missing_action"
+#   10 | undef = "@missing_action"
+#      |          ^^^^^^^^^^^^^^^
+# [inactive-branch-undef-refs.toml:11, 32]: layer-switch references undefined layer "missing_layer"
+#   11 | to_missing = { layer-switch = "missing_layer" }
+#      |                                ^^^^^^^^^^^^^
+# [inactive-branch-undef-refs.toml:14, 6]: undefined action "missing_remap_action"
+#   14 | a = "@missing_remap_action"
+#      |      ^^^^^^^^^^^^^^^^^^^^^
