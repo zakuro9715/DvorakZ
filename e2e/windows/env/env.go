@@ -57,16 +57,14 @@ type keyEvent struct {
 	up       bool
 }
 
-func BuildRemapper(t *testing.T) string {
+func buildRemapper(t *testing.T) string {
 	t.Helper()
 
 	tempDir := t.TempDir()
 	exe := filepath.Join(tempDir, "dvorakz.exe")
 	buildCtx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(buildCtx, "go", "build", "-o", exe, "./cmd/dvorakz")
-	build.Dir = filepath.Join("..", "..")
-	t.Logf("building dvorakz from %s", build.Dir)
+	build := exec.CommandContext(buildCtx, "go", "build", "-o", exe, "github.com/zakuro9715/DvorakZ/cmd/dvorakz")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build dvorakz: %v\n%s", err, output)
 	}
@@ -74,7 +72,7 @@ func BuildRemapper(t *testing.T) string {
 	return exe
 }
 
-func NewReceiver(t *testing.T) uintptr {
+func newReceiver(t *testing.T) uintptr {
 	t.Helper()
 
 	runtime.LockOSThread()
@@ -102,7 +100,7 @@ func NewReceiver(t *testing.T) uintptr {
 	return window
 }
 
-func StartRemapper(t *testing.T, exe, configText string) {
+func startRemapper(t *testing.T, exe, configText string) {
 	t.Helper()
 	config := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(config, []byte(configText), 0o600); err != nil {
@@ -153,7 +151,7 @@ func StartRemapper(t *testing.T, exe, configText string) {
 	}
 }
 
-func AssertKey(t *testing.T, window uintptr, source, destination uint16) {
+func assertKey(t *testing.T, window uintptr, source, destination uint16) {
 	t.Helper()
 
 	const (

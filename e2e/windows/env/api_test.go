@@ -1,6 +1,6 @@
 //go:build windows && e2e
 
-package windows_test
+package env_test
 
 import (
 	"testing"

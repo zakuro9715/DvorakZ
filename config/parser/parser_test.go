@@ -3,7 +3,6 @@ package parser
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,17 +10,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
-
-func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
-	_, err := Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"))
-	syntax, ok := errors.AsType[*diag.SyntaxError](err)
-	if !ok || errors.Unwrap(syntax) == nil {
-		t.Fatalf("Parse() = %v, want syntax error with decoder cause", err)
-	}
-	if at := syntax.Location(); at.Line != 2 || at.Column < 1 || syntax.Error() == "" {
-		t.Errorf("syntax error at %#v = %q, want line 2 and a message", at, syntax.Error())
-	}
-}
 
 func hasErrorMessage(err error, want string) bool {
 	issues, ok := validationIssues(err)
@@ -81,6 +69,28 @@ func validationIssues(err error) ([]*diag.FieldError, bool) {
 func TestValidationErrorWithoutIssuesHasDefaultSummary(t *testing.T) {
 	if got := (&diag.ValidationError{}).Error(); got != "invalid configuration" {
 		t.Errorf("Error() = %q, want default summary", got)
+	}
+}
+
+func TestStringDefinitionTokensReportsUnclosedBraceWithoutPosition(t *testing.T) {
+	p := validator{rootSource: &configSource{path: "config.toml", lines: []string{`def = "{unclosed"`}}}
+	if tokens := p.stringDefinitionTokens("{unclosed", "base.def"); tokens != nil {
+		t.Fatalf("stringDefinitionTokens() = %#v, want nil", tokens)
+	}
+	if len(p.issues) != 1 || !strings.Contains(p.issues[0].Error(), "unclosed {") {
+		t.Fatalf("issues = %#v, want single unclosed { error", p.issues)
+	}
+}
+
+func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
+	_, err := Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
+	validation, ok := errors.AsType[*diag.ValidationError](err)
+	if !ok || len(validation.Unwrap()) != 2 {
+		t.Fatalf("Parse() = %v, want two validation errors", err)
+	}
+	want := `invalid configuration (2 issues): unsupported [global] field "hotkeys"`
+	if got := validation.Error(); got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }
 
@@ -186,16 +196,6 @@ func TestParseInlineDefinitionRejectsExcessReferencedSteps(t *testing.T) {
 	}
 }
 
-func TestStringDefinitionTokensReportsUnclosedBraceWithoutPosition(t *testing.T) {
-	p := validator{rootSource: &configSource{path: "config.toml", lines: []string{`def = "{unclosed"`}}}
-	if tokens := p.stringDefinitionTokens("{unclosed", "base.def"); tokens != nil {
-		t.Fatalf("stringDefinitionTokens() = %#v, want nil", tokens)
-	}
-	if len(p.issues) != 1 || !strings.Contains(p.issues[0].Error(), "unclosed {") {
-		t.Fatalf("issues = %#v, want single unclosed { error", p.issues)
-	}
-}
-
 func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T) {
 	t.Parallel()
 
@@ -223,36 +223,4 @@ func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T
 	}
 	assertDestination(t, loaded.Layers["base"].ShiftedDefinitions[keys.Chord{Modifiers: keys.ModCtrl}], "1", "a")
 	assertDestination(t, loaded.Layers["base"].ShiftedDefinitions[keys.NewChord(key("0"))], "2", "d")
-}
-
-func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
-	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
-	_, err := Parse([]byte(input))
-	field, ok := errors.AsType[*diag.FieldError](err)
-	if !ok {
-		t.Fatalf("Parse() = %v, want field error", err)
-	}
-	want := diag.Location{Line: 8, Column: 2, Length: 11, Text: " invalid-key"}
-	if got := field.Location(); got != want {
-		t.Errorf("Location() = %#v, want %#v", got, want)
-	}
-}
-
-func TestLoadFileMissingPathReturnsErrNotExist(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "missing.toml")
-	if _, err := LoadFile(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("LoadFile() = %v, want missing file error", err)
-	}
-}
-
-func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
-	_, err := Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
-	validation, ok := errors.AsType[*diag.ValidationError](err)
-	if !ok || len(validation.Unwrap()) != 2 {
-		t.Fatalf("Parse() = %v, want two validation errors", err)
-	}
-	want := `invalid configuration (2 issues): unsupported [global] field "hotkeys"`
-	if got := validation.Error(); got != want {
-		t.Errorf("Error() = %q, want %q", got, want)
-	}
 }

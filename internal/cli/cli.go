@@ -24,8 +24,7 @@ import (
 // Runner starts the platform-specific remapping backend.
 type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error
 
-// Run parses command-line arguments and runs the remapper.
-func Run(ctx context.Context, args []string, runner Runner) error {
+func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
 }
 
@@ -140,8 +139,7 @@ func loadConfig(path, displayPath string) (config.Config, error) {
 	return loaded, diag.WithDisplayPath(err, path, displayPath)
 }
 
-// FormatError renders a command failure for display on standard error.
-func FormatError(err error, color bool) string {
+func formatError(err error, color bool) string {
 	if message, ok := diag.FormatLocated(err, color); ok {
 		return message
 	}

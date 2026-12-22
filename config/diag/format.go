@@ -7,8 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// WithDisplayPath overrides the rendered path for diagnostics from the given file.
-func WithDisplayPath(err error, path, displayPath string) error {
+func withDisplayPath(err error, path, displayPath string) error {
 	if err != nil && displayPath != "" {
 		return &configDisplayError{error: err, path: path, displayPath: displayPath}
 	}
@@ -23,9 +22,7 @@ type configDisplayError struct {
 
 func (e *configDisplayError) Unwrap() error { return e.error }
 
-// Issues extracts the located configuration errors from err.
-// It supports *ValidationError, *SyntaxError, and standalone *FieldError.
-func Issues(err error) []error {
+func issues(err error) []error {
 	if validation, ok := errors.AsType[*ValidationError](err); ok {
 		return validation.Unwrap()
 	}
@@ -38,9 +35,7 @@ func Issues(err error) []error {
 	return nil
 }
 
-// FormatError renders located configuration errors.
-// If err contains no located configuration errors, it returns err.Error().
-func FormatError(err error, color bool) string {
+func formatError(err error, color bool) string {
 	if message, ok := FormatLocated(err, color); ok {
 		return message
 	}
@@ -52,9 +47,7 @@ type locatedError interface {
 	Location() Location
 }
 
-// FormatLocated renders located configuration errors and reports whether err
-// contained any located configuration errors.
-func FormatLocated(err error, color bool) (string, bool) {
+func formatLocated(err error, color bool) (string, bool) {
 	issues := Issues(err)
 	if len(issues) == 0 {
 		return "", false
@@ -81,8 +74,7 @@ func FormatLocated(err error, color bool) (string, bool) {
 	return output.String(), true
 }
 
-// FormatLocation renders one diagnostic message with its source line and caret marker.
-func FormatLocation(at Location, message string, color bool) string {
+func formatLocation(at Location, message string, color bool) string {
 	var output strings.Builder
 	writeLocatedError(&output, at, message, color)
 	return output.String()

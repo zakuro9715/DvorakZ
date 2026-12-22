@@ -8,8 +8,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
-// Config configures the environment from TOML text.
-func Config(t testingT, text string) *Environment {
+func newConfiguredEnvironment(t testingT, text string) *Environment {
 	t.Helper()
 	return New(t).Config(text)
 }
@@ -31,10 +30,9 @@ func (environment *Environment) ConfigSource(path, text string) *Environment {
 	return environment
 }
 
-// LoadConfig configures the environment from a file relative to the calling test source.
-func LoadConfig(t testingT, path string) *Environment {
+func loadConfig(t testingT, path string) *Environment {
 	t.Helper()
-	return New(t).loadConfig(path, 2)
+	return New(t).loadConfig(path, 3)
 }
 
 // LoadConfig configures the environment from a file relative to the calling test source.

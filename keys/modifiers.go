@@ -52,8 +52,7 @@ type Chord struct {
 	Key       Key
 }
 
-// NewChord constructs a Chord from a main key and optional modifiers.
-func NewChord(key Key, modifiers ...Modifiers) Chord {
+func newChord(key Key, modifiers ...Modifiers) Chord {
 	var combined Modifiers
 	for _, mod := range modifiers {
 		combined |= mod
@@ -137,14 +136,12 @@ func lookupModifier(name string) (Modifiers, bool) {
 	return lookupModifierKeyName(lower)
 }
 
-// ModifierOf returns the modifier bit corresponding to key, if key is a modifier.
-func ModifierOf(key Key) (Modifiers, bool) {
+func modifierOf(key Key) (Modifiers, bool) {
 	mod, ok := modifierKeysMap[key]
 	return mod, ok
 }
 
-// ModifierKey returns the physical key corresponding to a single modifier bit.
-func ModifierKey(mod Modifiers) (Key, bool) {
+func modifierKey(mod Modifiers) (Key, bool) {
 	for _, entry := range modifierEntries {
 		if entry.bit == mod {
 			return entry.key, true
@@ -242,9 +239,7 @@ func (m Modifiers) Covers(physical Modifiers) bool {
 	return false
 }
 
-// LookupChord returns the chord for a single configured key name without modifier prefixes.
-// Uppercase letter names (A-Z) resolve to ModShift combined with the letter key.
-func LookupChord(name string) (Chord, bool) {
+func lookupChord(name string) (Chord, bool) {
 	if isUpperLetter(name) {
 		key := named[strings.ToLower(name)]
 		return NewChord(key, ModShift), true
@@ -257,14 +252,13 @@ func LookupChord(name string) (Chord, bool) {
 }
 
 func lookupChordWithShiftedSymbols(name string) (Chord, bool) {
-	if chord, ok := LookupShiftedChord(name); ok {
+	if chord, ok := lookupShiftedChord(name); ok {
 		return chord, true
 	}
-	return LookupChord(name)
+	return lookupChord(name)
 }
 
-// ParseChord parses a key name with optional modifier prefixes separated by '-' or '+'.
-func ParseChord(name string) (Chord, error) {
+func parseChord(name string) (Chord, error) {
 	if chord, ok := lookupChordWithShiftedSymbols(name); ok {
 		return chord, nil
 	}
@@ -296,10 +290,7 @@ func ParseChord(name string) (Chord, error) {
 	}
 }
 
-// ParseShift parses a shifting definition key specification consisting of
-// one or more modifier key names, a single non-modifier key name, or
-// modifier key names followed by a non-modifier key name, separated by '-' or '+'.
-func ParseShift(name string) (Chord, error) {
+func parseShift(name string) (Chord, error) {
 	if name == "" {
 		return Chord{}, fmt.Errorf("%w: %q", ErrInvalidChord, name)
 	}

@@ -345,9 +345,7 @@ var virtualKeyCodes = map[uint16]struct{}{
 	VirtualKeyLaunchApp2: {},
 }
 
-// New creates a Key, preferring a supported virtual-key code and otherwise
-// using the scan code and extended flag.
-func New(virtualKeyCode, scanCode uint16, extended bool) Key {
+func newKey(virtualKeyCode, scanCode uint16, extended bool) Key {
 	if _, ok := virtualKeyCodes[virtualKeyCode]; ok {
 		return Key{VirtualKeyCode: virtualKeyCode}
 	}
@@ -358,9 +356,7 @@ func isUpperLetter(name string) bool {
 	return len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z'
 }
 
-// Lookup returns the key for a configured key name.
-// Letter key names (a-z) are case-sensitive; all other key names are case-insensitive.
-func Lookup(name string) (Key, bool) {
+func lookup(name string) (Key, bool) {
 	if isUpperLetter(name) {
 		return Key{}, false
 	}
@@ -371,8 +367,7 @@ func Lookup(name string) (Key, bool) {
 	return Key{}, false
 }
 
-// Name returns a canonical configured name for a key when one exists.
-func Name(key Key) string {
+func name(key Key) string {
 	if name, ok := canonical[key]; ok {
 		return name
 	}
@@ -392,8 +387,7 @@ var usShiftedKeys = map[string]uint16{
 	"<": Comma, ">": Period, "?": Slash,
 }
 
-// LookupShiftedChord resolves a US keyboard symbol or brace alias to a Shift chord.
-func LookupShiftedChord(name string) (Chord, bool) {
+func lookupShiftedChord(name string) (Chord, bool) {
 	base, ok := usShiftedKeys[name]
 	if !ok {
 		return Chord{}, false
