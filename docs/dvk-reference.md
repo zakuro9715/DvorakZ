@@ -1,0 +1,235 @@
+# DVK Syntax Reference
+
+Concise template-based reference for `.dvk` configuration files. For conceptual explanations and runtime behavior, see [/docs/config.md](/docs/config.md).
+
+## Comments & Strings
+
+```dvk
+# Line comment
+{# Block comment {# nested #} #}
+
+key: unquoted-token          # Quotes are optional for bare identifiers
+cmd: send-keys "'" a         # Quoted argument after whitespace
+chord: C-'                   # Quote inside an unquoted token stays literal
+escaped: {'}                 # `{x}` is always the key `x` (see Escaped Keys)
+
+lit: 'no escapes \n here'    # Single-quoted: strictly literal, single line
+esc: "line1\n\t\"\\\x61\u0062\U00000063"  # Double-quoted: supports \\, \", \n, \t, \r, \x, \u, \U
+```
+
+## Escaped Keys
+
+`{x}` means the key `x` itself. Use it for keys that clash with syntax or with an action name. Quotes only handle syntax: `a: "pause"` is still the pause action.
+
+```dvk
+src { {'} {,} }
+
+remaps {
+  {'}: {[}                   # Both sides
+  a: {pause}                 # Pause key (`a: pause` is the pause action)
+  b: send-keys {,} x         # Arguments, also inside `(...)`
+  c: [{,}, x]                # Multi-action steps
+}
+
+tap-dance { d: {,} {'} }     # Targets
+```
+
+- `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, or `C-,`.
+- On the left side, `{x}` is allowed only at the start (`{'} a: x`). Later keys of a sequence need no escape (`a ': x`).
+- `{#` always starts a block comment.
+
+| Key | `src` / `def` | Left side of `:` | Right side of `:` |
+| --- | --- | --- | --- |
+| `,` | `,` | `,` or `C-,` | `,` or `C-,` |
+| `[` | `[` | `[` or `C-[` | `{[}` or `C-[` |
+| `'` | `'` | `{'}` or `C-'` | `{'}` or `C-'` |
+
+On the right side, `,` is a key at the start of a value (`a: ,`) or right after modifiers (`a: C-,`), and a separator elsewhere (`a: -, b: c`). Inside `[...]`, as an argument without parentheses, or as a later tap-dance target, write `{,}`.
+
+Inside `(...)`, `,` and `[` are literal (`(send-keys , [)`), but `'` needs `{'}`.
+
+Quoted forms such as `"'"` and `","` also work on both sides.
+
+## Top-Level Layout
+
+```dvk
+include: base.dvk            # Optional, at most once per file (must end line)
+
+meta {
+  default: main              # Optional when 0 or 1 layer is defined; required when >= 2
+}
+
+src {
+  <key> <key> ...
+}
+
+global {
+  ...                        # Same fields as a layer; def is optional
+}
+
+<layer-name> { ... }
+"layer#name" { ... }         # Quotes allow special chars or reserved names ("meta", "src", ...)
+layer <name> { ... }         # Allows unquoted reserved names (e.g. `layer meta {}`)
+layer {}                     # Defines a layer literally named "layer"
+```
+
+- Reserved section names (`meta`, `src`, `global`, `include`) and layer names must be unique within a file.
+
+## Blocks, Tables & Arrays
+
+Blocks open with `name { ... }` (`name: { ... }` is a syntax error) and contain settings, or keys for `src` and `def`; scalar, array, and `(...)` values use `key: value`.
+
+Multi-actions are arrays: `[step1, step2]` as a value, and `([step1, step2])` inside `def`, where `[` and `]` are keys.
+
+```dvk
+# Key-value tables (newlines or `,` separate entries; `,` and `[` are literal in keys)
+section {
+  key: value
+  nested { a: 1 }
+  inline { a: 1, b: 2 }
+}
+
+# Arrays, including multi-actions (comma or newline separated; trailing comma optional)
+arr1: [a, b, c,]
+arr2: [
+  a
+  b
+]
+```
+
+## Definitions (`src`, `def`, shifting `def`)
+
+`def` and shifting `def` must use `{ ... }` blocks (`def { ... }`; `def: ...` forms are rejected).
+
+```dvk
+# Physical source keys (`_` is not allowed; `[` and `]` are literal)
+src {
+  grv 1 2 3 4 5 6 7 8 [ ] \
+  a | b | c | {'} | {,}
+}
+
+<layer> {
+  # Token separators: whitespace or `|` (`,` `'` `\` `[` `]` are literal keys)
+  def {
+    a b _                    # Key remaps (`_` passes through to next stage)
+    @my-action               # Named action reference
+    noop passthrough 50ms    # Single-token inline shorthands (`passthrough` or `(_)` short-circuits)
+    ([(ctrl c), 25ms, _])    # Inline multi-action (`_` inside it means passthrough)
+    ([ a , b ])              # Spaces and newlines are allowed inside
+    (ctrl c)                 # Parenthesized multi-key `keys` shorthand
+    (send-keys x y)          # Inline action call (`(...)` also allows newlines and trailing spaces)
+    [ ]                      # Two keys; `[ m , . ]` is five keys
+    {,} {'} {[} {]}          # Escaped keys (optional for these keys)
+  }
+
+  # Shifting `def` variants (same syntax as `def { ... }`)
+  def-<cond> { ... }         # e.g. `def-0`, `def-ctrl`, `def-ctrl-shift`, `def-ctrl-0`
+}
+```
+
+- `<cond>` is a key, or modifier key names optionally followed by a key. Use names such as `ctrl` and `lsft`; short forms such as `C-S` are not accepted. The TOML spelling `def:<cond>` is rejected in `.dvk`.
+- Every layer `def` and shifting `def` must match `src` in length. Omitting `def` on a layer inherits all keys from `src` unchanged.
+- `[a, b]` without parentheses is not a multi-action in `def`; it is read as the tokens `[a,` and `b]` and rejected. Conversely, `([a, b])` is accepted only in `def`.
+- `(action args)` calls an inline action, `(k1 k2 ...)` is the `keys` shorthand, and `{key}` escapes a key.
+- Chords such as `C-c` are not accepted in `def`; use `(ctrl c)`.
+
+## Actions
+
+```dvk
+actions {
+  # Command style (unquoted)
+  c1: noop
+  c2: passthrough            # Alias: _
+  c3: pause                  # Also: resume, exit
+  c4: keys ctrl c
+  c5: send-keys a b c
+  c6: delay 100ms            # Go duration > 0 (ns, us/µs, ms, s, m, h)
+  c7: layer-switch nav
+  c8: layer-toggle sym
+
+  # Parenthesized call style (multiline, comments, and trailing whitespace allowed; no nesting)
+  p1: (noop)                 # Same for exit, pause, resume, passthrough, _
+  p2: (keys ctrl c)
+  p3: (send-keys a b c )
+  p4: (delay 100ms)
+  p5: (layer-switch nav)
+  p6: (layer-toggle sym)
+
+  # Shorthands & references
+  s1: @c1
+  s2: 50ms                   # delay 50ms
+  s3: (ctrl c)               # keys ctrl c (2+ keys must use parentheses)
+  s4: a                      # keys a (single key allowed in `actions` and multi-actions)
+
+  # Multi-action (commas or newlines between steps; trailing comma optional)
+  m1: [@s3, 10ms, (layer-switch nav)]
+  m2: [
+    layer-toggle sym
+    _                        # passthrough inside multi-action
+  ]
+}
+```
+
+- Inside `(...)`, a leading known command name runs that action command; 2+ tokens starting with a non-command resolve as `keys(...)` (e.g. `(ctrl c)`, `({'} a)`); 1 unknown token is an error. Nested `(` is a syntax error.
+- `keys`, `send-keys`, and multi-action steps take key names, not chords: write `(ctrl c)`, not `C-c`. Chords work in `remaps`, `taps`, and `tap-dance`.
+- Unparenthesized multi-key `ctrl c` strings and action tables (`name { send-keys: ... }`) are rejected in `.dvk` (only `.toml` includes may use them).
+- `@name` resolves statically: `global` searches `global.actions`; a layer searches its own `actions` first, then `global.actions`.
+- Multi-actions allow at most one `passthrough`/`_`, expand at most 4,096 steps per action, and share a 65,536 step/key expansion limit per configuration.
+
+## Remaps
+
+```dvk
+remaps {
+  <source>: <target>
+
+  caps: ctrl
+  C-a: home                  # Modifiers: C/LC/RC, S/LS/RS, M/LM/RM, W/LW/RW
+  ctrl+1: @to-nav            # `+` or `-` join modifiers (case-insensitive)
+  M-c: C-c
+  a: A                       # Uppercase `A` equals `S-a`
+  [: ]                       # `[` and `,` are literal on the left side
+  C-,: C-.
+  .: ,                       # `,` is literal at the start of a value or after modifiers
+  /: {[}                     # Escape `[` and `'` on the right side
+  {'}: {pause}               # Escaped keys work on both sides
+  x: (ctrl c)                # Parenthesized multi-key shorthand
+  y: send-keys 1 2           # Inline action; `(send-keys 1 2)` is the same
+  z: [layer-toggle nav, _]   # Inline multi-action
+}
+```
+
+## Multi-Tap (`taps`) & Tap-Dance (`tap-dance`)
+
+```dvk
+taps {
+  # 2+ space-separated chords -> target
+  a a a: 3                             # Default timeout: 200ms
+  j k: esc
+  d d: [send-keys e, 10ms]             # Multi-action target
+  C-x C-s { to: @save, timeout: 500ms }
+}
+
+tap-dance {
+  # 1 chord (repeated) or N chords (N >= 2) -> N targets
+  # Target lists accept keys, chords, `_`, `@action`, `(action args)`, `(k1 k2)`, `[multi]`, `{x}`, and quotes,
+  # separated by whitespace or `|` on one line. `[...]` is always one multi-action target.
+  f: x y z                             # Space-separated targets
+  b: (ctrl c) (send-keys x) | @act     # Calls and shorthands as targets
+  1 2: @act [send-keys h, 10ms]        # Inline multi-action target
+  4 5 6: a b @act                      # One target per key
+  q w e { to: @a1 @a2 @a3, timeout: 300ms }
+  C-a { to: _ C-b (send-keys c d), timeout: 250ms }
+}
+```
+
+- Within the same stage (`global` or one layer), the first key of a `tap-dance` rule cannot conflict with any `taps` or other `tap-dance` rule.
+
+## Includes
+
+```dvk
+include: common.dvk
+include: [base.dvk, overrides.toml]
+```
+
+- Relative paths resolve from the declaring file's directory (max 256 file reads; circular includes rejected).
+- `.toml` and `.dvk` files may both be included. Files merge in listed order followed by the root file; tables merge recursively, and later scalars, arrays, and `def` blocks replace earlier ones. Shifting `def` blocks with the same condition replace each other regardless of spelling (`def-ctrl-shift` and `def-shift-ctrl`, or `def:ctrl` in TOML).

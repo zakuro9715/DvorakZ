@@ -1,0 +1,64 @@
+meta {
+  default: base
+}
+
+global {
+  actions {
+    shared: send-keys g
+  }
+  remaps {
+    a: send-keys a b
+    b: (keys ctrl c)
+    c: noop
+    d: passthrough
+    e: _
+    f: 100ms
+    g: (ctrl c)
+    h: [(ctrl c), 25ms, @shared, layer-switch nav]
+    ctrl+1: layer-toggle nav
+    {,}: (noop)
+    i: {,}
+    j: C-c
+    k: x
+  }
+}
+
+base {
+  actions {
+    shared: send-keys l
+  }
+  remaps {
+    x: (passthrough)
+    y: [@shared, delay 10ms, _]
+  }
+}
+
+nav {}
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     shared: send-keys(g)
+#   remaps:
+#     , -> inline(noop)
+#     C-1 -> inline(layer-toggle(nav))
+#     a -> inline(send-keys(a, b))
+#     b -> inline(keys(ctrl, c))
+#     c -> inline(noop)
+#     d -> inline(passthrough)
+#     e -> inline(passthrough)
+#     f -> inline(delay(100ms))
+#     g -> inline(keys(ctrl, c))
+#     h -> inline(multi(keys(ctrl, c), delay(25ms), send-keys(g), layer-switch(nav)))
+#     i -> ,
+#     j -> C-c
+#     k -> x
+# layers:
+#   base:
+#     actions:
+#       shared: send-keys(l)
+#     remaps:
+#       x -> inline(passthrough)
+#       y -> inline(multi(send-keys(l), delay(10ms), passthrough))
+#   nav: {}

@@ -1,0 +1,33 @@
+global {
+  actions {
+    act: noop
+  }
+  remaps {
+    C-1: @act
+    ctrl+2: home
+    c-s-a: end
+    rctrl+kp+: b
+    C-a: up
+    RC-a: down
+    M-a: C-a
+    a: C-S-z
+    1: rctrl+kp+
+    2: {-}
+  }
+}
+
+# Expected:
+# global:
+#   actions:
+#     act: noop
+#   remaps:
+#     1 -> RC-kp+
+#     2 -> -
+#     C-1 -> @act
+#     C-2 -> home
+#     C-S-a -> end
+#     C-a -> up
+#     M-a -> C-a
+#     RC-a -> down
+#     RC-kp+ -> b
+#     a -> C-S-z

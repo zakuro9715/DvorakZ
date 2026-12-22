@@ -10,30 +10,45 @@ DvorakZ is configured by toml or `.dvk` file.
 
 Since TOML is a general-purpose format, in some cases, `toml` file is not suitable for writing DvorakZ config.
 
-`.dvk` is desined specifically for DvorakZ. So it's easier to use than `toml` config.
+`.dvk` is designed specifically for DvorakZ, so it is more concise than TOML for layouts, key definitions, and action sequences.
 
 ```
 # Line comment
-{# block comment #}
+{# Block comment {# nested #} #}
+include: base.dvk
+
 src {
-  # definition is token sequence . Each token is separated by space or `|`. See examples.
+  # Definition blocks separate tokens by whitespace or `|` (`,` is a literal key).
   definition
 }
 section-name {
   key: value
 
-  # Quotes are optional. Type is inferred by context.
-  0: 0 # Infered as string
-  '1': 'value1'
-  "2": "value2"
+  # Quotes are optional.
+  0: 0
+  '1': 'value1'      # Single-quoted literal string (no escapes)
+  {'}: {,}           # `{x}` is always the key `x`
+  "2": "value2\n"    # Double-quoted string (supports \\, \", \n, \t, \r, \x, \u, \U)
 
   subsection-name {
     key: value
   }
+
+  actions {
+    action1: action arg1 arg2
+    action-multi: [
+        step1,
+        step2,  # trailing comma is optional.
+    ]
+  }
 }
 layer layer-name {
+    # Inside `def` blocks, `[` and `]` are literal keys.
+    # Use `([step1, step2])` for a multi-action and `(action args)` for an action call.
     def { definition }
+    def-ctrl { definition }
 }
+layer meta {}        # `layer` allows layer names that match reserved sections
 layer-name {}
 "layer#name" {}
 ```
@@ -110,13 +125,17 @@ global {
     }
     actions {
         dv: layer-switch dvorak
+        abcd: [
+            send-keys a b,
+            send-keys c d,
+        ]
     }
 }
 
 src {
     grv 1 2 3 4 5 6 7 8 9 0 - = bspc
     tab q w e r t y u i o p [ ] \
-    caps a s d f g h j k l ; {'} ret
+    caps a s d f g h j k l ; ' ret
     lsft z x c v b n m , . / rsft
     lctl lmet lalt spc ralt rmet rctl
 }
@@ -128,9 +147,9 @@ dvorak {
         # separator is `|` or space.
         _ 1 2 3 4 5 6 7 8 9 0 [ ] _
         _|'|,|.|p|y|f|g|c|r|l|/|=|\
-        _|a|o|e|u|i|d|h|t|n|s|-|`|_
+        _|a|o|e|u|i|d|h|t|n|s|-|_
         _|;|q|j|k|x|b|m|w|v|z|_
-        _, _, _, _, _, _, _,
+        _ _ _ _ _ _ _
     }
 }
 ```
@@ -155,6 +174,11 @@ include = [
     "base2.toml",
 ]
 ```
+```
+include: base.dvk
+# or
+include: [base1.dvk, base2.dvk]
+```
 
 Declare `include` at the top level. Relative paths are resolved from the
 directory of the file that declares them. Absolute paths and nested includes
@@ -175,41 +199,52 @@ root file that references them.
 
 ### Example
 
-```toml
-# base1.toml
-[meta]
-default = "base"
-[src]
-def = "1 2 3"
-[base]
-def = "a b c"
+```
+# base1.dvk
+meta {
+    default: base
+}
+src {
+    1 2 3
+}
+base {
+    def { a b c }
+}
 ```
 
-```toml
-# base2.toml
-[base.remaps]
-a = "b"
+```
+# base2.dvk
+base {
+    remaps {
+        a: b
+    }
+}
 ```
 
-```toml
-# config.toml
-include = ["base1.toml", "base2.toml"]
-[base.remaps]
-x = "y"
+```
+# config.dvk
+include: [base1.dvk, base2.dvk]
+base {
+    remaps {
+        x: y
+    }
+}
 ```
 
 will be:
 
-```toml
-[meta]
-default = 'base'
-[src]
-def = '1 2 3'
-[base]
-def = 'a b c'
-[base.remaps]
-a = "b"
-x = "y"
+```
+meta {
+    default: base
+}
+src { 1 2 3 }
+base {
+    def { a b c }
+    remaps {
+        a: b
+        x: y
+    }
+}
 ```
 
 See also
@@ -235,15 +270,16 @@ an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c
 
 In each `def` stage, if a matching [shifting `def`](#shifting) (`def-<key>` or `"def:<key>"`) is active, it is used instead of `def`, and any matched shift condition key or modifier is consumed before subsequent stages.
 
-```toml
-[src]
-def = '1 2 3'
-[global]
-def = 'a _ _'
-remaps = { a = '2' }
-[layer]
-def = 'x y z'
-remaps = { y = '0' }
+```
+src { 1 2 3 }
+global {
+    def { a _ _ }
+    remaps { a: 2 }
+}
+layer {
+    def { x y z }
+    remaps { y: 0 }
+}
 ```
 
 When this config, `1` will be mappend to `0`.
@@ -317,7 +353,7 @@ If `def` is not defined, `def` stage will be skipped (unless a matching shifting
 
 #### shifting
 
-Use `def-<condition>` or `"def:<condition>"` to select another definition while a key or modifier is held. You can define it in `[global]` or any layer:
+Use `def-<condition>` (or `"def:<condition>"` in TOML) to select another definition while a key or modifier is held. You can define it in `[global]` or any layer:
 
 ```toml
 [src]
@@ -330,7 +366,17 @@ def-0 = '0 1 2'
 def-ctrl-shift = 'p _ r'
 ```
 
-- The condition uses the same key names and modifier syntax as [`remaps`](#with-modifiers).
+```
+src { 1 2 3 }
+layer {
+    def { a b c }
+    def-0 { 0 1 2 }
+    def-ctrl { x y z }
+    def-ctrl-shift { p _ r }
+}
+```
+
+- The condition is a key name, or modifier key names (such as `ctrl`, not `C`) optionally followed by a key name, joined with `-` or `+`.
 - `_` leaves that source key unchanged. It does not fall back to the base `def`.
 - If multiple conditions match, the most specific one wins. A key cannot activate its own condition.
 - Matching modifiers are consumed while the shifted definition emits its output.
@@ -344,6 +390,15 @@ See also [/examples/shifting-def.toml](/examples/shifting-def.toml), [/tests/def
 ```
 [layer]
 remaps = { a = 'b', c = 'd' }
+```
+
+```
+layer {
+    remaps {
+        a: b
+        c: d
+    }
+}
 ```
 
 #### With modifiers
@@ -375,6 +430,17 @@ C-a = "home"
 C-S-b = "end"
 M-c = "C-c"
 "ctrl+1" = "@to-layer1"
+```
+
+```
+global {
+    remaps {
+        C-a: home
+        C-S-b: end
+        M-c: C-c
+        ctrl+1: @to-layer1
+    }
+}
 ```
 
 See also [/examples/remaps-with-modifiers.toml](/examples/remaps-with-modifiers.toml).
@@ -446,6 +512,17 @@ Define rules in `[global.taps]` or `[<layer>.taps]`.
 "C-x C-s" = { to = "@save", timeout = "500ms" }
 ```
 
+```
+layer {
+    taps {
+        a a a: 3
+        j k: esc
+        b b b { to: 3, timeout: 300ms }
+        C-x C-s { to: @save, timeout: 500ms }
+    }
+}
+```
+
 - `to` (required in option tables): Target key, modifier chord, `@action`, or inline action (same syntax as `remaps`).
 - `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
 
@@ -466,6 +543,17 @@ a = ["x", "y", "z"]                                               # a -> x, a a 
 "1 2 3" = ["x", "y", "z"]                                         # 1 -> x, 1 2 -> x y, 1 2 3 -> x y z
 "q w e" = { to = ["@act1", "@act2", "@act3"], timeout = "300ms" }
 "C-a" = ["_", "C-b", { send-keys = "c d" }]
+```
+
+```
+layer {
+    tap-dance {
+        a: x y z
+        1 2 3: x y z
+        q w e { to: @act1 @act2 @act3, timeout: 300ms }
+        C-a: _ C-b (send-keys c d)
+    }
+}
 ```
 
 - Key: A single key/chord (repeated to match the array length) or space-separated keys/chords of the same length. Cannot share its first key with `taps` or another `tap-dance` in the same stage.
@@ -520,6 +608,27 @@ global-action = { send-keys = '1' }
 layer-action = { send-keys = 'b' }
 ```
 
+```
+src { 1 2 3 }
+global {
+    remaps {
+        0: @global-action
+    }
+    actions {
+        global-action: send-keys 1
+    }
+}
+layer1 {
+    def { @layer-action @global-action _ }
+    remaps {
+        a: @layer-action
+    }
+    actions {
+        layer-action: send-keys b
+    }
+}
+```
+
 ### Inline Actions
 
 Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[global].def`, and `[<layer>].def`, without defining a named entry in `actions`.
@@ -531,6 +640,8 @@ Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[g
 In `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
 
 `@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
+
+In `.dvk` files, `def { ... }` and shifting `def` blocks support `([step1, step2])` inline multi-actions (separate steps with commas or newlines), `(action args)` inline action calls, parenthesized multi-key `(k1 k2)` shorthands, and single-token shorthands alongside key tokens.
 
 ```toml
 [meta]
@@ -557,6 +668,27 @@ def = [
 [nav.remaps]
 a = [{ send-keys = 'x' }, '10ms', '@shared']
 b = [{ layer-toggle = 'nav' }, '_']
+```
+
+```
+src { 1 2 3 }
+global {
+    actions {
+        shared: send-keys g
+    }
+    remaps {
+        0: send-keys 1
+        1: noop
+        2: (ctrl c)
+    }
+}
+nav {
+    def { (send-keys x) _ [layer-toggle nav, _] }
+    remaps {
+        a: [send-keys x, 10ms, @shared]
+        b: [layer-toggle nav, _]
+    }
+}
 ```
 
 See also [/tests/actions/inline-actions.toml](/tests/actions/inline-actions.toml) and [/tests/actions/def-inline-actions.toml](/tests/actions/def-inline-actions.toml).

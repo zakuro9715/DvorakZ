@@ -1,0 +1,15 @@
+global {
+  remaps {
+    a: ["[", # ]}
+        ["["]]
+    b { key { inner: "]" } }
+  }
+}
+
+# Expected:
+# [nested-remap-values.dvk:4, 9]: action "a" element at position 1 must be a table or string
+#    4 |         ["["]]
+#      |         ^^^^^
+# [nested-remap-values.dvk:5, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
+#    5 |     b { key { inner: "]" } }
+#      |       ^^^^^^^^^^^^^^^^^^^^^^

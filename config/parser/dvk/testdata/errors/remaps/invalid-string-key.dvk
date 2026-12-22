@@ -1,0 +1,10 @@
+src { a b }
+
+base {
+  def { a invalid-key }
+}
+
+# Expected:
+# [invalid-string-key.dvk:4, 11]: unsupported layer key "invalid-key"
+#    4 |   def { a invalid-key }
+#      |           ^^^^^^^^^^^

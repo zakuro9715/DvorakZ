@@ -1,0 +1,6 @@
+base {}
+
+# Expected:
+# default: base
+# layers:
+#   base: {}

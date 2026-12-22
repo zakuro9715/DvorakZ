@@ -1,0 +1,12 @@
+include = "extra.dvk"
+
+[src]
+def = "1, 2, 3"
+
+[main]
+def = """
+# comment
+\u0027 | b, c
+"""
+
+[toml-layer]

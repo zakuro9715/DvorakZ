@@ -1,0 +1,57 @@
+meta {
+  default: main
+}
+
+src { 1 2 3 4 }
+
+global {
+  actions {
+    shared: send-keys g
+  }
+}
+
+main {
+  def {
+    (send-keys x)
+    _
+    ([layer-toggle nav, _])
+    (send-keys y)
+  }
+  def-ctrl {
+    0 _ _ _
+  }
+  def-shift {
+    @shared
+    (keys ctrl c)
+    100ms
+    passthrough
+  }
+}
+
+nav {}
+
+# Expected:
+# default: main
+# global:
+#   actions:
+#     shared: send-keys(g)
+# layers:
+#   main:
+#     def:
+#       1 -> inline(send-keys(x))
+#       3 -> inline(multi(layer-toggle(nav), passthrough))
+#       4 -> inline(send-keys(y))
+#     shifted-def:
+#       C:
+#         1 -> 0
+#       S:
+#         1 -> @shared
+#         2 -> inline(keys(ctrl, c))
+#         3 -> inline(delay(100ms))
+#         4 -> inline(passthrough)
+#   nav:
+#     def:
+#       1 -> 1
+#       2 -> 2
+#       3 -> 3
+#       4 -> 4

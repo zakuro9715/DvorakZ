@@ -1,0 +1,20 @@
+global {
+  remaps {
+    ,: .
+    a: ,
+    ; : {'}
+    \: /
+    A: B
+    C-': C-S-x
+  }
+}
+
+# Expected:
+# global:
+#   remaps:
+#     , -> .
+#     ; -> quote
+#     C-quote -> C-S-x
+#     S-a -> S-b
+#     \ -> /
+#     a -> ,

@@ -1,0 +1,6 @@
+include { a: b }
+
+# Expected:
+# [invalid-include-type.dvk:1, 9]: include must be a string or an array of strings
+#    1 | include { a: b }
+#      |         ^^^^^^^^

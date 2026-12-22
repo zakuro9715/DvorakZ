@@ -1,0 +1,59 @@
+meta {
+  default: base
+}
+
+global {
+  actions {
+    emit: send-keys a
+    copy: send-keys ctrl c
+    paste: send-keys ctrl v
+    shared: noop
+  }
+  remaps {
+    x: @copy
+    y: @paste
+  }
+}
+
+src { x y }
+
+base {
+  def { @emit @shared }
+  actions {
+    emit: send-keys b
+  }
+}
+
+arr {
+  def { @disable @copy }
+  actions {
+    disable: noop
+    copy: send-keys ctrl c
+  }
+}
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     copy: send-keys(ctrl, c)
+#     emit: send-keys(a)
+#     paste: send-keys(ctrl, v)
+#     shared: noop
+#   remaps:
+#     x -> @copy
+#     y -> @paste
+# layers:
+#   arr:
+#     actions:
+#       copy: send-keys(ctrl, c)
+#       disable: noop
+#     def:
+#       x -> @disable
+#       y -> @copy
+#   base:
+#     actions:
+#       emit: send-keys(b)
+#     def:
+#       x -> @emit
+#       y -> @shared

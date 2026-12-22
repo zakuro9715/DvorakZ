@@ -1,0 +1,8 @@
+global {
+  remaps: { a: b }
+}
+
+# Expected:
+# [colon-nested-block.dvk:2, 11]: unexpected "{"
+#    2 |   remaps: { a: b }
+#      |           ^

@@ -1,0 +1,19 @@
+global {
+  remaps { caps: @disable, x: @copy, y: @paste }
+  actions {
+    disable: noop
+    copy: send-keys ctrl c
+    paste: send-keys ctrl v
+  }
+}
+
+# Expected:
+# global:
+#   actions:
+#     copy: send-keys(ctrl, c)
+#     disable: noop
+#     paste: send-keys(ctrl, v)
+#   remaps:
+#     caps -> @disable
+#     x -> @copy
+#     y -> @paste

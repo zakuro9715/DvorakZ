@@ -1,0 +1,41 @@
+global {
+  remaps {
+    a: ,
+    b: C-,
+    c: ctrl+shift+,, d: ,, e: x
+    f: -, g: C--, h: C-, # comment
+    ,: ,
+    i: C-,}
+  taps {
+    q w: ,
+    r s { to: ,, timeout: 1s }
+    t u { to: C-,, timeout: 1s }
+  }
+  tap-dance {
+    a: , x C-, y
+    c { to: , C-,, timeout: 1s }, e: x -, g: C-,|z
+  }
+}
+
+# Expected:
+# global:
+#   remaps:
+#     , -> ,
+#     a -> ,
+#     b -> C-,
+#     c -> C-S-,
+#     d -> ,
+#     e -> x
+#     f -> -
+#     g -> C--
+#     h -> C-,
+#     i -> C-,
+#   taps:
+#     [q, w] (200ms) -> ,
+#     [r, s] (1s) -> ,
+#     [t, u] (1s) -> C-,
+#   tap-dance:
+#     [a, a, a, a] (200ms) -> [,, x, C-,, y]
+#     [c, c] (1s) -> [,, C-,]
+#     [e, e] (200ms) -> [x, -]
+#     [g, g] (200ms) -> [C-,, z]

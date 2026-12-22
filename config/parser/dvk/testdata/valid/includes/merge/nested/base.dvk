@@ -1,0 +1,9 @@
+include: ../source.dvk
+
+base {
+  def { 1 2 3 4 }
+  remaps {
+    a: b
+    z: b
+  }
+}

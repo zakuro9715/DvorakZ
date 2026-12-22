@@ -1,0 +1,29 @@
+include: base.toml
+
+global {
+  def-ctrl { b }
+}
+main {
+  def-ctrl { c }
+  def-ctrl-shift { d }
+}
+
+# Expected:
+# default: main
+# global:
+#   shifted-def:
+#     0:
+#       1 -> a
+#     C:
+#       1 -> b
+# layers:
+#   main:
+#     def:
+#       1 -> 1
+#     shifted-def:
+#       C:
+#         1 -> c
+#       C-S:
+#         1 -> d
+#       M:
+#         1 -> a

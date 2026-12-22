@@ -1,0 +1,67 @@
+global {
+  taps {
+    a: b
+    a a: 1
+    ctrl b: 2
+    lctl b: 3
+    c c {
+      timeout: 0ms
+      extra: 1
+    }
+    d d {
+      to: e
+      timeout: [1s]
+    }
+  }
+  tap-dance {
+    a: 1 2
+    b: [1]
+    c { to: 1 }
+    d e: 1 2 3
+    f: nope
+    g: 1 2
+    g g: 3 4
+    g h: 5 6
+  }
+}
+
+# Expected:
+# [tap-errors.dvk:3, 5]: tap sequence "a" must contain at least 2 keys
+#    3 |     a: b
+#      |     ^
+# [tap-errors.dvk:6, 5]: duplicate tap sequence "lctl b"
+#    6 |     lctl b: 3
+#      |     ^^^^^^
+# [tap-errors.dvk:7, 9]: tap entry "c c" requires a "to" field
+#    7 |     c c {
+#      |         ^
+# [tap-errors.dvk:8, 16]: tap timeout must be greater than 0
+#    8 |       timeout: 0ms
+#      |                ^^^
+# [tap-errors.dvk:9, 7]: unsupported tap option "extra"
+#    9 |       extra: 1
+#      |       ^^^^^
+# [tap-errors.dvk:13, 16]: tap timeout must be a string, got array
+#   13 |       timeout: [1s]
+#      |                ^^^^
+# [tap-errors.dvk:17, 5]: tap-dance sequence "a" conflicts with tap sequence "a a"
+#   17 |     a: 1 2
+#      |     ^
+# [tap-errors.dvk:18, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+#   18 |     b: [1]
+#      |        ^^^
+# [tap-errors.dvk:19, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+#   19 |     c { to: 1 }
+#      |             ^
+# [tap-errors.dvk:20, 10]: tap-dance sequence and target array have different lengths: 2 and 3
+#   20 |     d e: 1 2 3
+#      |          ^^^^^
+# [tap-errors.dvk:21, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+#   21 |     f: nope
+#      |        ^^^^
+# [tap-errors.dvk:23, 5]: duplicate tap-dance sequence "g g"
+#   23 |     g g: 3 4
+#      |     ^^^
+# [tap-errors.dvk:24, 5]: tap-dance sequence "g h" conflicts with tap-dance sequence "g"
+#   24 |     g h: 5 6
+#      |     ^^^

@@ -1,0 +1,35 @@
+global {
+  remaps {
+    A: 1
+    S-a: 2
+    C-ctrl: 3
+    C-C-a: 4
+    "{bad": 5
+    b: "{bad"
+    c: unknown
+    d: @missing
+  }
+}
+
+# Expected:
+# [remap-errors.dvk:4, 5]: duplicate remap source key "S-a"
+#    4 |     S-a: 2
+#      |     ^^^
+# [remap-errors.dvk:5, 5]: remap source key "C-ctrl" cannot modify itself
+#    5 |     C-ctrl: 3
+#      |     ^^^^^^
+# [remap-errors.dvk:6, 5]: duplicate modifier in remap source key "C-C-a"
+#    6 |     C-C-a: 4
+#      |     ^^^^^
+# [remap-errors.dvk:7, 5]: "{bad" must be enclosed by one pair of braces
+#    7 |     "{bad": 5
+#      |     ^^^^^^
+# [remap-errors.dvk:8, 9]: "{bad" must be enclosed by one pair of braces
+#    8 |     b: "{bad"
+#      |         ^^^^
+# [remap-errors.dvk:9, 8]: unsupported remap destination key "unknown"
+#    9 |     c: unknown
+#      |        ^^^^^^^
+# [remap-errors.dvk:10, 8]: undefined action "missing"
+#   10 |     d: @missing
+#      |        ^^^^^^^^

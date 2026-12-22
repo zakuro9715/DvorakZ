@@ -1,0 +1,11 @@
+global {
+  remaps {
+    a: b
+    a: c
+  }
+}
+
+# Expected:
+# [duplicate-key.dvk:4, 5]: duplicate key "a"
+#    4 |     a: c
+#      |     ^

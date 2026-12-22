@@ -1,0 +1,93 @@
+meta {
+  default: arr
+}
+
+src { 1 2 3 4 5 6 7 8 9 0 a b c d }
+
+global {
+  actions {
+    shared: send-keys g
+  }
+  def {
+    (send-keys z)
+    _ _ _ _ _ _ _ _ _ _ _ _ _
+  }
+}
+
+arr {
+  def {
+    (send-keys a b)
+    (keys ctrl c)
+    (_)
+    noop
+    passthrough
+    100ms
+    (ctrl c)
+    ([(ctrl c), 25ms, @shared, layer-switch nav])
+    (layer-toggle nav)
+    _
+    {,}
+    x
+    @shared
+    (delay 10ms)
+  }
+  actions {
+    shared: send-keys l
+  }
+}
+
+str {
+  def { _ noop passthrough 50ms _ _ _ _ _ _ {,} x @shared _ }
+}
+
+nav {}
+
+# Expected:
+# default: arr
+# global:
+#   actions:
+#     shared: send-keys(g)
+#   def:
+#     1 -> inline(send-keys(z))
+# layers:
+#   arr:
+#     actions:
+#       shared: send-keys(l)
+#     def:
+#       1 -> inline(send-keys(a, b))
+#       2 -> inline(keys(ctrl, c))
+#       3 -> inline(passthrough)
+#       4 -> inline(noop)
+#       5 -> inline(passthrough)
+#       6 -> inline(delay(100ms))
+#       7 -> inline(keys(ctrl, c))
+#       8 -> inline(multi(keys(ctrl, c), delay(25ms), send-keys(l), layer-switch(nav)))
+#       9 -> inline(layer-toggle(nav))
+#       a -> ,
+#       b -> x
+#       c -> @shared
+#       d -> inline(delay(10ms))
+#   nav:
+#     def:
+#       0 -> 0
+#       1 -> 1
+#       2 -> 2
+#       3 -> 3
+#       4 -> 4
+#       5 -> 5
+#       6 -> 6
+#       7 -> 7
+#       8 -> 8
+#       9 -> 9
+#       a -> a
+#       b -> b
+#       c -> c
+#       d -> d
+#   str:
+#     def:
+#       2 -> inline(noop)
+#       3 -> inline(passthrough)
+#       4 -> inline(delay(50ms))
+#       a -> ,
+#       b -> x
+#       c -> @shared

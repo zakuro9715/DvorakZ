@@ -1,0 +1,12 @@
+include: []
+
+global {
+  remaps {
+    a: b
+  }
+}
+
+# Expected:
+# global:
+#   remaps:
+#     a -> b

@@ -1,0 +1,71 @@
+meta {
+  default: base
+}
+
+global {
+  actions {
+    forward-ref: [@first, @second]
+    first: send-keys a
+    second: [send-keys b, noop]
+    diamond: [@branch-a, @branch-b]
+    branch-a: [@leaf]
+    branch-b: [@leaf]
+    leaf: send-keys c
+    shared: send-keys x
+    array-multi: [
+      send-keys ctrl c
+      layer-switch alt
+    ]
+  }
+  remaps {
+    1: @forward-ref
+    2: @diamond
+    3: @array-multi
+  }
+}
+
+src { a }
+
+base {
+  actions {
+    shared: send-keys y
+    local-combo: [@first, @shared, @second, layer-switch alt]
+  }
+  remaps {
+    4: @local-combo
+  }
+}
+
+alt {
+  def { z }
+}
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     array-multi: multi(send-keys(ctrl, c), layer-switch(alt))
+#     branch-a: multi(send-keys(c))
+#     branch-b: multi(send-keys(c))
+#     diamond: multi(send-keys(c), send-keys(c))
+#     first: send-keys(a)
+#     forward-ref: multi(send-keys(a), send-keys(b), noop)
+#     leaf: send-keys(c)
+#     second: multi(send-keys(b), noop)
+#     shared: send-keys(x)
+#   remaps:
+#     1 -> @forward-ref
+#     2 -> @diamond
+#     3 -> @array-multi
+# layers:
+#   alt:
+#     def:
+#       a -> z
+#   base:
+#     actions:
+#       local-combo: multi(send-keys(a), send-keys(y), send-keys(b), noop, layer-switch(alt))
+#       shared: send-keys(y)
+#     def:
+#       a -> a
+#     remaps:
+#       4 -> @local-combo

@@ -1,0 +1,108 @@
+meta {
+  default: base
+}
+
+global {
+  actions {
+    cyc1: @cyc2
+    cyc2: @cyc1
+    bad-noop: noop extra
+    bad-delay: delay
+    zero-delay: delay 0ms
+    bad-dur: delay nope
+    bad-sw: layer-switch missing
+    empty-sw: (layer-switch "")
+    bad-keys: keys
+    bad-send: send-keys unknown
+    empty-arr: []
+    two-pass: [_, passthrough]
+    bad-call: (unknown)
+    empty-call: ()
+    bad-noop-arg: (noop a)
+    bad-tbl { noop: [] }
+    bad-elem: [[]]
+    bad-ref: @missing
+    empty-ref: @
+  }
+}
+
+base {
+  remaps {
+    a: layer-toggle
+    b: delay 1s 2s
+    c: (delay 1s 2s)
+    d: (delay)
+    e: (keys)
+  }
+}
+
+# Expected:
+# [action-errors.dvk:8, 11]: circular action reference "cyc1"
+#    8 |     cyc2: @cyc1
+#      |           ^^^^^
+# [action-errors.dvk:9, 15]: noop action does not accept arguments
+#    9 |     bad-noop: noop extra
+#      |               ^^^^^^^^^^
+# [action-errors.dvk:10, 16]: delay must contain exactly one duration
+#   10 |     bad-delay: delay
+#      |                ^^^^^
+# [action-errors.dvk:11, 23]: delay must be greater than 0
+#   11 |     zero-delay: delay 0ms
+#      |                       ^^^
+# [action-errors.dvk:12, 20]: invalid delay duration "nope"
+#   12 |     bad-dur: delay nope
+#      |                    ^^^^
+# [action-errors.dvk:13, 26]: layer-switch references undefined layer "missing"
+#   13 |     bad-sw: layer-switch missing
+#      |                          ^^^^^^^
+# [action-errors.dvk:14, 29]: layer-switch must specify a layer name
+#   14 |     empty-sw: (layer-switch "")
+#      |                             ^^
+# [action-errors.dvk:15, 15]: keys must contain at least one key
+#   15 |     bad-keys: keys
+#      |               ^^^^
+# [action-errors.dvk:16, 25]: unsupported send-keys key "unknown"
+#   16 |     bad-send: send-keys unknown
+#      |                         ^^^^^^^
+# [action-errors.dvk:17, 16]: action "empty-arr" must contain at least one action
+#   17 |     empty-arr: []
+#      |                ^^
+# [action-errors.dvk:18, 15]: multi-action can contain only one passthrough step
+#   18 |     two-pass: [_, passthrough]
+#      |               ^^^^^^^^^^^^^^^^
+# [action-errors.dvk:19, 16]: unsupported action "unknown" in "bad-call"
+#   19 |     bad-call: (unknown)
+#      |                ^^^^^^^
+# [action-errors.dvk:20, 17]: action "empty-call" must specify an action
+#   20 |     empty-call: ()
+#      |                 ^^
+# [action-errors.dvk:21, 19]: noop action does not accept arguments
+#   21 |     bad-noop-arg: (noop a)
+#      |                   ^^^^^^^^
+# [action-errors.dvk:22, 13]: action tables are not supported in .dvk; use "action args" or "(action args)"
+#   22 |     bad-tbl { noop: [] }
+#      |             ^^^^^^^^^^^^
+# [action-errors.dvk:23, 16]: action "bad-elem" element at position 0 must be a table or string
+#   23 |     bad-elem: [[]]
+#      |                ^^
+# [action-errors.dvk:24, 14]: undefined action "missing"
+#   24 |     bad-ref: @missing
+#      |              ^^^^^^^^
+# [action-errors.dvk:25, 16]: undefined action ""
+#   25 |     empty-ref: @
+#      |                ^
+# [action-errors.dvk:31, 8]: layer-toggle must contain exactly one layer
+#   31 |     a: layer-toggle
+#      |        ^^^^^^^^^^^^
+# [action-errors.dvk:32, 8]: delay must contain exactly one duration
+#   32 |     b: delay 1s 2s
+#      |        ^^^^^^^^^^^
+# [action-errors.dvk:33, 8]: delay must contain exactly one duration
+#   33 |     c: (delay 1s 2s)
+#      |        ^^^^^^^^^^^^^
+# [action-errors.dvk:34, 8]: delay must contain exactly one duration
+#   34 |     d: (delay)
+#      |        ^^^^^^^
+# [action-errors.dvk:35, 8]: keys must contain at least one key
+#   35 |     e: (keys)
+#      |        ^^^^^^

@@ -1,0 +1,10 @@
+src { a b }
+
+base {
+  def { a @missing }
+}
+
+# Expected:
+# [undefined-definition-action.dvk:4, 11]: undefined action "missing"
+#    4 |   def { a @missing }
+#      |           ^^^^^^^^

@@ -1,0 +1,11 @@
+global {
+  remaps {
+    S-A: b
+    S-a: c
+  }
+}
+
+# Expected:
+# [duplicate-uppercase-shift-prefix.dvk:4, 5]: duplicate remap source key "S-a"
+#    4 |     S-a: c
+#      |     ^^^

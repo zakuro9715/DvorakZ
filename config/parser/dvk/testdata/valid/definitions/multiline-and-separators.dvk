@@ -1,0 +1,25 @@
+global {
+  remaps {
+    a: c
+  }
+}
+
+src { a b c }
+
+swap {
+  def {
+    # The separators below are accepted in .dvk definitions.
+    b | _ a
+  }
+}
+
+# Expected:
+# default: swap
+# global:
+#   remaps:
+#     a -> c
+# layers:
+#   swap:
+#     def:
+#       a -> b
+#       c -> a

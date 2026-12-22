@@ -1,0 +1,10 @@
+src { a b }
+
+base {
+  def { a }
+}
+
+# Expected:
+# [string-length-mismatch.dvk:4, 7]: source and layer definitions have different lengths: 2 and 1
+#    4 |   def { a }
+#      |       ^^^^^

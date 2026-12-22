@@ -1,0 +1,8 @@
+meta: {
+  default: main
+}
+
+# Expected:
+# [colon-top-level-block.dvk:1, 5]: expected "{"
+#    1 | meta: {
+#      |     ^

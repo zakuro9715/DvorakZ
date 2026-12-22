@@ -1,0 +1,18 @@
+global {
+  remaps {
+    a: (exit unexpected)
+    b: pause unexpected
+    c: (resume unexpected)
+  }
+}
+
+# Expected:
+# [unexpected-action-arguments.dvk:3, 8]: exit action does not accept arguments
+#    3 |     a: (exit unexpected)
+#      |        ^^^^^^^^^^^^^^^^^
+# [unexpected-action-arguments.dvk:4, 8]: pause action does not accept arguments
+#    4 |     b: pause unexpected
+#      |        ^^^^^^^^^^^^^^^^
+# [unexpected-action-arguments.dvk:5, 8]: resume action does not accept arguments
+#    5 |     c: (resume unexpected)
+#      |        ^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,16 @@
+global {
+  actions {
+    sw: layer-switch base
+  }
+  remaps {
+    a: @sw
+  }
+}
+
+# Expected:
+# [invalid-switch-without-layers.dvk:3, 22]: layer-switch references undefined layer "base"
+#    3 |     sw: layer-switch base
+#      |                      ^^^^
+# [invalid-switch-without-layers.dvk:6, 8]: undefined action "sw"
+#    6 |     a: @sw
+#      |        ^^^

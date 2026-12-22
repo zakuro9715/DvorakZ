@@ -1,0 +1,12 @@
+meta {
+  default: ""
+}
+
+src { a }
+
+base {}
+
+# Expected:
+# [empty-default.dvk:2, 13]: [meta].default must be a non-empty string layer name
+#    2 |   default: ""
+#      |             ^

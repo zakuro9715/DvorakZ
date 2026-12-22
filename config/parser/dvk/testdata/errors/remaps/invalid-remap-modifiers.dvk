@@ -1,0 +1,70 @@
+global {
+  remaps {
+    C-a: b
+    ctrl+a: c
+    C-S-x: b
+    S-C-x: c
+    C-ctrl-d: b
+    C-ctrl: b
+    C-: b
+    X-a: b
+    1: C-ctrl-b
+    2: C-ctrl
+    3: C-
+    4: X-a
+    C-LC-a: b
+    C-rctl: b
+    A: b
+    S-a: c
+    C-A: b
+    C-S-a: c
+    S-S-A: b
+  }
+}
+
+# Expected:
+# [invalid-remap-modifiers.dvk:4, 5]: duplicate remap source key "ctrl+a"
+#    4 |     ctrl+a: c
+#      |     ^^^^^^
+# [invalid-remap-modifiers.dvk:6, 5]: duplicate remap source key "S-C-x"
+#    6 |     S-C-x: c
+#      |     ^^^^^
+# [invalid-remap-modifiers.dvk:7, 5]: duplicate modifier in remap source key "C-ctrl-d"
+#    7 |     C-ctrl-d: b
+#      |     ^^^^^^^^
+# [invalid-remap-modifiers.dvk:8, 5]: remap source key "C-ctrl" cannot modify itself
+#    8 |     C-ctrl: b
+#      |     ^^^^^^
+# [invalid-remap-modifiers.dvk:9, 5]: unsupported remap source key "C-"
+#    9 |     C-: b
+#      |     ^^
+# [invalid-remap-modifiers.dvk:10, 5]: unsupported remap source key "X-a"
+#   10 |     X-a: b
+#      |     ^^^
+# [invalid-remap-modifiers.dvk:11, 8]: duplicate modifier in remap destination key "C-ctrl-b"
+#   11 |     1: C-ctrl-b
+#      |        ^^^^^^^^
+# [invalid-remap-modifiers.dvk:12, 8]: remap destination key "C-ctrl" cannot modify itself
+#   12 |     2: C-ctrl
+#      |        ^^^^^^
+# [invalid-remap-modifiers.dvk:13, 8]: unsupported remap destination key "C-"
+#   13 |     3: C-
+#      |        ^^
+# [invalid-remap-modifiers.dvk:14, 8]: unsupported remap destination key "X-a"
+#   14 |     4: X-a
+#      |        ^^^
+# [invalid-remap-modifiers.dvk:15, 5]: duplicate modifier in remap source key "C-LC-a"
+#   15 |     C-LC-a: b
+#      |     ^^^^^^
+# [invalid-remap-modifiers.dvk:16, 5]: remap source key "C-rctl" cannot modify itself
+#   16 |     C-rctl: b
+#      |     ^^^^^^
+# [invalid-remap-modifiers.dvk:18, 5]: duplicate remap source key "S-a"
+#   18 |     S-a: c
+#      |     ^^^
+# [invalid-remap-modifiers.dvk:20, 5]: duplicate remap source key "C-S-a"
+#   20 |     C-S-a: c
+#      |     ^^^^^
+# [invalid-remap-modifiers.dvk:21, 5]: duplicate modifier in remap source key "S-S-A"
+#   21 |     S-S-A: b
+#      |     ^^^^^

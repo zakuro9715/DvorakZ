@@ -1,0 +1,282 @@
+package dvk
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/keys"
+)
+
+const maxIncludeReads = 256
+
+type includeTraversal struct {
+	active map[string]bool
+	reads  int
+}
+
+func loadDocument(path string, data []byte, isTOML bool, traversal *includeTraversal) (document, error) {
+	source := &configSource{path: path, data: data}
+	var local document
+	var err error
+	if isTOML {
+		local, err = parseTOMLDocument(source)
+	} else {
+		local, err = parseDVKDocument(source)
+	}
+	if err != nil {
+		return document{}, err
+	}
+	if local.include == nil {
+		return local, nil
+	}
+
+	paths, pathSpans, err := extractIncludePaths(local.include.value)
+	if err != nil {
+		return document{}, err
+	}
+	if len(paths) > 0 && path == "" {
+		return document{}, includeValidationError(local.include.value.span, "include requires a configuration file path")
+	}
+	if len(traversal.active) == 0 && len(paths) > 0 {
+		if canonical, err := canonicalPath(path); err == nil {
+			traversal.active[canonical] = true
+			defer delete(traversal.active, canonical)
+		}
+	}
+
+	merged := newDocument(source)
+	for i, incPath := range paths {
+		child, err := resolveAndLoadInclude(source.path, incPath, pathSpans[i], traversal)
+		if err != nil {
+			return document{}, err
+		}
+		mergeDocument(&merged, child)
+	}
+	local.include = nil
+	mergeDocument(&merged, local)
+	return merged, nil
+}
+
+func extractIncludePaths(node *valueNode) ([]string, []span, error) {
+	switch node.kind {
+	case valueScalar:
+		if node.scalar == "" {
+			return nil, nil, includeValidationError(node.span, "include path must be a non-empty string")
+		}
+		return []string{node.scalar}, []span{node.span}, nil
+	case valueArray:
+		paths := make([]string, len(node.items))
+		spans := make([]span, len(node.items))
+		for i, item := range node.items {
+			if item.kind != valueScalar || item.scalar == "" {
+				return nil, nil, includeValidationError(item.span, "include path must be a non-empty string")
+			}
+			paths[i] = item.scalar
+			spans[i] = item.span
+		}
+		return paths, spans, nil
+	case valueTable, valueDefBlock, valueCall, valueOther:
+	}
+	return nil, nil, includeValidationError(node.span, "include must be a string or an array of strings")
+}
+
+func resolveAndLoadInclude(basePath, name string, sp span, traversal *includeTraversal) (document, error) {
+	return resolveAndLoadIncludeWithOS(runtime.GOOS, basePath, name, sp, traversal, io.ReadAll)
+}
+
+func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal *includeTraversal, readAll func(io.Reader) ([]byte, error)) (document, error) {
+	if traversal.reads >= maxIncludeReads {
+		return document{}, includeValidationError(sp, fmt.Sprintf("configuration exceeds the limit of %d includes", maxIncludeReads))
+	}
+	traversal.reads++
+	target := name
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(basePath), target)
+	}
+	if err := checkWindowsNamespacePath(goos, name, target, sp); err != nil {
+		return document{}, err
+	}
+	canonical, err := canonicalPath(target)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return document{}, includeValidationError(sp, fmt.Sprintf("include %q does not exist", name))
+		}
+		return document{}, includeValidationError(sp, fmt.Sprintf("resolve include %q: %v", target, err))
+	}
+	if traversal.active[canonical] {
+		return document{}, includeValidationError(sp, fmt.Sprintf("include cycle through %q", target))
+	}
+	if err := checkRegularIncludeFile(target, sp, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
+		return document{}, err
+	}
+	data, err := readRegularIncludeFile(target, canonical, sp, readAll)
+	if err != nil {
+		return document{}, err
+	}
+	traversal.active[canonical] = true
+	defer delete(traversal.active, canonical)
+	isTOML := strings.EqualFold(filepath.Ext(target), ".toml")
+	return loadDocument(target, data, isTOML, traversal)
+}
+
+func canonicalPath(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(resolved)
+}
+
+func checkWindowsNamespacePath(goos, name, target string, sp span) error {
+	if goos == "windows" {
+		for _, candidate := range []string{name, target} {
+			if strings.HasPrefix(strings.ReplaceAll(candidate, `\`, "/"), "//") {
+				return includeValidationError(sp, fmt.Sprintf("include %q must use a local path without a Windows namespace prefix", candidate))
+			}
+		}
+	}
+	return nil
+}
+
+func checkRegularIncludeFile(path string, sp span, stat func() (os.FileInfo, error)) error {
+	info, err := stat()
+	if err != nil {
+		return includeValidationError(sp, fmt.Sprintf("stat include %q: %v", path, err))
+	}
+	if !info.Mode().IsRegular() {
+		return includeValidationError(sp, fmt.Sprintf("include %q must be a regular file", path))
+	}
+	return nil
+}
+
+func readRegularIncludeFile(path, canonical string, sp span, readAll func(io.Reader) ([]byte, error)) ([]byte, error) {
+	file, err := os.Open(canonical)
+	if err != nil {
+		return nil, includeValidationError(sp, fmt.Sprintf("open include %q: %v", path, err))
+	}
+	defer func() { _ = file.Close() }()
+
+	if err := checkRegularIncludeFile(path, sp, file.Stat); err != nil {
+		return nil, err
+	}
+	data, err := readAll(file)
+	if err != nil {
+		return nil, includeValidationError(sp, fmt.Sprintf("read include %q: %v", path, err))
+	}
+	return data, nil
+}
+
+func includeValidationError(sp span, message string) error {
+	return diag.NewValidationError([]error{
+		diag.NewFieldError(sp.location(), "include", message),
+	})
+}
+
+func mergeDocument(target *document, incoming document) {
+	mergeOptionalEntry(&target.meta, incoming.meta)
+	mergeOptionalEntry(&target.src, incoming.src)
+	dropOverriddenShifts(target.global, incoming.global)
+	mergeOptionalEntry(&target.global, incoming.global)
+	for name, layer := range incoming.layers {
+		if existing, ok := target.layers[name]; ok {
+			dropOverriddenShifts(existing, layer)
+			mergeEntry(existing, layer)
+		} else {
+			target.layers[name] = cloneEntry(layer)
+		}
+	}
+}
+
+// dropOverriddenShifts removes shifting definitions from target that incoming redefines
+// under another spelling, such as "def:ctrl" in TOML and "def-ctrl".
+func dropOverriddenShifts(target, incoming *entryNode) {
+	if target == nil || incoming == nil {
+		return
+	}
+	overridden := make(map[keys.Chord]bool)
+	for field := range incoming.value.entries {
+		if cond, ok := shiftCondition(field); ok {
+			overridden[cond] = true
+		}
+	}
+	maps.DeleteFunc(target.value.entries, func(field string, _ *entryNode) bool {
+		cond, ok := shiftCondition(field)
+		return ok && overridden[cond]
+	})
+}
+
+func shiftCondition(field string) (keys.Chord, bool) {
+	if !isShiftingDefinitionField(field) {
+		return keys.Chord{}, false
+	}
+	cond, err := keys.ParseShift(field[4:])
+	return cond, err == nil
+}
+
+func mergeOptionalEntry(target **entryNode, incoming *entryNode) {
+	if incoming == nil {
+		return
+	}
+	if *target == nil {
+		*target = cloneEntry(incoming)
+		return
+	}
+	mergeEntry(*target, incoming)
+}
+
+func mergeEntry(target, incoming *entryNode) {
+	if target.value.kind == valueTable && incoming.value.kind == valueTable {
+		mergeTableEntries(target.value.entries, incoming.value.entries)
+		return
+	}
+	target.keySpan = incoming.keySpan
+	target.value = cloneValue(incoming.value)
+}
+
+func mergeTableEntries(target, incoming map[string]*entryNode) {
+	for key, entry := range incoming {
+		if existing, ok := target[key]; ok {
+			mergeEntry(existing, entry)
+		} else {
+			target[key] = cloneEntry(entry)
+		}
+	}
+}
+
+func cloneEntry(entry *entryNode) *entryNode {
+	return &entryNode{
+		key:     entry.key,
+		keySpan: entry.keySpan,
+		value:   cloneValue(entry.value),
+	}
+}
+
+func cloneValue(node *valueNode) *valueNode {
+	cloned := *node
+	if node.entries != nil {
+		cloned.entries = make(map[string]*entryNode, len(node.entries))
+		for k, v := range node.entries {
+			cloned.entries[k] = cloneEntry(v)
+		}
+	}
+	if node.items != nil {
+		cloned.items = make([]*valueNode, len(node.items))
+		for i, item := range node.items {
+			cloned.items[i] = cloneValue(item)
+		}
+	}
+	if node.cmdTokens != nil {
+		cloned.cmdTokens = append([]commandToken(nil), node.cmdTokens...)
+	}
+	if node.defTokens != nil {
+		cloned.defTokens = append([]defToken(nil), node.defTokens...)
+	}
+	return &cloned
+}

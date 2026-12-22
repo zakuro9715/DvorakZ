@@ -1,0 +1,39 @@
+# DVK Configuration Parser
+
+`[/config/parser/dvk](/config/parser/dvk)` is a standalone parser for DvorakZ `.dvk` configuration files as documented in `[/docs/config.md](/docs/config.md)`.
+
+## Package API
+
+- `LoadFile(path string) (config.Config, error)` reads a `.dvk` file from disk and parses it.
+- `Parse(data []byte) (config.Config, error)` parses `.dvk` bytes without a file path (disallowing `include`).
+- `ParseFile(path string, data []byte) (config.Config, error)` parses `.dvk` bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
+
+All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.SyntaxError` and `*diag.ValidationError` wrapping `*diag.FieldError`) with exact source locations.
+
+## Parsing Pipeline
+
+1. **Format-Independent AST (`ast.go`)**:
+   - `document` keeps reserved top-level declarations (`include`, `meta`, `src`, `global`) separate from `layers`, allowing `layer <name> { ... }` to declare layers whose names match reserved sections.
+   - `valueNode` represents scalars (`valueScalar`), arrays (`valueArray`), key-value tables (`valueTable`), definition blocks (`valueDefBlock`), parenthesized action calls (`valueCall`), and non-string TOML primitives (`valueOther`), with `fromTOML` tracking nodes loaded from included `.toml` files.
+   - Every node, key, command argument, and definition token carries a `span` pointing into its originating `configSource`.
+
+2. **DVK Lexer & Parser (`lexer.go`)**:
+   - Handles `#` line comments and nestable `{# ... #}` block comments.
+   - Requires `name { ... }` block syntax without `:` across all block declarations (top-level sections, `src`, `def`, shifting `def`, and child tables), rejecting `key: { ... }` and standalone `{ ... }` values.
+   - Uses `parseDefBlock` for `src { ... }`, tokenizing by Unicode whitespace and `|` while keeping `,`, `'`, `\`, `[`, and `]` as literal key characters and `{...}` (not `{#`) as escaped keys.
+   - Uses `parseLayerDefBlock` for `def { ... }` and shifting `def-* { ... }`, rejecting non-`{` definition values such as `def: [...]` and `def: { ... }`, and the TOML spelling `def:<cond>`. Brackets are ordinary key characters in these blocks. After an opening parenthesis, the parser skips trivia and dispatches to the array parser if it sees `[`, then requires a closing parenthesis. The result is a `valueArray` that uses the existing multi-action validation. Other parenthesized expressions use `parseActionCall` and produce `valueCall`. The `{key}` form produces an escaped key literal.
+   - Uses `parseTapDanceBlock` and `parseTargetListValue` for `tap-dance { ... }` entries and `to:` fields, supporting whitespace/`|`-separated target lists containing keys, `@action` references, `(action args)` / `(k1 k2)` calls, and `[...]` multi-actions alongside option tables. The result is always a target list, so a sole `[a, b]` is one multi-action target and is rejected for having fewer than two targets.
+   - Uses `parseTableEntries` for layer fields such as `remaps { ... }`, `taps { ... }`, and `actions { ... }`, which are always tables. `readKey` reads up to `:` or `{`, so `[` and `,` are literal in keys (`[: a`, `C-,: a`). `{ ... }` blocks nested in entries are tables too (`parseChildTable`); step lists there are rejected with a hint to use `[...]`.
+   - Treats `,` as a key at the start of a value and after modifier prefixes (`a: ,`, `a: C-,`) with `acceptsCommaKey`, which relies on `C-` alone never being valid. Array elements always treat `,` as a separator.
+   - Recognizes `{x}` key literals at the start of keys, values, arguments, and tap-dance targets with `escapedKeyLen` / `takeEscapedKey`. The raw text is kept and unescaped during validation by `unescapeKeyName`.
+   - Splits unquoted values into `commandToken` slices by horizontal whitespace, recognizing quoted arguments after whitespace (`send-keys "'" a`) while keeping mid-token quotes literal (`C-'`).
+
+3. **Includes & TOML Interoperability (`include.go`, `toml_loader.go`, `definition.go`)**:
+   - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
+   - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's `,`/`|`/` ` definition string splitting in `splitTOMLDefString`.
+   - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `dropOverriddenShifts` first removes shifting definitions whose condition is redefined under another spelling.
+
+4. **Validation & Resolution (`validate.go`, `actions.go`, `taps.go`)**:
+   - Resolves `src`, `global`, layers, and `meta.default`.
+   - Recognizes command-style unquoted actions (`noop`, `passthrough`, `_`, `pause`, `resume`, `exit`, `layer-switch`, `layer-toggle`, `delay`, `send-keys`, `keys`), parenthesized `(action args)` calls and `(k1 k2 ...)` multi-key `keys` shorthands (`valueCall`), string shorthands (`@action`, positive durations), and multi-actions (`valueArray`), while rejecting `.dvk` action tables (`valueTable` without `fromTOML`) and unparenthesized multi-key `keys` strings while keeping TOML action tables and `'ctrl c'` strings for included `.toml` files. Enforces action scope lookup, circular reference checks, passthrough uniqueness, and reference expansion limits (4,096 steps per action, 65,536 total steps and keys).
+   - Validates `taps` and `tap-dance` sequences, option tables, target lists (built by `parseTargetListValue`, or arrays in included `.toml` files), and first-key conflicts.

@@ -1,0 +1,30 @@
+global {
+  actions {
+    passthrough-args: (passthrough a)
+    alias-args: (_ a)
+    quoted-alias: ("_")
+    bad-shorthand: unknown
+    empty-shorthand: ""
+    multiple: passthrough a
+  }
+}
+
+# Expected:
+# [invalid-passthrough.dvk:3, 23]: passthrough action does not accept arguments
+#    3 |     passthrough-args: (passthrough a)
+#      |                       ^^^^^^^^^^^^^^^
+# [invalid-passthrough.dvk:4, 17]: passthrough action does not accept arguments
+#    4 |     alias-args: (_ a)
+#      |                 ^^^^^
+# [invalid-passthrough.dvk:5, 20]: unsupported action "_" in "quoted-alias"
+#    5 |     quoted-alias: ("_")
+#      |                    ^^^
+# [invalid-passthrough.dvk:6, 20]: unsupported key "unknown"
+#    6 |     bad-shorthand: unknown
+#      |                    ^^^^^^^
+# [invalid-passthrough.dvk:7, 23]: keys must contain at least one key
+#    7 |     empty-shorthand: ""
+#      |                       ^
+# [invalid-passthrough.dvk:8, 15]: passthrough action does not accept arguments
+#    8 |     multiple: passthrough a
+#      |               ^^^^^^^^^^^^^

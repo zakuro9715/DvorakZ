@@ -1,0 +1,18 @@
+src { a b }
+
+base {
+  def { [ a , b ] c }
+  def-a { [ ] , }
+  def-b { [ {,} ] }
+}
+
+# Expected:
+# [detached-comma.dvk:4, 7]: source and layer definitions have different lengths: 2 and 6
+#    4 |   def { [ a , b ] c }
+#      |       ^^^^^^^^^^^^^^^
+# [detached-comma.dvk:5, 9]: source and layer definitions have different lengths: 2 and 3
+#    5 |   def-a { [ ] , }
+#      |         ^^^^^^^^^
+# [detached-comma.dvk:6, 9]: source and layer definitions have different lengths: 2 and 3
+#    6 |   def-b { [ {,} ] }
+#      |         ^^^^^^^^^^^

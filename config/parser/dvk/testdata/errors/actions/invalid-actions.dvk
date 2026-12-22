@@ -1,0 +1,54 @@
+global {
+  actions {
+    empty: ()
+    table-action { send-keys: a }
+    empty-table {}
+    unsupported: (unknown)
+    quoted-cmd: ("noop")
+    noop-args: (noop a)
+    noop-shorthand: noop a
+    send-empty: (send-keys)
+    send-unknown: (send-keys unknown)
+    send-shorthand-unknown: send-keys unknown
+    send-empty-string: (send-keys "")
+    send-cmd-empty-string: send-keys ""
+  }
+}
+
+# Expected:
+# [invalid-actions.dvk:3, 12]: action "empty" must specify an action
+#    3 |     empty: ()
+#      |            ^^
+# [invalid-actions.dvk:4, 18]: action tables are not supported in .dvk; use "action args" or "(action args)"
+#    4 |     table-action { send-keys: a }
+#      |                  ^^^^^^^^^^^^^^^^
+# [invalid-actions.dvk:5, 17]: action tables are not supported in .dvk; use "action args" or "(action args)"
+#    5 |     empty-table {}
+#      |                 ^^
+# [invalid-actions.dvk:6, 19]: unsupported action "unknown" in "unsupported"
+#    6 |     unsupported: (unknown)
+#      |                   ^^^^^^^
+# [invalid-actions.dvk:7, 18]: unsupported action "noop" in "quoted-cmd"
+#    7 |     quoted-cmd: ("noop")
+#      |                  ^^^^^^
+# [invalid-actions.dvk:8, 16]: noop action does not accept arguments
+#    8 |     noop-args: (noop a)
+#      |                ^^^^^^^^
+# [invalid-actions.dvk:9, 21]: noop action does not accept arguments
+#    9 |     noop-shorthand: noop a
+#      |                     ^^^^^^
+# [invalid-actions.dvk:10, 17]: send-keys must contain at least one key
+#   10 |     send-empty: (send-keys)
+#      |                 ^^^^^^^^^^^
+# [invalid-actions.dvk:11, 30]: unsupported send-keys key "unknown"
+#   11 |     send-unknown: (send-keys unknown)
+#      |                              ^^^^^^^
+# [invalid-actions.dvk:12, 39]: unsupported send-keys key "unknown"
+#   12 |     send-shorthand-unknown: send-keys unknown
+#      |                                       ^^^^^^^
+# [invalid-actions.dvk:13, 35]: unsupported send-keys key ""
+#   13 |     send-empty-string: (send-keys "")
+#      |                                   ^^
+# [invalid-actions.dvk:14, 38]: unsupported send-keys key ""
+#   14 |     send-cmd-empty-string: send-keys ""
+#      |                                      ^^

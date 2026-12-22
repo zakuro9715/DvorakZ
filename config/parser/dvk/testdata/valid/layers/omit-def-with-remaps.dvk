@@ -1,0 +1,17 @@
+src { a b }
+
+qwerty {
+  remaps {
+    b: x
+  }
+}
+
+# Expected:
+# default: qwerty
+# layers:
+#   qwerty:
+#     def:
+#       a -> a
+#       b -> b
+#     remaps:
+#       b -> x

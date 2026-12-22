@@ -1,0 +1,65 @@
+global {
+  actions {
+    empty: (delay)
+    multi: (delay 10ms 20ms)
+    empty-str: (delay "")
+    no-unit: (delay 100)
+    bad-unit: delay 100x
+    zero: (delay 0ms)
+    neg: (delay -10ms)
+    short-zero: 0ms
+    short-neg: -5ms
+    multi-bad: [0ms, -1s]
+    overflow: (delay 99999999999999h)
+    short-fractional-negative: -.5s
+    multi-with-negative-delay: [(send-keys a), -5ms]
+    short-overflow: 99999999999999h
+  }
+}
+
+# Expected:
+# [invalid-delay.dvk:3, 12]: delay must contain exactly one duration
+#    3 |     empty: (delay)
+#      |            ^^^^^^^
+# [invalid-delay.dvk:4, 12]: delay must contain exactly one duration
+#    4 |     multi: (delay 10ms 20ms)
+#      |            ^^^^^^^^^^^^^^^^^
+# [invalid-delay.dvk:5, 23]: invalid delay duration ""
+#    5 |     empty-str: (delay "")
+#      |                       ^^
+# [invalid-delay.dvk:6, 21]: invalid delay duration "100"
+#    6 |     no-unit: (delay 100)
+#      |                     ^^^
+# [invalid-delay.dvk:7, 21]: invalid delay duration "100x"
+#    7 |     bad-unit: delay 100x
+#      |                     ^^^^
+# [invalid-delay.dvk:8, 18]: delay must be greater than 0
+#    8 |     zero: (delay 0ms)
+#      |                  ^^^
+# [invalid-delay.dvk:9, 17]: delay must be greater than 0
+#    9 |     neg: (delay -10ms)
+#      |                 ^^^^^
+# [invalid-delay.dvk:10, 17]: delay must be greater than 0
+#   10 |     short-zero: 0ms
+#      |                 ^^^
+# [invalid-delay.dvk:11, 16]: delay must be greater than 0
+#   11 |     short-neg: -5ms
+#      |                ^^^^
+# [invalid-delay.dvk:12, 17]: delay must be greater than 0
+#   12 |     multi-bad: [0ms, -1s]
+#      |                 ^^^
+# [invalid-delay.dvk:12, 22]: delay must be greater than 0
+#   12 |     multi-bad: [0ms, -1s]
+#      |                      ^^^
+# [invalid-delay.dvk:13, 22]: invalid delay duration "99999999999999h"
+#   13 |     overflow: (delay 99999999999999h)
+#      |                      ^^^^^^^^^^^^^^^
+# [invalid-delay.dvk:14, 32]: delay must be greater than 0
+#   14 |     short-fractional-negative: -.5s
+#      |                                ^^^^
+# [invalid-delay.dvk:15, 48]: delay must be greater than 0
+#   15 |     multi-with-negative-delay: [(send-keys a), -5ms]
+#      |                                                ^^^^
+# [invalid-delay.dvk:16, 21]: invalid delay duration "99999999999999h"
+#   16 |     short-overflow: 99999999999999h
+#      |                     ^^^^^^^^^^^^^^^

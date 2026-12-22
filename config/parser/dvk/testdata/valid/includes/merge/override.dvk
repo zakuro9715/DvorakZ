@@ -1,0 +1,7 @@
+base {
+  def { a b @send }
+  remaps {
+    z: c
+    x: a
+  }
+}

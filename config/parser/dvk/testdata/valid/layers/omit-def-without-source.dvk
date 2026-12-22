@@ -1,0 +1,33 @@
+meta {
+  default: qwerty
+}
+
+global {
+  actions {
+    to-nav: layer-switch nav
+  }
+  remaps {
+    1: @to-nav
+  }
+}
+
+qwerty {}
+
+nav {
+  remaps {
+    h: left
+  }
+}
+
+# Expected:
+# default: qwerty
+# global:
+#   actions:
+#     to-nav: layer-switch(nav)
+#   remaps:
+#     1 -> @to-nav
+# layers:
+#   nav:
+#     remaps:
+#       h -> left
+#   qwerty: {}

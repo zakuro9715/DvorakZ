@@ -1,0 +1,61 @@
+meta {
+  default: base
+}
+
+src { 1 2 3 }
+
+global {
+  def-ctrl { x y z }
+}
+
+base {
+  def { a b c }
+  def-ctrl { _ p q }
+  def-0 { {'} noop (send-keys z) }
+  def-ctrl-shift { m n o }
+  def-ctrl-0 { r _ t }
+}
+
+onlyshifted {
+  def-shift { d e f }
+}
+
+# Expected:
+# default: base
+# global:
+#   shifted-def:
+#     C:
+#       1 -> x
+#       2 -> y
+#       3 -> z
+# layers:
+#   base:
+#     def:
+#       1 -> a
+#       2 -> b
+#       3 -> c
+#     shifted-def:
+#       0:
+#         1 -> quote
+#         2 -> inline(noop)
+#         3 -> inline(send-keys(z))
+#       C:
+#         2 -> p
+#         3 -> q
+#       C-0:
+#         1 -> r
+#         3 -> t
+#       C-S:
+#         1 -> m
+#         2 -> n
+#         3 -> o
+#   onlyshifted:
+#     def:
+#       1 -> 1
+#       2 -> 2
+#       3 -> 3
+#     shifted-def:
+#       S:
+#         1 -> d
+#         2 -> e
+#         3 -> f

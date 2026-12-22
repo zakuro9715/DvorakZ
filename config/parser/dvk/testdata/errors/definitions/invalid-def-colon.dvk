@@ -1,0 +1,10 @@
+src { 1 2 3 }
+
+base {
+  def-0: ["{'}", noop, (send-keys z)]
+}
+
+# Expected:
+# [invalid-def-colon.dvk:4, 8]: expected "{" for definition block, e.g. "def { ... }" or "def-ctrl { ... }"
+#    4 |   def-0: ["{'}", noop, (send-keys z)]
+#      |        ^

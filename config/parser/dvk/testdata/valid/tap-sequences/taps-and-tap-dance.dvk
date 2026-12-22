@@ -1,0 +1,42 @@
+global {
+  taps {
+    a a: esc
+    b b b {
+      to: 3
+      timeout: 300ms
+    }
+    C-x C-s { to: send-keys s, timeout: 500ms }
+    c c: (send-keys d)
+    d d: [
+      send-keys e
+      10ms
+    ]
+  }
+  tap-dance {
+    x: 1 2 3
+    y z {
+      to: (send-keys p) (keys q)
+      timeout: 400ms
+    }
+    C-a { to: _ C-b }
+    s: 4 5 6
+    p q: 7 8
+    r { to: 9 0, timeout: 300ms }
+  }
+}
+
+# Expected:
+# global:
+#   taps:
+#     [C-x, C-s] (500ms) -> inline(send-keys(s))
+#     [a, a] (200ms) -> esc
+#     [b, b, b] (300ms) -> 3
+#     [c, c] (200ms) -> inline(send-keys(d))
+#     [d, d] (200ms) -> inline(multi(send-keys(e), delay(10ms)))
+#   tap-dance:
+#     [C-a, C-a] (200ms) -> [inline(passthrough), C-b]
+#     [p, q] (200ms) -> [7, 8]
+#     [r, r] (300ms) -> [9, 0]
+#     [s, s, s] (200ms) -> [4, 5, 6]
+#     [x, x, x] (200ms) -> [1, 2, 3]
+#     [y, z] (400ms) -> [inline(send-keys(p)), inline(keys(q))]

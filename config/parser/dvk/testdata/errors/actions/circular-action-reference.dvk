@@ -1,0 +1,12 @@
+global {
+  actions {
+    a: @b
+    b: @c
+    c: @a
+  }
+}
+
+# Expected:
+# [circular-action-reference.dvk:5, 8]: circular action reference "a"
+#    5 |     c: @a
+#      |        ^^

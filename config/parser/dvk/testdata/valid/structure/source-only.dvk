@@ -1,0 +1,4 @@
+src { a }
+
+# Expected:
+# (empty)

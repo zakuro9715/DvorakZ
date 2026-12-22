@@ -1,0 +1,12 @@
+meta {
+  default: &base
+}
+
+src { a }
+
+base {}
+
+# Expected:
+# [ampersand-default.dvk:2, 12]: [meta].default references undefined layer "&base"
+#    2 |   default: &base
+#      |            ^^^^^

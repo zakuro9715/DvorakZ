@@ -1,0 +1,41 @@
+meta { default: layer1 }
+global {
+  remaps {
+    [: a
+    ]: b
+    ,: c
+    C-,: d
+    C-[: e, C-S-,: f,;: g
+  }
+  taps { , ,: a, [ [: b }
+  tap-dance { C-,: x y }
+}
+layer1 { remaps { ,: a,[: b } }
+layer2 { remaps { C-,: a, ,: b,C-[: [c, d] } }
+
+# Expected:
+# default: layer1
+# global:
+#   remaps:
+#     , -> c
+#     ; -> g
+#     C-, -> d
+#     C-S-, -> f
+#     C-[ -> e
+#     [ -> a
+#     ] -> b
+#   taps:
+#     [,, ,] (200ms) -> a
+#     [[, [] (200ms) -> b
+#   tap-dance:
+#     [C-,, C-,] (200ms) -> [x, y]
+# layers:
+#   layer1:
+#     remaps:
+#       , -> a
+#       [ -> b
+#   layer2:
+#     remaps:
+#       , -> b
+#       C-, -> a
+#       C-[ -> inline(multi(keys(c), keys(d)))

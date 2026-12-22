@@ -1,0 +1,5 @@
+global {
+  remaps {
+    caps: lctl
+  }
+}

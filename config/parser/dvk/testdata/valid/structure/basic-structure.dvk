@@ -1,0 +1,29 @@
+global {
+  remaps { caps: ctrl }
+}
+
+src { a b }
+
+base {
+  remaps {
+    x: z
+  }
+  actions {
+    disable: noop
+  }
+}
+
+# Expected:
+# default: base
+# global:
+#   remaps:
+#     caps -> ctrl
+# layers:
+#   base:
+#     actions:
+#       disable: noop
+#     def:
+#       a -> a
+#       b -> b
+#     remaps:
+#       x -> z
