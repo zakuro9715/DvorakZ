@@ -1,28 +1,28 @@
 global {
   remaps {
-    a: ,x
-    b: , y
+    a: C-, b: z
     c: C- , d: z
     e: [C-, x]
   }
   tap-dance {
     f: x , g: y z
+    h: C-, i: y z
   }
 }
 
 # Expected:
-# [comma-separators.dvk:3, 8]: unsupported remap destination key ",x"
-#    3 |     a: ,x
+# [comma-separators.dvk:3, 8]: unsupported remap destination key "C-"
+#    3 |     a: C-, b: z
 #      |        ^^
-# [comma-separators.dvk:4, 8]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
-#    4 |     b: , y
-#      |        ^^^
-# [comma-separators.dvk:5, 8]: unsupported remap destination key "C-"
-#    5 |     c: C- , d: z
+# [comma-separators.dvk:4, 8]: unsupported remap destination key "C-"
+#    4 |     c: C- , d: z
 #      |        ^^
-# [comma-separators.dvk:6, 9]: unsupported key "C-"
-#    6 |     e: [C-, x]
+# [comma-separators.dvk:5, 9]: unsupported key "C-"
+#    5 |     e: [C-, x]
 #      |         ^^
-# [comma-separators.dvk:9, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-#    9 |     f: x , g: y z
+# [comma-separators.dvk:8, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+#    8 |     f: x , g: y z
 #      |        ^
+# [comma-separators.dvk:9, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+#    9 |     h: C-, i: y z
+#      |        ^^

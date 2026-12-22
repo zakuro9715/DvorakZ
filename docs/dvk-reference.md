@@ -36,17 +36,17 @@ remaps {
 tap-dance { d: {,} ' }       # Targets
 ```
 
-- `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, or `C-,`.
-- On the left side, `{x}` is allowed only at the start (`{,} a: x`). Later keys of a sequence need no escape (`a ,: x`).
+- `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, `C-comma`, or `"C-,"`.
+- On the left side, `{x}` is allowed only at the start (`{pause} a: x`). Outside `src`, `def`, and `(...)`, `,` is always a separator, so write `comma`, `","`, or `{,}` instead (`{,} a: x`, `a comma: x`).
 - `{#` always starts a block comment.
 
 | Key | `src` / `def` | Left side of `:` | Right side of `:` |
 | --- | --- | --- | --- |
-| `,` | `,` | `,` or `C-,` | `,` or `C-,` |
+| `,` | `,` | `comma`, `","`, `{,}`, `C-comma`, or `"C-,"` | `comma`, `","`, `{,}`, `C-comma`, or `"C-,"` |
 | `[` | `[` | `[` or `C-[` | `{[}` or `C-[` |
 | `'` | `'` | `'` or `C-'` | `'` or `C-'` |
 
-On the right side, `,` is a key at the start of a value (`a: ,`) or right after modifiers (`a: C-,`), and a separator elsewhere (`a: -, b: c`). Inside `[...]`, as an argument without parentheses, or as a later tap-dance target, write `{,}`.
+Outside `src`, `def`, and `(...)`, `,` is always a separator (for table entries, array elements, and `tap-dance` targets). Write the comma key as `comma`, `","`, or `{,}`, and chords as `C-comma` or `"C-,"`.
 
 Inside `(...)`, `,`, `'`, and `[` are literal (`(send-keys , ' [)`), and a leading `[` needs `{[}` because `([` starts a multi-action.
 
@@ -84,7 +84,7 @@ Blocks open with `name { ... }` (`name: { ... }` is a syntax error) and contain 
 Multi-actions are arrays. `([step1, step2])` works everywhere; the parentheses are required inside `def`, where `[` and `]` are keys, and optional elsewhere (`[step1, step2]`). Multi-actions cannot be nested.
 
 ```dvk
-# Key-value tables (newlines or `,` separate entries; `,` and `[` are literal in keys)
+# Key-value tables (newlines or `,` separate entries; `[` is literal in keys)
 section {
   key: value
   nested { a: 1 }
@@ -189,9 +189,9 @@ remaps {
   ctrl+1: @to-nav            # `+` or `-` join modifiers (case-insensitive)
   M-c: C-c
   a: A                       # Uppercase `A` equals `S-a`
-  [: ]                       # `[` and `,` are literal on the left side
-  C-,: C-.
-  .: ,                       # `,` is literal at the start of a value or after modifiers
+  [: ]                       # `[` is literal on the left side
+  C-comma: C-.               # `,` is a separator; use `comma`, `","`, or `{,}` (or `C-comma` / `"C-,"`)
+  .: comma
   /: {[}                     # Escape `[` on the right side
   ': {pause}                 # Escaped keys work on both sides
   x: (ctrl c)                # Parenthesized multi-key shorthand

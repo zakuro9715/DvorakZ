@@ -578,6 +578,15 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"global { tap-dance { a { {# unclosed",
 		"global { tap-dance { a {\n",
 		"meta { a {# unclosed",
+		"global { remaps { ,: a } }\n",
+		"global { remaps { C-,: a } }\n",
+		"global { remaps { a: , } }\n",
+		"global { remaps { a: ,x } }\n",
+		"global { remaps { a: C-,, b: x } }\n",
+		"global { taps { , ,: a } }\n",
+		"global { taps { a ,: x } }\n",
+		"global { tap-dance { a: , x } }\n",
+		"global { tap-dance { a: x , y } }\n",
 	}
 	for _, input := range invalidSyntax {
 		_, err := Parse([]byte(input))

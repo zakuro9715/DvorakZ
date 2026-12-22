@@ -1,7 +1,7 @@
 global {
   remaps {
-    ,: .
-    a: ,
+    comma: .
+    a: comma
     ; : {'}
     \: /
     A: B

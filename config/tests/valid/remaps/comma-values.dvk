@@ -1,19 +1,21 @@
 global {
   remaps {
-    a: ,
-    b: C-,
-    c: ctrl+shift+,, d: ,, e: x
-    f: -, g: C--, h: C-, # comment
-    ,: ,
-    i: C-,}
+    a: comma
+    b: C-comma
+    c: ctrl+shift+comma, d: ",", e: x
+    f: -, g: C--, h: "C-," # comment
+    comma: {,}
+    i: {,}
+  }
   taps {
-    q w: ,
-    r s { to: ,, timeout: 1s }
-    t u { to: C-,, timeout: 1s }
+    q w: comma
+    r s { to: comma, timeout: 1s }
+    t u { to: C-comma, timeout: 1s }
+    {,} comma: a
   }
   tap-dance {
-    a: , x C-, y
-    c { to: , C-,, timeout: 1s }, e: x -, g: C-,|z
+    a: comma x C-comma y
+    c { to: "," "C-," {,} , timeout: 1s }, e: x -, g: C-comma|z
   }
 }
 
@@ -29,13 +31,14 @@ global {
 #     f -> -
 #     g -> C--
 #     h -> C-,
-#     i -> C-,
+#     i -> ,
 #   taps:
 #     [q, w] (200ms) -> ,
 #     [r, s] (1s) -> ,
 #     [t, u] (1s) -> C-,
+#     [,, ,] (200ms) -> a
 #   tap-dance:
 #     [a, a, a, a] (200ms) -> [,, x, C-,, y]
-#     [c, c] (1s) -> [,, C-,]
+#     [c, c, c] (1s) -> [,, C-,, ,]
 #     [e, e] (200ms) -> [x, -]
 #     [g, g] (200ms) -> [C-,, z]

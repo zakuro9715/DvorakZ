@@ -3,15 +3,15 @@ global {
   remaps {
     [: a
     ]: b
-    ,: c
-    C-,: d
-    C-[: e, C-S-,: f,;: g
+    comma: c
+    C-comma: d
+    C-[: e, C-S-comma: f,;: g
   }
-  taps { , ,: a, [ [: b }
-  tap-dance { C-,: x y }
+  taps { comma comma: a, [ [: b }
+  tap-dance { C-comma: x y }
 }
-layer1 { remaps { ,: a,[: b } }
-layer2 { remaps { C-,: a, ,: b,C-[: [c, d] } }
+layer1 { remaps { a: b,[: c } }
+layer2 { remaps { "C-,": a, ",": b,C-[: [c, d] } }
 quote-layer {
   remaps {
     ': '
@@ -46,15 +46,15 @@ quote-dance {
 #     [ -> a
 #     ] -> b
 #   taps:
-#     [,, ,] (200ms) -> a
 #     [[, [] (200ms) -> b
+#     [,, ,] (200ms) -> a
 #   tap-dance:
 #     [C-,, C-,] (200ms) -> [x, y]
 # layers:
 #   layer1:
 #     remaps:
-#       , -> a
-#       [ -> b
+#       [ -> c
+#       a -> b
 #   layer2:
 #     remaps:
 #       , -> b

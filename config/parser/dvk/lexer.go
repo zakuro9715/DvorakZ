@@ -8,7 +8,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
-	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 const (
@@ -604,7 +603,7 @@ func (p *dvkParser) parseTargetListValue() (*valueNode, error) {
 		if err := p.skipHSpaceAndComments(); err != nil {
 			return nil, err
 		}
-		if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '#' || p.src[p.pos] == '}' || (p.src[p.pos] == ',' && len(items) > 0) {
+		if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '#' || p.src[p.pos] == '}' || p.src[p.pos] == ',' {
 			break
 		}
 		if p.src[p.pos] == '|' {
@@ -649,8 +648,7 @@ func (p *dvkParser) parseTargetListItem() (*valueNode, error) {
 		}
 		for !p.eof() {
 			ch := p.src[p.pos]
-			commaKey := ch == ',' && acceptsCommaKey(p.src[start:p.pos])
-			if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '|' || (ch == ',' && !commaKey) || ch == '#' || ch == '}' || ch == '(' || ch == '[' {
+			if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '|' || ch == ',' || ch == '#' || ch == '}' || ch == '(' || ch == '[' {
 				break
 			}
 			if strings.HasPrefix(p.src[p.pos:], "{#") {
@@ -767,7 +765,7 @@ func (p *dvkParser) readKey() (string, span, error) {
 	buf.WriteString(p.takeEscapedKey())
 	for !p.eof() {
 		ch := p.src[p.pos]
-		if ch == ':' || ch == '{' || ch == '}' || ch == '\n' || ch == '#' {
+		if ch == ':' || ch == '{' || ch == '}' || ch == ',' || ch == '\n' || ch == '#' {
 			break
 		}
 		buf.WriteByte(ch)
@@ -871,16 +869,6 @@ func (p *dvkParser) parseQuotedValue(inArray bool) (*valueNode, error) {
 	}, nil
 }
 
-// acceptsCommaKey reports whether a "," after prefix is a key rather than a separator.
-// Neither an empty value nor a chord without a key, such as "C-", is valid by itself.
-func acceptsCommaKey(prefix string) bool {
-	if prefix == "" {
-		return true
-	}
-	_, err := keys.ParseChord(prefix + ",")
-	return err == nil
-}
-
 func isValueBoundary(ch byte, inArray bool) bool {
 	return ch == '\n' || ch == '#' || ch == '}' || ch == ',' || (inArray && ch == ']')
 }
@@ -939,8 +927,7 @@ func (p *dvkParser) readUnquotedValue(inArray bool) (*valueNode, error) {
 	}
 	for !p.eof() {
 		ch := p.src[p.pos]
-		commaKey := ch == ',' && !inArray && len(tokens) == 0 && acceptsCommaKey(tokBuf.String())
-		if isValueBoundary(ch, inArray) && !commaKey {
+		if isValueBoundary(ch, inArray) {
 			break
 		}
 		if strings.HasPrefix(p.src[p.pos:], "{#") {
