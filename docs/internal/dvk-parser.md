@@ -1,6 +1,6 @@
 # DVK Configuration Parser
 
-`[/config/parser/dvk](/config/parser/dvk)` is a standalone parser for DvorakZ `.dvk` configuration files as documented in `[/docs/config.md](/docs/config.md)`.
+`[/config/parser/dvk](/config/parser/dvk)` is the parser for DvorakZ `.dvk` configuration files as documented in `[/docs/config.md](/docs/config.md)`. The facade `[/config/parser](/config/parser)` dispatches `.toml` paths to `[/config/parser/toml](/config/parser/toml)` and all other paths to `[/config/parser/dvk](/config/parser/dvk)`, and accepts an explicit `Format` in `Parse`.
 
 ## Package API
 

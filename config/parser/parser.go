@@ -1,92 +1,51 @@
 package parser
 
 import (
-	"cmp"
 	"fmt"
 	"io"
-	"os"
-	"slices"
-
-	"github.com/pelletier/go-toml/v2"
+	"path/filepath"
+	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/config/diag"
-	"github.com/zakuro9715/DvorakZ/keys"
+	"github.com/zakuro9715/DvorakZ/config/parser/dvk"
+	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 )
 
 func loadFile(path string) (config.Config, error) {
-	_, loaded, err := loadValidatedFile(path)
-	return loaded, err
+	if formatForPath(path) == FormatTOML {
+		return toml.LoadFile(path)
+	}
+	return dvk.LoadFile(path)
 }
 
-func writeResolvedFile(w io.Writer, path string) error {
-	doc, loaded, err := loadValidatedFile(path)
-	if err != nil {
-		return err
+func parse(data []byte, format Format) (config.Config, error) {
+	switch format {
+	case FormatDVK:
+		return dvk.Parse(data)
+	case FormatTOML:
+		return toml.Parse(data)
+	default:
+		return config.Config{}, fmt.Errorf("unsupported config format %q", format)
 	}
-	if loaded.DefaultLayer != "" {
-		meta, ok := doc.raw["meta"].(map[string]any)
-		if !ok {
-			meta = make(map[string]any)
-			doc.raw["meta"] = meta
-		}
-		meta["default"] = loaded.DefaultLayer
-	}
-	if err := toml.NewEncoder(w).Encode(doc.raw); err != nil {
-		return fmt.Errorf("write resolved config: %w", err)
-	}
-	return nil
-}
-
-func loadValidatedFile(path string) (document, config.Config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return document{}, config.Config{}, fmt.Errorf("read config %q: %w", path, err)
-	}
-	return parseDocument(path, data)
 }
 
 func parseFile(path string, data []byte) (config.Config, error) {
-	_, loaded, err := parseDocument(path, data)
-	return loaded, err
-}
-
-func parseDocument(path string, data []byte) (document, config.Config, error) {
-	doc, err := loadDocument(path, data, &includeTraversal{active: make(map[string]bool)})
-	if err != nil {
-		return document{}, config.Config{}, err
+	if formatForPath(path) == FormatTOML {
+		return toml.ParseFile(path, data)
 	}
-	p := validator{positions: doc.positions, rootSource: doc.source}
-	loaded, err := p.validate(doc.raw)
-	return doc, loaded, err
+	return dvk.ParseFile(path, data)
 }
 
-func (p *validator) validate(raw map[string]any) (config.Config, error) {
-	loaded := p.resolve(raw)
-	if len(p.issues) != 0 {
-		slices.SortStableFunc(p.issues, func(a, b *diag.FieldError) int {
-			first, second := a.Location(), b.Location()
-			return cmp.Or(
-				cmp.Compare(first.Path, second.Path),
-				cmp.Compare(first.Line, second.Line),
-				cmp.Compare(first.Column, second.Column),
-			)
-		})
-		issues := make([]error, len(p.issues))
-		for i, issue := range p.issues {
-			issues[i] = issue
-		}
-		return config.Config{}, diag.NewValidationError(issues)
+func writeResolvedFile(w io.Writer, path string) error {
+	if formatForPath(path) != FormatTOML {
+		return fmt.Errorf("write resolved config: unsupported format for %q (only .toml is supported)", path)
 	}
-	return loaded, nil
+	return toml.WriteResolvedFile(w, path)
 }
 
-type validator struct {
-	positions     sourcePositions
-	rootSource    *configSource
-	issues        []*diag.FieldError
-	referenceCost int
-	layers        map[string]bool
-	source        []keys.Key
-	scope         config.ActionScope
+func formatForPath(path string) Format {
+	if strings.EqualFold(filepath.Ext(path), ".toml") {
+		return FormatTOML
+	}
+	return FormatDVK
 }

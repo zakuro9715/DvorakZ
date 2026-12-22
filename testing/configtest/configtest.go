@@ -12,7 +12,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
-	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 )
 
 const expectedMarker = "# Expected:"
@@ -128,9 +128,9 @@ func checkValid(f discoveredFixture, contents fixture) error {
 	var cfg config.Config
 	var err error
 	if f.loadFile {
-		cfg, err = parser.LoadFile(f.path)
+		cfg, err = toml.LoadFile(f.path)
 	} else {
-		cfg, err = parser.Parse([]byte(contents.input))
+		cfg, err = toml.Parse([]byte(contents.input))
 	}
 	if err != nil {
 		return fmt.Errorf("parse failed: %w", err)
@@ -152,7 +152,7 @@ func checkSingleError(path string, contents fixture, tempDir string) error {
 }
 
 func checkError(path, expected string) error {
-	_, err := parser.LoadFile(path)
+	_, err := toml.LoadFile(path)
 	if err == nil {
 		return errors.New("parser accepted an invalid configuration")
 	}

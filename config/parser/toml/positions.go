@@ -1,4 +1,4 @@
-package parser
+package toml
 
 import (
 	"bytes"
@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pelletier/go-toml/v2"
+	gotoml "github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
@@ -180,7 +180,7 @@ func (s *configSource) location(offset, length int) diag.Location {
 
 func syntaxError(data []byte, path string, err error) *diag.SyntaxError {
 	at := diag.Location{Path: path, Line: 1, Column: 1, Length: 1}
-	if decodeError, ok := errors.AsType[*toml.DecodeError](err); ok {
+	if decodeError, ok := errors.AsType[*gotoml.DecodeError](err); ok {
 		at.Line, at.Column = decodeError.Position()
 	}
 	at.Text = lineText(splitSourceLines(data), at.Line)

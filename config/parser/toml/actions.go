@@ -1,5 +1,4 @@
-// Package parser parses configuration files.
-package parser
+package toml
 
 import (
 	"maps"

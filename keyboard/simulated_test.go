@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -45,7 +45,7 @@ func releaseEvent(k keys.Key) keyboard.Event {
 
 func parseConfig(t *testing.T, text string) config.Config {
 	t.Helper()
-	cfg, err := parser.Parse([]byte(text))
+	cfg, err := toml.Parse([]byte(text))
 	if err != nil {
 		t.Fatal(err)
 	}

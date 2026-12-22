@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
@@ -97,13 +100,13 @@ func TestWindowsIncludeRejectsNamespacePaths(t *testing.T) {
 
 func TestIncludeWithoutSourcePath(t *testing.T) {
 	t.Parallel()
-	if _, err := parser.Parse([]byte(`include = "base.toml"`)); err == nil || !strings.Contains(err.Error(), "requires a configuration file path") {
+	if _, err := parser.Parse([]byte(`include = "base.toml"`), parser.FormatTOML); err == nil || !strings.Contains(err.Error(), "requires a configuration file path") {
 		t.Fatalf("Parse() error = %v", err)
 	}
 }
 
 func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
-	_, err := parser.Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"))
+	_, err := parser.Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"), parser.FormatTOML)
 	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || errors.Unwrap(syntax) == nil {
 		t.Fatalf("Parse() = %v, want syntax error with decoder cause", err)
@@ -115,7 +118,7 @@ func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
 
 func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
 	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
-	_, err := parser.Parse([]byte(input))
+	_, err := parser.Parse([]byte(input), parser.FormatTOML)
 	field, ok := errors.AsType[*diag.FieldError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want field error", err)
@@ -165,7 +168,7 @@ func TestWriteResolvedFileInlineActions(t *testing.T) {
 	if err := parser.WriteResolvedFile(&output, path); err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := parser.Parse([]byte(output.String()))
+	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
 	if err != nil {
 		t.Fatalf("re-parse resolved output error = %v\n%s", err, output.String())
 	}
@@ -183,7 +186,7 @@ func TestWriteResolvedFileInlineActionsInDef(t *testing.T) {
 	if err := parser.WriteResolvedFile(&output, path); err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := parser.Parse([]byte(output.String()))
+	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
 	if err != nil {
 		t.Fatalf("re-parse resolved output error = %v\n%s", err, output.String())
 	}
@@ -254,4 +257,98 @@ func writeIncludeFixture(t *testing.T, dir, name, content string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestParse(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := parser.Parse([]byte("global { remaps { a: b } }\n"), parser.FormatDVK)
+	require.NoError(t, err)
+	assertDestination(t, cfg, "a", "b")
+
+	cfg, err = parser.Parse([]byte("[global.remaps]\nx = 'y'\n"), parser.FormatTOML)
+	require.NoError(t, err)
+	assertDestination(t, cfg, "x", "y")
+
+	_, err = parser.Parse([]byte("global { remaps { a: b } }\n"), parser.Format("yaml"))
+	require.ErrorContains(t, err, "unsupported config format")
+}
+
+func TestParseFile(t *testing.T) {
+	t.Parallel()
+
+	t.Run("non-toml extensions parse as dvk", func(t *testing.T) {
+		t.Parallel()
+
+		for _, path := range []string{"config.dvk", "CONFIG.DVK", "<input>", "config", "config.txt"} {
+			cfg, err := parser.ParseFile(path, []byte("global { remaps { a: b } }\n"))
+			require.NoError(t, err, path)
+			assertDestination(t, cfg, "a", "b")
+		}
+	})
+
+	t.Run("toml extension", func(t *testing.T) {
+		t.Parallel()
+
+		for _, path := range []string{"config.toml", "CONFIG.TOML"} {
+			cfg, err := parser.ParseFile(path, []byte("[global.remaps]\nx = 'y'\n"))
+			require.NoError(t, err, path)
+			assertDestination(t, cfg, "x", "y")
+		}
+	})
+}
+
+func TestLoadFile(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	files := []struct {
+		name    string
+		content string
+		from    string
+		to      string
+	}{
+		{"config.dvk", "global { remaps { a: b } }\n", "a", "b"},
+		{"upper.DVK", "global { remaps { a: b } }\n", "a", "b"},
+		{"config", "global { remaps { a: b } }\n", "a", "b"},
+		{"config.txt", "global { remaps { a: b } }\n", "a", "b"},
+		{"config.toml", "[global.remaps]\nx = 'y'\n", "x", "y"},
+		{"upper.TOML", "[global.remaps]\nx = 'y'\n", "x", "y"},
+	}
+
+	for _, tc := range files {
+		path := filepath.Join(dir, tc.name)
+		require.NoError(t, os.WriteFile(path, []byte(tc.content), 0o600))
+
+		cfg, err := parser.LoadFile(path)
+		require.NoError(t, err, tc.name)
+		assertDestination(t, cfg, tc.from, tc.to)
+	}
+}
+
+func TestWriteResolvedFileFormat(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	tomlPath := filepath.Join(dir, "config.toml")
+	require.NoError(t, os.WriteFile(tomlPath, []byte("[global.remaps]\na = 'b'\n"), 0o600))
+
+	var out strings.Builder
+	require.NoError(t, parser.WriteResolvedFile(&out, tomlPath))
+	assert.Equal(t, "[global]\n[global.remaps]\na = 'b'\n", out.String())
+
+	for _, name := range []string{"config.dvk", "config", "config.txt"} {
+		out.Reset()
+		err := parser.WriteResolvedFile(&out, filepath.Join(dir, name))
+		require.ErrorContains(t, err, "only .toml is supported", name)
+		assert.Empty(t, out.String())
+	}
+}
+
+func assertDestination(t *testing.T, cfg config.Config, from, to string) {
+	t.Helper()
+	fromKey, _ := keys.Lookup(from)
+	toKey, _ := keys.Lookup(to)
+	binding := cfg.Global.Remaps[keys.NewChord(fromKey)]
+	assert.Equal(t, toKey, binding.Destination.Key)
 }

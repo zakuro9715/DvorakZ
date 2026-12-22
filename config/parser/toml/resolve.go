@@ -1,4 +1,4 @@
-package parser
+package toml
 
 import (
 	"errors"
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pelletier/go-toml/v2"
+	gotoml "github.com/pelletier/go-toml/v2"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -422,11 +422,11 @@ func tomlValueType(value any) string {
 		return "number"
 	case bool:
 		return "boolean"
-	case time.Time, toml.LocalDateTime:
+	case time.Time, gotoml.LocalDateTime:
 		return "date-time"
-	case toml.LocalDate:
+	case gotoml.LocalDate:
 		return "date"
-	case toml.LocalTime:
+	case gotoml.LocalTime:
 		return "time"
 	default:
 		return fmt.Sprintf("%T", value)

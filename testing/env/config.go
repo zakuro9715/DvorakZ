@@ -4,8 +4,10 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 )
 
 func newConfiguredEnvironment(t testingT, text string) *Environment {
@@ -16,18 +18,15 @@ func newConfiguredEnvironment(t testingT, text string) *Environment {
 // Config configures the environment from TOML text.
 func (environment *Environment) Config(text string) *Environment {
 	environment.t.Helper()
-	return environment.ConfigSource("<input>", text)
+	loaded, err := toml.ParseFile("<input>", []byte(text))
+	return environment.applyParsed(loaded, err)
 }
 
-// ConfigSource configures the environment from TOML text and names its source in diagnostics.
+// ConfigSource configures the environment from configuration text, choosing .toml or .dvk from path.
 func (environment *Environment) ConfigSource(path, text string) *Environment {
 	environment.t.Helper()
 	loaded, err := parser.ParseFile(path, []byte(text))
-	if err != nil {
-		environment.t.Fatalf("\n%s", diag.FormatError(err, environment.color))
-	}
-	environment.replaceConfig(loaded)
-	return environment
+	return environment.applyParsed(loaded, err)
 }
 
 func loadConfig(t testingT, path string) *Environment {
@@ -53,6 +52,11 @@ func (environment *Environment) loadConfig(path string, callerSkip int) *Environ
 	}
 	path = filepath.ToSlash(path)
 	loaded, err := parser.LoadFile(path)
+	return environment.applyParsed(loaded, err)
+}
+
+func (environment *Environment) applyParsed(loaded config.Config, err error) *Environment {
+	environment.t.Helper()
 	if err != nil {
 		environment.t.Fatalf("\n%s", diag.FormatError(err, environment.color))
 	}

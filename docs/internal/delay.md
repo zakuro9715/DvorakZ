@@ -21,7 +21,7 @@ Instead, `SimulatedKeyboard` remains a Sans-IO, mutex-guarded state machine:
 
 - `config.DelayAction` is an `ActionKind` whose `Action.Delay` stores `time.Duration`, constructed via `config.NewDelayAction(delay)`.
 
-### TOML Parsing and Validation ([/config/parser/actions.go](/config/parser/actions.go))
+### TOML Parsing and Validation ([/config/parser/toml/actions.go](/config/parser/toml/actions.go))
 
 `delay` supports three syntactic forms:
 

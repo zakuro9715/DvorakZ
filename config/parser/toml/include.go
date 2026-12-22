@@ -1,4 +1,4 @@
-package parser
+package toml
 
 import (
 	"errors"
@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/pelletier/go-toml/v2"
+	gotoml "github.com/pelletier/go-toml/v2"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
@@ -35,7 +35,7 @@ type document struct {
 
 func loadDocument(path string, data []byte, traversal *includeTraversal) (document, error) {
 	var raw map[string]any
-	if err := toml.Unmarshal(data, &raw); err != nil {
+	if err := gotoml.Unmarshal(data, &raw); err != nil {
 		return document{}, syntaxError(data, path, err)
 	}
 	source := &configSource{path: path, data: data}
