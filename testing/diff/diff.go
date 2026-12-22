@@ -16,8 +16,7 @@ type Column struct {
 	Different bool
 }
 
-// Tokens returns aligned columns for the expected and actual token sequences.
-func Tokens(want, got string) []Column {
+func tokens(want, got string) []Column {
 	wantTokens := strings.Fields(want)
 	gotTokens := strings.Fields(got)
 	ids := make(map[string]rune, len(wantTokens)+len(gotTokens))
@@ -79,8 +78,7 @@ func Tokens(want, got string) []Column {
 	return columns
 }
 
-// Format returns aligned, colored expected and actual diff lines.
-func Format(want, got string) (string, string) {
+func format(want, got string) (string, string) {
 	return NewFormatter().Format(want, got)
 }
 
@@ -92,8 +90,7 @@ type Formatter struct {
 	enabled         bool
 }
 
-// NewFormatter returns a formatter with colors enabled.
-func NewFormatter() *Formatter {
+func newFormatter() *Formatter {
 	return &Formatter{
 		wantColor:       fatihcolor.RGB(255, 95, 135),
 		gotColor:        fatihcolor.RGB(95, 215, 135),

@@ -7,14 +7,14 @@ import (
 	"sync"
 
 	"github.com/getlantern/systray"
+
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 //go:embed keyboard.ico
 var trayIcon []byte
 
-// Start runs the notification area icon and menu.
-func Start(simulated *keyboard.SimulatedKeyboard) func() {
+func startNativeTray(simulated *keyboard.SimulatedKeyboard) func() {
 	return startTray(simulated, systray.Run, systray.Quit, systray.SetIcon, systray.SetTooltip,
 		func(title, tooltip string) (trayItem, <-chan struct{}) {
 			item := systray.AddMenuItem(title, tooltip)

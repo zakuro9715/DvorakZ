@@ -32,8 +32,7 @@ type resolveEnv struct {
 	shiftKeys map[keys.Key]bool
 }
 
-// NewSimulatedKeyboard creates a remapping engine.
-func NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
+func newSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
 		pressed:       make(map[keys.Key]*keyPress),
 		inFlight:      make(map[*keyPress]keys.Key),

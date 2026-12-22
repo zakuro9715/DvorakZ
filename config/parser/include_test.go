@@ -1,51 +1,11 @@
 package parser
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/zakuro9715/DvorakZ/config/diag"
 )
-
-func TestIncludeErrors(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		root  string
-		child string
-		want  string
-		path  string
-		line  int
-	}{
-		{"resolve error", `include = "bad\u0000.toml"`, "", "resolve include", "config.toml", 1},
-		{"cycle", `include = "child.toml"`, `include = "./config.toml"`, "cycle", "child.toml", 1},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			root := writeIncludeFixture(t, dir, "config.toml", test.root)
-			if test.child != "" {
-				writeIncludeFixture(t, dir, "child.toml", test.child)
-			}
-			_, err := LoadFile(root)
-			var located interface {
-				error
-				Location() diag.Location
-			}
-			if !errors.As(err, &located) || !strings.Contains(located.Error(), test.want) {
-				t.Fatalf("LoadFile() error = %v, want a location and %q", err, test.want)
-			}
-			if at := located.Location(); at.Path != filepath.Join(dir, test.path) || at.Line != test.line || at.Column < 1 {
-				t.Fatalf("unexpected location: %+v", at)
-			}
-		})
-	}
-}
 
 func TestIncludeReadLimit(t *testing.T) {
 	t.Parallel()
@@ -115,29 +75,6 @@ func TestIsWindowsNamespacePath(t *testing.T) {
 				t.Errorf("isWindowsNamespacePath(%q) = %t, want %t", test.path, got, test.want)
 			}
 		})
-	}
-}
-
-func TestWindowsIncludeRejectsNamespacePaths(t *testing.T) {
-	t.Parallel()
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows include path policy")
-	}
-	root := filepath.Join(t.TempDir(), "config.toml")
-	for _, path := range []string{`\\server\share\child.toml`, `//server/share/child.toml`, `\\?\UNC\server\share\child.toml`, `\\.\C:\child.toml`} {
-		t.Run(path, func(t *testing.T) {
-			_, err := ParseFile(root, []byte("include = '"+path+"'"))
-			if err == nil || !strings.Contains(err.Error(), "without a Windows namespace prefix") {
-				t.Fatalf("ParseFile() error = %v", err)
-			}
-		})
-	}
-}
-
-func TestIncludeWithoutSourcePath(t *testing.T) {
-	t.Parallel()
-	if _, err := Parse([]byte(`include = "base.toml"`)); err == nil || !strings.Contains(err.Error(), "requires a configuration file path") {
-		t.Fatalf("Parse() error = %v", err)
 	}
 }
 

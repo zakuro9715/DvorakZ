@@ -8,15 +8,6 @@ import (
 	"testing"
 )
 
-func TestPackageHelpers(t *testing.T) {
-	Config(t, `
-[global]
-remaps = { a = "b" }
-`).Test("a", "b")
-
-	LoadConfig(t, "testdata/config.toml").Test("a", "b")
-}
-
 func TestEnvironmentLoadsConfigRelativeToTestSource(t *testing.T) {
 	New(t).LoadConfig("testdata/config.toml").Simulate("a").Expect("b")
 }

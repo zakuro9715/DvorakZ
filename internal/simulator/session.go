@@ -77,8 +77,7 @@ type ConfigResult struct {
 // Option configures a Session.
 type Option func(*Session)
 
-// WithClock overrides the clock and timer scheduler used by the simulator session.
-func WithClock(now func() time.Time, after func(time.Duration, func()) func()) Option {
+func withClock(now func() time.Time, after func(time.Duration, func()) func()) Option {
 	return func(s *Session) {
 		if now != nil {
 			s.nowFunc = now
@@ -89,8 +88,7 @@ func WithClock(now func() time.Time, after func(time.Duration, func()) func()) O
 	}
 }
 
-// WithOnUpdate registers a callback invoked after asynchronous timer completions.
-func WithOnUpdate(fn func(Update)) Option {
+func withOnUpdate(fn func(Update)) Option {
 	return func(s *Session) {
 		s.onUpdate = fn
 	}
@@ -140,8 +138,7 @@ func defaultAfterFunc(d time.Duration, f func()) func() {
 	return func() { t.Stop() }
 }
 
-// NewSession creates a simulator session initialized with an empty configuration.
-func NewSession(opts ...Option) *Session {
+func newSession(opts ...Option) *Session {
 	s := &Session{
 		nowFunc:         time.Now,
 		afterFunc:       defaultAfterFunc,
