@@ -11,7 +11,7 @@ global {
   }
   tap-dance {
     a: x y z
-    1 2 { to: @act [send-keys h, 10ms], timeout: 350ms }
+    1 2 { to: @act (send-keys h, 10ms), timeout: 350ms }
   }
 }
 
@@ -22,7 +22,7 @@ base {
   tap-dance {
     C-a: _ C-b (send-keys c d)
     C-d: (ctrl c) (send-keys e)
-    C-e: [x, y] [z, 10ms]
+    C-e: (x, y) (z, 10ms)
   }
 }
 

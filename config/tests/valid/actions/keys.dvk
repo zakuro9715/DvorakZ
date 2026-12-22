@@ -11,7 +11,7 @@ global {
     multi-table-str: keys ctrl c
     multi-table-arr-str: (keys ctrl c)
     multi-table-arr: (keys ctrl c )
-    combo: [ctrl, @multi-str, keys a b, noop, layer-switch base, (ctrl c)]
+    combo: (ctrl, @multi-str, keys a b, noop, layer-switch base, (ctrl c))
   }
   remaps {
     1: @single-str

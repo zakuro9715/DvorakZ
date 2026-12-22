@@ -7,7 +7,7 @@ global {
     send: send-keys a
     alias: @send
     alias2: @alias
-    ab: [send-keys a, send-keys b]
+    ab: (send-keys a, send-keys b)
     multi-alias: @ab
     shared: send-keys g
   }

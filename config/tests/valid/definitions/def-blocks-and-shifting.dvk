@@ -14,7 +14,7 @@ main {
   def {
     (send-keys x)
     _
-    ([layer-toggle nav, _])
+    (layer-toggle nav, _)
     (send-keys y)
   }
   def-ctrl {

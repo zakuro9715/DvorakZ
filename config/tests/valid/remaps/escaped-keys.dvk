@@ -8,7 +8,7 @@ global {
     a: {pause}
     b: pause
     c: send-keys {,} {'} x
-    d: [{,}, {pause}, send-keys {]}]
+    d: ({,}, {pause}, send-keys {]})
     e: ({'} {,})
   }
   taps {
@@ -23,7 +23,7 @@ global {
 
 src { 1 2 }
 layer1 {
-  def { ([ {,}, a ]) {'} }
+  def { ( {,}, a ) {'} }
 }
 
 # Expected:

@@ -11,7 +11,7 @@ other {
 }
 
 another {
-  remaps: [a, b]
+  remaps: (a, b)
 }
 
 # Expected:
@@ -19,5 +19,5 @@ another {
 #   10 |   remaps: bad
 #      |           ^^^
 # [invalid-remap-shapes.dvk:14, 11]: [another].remaps must be a table
-#   14 |   remaps: [a, b]
+#   14 |   remaps: (a, b)
 #      |           ^^^^^^

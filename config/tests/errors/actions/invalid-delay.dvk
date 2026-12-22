@@ -9,10 +9,10 @@ global {
     neg: (delay -10ms)
     short-zero: 0ms
     short-neg: -5ms
-    multi-bad: [0ms, -1s]
+    multi-bad: (0ms, -1s)
     overflow: (delay 99999999999999h)
     short-fractional-negative: -.5s
-    multi-with-negative-delay: [(send-keys a), -5ms]
+    multi-with-negative-delay: ((send-keys a), -5ms)
     short-overflow: 99999999999999h
   }
 }
@@ -46,10 +46,10 @@ global {
 #   11 |     short-neg: -5ms
 #      |                ^^^^
 # [invalid-delay.dvk:12, 17]: delay must be greater than 0
-#   12 |     multi-bad: [0ms, -1s]
+#   12 |     multi-bad: (0ms, -1s)
 #      |                 ^^^
 # [invalid-delay.dvk:12, 22]: delay must be greater than 0
-#   12 |     multi-bad: [0ms, -1s]
+#   12 |     multi-bad: (0ms, -1s)
 #      |                      ^^^
 # [invalid-delay.dvk:13, 22]: invalid delay duration "99999999999999h"
 #   13 |     overflow: (delay 99999999999999h)
@@ -58,7 +58,7 @@ global {
 #   14 |     short-fractional-negative: -.5s
 #      |                                ^^^^
 # [invalid-delay.dvk:15, 48]: delay must be greater than 0
-#   15 |     multi-with-negative-delay: [(send-keys a), -5ms]
+#   15 |     multi-with-negative-delay: ((send-keys a), -5ms)
 #      |                                                ^^^^
 # [invalid-delay.dvk:16, 21]: invalid delay duration "99999999999999h"
 #   16 |     short-overflow: 99999999999999h

@@ -11,7 +11,18 @@ global {
   tap-dance { C-comma: x y }
 }
 layer1 { remaps { a: b,[: c } }
-layer2 { remaps { "C-,": a, ",": b,C-[: [c, d] } }
+layer2 { remaps { "C-,": a, ",": b,C-[: (c, d) } }
+bracket-layer {
+  remaps {
+    x: [
+    y: ]
+    z: send-keys [ ]
+    w: ([, ])
+  }
+  tap-dance {
+    [: [ ]
+  }
+}
 quote-layer {
   remaps {
     ': '
@@ -19,7 +30,7 @@ quote-layer {
     b: send-keys ' x
     c: (send-keys ' x)
     d: (' x)
-    e: [', x]
+    e: (', x)
     f: C-'
   }
   taps {
@@ -51,6 +62,14 @@ quote-dance {
 #   tap-dance:
 #     [C-,, C-,] (200ms) -> [x, y]
 # layers:
+#   bracket-layer:
+#     remaps:
+#       w -> inline(multi(keys([), keys(])))
+#       x -> [
+#       y -> ]
+#       z -> inline(send-keys([, ]))
+#     tap-dance:
+#       [[, [] (200ms) -> [[, ]]
 #   layer1:
 #     remaps:
 #       [ -> c

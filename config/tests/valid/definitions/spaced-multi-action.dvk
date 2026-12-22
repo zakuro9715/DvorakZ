@@ -1,16 +1,16 @@
 meta { default: main }
 src { 1 2 3 4 5 }
 main {
-  def { ([ a, b ]) ([ (send-keys ] x), 25ms, _ ]) ([ a, ]) ([a, b]) ([a]) }
+  def { ( a, b ) ( (send-keys ] x), 25ms, _ ) ( a, ) (a, b) (a,) }
   def-1 {
-    ([ # comment a, b
+    ( # comment a, b
       (ctrl c) {# c, #}
       _,
-    ]) ([ "]", a ]) ([ {]}, a ]) [ ] }
+    ) ( "]", a ) ( {]}, a ) [ ] }
   def-2 { [ m , . ] }
   def-3 { [|m|,|.|] }
   def-4 { [ ' {,} ; ] }
-  def-5 { [ ([ a, b ]) ] ' ' }
+  def-5 { [ ( a, b ) ] ' ' }
 }
 keys {
   def { [ a ] [ ] }

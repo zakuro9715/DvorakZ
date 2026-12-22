@@ -21,7 +21,7 @@ main {
 }
 
 nav {
-  def { (send-keys x) _ ([layer-toggle nav, _]) }
+  def { (send-keys x) _ (layer-toggle nav, _) }
 }
 
 # Expected:

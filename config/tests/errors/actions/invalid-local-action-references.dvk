@@ -2,9 +2,9 @@ src { a }
 
 base {
   actions {
-    emit: [@emit]
+    emit: (@emit,)
     shared: (send-keys)
-    combo: [@shared]
+    combo: (@shared,)
   }
 }
 
@@ -17,7 +17,7 @@ global {
 
 # Expected:
 # [invalid-local-action-references.dvk:5, 12]: circular action reference "emit"
-#    5 |     emit: [@emit]
+#    5 |     emit: (@emit,)
 #      |            ^^^^^
 # [invalid-local-action-references.dvk:6, 13]: send-keys must contain at least one key
 #    6 |     shared: (send-keys)

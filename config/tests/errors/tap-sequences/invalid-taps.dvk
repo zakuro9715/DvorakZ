@@ -7,7 +7,7 @@ base {
 }
 
 other {
-  taps: [a, b]
+  taps: (a, b)
 }
 
 global {
@@ -19,13 +19,13 @@ global {
     a S-b: 1
     a B: 2
     d d { unknown: x }
-    e e: []
+    e e: ()
     f f { timeout: 100ms }
     g g { to: 1, foo: bar }
     h h { send-keys: a, timeout: 100ms }
-    i i { to: [] }
+    i i { to: () }
     j j { to: 1, mute: false }
-    k k { to: 1, timeout: [] }
+    k k { to: 1, timeout: (a, b) }
     l l { to: 1, timeout: bad }
     m m { to: 1, timeout: 0ms }
     n n { to: 1, timeout: -5ms }
@@ -38,7 +38,7 @@ global {
 #    6 |   taps: bad
 #      |         ^^^
 # [invalid-taps.dvk:10, 9]: [other].taps must be a table
-#   10 |   taps: [a, b]
+#   10 |   taps: (a, b)
 #      |         ^^^^^^
 # [invalid-taps.dvk:15, 5]: tap sequence "" must contain at least 2 keys
 #   15 |     "": a
@@ -58,8 +58,8 @@ global {
 # [invalid-taps.dvk:21, 9]: action tables are not supported in .dvk; use "action args" or "(action args)"
 #   21 |     d d { unknown: x }
 #      |         ^^^^^^^^^^^^^^
-# [invalid-taps.dvk:22, 10]: action "e e" must contain at least one action
-#   22 |     e e: []
+# [invalid-taps.dvk:22, 10]: action "e e" must specify an action
+#   22 |     e e: ()
 #      |          ^^
 # [invalid-taps.dvk:23, 9]: tap entry "f f" requires a "to" field
 #   23 |     f f { timeout: 100ms }
@@ -73,15 +73,15 @@ global {
 # [invalid-taps.dvk:25, 11]: unsupported tap option "send-keys"
 #   25 |     h h { send-keys: a, timeout: 100ms }
 #      |           ^^^^^^^^^
-# [invalid-taps.dvk:26, 15]: action "i i" must contain at least one action
-#   26 |     i i { to: [] }
+# [invalid-taps.dvk:26, 15]: action "i i" must specify an action
+#   26 |     i i { to: () }
 #      |               ^^
 # [invalid-taps.dvk:27, 18]: unsupported tap option "mute"
 #   27 |     j j { to: 1, mute: false }
 #      |                  ^^^^
 # [invalid-taps.dvk:28, 27]: tap timeout must be a string, got array
-#   28 |     k k { to: 1, timeout: [] }
-#      |                           ^^
+#   28 |     k k { to: 1, timeout: (a, b) }
+#      |                           ^^^^^^
 # [invalid-taps.dvk:29, 27]: invalid tap timeout duration "bad"
 #   29 |     l l { to: 1, timeout: bad }
 #      |                           ^^^

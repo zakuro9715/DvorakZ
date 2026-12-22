@@ -1,5 +1,5 @@
 meta {
-  default: [base]
+  default: (base, other)
 }
 
 src { a b }
@@ -8,5 +8,5 @@ base {}
 
 # Expected:
 # [invalid-default.dvk:2, 12]: [meta].default must be a non-empty string layer name
-#    2 |   default: [base]
-#      |            ^^^^^^
+#    2 |   default: (base, other)
+#      |            ^^^^^^^^^^^^^

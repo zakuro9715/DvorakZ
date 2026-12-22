@@ -7,10 +7,10 @@ global {
     }
     C-x C-s { to: send-keys s, timeout: 500ms }
     c c: (send-keys d)
-    d d: [
+    d d: (
       send-keys e
       10ms
-    ]
+    )
   }
   tap-dance {
     x: 1 2 3

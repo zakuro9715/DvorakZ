@@ -5,7 +5,7 @@ global {
   actions {
     quit: exit
     explicit: (exit)
-    macro: [10ms, @quit]
+    macro: (10ms, @quit)
   }
   remaps {
     a: exit

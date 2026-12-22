@@ -23,7 +23,7 @@ arr {
     passthrough
     100ms
     (ctrl c)
-    ([(ctrl c), 25ms, @shared, layer-switch nav])
+    ((ctrl c), 25ms, @shared, layer-switch nav)
     (layer-toggle nav)
     _
     {,}

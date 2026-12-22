@@ -10,14 +10,14 @@ global {
     0: send-keys 1 2
     1: noop
     2: (ctrl c)
-    3: [
+    3: (
       send-keys a
       10ms
       @shared
-    ]
-    4: [keys x y, layer-switch nav]
+    )
+    4: (keys x y, layer-switch nav)
     5: (send-keys k)
-    6: [ layer-toggle nav, _ ]
+    6: ( layer-toggle nav, _ )
   }
 }
 

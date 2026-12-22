@@ -8,7 +8,7 @@ global {
     signed-dot: +.25s
     zero-key: 0
     dot-key: .
-    combo: [send-keys a, 10ms, @shorthand, send-keys b]
+    combo: (send-keys a, 10ms, @shorthand, send-keys b)
   }
 }
 

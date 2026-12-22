@@ -18,20 +18,17 @@ global {
     a-single: x
     a-short-delay: 250ms
     a-call-send: (send-keys a b )
-    a-call-keys: (
-      keys a
-      b
-    )
+    a-call-keys: (keys a b)
     a-call-delay: (delay 50ms)
     a-call-switch: (layer-switch "layer#name")
     a-call-toggle: (layer-toggle "layer#name")
     a-call-noop: (noop)
-    a-block: [
+    a-block: (
       send-keys a
       50ms
       @a-switch
-    ]
-    a-array: [@a-block, pause, resume, exit]
+    )
+    a-array: (@a-block, pause, resume, exit)
   }
 }
 

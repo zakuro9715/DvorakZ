@@ -1,24 +1,23 @@
 global {
   actions {
-    act: ([send-keys a, 10ms])
+    act: (send-keys a, 10ms)
     multiline: (
-      [ # comment
-        (ctrl c)
-        _
-      ]
+      # comment
+      (ctrl c)
+      _
     )
   }
   remaps {
-    a: ([x, y])
-    b: ( [ x , y, ] ), c: ({[} a)
+    a: (x, y)
+    b: ( x , y, ), c: ([ a)
   }
   taps {
-    d e: ([x, y])
-    f g { to: ([x, y]), timeout: 1s }
+    d e: (x, y)
+    f g { to: (x, y), timeout: 1s }
   }
   tap-dance {
-    h: ([x, y]) z
-    i { to: z|([x, y]) }
+    h: (x, y) z
+    i { to: z|(x, y) }
   }
 }
 

@@ -394,6 +394,7 @@ e12 = { delay = '0ms' }
 e13 = { layer-switch = '' }
 e14 = { layer-toggle = 'missing' }
 e15 = { unknown = [] }
+e16 = []
 `
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "bad_actions.toml"), []byte(invalidTOML), 0o600))
 		require.NoError(t, os.WriteFile(root, []byte("include: bad_actions.toml\n"), 0o600))
@@ -409,6 +410,17 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"include: a.dvk\ninclude: b.dvk\n",
 		"include: [a.dvk] extra\n",
 		"include: [a.dvk] {# bad",
+		"include: [a.dvk\n",
+		"include: [a.dvk",
+		"include: [,]\n",
+		"include: [{# unclosed",
+		"include: [a.dvk {# unclosed",
+		"include: [a.dvk\n  {# unclosed",
+		"include: [\"a\" \"b\"]\n",
+		"include: [\"a\" {# unclosed",
+		"include: [\"unterminated",
+		"include: [(a) extra]\n",
+		"include: [(a) {# unclosed",
 		"include: {# bad",
 		"include:\n",
 		"meta {} \nmeta {}\n",
@@ -460,9 +472,8 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"l1 { \"def:shift\": { a } }\n",
 		"global { remaps: { a: b } }\n",
 		"global { taps { a b: { to: c } } }\n",
-		"global { remaps: { a: [{ x: 1 }] } }\n",
+		"global { remaps: { a: ({ x: 1 }) } }\n",
 		"global { remaps { a: b, c } }\n",
-		"global { remaps { a: [,] } }\n",
 		"global { actions { b {\n { send-keys: x }\n 10ms\n}\n}\n}\n",
 		"global { remaps { a { x: \"b\" \"c\" } } }\n",
 		"global { remaps { a { x: y\n x: z } } }\n",
@@ -483,27 +494,16 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"global { remaps { a { x\n  \"y\": 1 } } }\n",
 		"global { remaps { a { send-keys \"unterminated\n} } }\n",
 		"global { remaps { a { send-keys x",
-		"global { remaps { a: [b, ] }\n",
-		"global { remaps { a: [b \"c\"] }\n",
-		"global { remaps { a: [b\n",
-		"global { remaps { a: [b {# unclosed\n] } }\n",
-		"global { remaps { a: [{# unclosed",
-		"global { remaps { a: [b\n  {# unclosed",
-		"global { remaps { a: [{# unclosed",
-		"global { remaps { a: [ \"b\" \"c\" ] } }\n",
-		"global { remaps { a: [ \"b\" {# unclosed",
 		"global { remaps { a { ",
 		"global { remaps { a { \"b\" \"c\" } } }\n",
 		"global { remaps { a { x: 1, y: 2 } } }\n",
 		"global { remaps { a {\n  b\n  {# unclosed",
 		"global { remaps { a {\n  b\n  \"unterminated",
-		"global { remaps { a {\n  b\n  [unclosed",
+		"global { remaps { a {\n  b\n  \"c\" extra",
 		"global { remaps { a {\n  \"b\" \"c\"\n} } }\n",
 		"global { remaps { a {\n  b {# unclosed",
-		"global { remaps { a { [send-keys x] extra } } }\n",
-		"global { remaps { a { [send-keys x] {# unclosed",
-		"global { remaps { a: [ [x] extra ] } }\n",
-		"global { remaps { a: [ [x] {# unclosed",
+		"global { remaps { a { (send-keys x) extra } } }\n",
+		"global { remaps { a { (send-keys x) {# unclosed",
 		"global { remaps { a: send-keys {# unclosed\n} }\n",
 		"global { remaps { a: send-keys \"unterminated\n} }\n",
 		"global { remaps { a: \"unterminated\n} }\n",
@@ -533,9 +533,9 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"l1 { : a }\n",
 		"l1 { a }\n",
 		"l1 { a {# unclosed",
-		"l1 { def: [a] }\n",
-		"l1 { def-0: [a] }\n",
-		"l1 { def:ctrl: [a] }\n",
+		"l1 { def: (a,) }\n",
+		"l1 { def-0: (a,) }\n",
+		"l1 { def:ctrl: (a,) }\n",
 		"l1 { def: a b }\n",
 		"l1 { def:a b }\n",
 		"l1 { def: {# unclosed",
@@ -545,30 +545,31 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"l1 { def {\n",
 		"l1 { def { a }\n",
 		"l1 { def { {# unclosed",
-		"l1 { def { a[b] }\n",
-		"l1 { def { [",
 		"l1 { def { a(b) }\n",
 		"l1 { def { ) }\n",
 		"l1 { def { (unclosed }\n",
 		"l1 { def { a{b} }\n",
-		"l1 { def { [unclosed\n",
-		"l1 { def { [ a",
-		"l1 { def { [ {# unclosed",
-		"l1 { def { [ (unclosed",
-		"l1 { def { [ a, b",
-		"l1 { def { ([a, b] } }",
-		"l1 { def { ([a, b] {# unclosed",
-		"l1 { def { ( {# unclosed",
-		"l1 { def { ([a, b } }",
+		"l1 { def { ( {# unclosed }\n",
+		"l1 { def { ((a) extra) } }\n",
+		"l1 { def { (a, b\n",
+		"l1 { def { (a, b {# unclosed }\n",
 		"l1 { def { {{a}} }\n",
 		"l1 { def { {a\n}\n",
 		"l1 { def { {a",
 		"l1 { def { {} }\n",
 		"global { actions { a: (unclosed } }\n",
+		"global { actions { a: (,) } }\n",
+		"global { actions { a: (a, , b) } }\n",
+		"global { actions { a: (a\n } }\n",
+		"global { actions { a: (a {# unclosed ) } }\n",
+		"global { actions { a: ((x) extra) } }\n",
+		"global { actions { a: ((x) {# unclosed) } }\n",
+		"global { actions { a: ({bad) } }\n",
 		"global { actions { a: (\"unterminated) } }\n",
 		"global { actions { a: ( {# unclosed ) } }\n",
 		"global { actions { a: (noop {# unclosed ) } }\n",
 		"global { actions { a: (send-keys (a)) } }\n",
+		"global { actions { a: (a(b)) } }\n",
 		"global { remaps { : a } }\n",
 		"global { remaps { \"unterminated\n",
 		"global { tap-dance { a: \n } }\n",
@@ -597,17 +598,18 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 	validConfigs := []string{
 		"include: \"base.dvk\"",
 		"include: [\"base.dvk\"] # comment\n",
+		"include: [\"base.dvk\" # comment\n]\n",
 		"src { # line\n a {# c #} b }\n",
 		"src { {'} {,} }\n",
 		"src { 1 2 }\nl1 { def-ctrl { a | (_) } }\nl2 { def-a { b _ } }\nl3 { def { {[} {# c #} {]} } }\nl4 { def { [{# c #} ] } }\nl5 { def { [|] } }\nl6 { def { [# c\n ] } }\nmeta { default: l1 }\n",
-		"global {\n  actions {\n    a: (noop)\n    b: [\"@a\"\n      (send-keys y)\n    ]\n    c: [send-keys \"a\"\n      10ms\n    ]\n    d: [send-keys x,\n      pause]\n    e: [send-keys x # c\n      pause]\n    f: (send-keys x{# c #} # line\n    )\n    g: [send-keys {# c #} a]\n    h: [\"b\"\n      10ms\n    ]\n    i: [send-keys x # line\n      10ms]\n  }\n  taps {\n    a b { to: c, }\n  }\n}\n",
-		"global {\n  actions {\n    a: noop\n  }\n  remaps {\n    a: [@a, 10ms]\n  }\n}\n",
+		"global {\n  actions {\n    a: (noop)\n    b: (\"@a\"\n      (send-keys y)\n    )\n    c: (send-keys \"a\"\n      10ms\n    )\n    d: (send-keys x,\n      pause)\n    e: (send-keys x # c\n      pause)\n    f: (send-keys x{# c #} # line\n    )\n    g: (send-keys {# c #} a)\n    h: (\"b\"\n      10ms\n    )\n    i: (send-keys x # line\n      10ms)\n    j: (a,)\n    k: ((ctrl c), 25ms, _)\n  }\n  remaps {\n    a: [\n    b: ]\n    c: ([, ])\n  }\n  taps {\n    a b { to: c, }\n  }\n}\n",
+		"global {\n  actions {\n    a: noop\n  }\n  remaps {\n    a: (@a, 10ms)\n  }\n}\n",
 		"global { remaps { a: ] } }\n",
-		"global {\n  tap-dance {\n    a: x{# c #} | \"y\" (ctrl c) [send-keys z, 10ms]\n    b { to: 1 2 }\n  }\n}\n",
+		"global {\n  tap-dance {\n    a: x{# c #} | \"y\" (ctrl c) (send-keys z, 10ms)\n    b { to: 1 2 }\n  }\n}\n",
 		"\"\\n\\t\\r\" {}\n",
 	}
 	for i, input := range validConfigs {
-		if i <= 1 {
+		if i <= 2 {
 			dir := t.TempDir()
 			require.NoError(t, os.WriteFile(filepath.Join(dir, "base.dvk"), []byte("global {}\n"), 0o600))
 			root := filepath.Join(dir, "config.dvk")
@@ -634,15 +636,15 @@ func TestValidationAndActionLimits(t *testing.T) {
 			"src { 1 }\nl1 { def { (unknown) } }\n",
 			"src { 1 }\nl1 { def { {_} } }\n",
 			"src { 1 }\nl1 { def { {bad} } }\n",
-			"src { 1 }\nl1 { def { ([(ctrl unknown)]) } }\n",
+			"src { 1 }\nl1 { def { ((ctrl unknown),) } }\n",
 			"l1 {}\nl2 {}\n",
 			"meta {}\nl1 {}\nl2 {}\n",
-			"meta { default: [l1] }\nl1 {}\n",
+			"meta { default: (l1, l2) }\nl1 {}\n",
 			"meta { default: \"\" }\nl1 {}\n",
 			"global { actions: bad\n remaps: bad\n taps: bad\n tap-dance: bad }\n",
 			"global { def-ctrl-shift { a }\n def-shift-ctrl { b } }\nsrc { 1 }\n",
 			"global {\n  actions {\n    a: (_ x)\n    b: _ x\n    c: ++1s\n    d: .s\n    e: -5ms\n    f: +0ms\n    g: (send-keys \"\")\n    h: (send-keys \"   \")\n    i: send-keys {bad\n    j: (keys a unknown)\n    k: (layer-toggle missing)\n    l: ()\n    m: \"ctrl unknown\"\n    n: (delay 0ms)\n  }\n}\n",
-			"global {\n  actions {\n    pass: _\n    m1: [@pass, @pass]\n  }\n  remaps {\n    a: [@pass, _]\n    b: [send-keys x, _]\n    c: []\n    d: ctrl unknown\n    e: \"{}\"\n    f: \"{a{b}}\"\n    g: \"a{b}\"\n    h { noop: [] }\n    i: [@missing]\n  }\n  taps {\n    \"{bad a\": 1\n    C-ctrl a: 1\n    a a: \"\"\n    b b { to: unknown }\n  }\n  tap-dance {\n    \"\": 1 2\n    \"{bad\": 1 2\n    a { timeout: 0ms }\n    b: [unknown, 2]\n    c { to: [1], timeout: 100ms }\n    d: (send-keys x)\n    e { to { x: 1 } }\n    f { to: [] }\n    g: unknown1 unknown2\n    h { to: unknown1 unknown2 }\n  }\n}\n",
+			"global {\n  actions {\n    pass: _\n    m1: (@pass, @pass)\n  }\n  remaps {\n    a: (@pass, _)\n    b: (send-keys x, _)\n    c: ()\n    d: ctrl unknown\n    e: \"{}\"\n    f: \"{a{b}}\"\n    g: \"a{b}\"\n    h { noop: a }\n    i: (@missing,)\n  }\n  taps {\n    \"{bad a\": 1\n    C-ctrl a: 1\n    a a: \"\"\n    b b { to: unknown }\n  }\n  tap-dance {\n    \"\": 1 2\n    \"{bad\": 1 2\n    a { timeout: 0ms }\n    b: (unknown, 2)\n    c { to: (1,), timeout: 100ms }\n    d: (send-keys x)\n    e { to: () }\n    f { to { x: 1 } }\n    g: unknown1 unknown2\n    h { to: unknown1 unknown2 }\n  }\n}\n",
 		} {
 			_, err := Parse([]byte(input))
 			require.Error(t, err, input)
@@ -660,7 +662,7 @@ func TestValidationAndActionLimits(t *testing.T) {
 		var b strings.Builder
 		b.WriteString("global {\n  actions {\n    a0: send-keys a\n")
 		for i := 1; i <= 13; i++ {
-			fmt.Fprintf(&b, "    a%d: [@a%d, @a%d]\n", i, i-1, i-1)
+			fmt.Fprintf(&b, "    a%d: (@a%d, @a%d)\n", i, i-1, i-1)
 		}
 		b.WriteString("  }\n}\n")
 		_, err := Parse([]byte(b.String()))
@@ -675,12 +677,12 @@ func TestValidationAndActionLimits(t *testing.T) {
 		for range 32 {
 			b.WriteString(" a")
 		}
-		b.WriteString("\n    a0: [@k32, @k32]\n")
+		b.WriteString("\n    a0: (@k32, @k32)\n")
 		for i := 1; i <= 10; i++ {
-			fmt.Fprintf(&b, "    a%d: [@a%d, @a%d]\n", i, i-1, i-1)
+			fmt.Fprintf(&b, "    a%d: (@a%d, @a%d)\n", i, i-1, i-1)
 		}
 		for i := range 2 {
-			fmt.Fprintf(&b, "    u%d: [@a10]\n", i)
+			fmt.Fprintf(&b, "    u%d: (@a10,)\n", i)
 		}
 		b.WriteString("  }\n}\n")
 		_, err := Parse([]byte(b.String()))

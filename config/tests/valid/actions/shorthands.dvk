@@ -20,7 +20,7 @@ global {
     switch-arr: (layer-switch base)
     explicit: (noop)
     shorthand: noop
-    combo: [noop, (send-keys a)]
+    combo: (noop, (send-keys a))
   }
 }
 

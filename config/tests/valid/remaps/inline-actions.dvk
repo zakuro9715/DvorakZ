@@ -14,7 +14,7 @@ global {
     e: _
     f: 100ms
     g: (ctrl c)
-    h: [(ctrl c), 25ms, @shared, layer-switch nav]
+    h: ((ctrl c), 25ms, @shared, layer-switch nav)
     ctrl+1: layer-toggle nav
     {,}: (noop)
     i: {,}
@@ -29,7 +29,7 @@ base {
   }
   remaps {
     x: (passthrough)
-    y: [@shared, delay 10ms, _]
+    y: (@shared, delay 10ms, _)
   }
 }
 

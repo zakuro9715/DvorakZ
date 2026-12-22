@@ -4,18 +4,18 @@ meta {
 
 global {
   actions {
-    forward-ref: [@first, @second]
+    forward-ref: (@first, @second)
     first: send-keys a
-    second: [send-keys b, noop]
-    diamond: [@branch-a, @branch-b]
-    branch-a: [@leaf]
-    branch-b: [@leaf]
+    second: (send-keys b, noop)
+    diamond: (@branch-a, @branch-b)
+    branch-a: (@leaf,)
+    branch-b: (@leaf,)
     leaf: send-keys c
     shared: send-keys x
-    array-multi: [
+    array-multi: (
       send-keys ctrl c
       layer-switch alt
-    ]
+    )
   }
   remaps {
     1: @forward-ref
@@ -29,7 +29,7 @@ src { a }
 base {
   actions {
     shared: send-keys y
-    local-combo: [@first, @shared, @second, layer-switch alt]
+    local-combo: (@first, @shared, @second, layer-switch alt)
   }
   remaps {
     4: @local-combo

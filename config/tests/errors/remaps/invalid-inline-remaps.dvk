@@ -11,7 +11,7 @@ base {
 global {
   remaps {
     a: "   "
-    b: [@local]
+    b: (@local,)
   }
 }
 
@@ -20,5 +20,5 @@ global {
 #   13 |     a: "   "
 #      |         ^^^
 # [invalid-inline-remaps.dvk:14, 9]: undefined action "local"
-#   14 |     b: [@local]
+#   14 |     b: (@local,)
 #      |         ^^^^^^

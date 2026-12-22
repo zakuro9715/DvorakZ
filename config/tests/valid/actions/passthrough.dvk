@@ -4,9 +4,9 @@ global {
     table-alias: (_)
     short-pass: passthrough
     short-alias: _
-    combo: [(noop), @table-pass]
-    inline-combo: [(_)]
-    short-combo: [passthrough]
+    combo: ((noop), @table-pass)
+    inline-combo: ((_))
+    short-combo: (passthrough,)
   }
   remaps {
     1: @table-pass

@@ -5,6 +5,6 @@ global {
 }
 
 # Expected:
-# [multi-action-block.dvk:3, 9]: expected ":" or "{"; use "[step1, step2]" for a multi-action
+# [multi-action-block.dvk:3, 9]: expected ":" or "{"; use "(step1, step2)" for a multi-action
 #    3 |     a { send-keys x, 10ms }
 #      |         ^^^^^^^^^^^

@@ -6,7 +6,7 @@ global {
     stop: (pause)
     start: resume
     alias: @start
-    macro: [10ms, resume, @stop]
+    macro: (10ms, resume, @stop)
   }
   remaps {
     a: pause

@@ -1,20 +1,20 @@
 global {
   remaps {
-    a: ([])
-    b: [([x, y]), z]
+    a: ()
+    b: ((x, y), z)
   }
   tap-dance {
-    c: ([x, y])
+    c: (x, y)
   }
 }
 
 # Expected:
-# [invalid-parenthesized-multi-action.dvk:3, 8]: action "a" must contain at least one action
-#    3 |     a: ([])
-#      |        ^^^^
+# [invalid-parenthesized-multi-action.dvk:3, 8]: action "a" must specify an action
+#    3 |     a: ()
+#      |        ^^
 # [invalid-parenthesized-multi-action.dvk:4, 9]: action "b" element at position 0 must be a table or string
-#    4 |     b: [([x, y]), z]
-#      |         ^^^^^^^^
+#    4 |     b: ((x, y), z)
+#      |         ^^^^^^
 # [invalid-parenthesized-multi-action.dvk:7, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-#    7 |     c: ([x, y])
-#      |        ^^^^^^^^
+#    7 |     c: (x, y)
+#      |        ^^^^^^

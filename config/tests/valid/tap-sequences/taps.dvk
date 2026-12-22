@@ -2,7 +2,7 @@ global {
   taps {
     a b { to: c, timeout: 250ms }
     c d: send-keys e
-    e f: [g, h]
+    e f: (g, h)
     g h: i
   }
 }

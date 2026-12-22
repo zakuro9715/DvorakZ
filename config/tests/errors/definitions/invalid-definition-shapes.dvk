@@ -15,7 +15,7 @@ tbl {
 }
 
 mixed {
-  def { a ([]) }
+  def { a () }
 }
 
 # Expected:
@@ -28,6 +28,6 @@ mixed {
 # [invalid-definition-shapes.dvk:14, 10]: unsupported action "unknown" in "tbl.def[0]"
 #   14 |   def { (unknown) }
 #      |          ^^^^^^^
-# [invalid-definition-shapes.dvk:18, 11]: action "mixed.def[1]" must contain at least one action
-#   18 |   def { a ([]) }
-#      |           ^^^^
+# [invalid-definition-shapes.dvk:18, 11]: action "mixed.def[1]" must specify an action
+#   18 |   def { a () }
+#      |           ^^

@@ -35,15 +35,15 @@ section-name {
 
   actions {
     action1: action arg1 arg2
-    action-multi: [
+    action-multi: (
         step1,
         step2,  # trailing comma is optional.
-    ]
+    )
   }
 }
 layer layer-name {
     # Inside `def` blocks, `[` and `]` are literal keys.
-    # Use `([step1, step2])` for a multi-action and `(action args)` for an action call.
+    # Use `(step1, step2)` for a multi-action and `(action args)` for an action call.
     def { definition }
     def-ctrl { definition }
 }
@@ -124,10 +124,10 @@ global {
     }
     actions {
         dv: layer-switch dvorak
-        abcd: [
+        abcd: (
             send-keys a b,
             send-keys c d,
-        ]
+        )
     }
 }
 
@@ -640,7 +640,7 @@ In `def`, a top-level `'_'` remains a placeholder that passes the key to the nex
 
 `@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
 
-In `.dvk` files, `def { ... }` and shifting `def` blocks support `([step1, step2])` inline multi-actions (separate steps with commas or newlines), `(action args)` inline action calls, parenthesized multi-key `(k1 k2)` shorthands, and single-token shorthands alongside key tokens.
+In `.dvk` files, `def { ... }` and shifting `def` blocks support `(step1, step2)` inline multi-actions (separate steps with commas or newlines), `(action args)` inline action calls, parenthesized multi-key `(k1 k2)` shorthands, and single-token shorthands alongside key tokens.
 
 ```toml
 [meta]
@@ -682,10 +682,10 @@ global {
     }
 }
 nav {
-    def { (send-keys x) _ [layer-toggle nav, _] }
+    def { (send-keys x) _ (layer-toggle nav, _) }
     remaps {
-        a: [send-keys x, 10ms, @shared]
-        b: [layer-toggle nav, _]
+        a: (send-keys x, 10ms, @shared)
+        b: (layer-toggle nav, _)
     }
 }
 ```

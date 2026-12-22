@@ -7,7 +7,7 @@ global {
     hold-base: layer-toggle base
     hold-alt-arr: (layer-toggle alt)
     hold-quoted: (layer-toggle my.layer )
-    hold-and-pass: [layer-toggle alt, _]
+    hold-and-pass: (layer-toggle alt, _)
   }
   remaps {
     1: @hold-base

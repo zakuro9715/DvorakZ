@@ -4,7 +4,7 @@ global {
     b: {unknown}
     {'}x: a
     c: send-keys {,}x
-    e: [{,}x]
+    e: ({,}x,)
   }
   tap-dance {
     d: {,}x y
@@ -25,7 +25,7 @@ global {
 #    6 |     c: send-keys {,}x
 #      |                  ^^^^
 # [invalid-escaped-keys.dvk:7, 9]: "{,}x" must be enclosed by one pair of braces
-#    7 |     e: [{,}x]
+#    7 |     e: ({,}x,)
 #      |         ^^^^
 # [invalid-escaped-keys.dvk:10, 8]: "{,}x" must be enclosed by one pair of braces
 #   10 |     d: {,}x y

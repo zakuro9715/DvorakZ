@@ -10,12 +10,12 @@ global {
     }
     d d {
       to: e
-      timeout: [1s]
+      timeout: (1s, 2s)
     }
   }
   tap-dance {
     a: 1 2
-    b: [1]
+    b: (1,)
     c { to: 1 }
     d e: 1 2 3
     f: nope
@@ -42,14 +42,14 @@ global {
 #    9 |       extra: 1
 #      |       ^^^^^
 # [tap-errors.dvk:13, 16]: tap timeout must be a string, got array
-#   13 |       timeout: [1s]
-#      |                ^^^^
+#   13 |       timeout: (1s, 2s)
+#      |                ^^^^^^^^
 # [tap-errors.dvk:17, 5]: tap-dance sequence "a" conflicts with tap sequence "a a"
 #   17 |     a: 1 2
 #      |     ^
 # [tap-errors.dvk:18, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-#   18 |     b: [1]
-#      |        ^^^
+#   18 |     b: (1,)
+#      |        ^^^^
 # [tap-errors.dvk:19, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
 #   19 |     c { to: 1 }
 #      |             ^
