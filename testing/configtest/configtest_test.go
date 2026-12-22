@@ -83,10 +83,10 @@ func TestCheckFailures(t *testing.T) {
 		want  string
 	}{
 		{"parse error", func() error {
-			return checkValid(discoveredFixture{}, fixture{input: invalid})
+			return checkValid(discoveredFixture{path: "invalid.toml"}, fixture{input: invalid})
 		}, "parse failed"},
 		{"parsed output mismatch", func() error {
-			return checkValid(discoveredFixture{}, fixture{input: valid, expected: "(empty)"})
+			return checkValid(discoveredFixture{path: "ok.toml"}, fixture{input: valid, expected: "(empty)"})
 		}, "unexpected parsed config"},
 		{"temp fixture write error", func() error {
 			return checkSingleError("fixture.toml", fixture{}, filepath.Join(dir, "missing"))

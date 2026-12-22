@@ -1,6 +1,6 @@
 include: child.dvk
 
 # Expected:
-# [testdata/errors/includes/syntax/child.dvk:3, 8]: unterminated string
+# [errors/includes/syntax/child.dvk:3, 8]: unterminated string
 #    3 |     a: "unterminated
 #      |        ^

@@ -1,4 +1,4 @@
-// Package configtest runs TOML-backed configuration parsing and error fixtures.
+// Package configtest runs configuration parsing and error fixtures.
 package configtest
 
 import (
@@ -12,7 +12,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
-	"github.com/zakuro9715/DvorakZ/config/parser/toml"
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 const expectedMarker = "# Expected:"
@@ -97,7 +97,9 @@ func discoverFixtures(dir string) ([]discoveredFixture, error) {
 		loadFile bool
 	}{
 		{pattern: filepath.Join(dir, "*", "*.toml"), loadFile: false},
+		{pattern: filepath.Join(dir, "*", "*.dvk"), loadFile: false},
 		{pattern: filepath.Join(dir, "*", "*", "config.toml"), loadFile: true},
+		{pattern: filepath.Join(dir, "*", "*", "config.dvk"), loadFile: true},
 	}
 
 	var fixtures []discoveredFixture
@@ -107,19 +109,15 @@ func discoverFixtures(dir string) ([]discoveredFixture, error) {
 			return nil, fmt.Errorf("find fixtures %q: %w", spec.pattern, err)
 		}
 		for _, path := range paths {
-			target := path
-			if spec.loadFile {
-				target = filepath.Dir(path)
-			}
 			fixtures = append(fixtures, discoveredFixture{
-				name:     strings.TrimPrefix(filepath.ToSlash(target), prefix),
+				name:     strings.TrimPrefix(filepath.ToSlash(path), prefix),
 				path:     path,
 				loadFile: spec.loadFile,
 			})
 		}
 	}
 	if len(fixtures) == 0 {
-		return nil, fmt.Errorf("no TOML fixtures found under %q", dir)
+		return nil, fmt.Errorf("no config fixtures found under %q", dir)
 	}
 	return fixtures, nil
 }
@@ -128,9 +126,13 @@ func checkValid(f discoveredFixture, contents fixture) error {
 	var cfg config.Config
 	var err error
 	if f.loadFile {
-		cfg, err = toml.LoadFile(f.path)
+		cfg, err = parser.LoadFile(f.path)
 	} else {
-		cfg, err = toml.Parse([]byte(contents.input))
+		format := parser.FormatDVK
+		if strings.EqualFold(filepath.Ext(f.path), ".toml") {
+			format = parser.FormatTOML
+		}
+		cfg, err = parser.Parse([]byte(contents.input), format)
 	}
 	if err != nil {
 		return fmt.Errorf("parse failed: %w", err)
@@ -152,7 +154,7 @@ func checkSingleError(path string, contents fixture, tempDir string) error {
 }
 
 func checkError(path, expected string) error {
-	_, err := toml.LoadFile(path)
+	_, err := parser.LoadFile(path)
 	if err == nil {
 		return errors.New("parser accepted an invalid configuration")
 	}
