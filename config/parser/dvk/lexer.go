@@ -277,7 +277,7 @@ func (p *dvkParser) readTopLevelHeader() (name string, quoted bool, sp span, isL
 }
 
 func (p *dvkParser) readHeaderToken() (string, bool, span, error) {
-	if p.src[p.pos] == '\'' || p.src[p.pos] == '"' {
+	if p.src[p.pos] == '"' {
 		val, sp, _, err := p.readQuotedString()
 		return val, true, sp, err
 	}
@@ -636,7 +636,7 @@ func (p *dvkParser) parseTargetListItem() (*valueNode, error) {
 		openOffset := p.pos
 		p.pos++
 		return p.parseArray(openOffset)
-	case '\'', '"':
+	case '"':
 		val, sp, content, err := p.readQuotedString()
 		if err != nil {
 			return nil, err
@@ -758,7 +758,7 @@ func (p *dvkParser) readKeyAndSep(missingSep string) (string, span, byte, error)
 }
 
 func (p *dvkParser) readKey() (string, span, error) {
-	if p.src[p.pos] == '\'' || p.src[p.pos] == '"' {
+	if p.src[p.pos] == '"' {
 		val, sp, _, err := p.readQuotedString()
 		return val, sp, err
 	}
@@ -785,7 +785,7 @@ func (p *dvkParser) parseValue(inArray bool) (*valueNode, error) {
 		return nil, p.syntaxError(p.pos, 1, "expected value")
 	}
 	switch p.src[p.pos] {
-	case '\'', '"':
+	case '"':
 		return p.parseQuotedValue(inArray)
 	case '[':
 		openOffset := p.pos
@@ -829,7 +829,7 @@ func (p *dvkParser) parseActionCall(openOffset int) (*valueNode, error) {
 }
 
 func (p *dvkParser) readActionCallToken() (commandToken, error) {
-	if p.src[p.pos] == '\'' || p.src[p.pos] == '"' {
+	if p.src[p.pos] == '"' {
 		val, sp, _, err := p.readQuotedString()
 		if err != nil {
 			return commandToken{}, err
@@ -957,7 +957,7 @@ func (p *dvkParser) readUnquotedValue(inArray bool) (*valueNode, error) {
 			p.pos++
 			continue
 		}
-		if prevSpace && (ch == '\'' || ch == '"') {
+		if prevSpace && ch == '"' {
 			val, sp, _, err := p.readQuotedString()
 			if err != nil {
 				return nil, err
@@ -1006,33 +1006,8 @@ func buildUnquotedScalar(tokens []commandToken) string {
 }
 
 func (p *dvkParser) readQuotedString() (string, span, span, error) {
-	quote := p.src[p.pos]
 	start := p.pos
 	p.pos++
-	if quote == '\'' {
-		return p.readSingleQuotedString(start)
-	}
-	return p.readDoubleQuotedString(start)
-}
-
-func (p *dvkParser) readSingleQuotedString(start int) (string, span, span, error) {
-	contentStart := p.pos
-	for !p.eof() {
-		ch := p.src[p.pos]
-		if ch == '\'' {
-			val := p.src[contentStart:p.pos]
-			p.pos++
-			return val, p.span(start, p.pos-start), p.span(contentStart, len(val)), nil
-		}
-		if ch == '\n' {
-			return "", span{}, span{}, p.syntaxError(start, 1, "unterminated string literal")
-		}
-		p.pos++
-	}
-	return "", span{}, span{}, p.syntaxError(start, 1, "unterminated string literal")
-}
-
-func (p *dvkParser) readDoubleQuotedString(start int) (string, span, span, error) {
 	contentStart := p.pos
 	var b strings.Builder
 	for !p.eof() {

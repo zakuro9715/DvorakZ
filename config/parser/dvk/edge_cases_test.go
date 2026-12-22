@@ -506,8 +506,6 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"global { remaps { a: [ [x] {# unclosed",
 		"global { remaps { a: send-keys {# unclosed\n} }\n",
 		"global { remaps { a: send-keys \"unterminated\n} }\n",
-		"global { remaps { a: 'unterminated\n} }\n",
-		"global { remaps { a: 'unterminated",
 		"global { remaps { a: \"unterminated\n} }\n",
 		"global { remaps { a: \"unterminated",
 		"global { remaps { a: \"bad\\",

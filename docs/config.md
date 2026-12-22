@@ -24,10 +24,9 @@ src {
 section-name {
   key: value
 
-  # Quotes are optional.
+  # Quotes are optional (`'` is always a literal key/character).
   0: 0
-  '1': 'value1'      # Single-quoted literal string (no escapes)
-  {'}: {,}           # `{x}` is always the key `x`
+  ': {,}             # `{x}` is always the key `x`
   "2": "value2\n"    # Double-quoted string (supports \\, \", \n, \t, \r, \x, \u, \U)
 
   subsection-name {

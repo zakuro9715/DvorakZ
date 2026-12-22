@@ -12,6 +12,27 @@ global {
 }
 layer1 { remaps { ,: a,[: b } }
 layer2 { remaps { C-,: a, ,: b,C-[: [c, d] } }
+quote-layer {
+  remaps {
+    ': '
+    a: '
+    b: send-keys ' x
+    c: (send-keys ' x)
+    d: (' x)
+    e: [', x]
+    f: C-'
+  }
+  taps {
+    ' a: '
+    a ': '
+  }
+}
+quote-dance {
+  tap-dance {
+    ': ' x
+    z: x '
+  }
+}
 
 # Expected:
 # default: layer1
@@ -39,3 +60,19 @@ layer2 { remaps { C-,: a, ,: b,C-[: [c, d] } }
 #       , -> b
 #       C-, -> a
 #       C-[ -> inline(multi(keys(c), keys(d)))
+#   quote-dance:
+#     tap-dance:
+#       [quote, quote] (200ms) -> [quote, x]
+#       [z, z] (200ms) -> [x, quote]
+#   quote-layer:
+#     remaps:
+#       a -> quote
+#       b -> inline(send-keys(quote, x))
+#       c -> inline(send-keys(quote, x))
+#       d -> inline(keys(quote, x))
+#       e -> inline(multi(keys(quote), keys(x)))
+#       f -> C-quote
+#       quote -> quote
+#     taps:
+#       [quote, a] (200ms) -> quote
+#       [a, quote] (200ms) -> quote

@@ -26,7 +26,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - Uses `parseTableEntries` for layer fields such as `remaps { ... }`, `taps { ... }`, and `actions { ... }`, which are always tables. `readKey` reads up to `:` or `{`, so `[` and `,` are literal in keys (`[: a`, `C-,: a`). `{ ... }` blocks nested in entries are tables too (`parseChildTable`); step lists there are rejected with a hint to use `[...]`.
    - Treats `,` as a key at the start of a value and after modifier prefixes (`a: ,`, `a: C-,`) with `acceptsCommaKey`, which relies on `C-` alone never being valid. Array elements always treat `,` as a separator.
    - Recognizes `{x}` key literals at the start of keys, values, arguments, and tap-dance targets with `escapedKeyLen` / `takeEscapedKey`. The raw text is kept and unescaped during validation by `unescapeKeyName`.
-   - Splits unquoted values into `commandToken` slices by horizontal whitespace, recognizing quoted arguments after whitespace (`send-keys "'" a`) while keeping mid-token quotes literal (`C-'`).
+   - Splits unquoted values into `commandToken` slices by horizontal whitespace, recognizing double-quoted arguments after whitespace (`send-keys "a" b`) while keeping mid-token quotes literal and always treating `'` as a literal key character.
 
 3. **Includes & TOML Interoperability (`include.go`, `toml_loader.go`, `definition.go`)**:
    - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.

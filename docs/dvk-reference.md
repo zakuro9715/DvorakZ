@@ -9,46 +9,48 @@ Concise template-based reference for `.dvk` configuration files. For conceptual 
 {# Block comment {# nested #} #}
 
 key: unquoted-token          # Quotes are optional for bare identifiers
-cmd: send-keys "'" a         # Quoted argument after whitespace
-chord: C-'                   # Quote inside an unquoted token stays literal
-escaped: {'}                 # `{x}` is always the key `x` (see Escaped Keys)
+cmd: send-keys "a" b         # Double-quoted argument after whitespace
+chord: C-"                   # Only leading '"' starts a quoted string; mid-token quotes stay literal
+escaped: {pause}             # `{x}` is always the key `x` (see Escaped Keys)
+literal-quote: '             # `'` is always a literal key/character (no single-quoted strings)
 
-lit: 'no escapes \n here'    # Single-quoted: strictly literal, single line
 esc: "line1\n\t\"\\\x61\u0062\U00000063"  # Double-quoted: supports \\, \", \n, \t, \r, \x, \u, \U
 ```
+
+Only double-quoted strings (`"..."`) are quoted strings in `.dvk`; `'` is always treated as a literal character/key.
 
 ## Escaped Keys
 
 `{x}` means the key `x` itself. Use it for keys that clash with syntax or with an action name. Quotes only handle syntax: `a: "pause"` is still the pause action.
 
 ```dvk
-src { {'} {,} }
+src { ' {,} }
 
 remaps {
-  {'}: {[}                   # Both sides
+  ': {[}                     # `'` is literal; `[` needs `{[}` on the right side
   a: {pause}                 # Pause key (`a: pause` is the pause action)
   b: send-keys {,} x         # Arguments, also inside `(...)`
   c: [{,}, x]                # Multi-action steps
 }
 
-tap-dance { d: {,} {'} }     # Targets
+tap-dance { d: {,} ' }       # Targets
 ```
 
 - `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, or `C-,`.
-- On the left side, `{x}` is allowed only at the start (`{'} a: x`). Later keys of a sequence need no escape (`a ': x`).
+- On the left side, `{x}` is allowed only at the start (`{,} a: x`). Later keys of a sequence need no escape (`a ,: x`).
 - `{#` always starts a block comment.
 
 | Key | `src` / `def` | Left side of `:` | Right side of `:` |
 | --- | --- | --- | --- |
 | `,` | `,` | `,` or `C-,` | `,` or `C-,` |
 | `[` | `[` | `[` or `C-[` | `{[}` or `C-[` |
-| `'` | `'` | `{'}` or `C-'` | `{'}` or `C-'` |
+| `'` | `'` | `'` or `C-'` | `'` or `C-'` |
 
 On the right side, `,` is a key at the start of a value (`a: ,`) or right after modifiers (`a: C-,`), and a separator elsewhere (`a: -, b: c`). Inside `[...]`, as an argument without parentheses, or as a later tap-dance target, write `{,}`.
 
-Inside `(...)`, `,` and `[` are literal (`(send-keys , [)`), but `'` needs `{'}`, and a leading `[` needs `{[}` because `([` starts a multi-action.
+Inside `(...)`, `,`, `'`, and `[` are literal (`(send-keys , ' [)`), and a leading `[` needs `{[}` because `([` starts a multi-action.
 
-Quoted forms such as `"'"` and `","` also work on both sides.
+Quoted forms such as `"["` and `","` also work on both sides.
 
 ## Top-Level Layout
 
@@ -170,7 +172,7 @@ actions {
 }
 ```
 
-- Inside `(...)`, a leading known command name runs that action command; 2+ tokens starting with a non-command resolve as `keys(...)` (e.g. `(ctrl c)`, `({'} a)`); 1 unknown token is an error. Nested `(` is a syntax error.
+- Inside `(...)`, a leading known command name runs that action command; 2+ tokens starting with a non-command resolve as `keys(...)` (e.g. `(ctrl c)`, `(' a)`); 1 unknown token is an error. Nested `(` is a syntax error.
 - `keys`, `send-keys`, and multi-action steps take key names, not chords: write `(ctrl c)`, not `C-c`. Chords work in `remaps`, `taps`, and `tap-dance`.
 - Unparenthesized multi-key `ctrl c` strings and action tables (`name { send-keys: ... }`) are rejected in `.dvk` (only `.toml` includes may use them).
 - `@name` resolves statically: `global` searches `global.actions`; a layer searches its own `actions` first, then `global.actions`.
@@ -190,8 +192,8 @@ remaps {
   [: ]                       # `[` and `,` are literal on the left side
   C-,: C-.
   .: ,                       # `,` is literal at the start of a value or after modifiers
-  /: {[}                     # Escape `[` and `'` on the right side
-  {'}: {pause}               # Escaped keys work on both sides
+  /: {[}                     # Escape `[` on the right side
+  ': {pause}                 # Escaped keys work on both sides
   x: (ctrl c)                # Parenthesized multi-key shorthand
   y: send-keys 1 2           # Inline action; `(send-keys 1 2)` is the same
   z: [layer-toggle nav, _]   # Inline multi-action; `([layer-toggle nav, _])` is the same
