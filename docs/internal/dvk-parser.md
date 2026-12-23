@@ -4,7 +4,7 @@
 
 ## Package API
 
-- `LoadFile(path string) (config.Config, error)` reads and parses a file. Paths ending in `.toml` are parsed as TOML and all others as DVK.
+- `LoadFile(path string) (config.Config, error)` reads and parses a file. Paths ending in `.toml` are parsed as TOML, `unsupportedExtensions` such as `.yaml` are rejected, and all others are parsed as DVK.
 - `Parse(data []byte, format Format) (config.Config, error)` parses bytes without a file path (disallowing `include`).
 - `ParseFile(path string, data []byte) (config.Config, error)` parses bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
 - `WriteResolvedFile(w io.Writer, path string) error` writes a validated TOML configuration with its includes merged (`toml_writer.go`), and fails if DVK settings remain after merging.
@@ -33,7 +33,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - Splits unquoted values into `commandToken` slices by horizontal whitespace, recognizing double-quoted arguments after whitespace (`send-keys "a" b`) while keeping mid-token quotes literal and always treating `'` as a literal key character.
 
 3. **Includes & TOML Loading (`include.go`, `toml_loader.go`, `definition.go`)**:
-   - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
+   - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`, except `unsupportedExtensions`, which are errors for both root and included files), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
    - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's `,`/`|`/` ` definition string splitting in `splitTOMLDefString`.
    - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `dropOverriddenShifts` first removes shifting definitions whose condition is redefined under another spelling.
 

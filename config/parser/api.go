@@ -17,7 +17,8 @@ const (
 )
 
 // LoadFile reads, parses, and validates a configuration file.
-// Paths with a .toml extension (case-insensitive) are parsed as TOML; all other paths are parsed as .dvk.
+// Paths with a .toml extension (case-insensitive) are parsed as TOML, known unsupported formats such as .yaml are rejected,
+// and all other paths are parsed as .dvk.
 func LoadFile(path string) (config.Config, error) {
 	return loadFile(path)
 }
@@ -28,7 +29,8 @@ func Parse(data []byte, format Format) (config.Config, error) {
 }
 
 // ParseFile parses and validates configuration bytes and attaches path to diagnostics.
-// Paths with a .toml extension (case-insensitive) are parsed as TOML; all other paths are parsed as .dvk.
+// Paths with a .toml extension (case-insensitive) are parsed as TOML, known unsupported formats such as .yaml are rejected,
+// and all other paths are parsed as .dvk.
 func ParseFile(path string, data []byte) (config.Config, error) {
 	return parseFile(path, data)
 }

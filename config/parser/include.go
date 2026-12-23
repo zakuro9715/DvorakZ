@@ -103,6 +103,10 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal
 	if err := checkWindowsNamespacePath(goos, name, target, sp); err != nil {
 		return document{}, err
 	}
+	format, err := formatForPath(target)
+	if err != nil {
+		return document{}, includeValidationError(sp, fmt.Sprintf("include %q: %v", name, err))
+	}
 	canonical, err := canonicalPath(target)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -122,7 +126,7 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal
 	}
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
-	return loadDocument(target, data, formatForPath(target), traversal)
+	return loadDocument(target, data, format, traversal)
 }
 
 func canonicalPath(path string) (string, error) {

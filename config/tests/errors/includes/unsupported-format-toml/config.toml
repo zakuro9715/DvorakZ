@@ -1,0 +1,6 @@
+include = 'base.yaml'
+
+# Expected:
+# [errors/includes/unsupported-format-toml/config.toml:1, 11]: include "base.yaml": unsupported config format ".yaml"; use .dvk or .toml
+#    1 | include = 'base.yaml'
+#      |           ^^^^^^^^^^^

@@ -361,6 +361,8 @@ func TestLoadFile(t *testing.T) {
 		{"config.txt", "global { remaps { a: b } }\n", "a", "b"},
 		{"config.toml", "[global.remaps]\nx = 'y'\n", "x", "y"},
 		{"upper.TOML", "[global.remaps]\nx = 'y'\n", "x", "y"},
+		{"config.kbd", "global { remaps { x: y } }\n", "x", "y"},
+		{"config.keymap", "global { remaps { x: y } }\n", "x", "y"},
 	}
 
 	for _, tc := range files {
@@ -370,6 +372,26 @@ func TestLoadFile(t *testing.T) {
 		cfg, err := parser.LoadFile(path)
 		require.NoError(t, err, tc.name)
 		assertDestination(t, cfg, tc.from, tc.to)
+	}
+}
+
+func TestUnsupportedFormats(t *testing.T) {
+	t.Parallel()
+
+	for _, ext := range []string{
+		".yaml", ".yml", ".json", ".jsonc", ".json5", ".xml",
+		".hjson", ".jsonl", ".ndjson", ".csv", ".tsv",
+		".ini", ".properties", ".plist", ".env",
+		".hcl", ".kdl", ".ron", ".cue", ".dhall", ".jsonnet", ".pkl", ".nix",
+		".libsonnet", ".tf", ".tfvars", ".ncl", ".bcl", ".edn", ".hocon",
+		".ahk", ".ahk1", ".ahk2", ".au3", ".reg", ".klc", ".vil", ".dts", ".dtsi", ".overlay", ".YAML",
+	} {
+		path := "config" + ext
+		want := fmt.Sprintf("load config %q: unsupported config format %q; use .dvk or .toml", path, strings.ToLower(ext))
+		_, err := parser.LoadFile(path)
+		require.EqualError(t, err, want)
+		_, err = parser.ParseFile(path, nil)
+		require.EqualError(t, err, want)
 	}
 }
 
