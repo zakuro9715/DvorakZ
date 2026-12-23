@@ -1,0 +1,44 @@
+[meta]
+default = "base"
+
+[[app]]
+exe = "note.exe"
+layer = "note"
+
+[[app]]
+class = "Frame"
+layer = "frame"
+
+[[app]]
+title = "Ready"
+layer = "ready"
+
+[global.remaps]
+0 = [{ delay = "100ms" }, { layer-switch = "other" }]
+
+[base.remaps]
+a = "1"
+
+[note.remaps]
+a = "2"
+
+[frame.remaps]
+a = "3"
+
+[ready.remaps]
+a = "4"
+
+[other.remaps]
+a = "5"
+
+# A delayed layer-switch pressed before the title of a starting application selects another
+# entry affects neither that entry nor the application to return to.
+# Input:
+# focus:note.exe focus:?|Frame a 0 started:?|Frame|Ready a 100ms a focus:note.exe a
+# focus:note.exe focus:?|Frame 0 started:?|Frame|Ready focus:note.exe 100ms a
+# focus:note.exe focus:?|Frame started:?|Frame|Ready 0 a 100ms a
+
+# Output:
+# 3 4 4 2
+# 2
+# 4 5

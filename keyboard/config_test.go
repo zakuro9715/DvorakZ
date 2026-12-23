@@ -674,6 +674,45 @@ layer = "frame"
 	}
 }
 
+func TestApplicationLayerReloadKeepsStartOfPending(t *testing.T) {
+	t.Parallel()
+
+	const cfg = `
+[meta]
+default = "base"
+[global.remaps]
+1 = [{ delay = "100ms" }, { layer-switch = "other" }]
+[base]
+[note]
+[frame]
+[other]
+[[app]]
+exe = "note.exe"
+layer = "note"
+`
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, cfg), new(recordingOutput))
+	var now time.Time
+	focus := func(window config.Window) {
+		if err := k.SetApplication(window, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	focus(config.Window{Handle: 1, Exe: "note.exe"})
+	focus(config.Window{Handle: 2, Class: "Frame", Pending: true})
+	if _, err := k.Handle(pressEvent(key(keys.Digit1)), now); err != nil {
+		t.Fatal(err)
+	}
+	k.ReplaceConfig(parseConfig(t, cfg+"[[app]]\nclass = \"Frame\"\nlayer = \"frame\"\n"))
+	now = now.Add(100 * time.Millisecond)
+	if err := k.Tick(now); err != nil {
+		t.Fatal(err)
+	}
+	focus(config.Window{Handle: 1, Exe: "note.exe"})
+	if got := k.State().ActiveLayer; got != "note" {
+		t.Errorf("active layer = %q, want note", got)
+	}
+}
+
 func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	t.Parallel()
 

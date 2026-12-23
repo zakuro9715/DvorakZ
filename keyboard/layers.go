@@ -12,9 +12,10 @@ type toggledLayer struct {
 }
 
 type startingApp struct {
-	layer  string
-	seq    uint64
-	manual bool // Whether a layer-switch overrode layer.
+	seq      uint64 // The value of layerStack.seq when the window got the focus.
+	layer    string
+	layerSeq uint64 // The value of layerStack.seq when layer was selected.
+	manual   bool   // Whether a layer-switch overrode layer.
 }
 
 type layerStack struct {
@@ -64,14 +65,19 @@ func (s *layerStack) selectApp(layer string) {
 	s.appSeq = s.seq
 }
 
+// startApp selects the layer of a starting application, also when its entry changes.
 func (s *layerStack) startApp(layer string) {
 	s.seq++
-	s.starting = &startingApp{layer: layer, seq: s.seq}
+	starting := &startingApp{seq: s.seq, layer: layer, layerSeq: s.seq}
+	if s.starting != nil {
+		starting.seq = s.starting.seq
+	}
+	s.starting = starting
 }
 
 // continueStarted applies layer switches pressed since startApp to the selected application.
 func (s *layerStack) continueStarted(starting startingApp) {
-	s.appSeq = min(s.appSeq, starting.seq)
+	s.appSeq = min(s.appSeq, starting.layerSeq)
 	if starting.manual {
 		s.app = ""
 	}
@@ -83,7 +89,9 @@ func (s *layerStack) switchTo(layer string, seq uint64) {
 	s.base = layer
 	switch {
 	case s.starting != nil && seq >= s.starting.seq:
-		s.starting = &startingApp{seq: s.starting.seq, manual: true}
+		if seq >= s.starting.layerSeq {
+			s.starting = &startingApp{seq: s.starting.seq, layerSeq: s.starting.layerSeq, manual: true}
+		}
 	case seq >= s.appSeq:
 		s.app = ""
 	}
