@@ -625,9 +625,9 @@ func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 		{Exe: config.Condition{Pattern: "firefox.exe"}, Layer: "missing"},
 		{Layer: "other"},
 		{
-			Exe:     config.Condition{Pattern: "firefox.exe"},
-			Exclude: []config.Conditions{{}},
-			Layer:   "other",
+			Exe:   config.Condition{Pattern: "firefox.exe"},
+			Not:   []config.Conditions{{}},
+			Layer: "other",
 		},
 		{Title: config.Condition{Pattern: "(", Regex: true}, Layer: "other"},
 	}

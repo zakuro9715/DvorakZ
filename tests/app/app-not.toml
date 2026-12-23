@@ -3,7 +3,7 @@ default = "base"
 
 [[app]]
 class = "Browser"
-exclude = [
+not = [
     { exe = "code.exe" },
     { exe = "slack.exe", title = "^Huddle" },
 ]
@@ -15,7 +15,7 @@ layer = "other"
 
 [[app]]
 title = "GitHub"
-exclude = [{ class = "Popup" }]
+not = { class = "Popup" }
 layer = "github"
 
 [base.remaps]
@@ -30,7 +30,7 @@ a = "3"
 [github.remaps]
 a = "4"
 
-# An excluded window can match another entry, or none.
+# A window rejected by `not` can match another entry, or none.
 # Input:
 # focus:edge.exe|Browser a
 # focus:C:/Apps/Code.exe|Browser a

@@ -2,7 +2,7 @@
 default = "base"
 
 [[app]]
-exclude = [{ exe = "game.exe" }]
+not = { exe = "game.exe" }
 layer = "typing"
 
 [[app]]

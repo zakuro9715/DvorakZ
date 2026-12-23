@@ -2,7 +2,7 @@
 default = "base"
 
 [[app]]
-exclude = [{ exe = "game.exe" }, { class = "Console" }]
+not = [{ exe = "game.exe" }, { class = "Console" }]
 layer = "typing"
 
 [[app]]
@@ -18,7 +18,7 @@ a = "2"
 [edge.remaps]
 a = "3"
 
-# Without conditions, every window except the excluded ones matches.
+# Without conditions, every window except those in `not` matches.
 # Entries with conditions take precedence, and nothing matches before a window has the focus.
 # Input:
 # a

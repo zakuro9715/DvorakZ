@@ -22,15 +22,15 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 	seen := make(map[config.Conditions]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
-		table := p.table(entry, path, false, "exe", "class", "title", "layer", "regex", "ignore-case", "exclude")
+		table := p.table(entry, path, false, "exe", "class", "title", "layer", "regex", "ignore-case", "not")
 		if table == nil {
 			continue
 		}
 		conditions, ok := p.appConditions(table, path)
-		exclude, excludeOK := p.appExclude(table["exclude"], path+".exclude")
+		not, notOK := p.appNot(table["not"], path+".not")
 		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
-		if !hasCondition(table) && excludeOK && len(exclude) == 0 {
-			p.reportf(path, "%s requires exe, class, title, or exclude", path)
+		if !hasCondition(table) && notOK && len(not) == 0 {
+			p.reportf(path, "%s requires exe, class, title, or not", path)
 			continue
 		}
 		if !ok {
@@ -41,41 +41,50 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 			p.reportf(path, "duplicate application condition")
 			continue
 		}
-		// A later entry with the same conditions can still match the excluded windows.
-		seen[key] = excludeOK && len(exclude) == 0
-		if excludeOK && layerOK {
-			apps = append(apps, config.App{Conditions: conditions, Exclude: exclude, Layer: layer})
+		// A later entry with the same conditions can still match windows rejected by this one.
+		seen[key] = notOK && len(not) == 0
+		if notOK && layerOK {
+			apps = append(apps, config.App{Conditions: conditions, Not: not, Layer: layer})
 		}
 	}
 	return apps
 }
 
-func (p *validator) appExclude(value any, path string) ([]config.Conditions, bool) {
-	if value == nil {
+func (p *validator) appNot(value any, path string) ([]config.Conditions, bool) {
+	switch value := value.(type) {
+	case nil:
 		return nil, true
-	}
-	entries, ok := value.([]any)
-	if !ok {
-		p.reportValuef(path, "%s must be an array of tables", path)
+	case map[string]any:
+		conditions, ok := p.appNotEntry(value, path)
+		return []config.Conditions{conditions}, ok
+	case []any:
+		return p.appNotEntries(value, path)
+	default:
+		p.reportValuef(path, "%s must be a table or an array of tables", path)
 		return nil, false
 	}
-	var exclude []config.Conditions
+}
+
+func (p *validator) appNotEntries(entries []any, path string) ([]config.Conditions, bool) {
+	not := make([]config.Conditions, 0, len(entries))
 	valid := true
 	for i, entry := range entries {
-		entryPath := indexPath(path, i)
-		table := p.table(entry, entryPath, false, "exe", "class", "title", "regex", "ignore-case")
-		if table == nil {
-			valid = false
-			continue
-		}
-		if !hasCondition(table) {
-			p.reportf(entryPath, "%s requires exe, class, or title", entryPath)
-		}
-		conditions, ok := p.appConditions(table, entryPath)
+		conditions, ok := p.appNotEntry(entry, indexPath(path, i))
 		valid = valid && ok
-		exclude = append(exclude, conditions)
+		not = append(not, conditions)
 	}
-	return exclude, valid
+	return not, valid
+}
+
+func (p *validator) appNotEntry(value any, path string) (config.Conditions, bool) {
+	table := p.table(value, path, false, "exe", "class", "title", "regex", "ignore-case")
+	if table == nil {
+		return config.Conditions{}, false
+	}
+	if !hasCondition(table) {
+		p.reportf(path, "%s requires exe, class, or title", path)
+	}
+	return p.appConditions(table, path)
 }
 
 func hasCondition(table map[string]any) bool {

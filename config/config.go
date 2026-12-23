@@ -19,12 +19,12 @@ type Config struct {
 }
 
 // App selects the base layer while a window that matches its conditions and none of
-// Exclude has the focus. Without Conditions, any window that is not excluded matches.
+// Not has the focus. Without Conditions, any window that does not match Not is accepted.
 type App struct {
 	Conditions
 
-	Exclude []Conditions
-	Layer   string
+	Not   []Conditions
+	Layer string
 }
 
 // Conditions matches a window that satisfies every condition.

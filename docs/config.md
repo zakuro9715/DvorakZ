@@ -771,7 +771,7 @@ layer = "github"
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
 - `regex`: Whether `exe`, `class`, and `title` are [regular expressions](#regular-expressions).
 - `ignore-case`: Whether `exe`, `class`, and `title` ignore case.
-- `exclude`: Array of conditions for windows to [exclude](#exclusions).
+- `not`: Table or array of tables with conditions that [must not match](#negation).
 
 `regex` and `ignore-case` apply to all conditions of the entry. Without them, each condition uses its own default:
 
@@ -781,7 +781,7 @@ layer = "github"
 | `class`   | `false`         | `true`    | Whole class name           | Any part of the class name |
 | `title`   | `true`          | `false`   | Any part of the title      | Any part of the title |
 
-Specify at least one of `exe`, `class`, `title`, and `exclude`. An entry matches only when all of its conditions match.
+Specify at least one of `exe`, `class`, `title`, and `not`. An entry matches only when all of its conditions match.
 If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. For `exe`, a full path takes precedence over a file name, and a file name over a regular expression. For `class`, a name takes precedence over a regular expression. If entries are still equal, the first one is used.
 
 The layer follows title changes while the window keeps the focus, such as switching browser tabs.
@@ -800,36 +800,34 @@ The `class` of these apps is that of the surrounding frame, usually `Application
 
 See also [/examples/application-layer.toml](/examples/application-layer.toml).
 
-#### Exclusions
+#### Negation
 
-`exclude` lists windows that the entry does not match.
+An entry does not match windows that match `not`.
 
 ```toml
 [[app]]
 class = "Chrome_WidgetWin_1"
-exclude = [
-    { exe = "Code.exe" },
-    { exe = "slack.exe", title = "^Huddle" },
-]
+not = { exe = "Code.exe" }
 layer = "chromium"
 ```
 
-- Each item takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to its exclusions.
-- A window is excluded if it matches all conditions of any item.
-- An excluded window can still match other entries. If none match, the previous base layer is used.
-- Exclusions do not affect which entry takes precedence.
-
-Omit `exe`, `class`, and `title` to use the layer in every window except the excluded ones:
+Omit `exe`, `class`, and `title` to use the layer in every other window. Use an array to list several conditions:
 
 ```toml
 [[app]]
-exclude = [{ exe = "game.exe" }, { exe = "mstsc.exe" }]
+not = [
+    { exe = "game.exe" },
+    { exe = "slack.exe", title = "^Huddle" },
+]
 layer = "typing"
 ```
 
-Any matching entry with `exe`, `class`, or `title` takes precedence over such an entry.
+- Each table takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to `not`.
+- With an array, the entry matches only windows that match none of the tables. A table matches when all of its conditions match.
+- A window rejected by `not` can still match other entries. If none match, the previous base layer is used.
+- `not` does not affect which entry takes precedence. An entry with only `not` comes after all entries with `exe`, `class`, or `title`.
 
-See also [/examples/application-layer-exclude.toml](/examples/application-layer-exclude.toml).
+See also [/examples/application-layer-not.toml](/examples/application-layer-not.toml).
 
 #### Regular expressions
 

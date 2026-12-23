@@ -66,8 +66,8 @@ func FormatConfig(cfg config.Config) string {
 		for _, app := range cfg.Apps {
 			b.WriteString("  ")
 			parts := formatConditions(app.Conditions)
-			for _, exclude := range app.Exclude {
-				parts = append(parts, "exclude("+strings.Join(formatConditions(exclude), " ")+")")
+			for _, not := range app.Not {
+				parts = append(parts, "not("+strings.Join(formatConditions(not), " ")+")")
 			}
 			b.WriteString(strings.Join(parts, " "))
 			b.WriteString(" -> ")

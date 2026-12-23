@@ -8,7 +8,7 @@ caps = "esc"
 
 # Use `typing` in every application except games and Remote Desktop.
 [[app]]
-exclude = [
+not = [
     { exe = "game.exe" },
     { exe = "mstsc.exe" },
 ]

@@ -35,10 +35,10 @@ compiles every condition to a regular expression, quoting and anchoring those wi
 `regex = false`, and sorts the entries by the number of conditions, then by title,
 exe, and class. Exact conditions precede regular expressions for exe and class, and
 a full path precedes a file name. Equal entries keep their configuration order. The
-parser resolves the default flags of each condition. An entry whose `exclude`
+parser resolves the default flags of each condition. An entry whose `not`
 matches is skipped, so the search continues with less specific entries.
-An entry with only `exclude` has no conditions, so it sorts last and matches any
-window that is not excluded. When no window has the focus, no entry matches. The layer of the entry is stored in
+An entry with only `not` has no conditions, so it sorts last and matches any
+window that `not` does not match. When no window has the focus, no entry matches. The layer of the entry is stored in
 `layerStack.app`, which overrides `layerStack.base`:
 
 | Event | `app` | `base` |

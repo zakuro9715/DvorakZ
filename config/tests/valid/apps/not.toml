@@ -2,7 +2,7 @@
 
 [[app]]
 class = "Chrome_WidgetWin_1"
-exclude = [
+not = [
     { exe = "Code.exe" },
     { exe = "slack.exe", title = "^huddle", ignore-case = true },
 ]
@@ -16,13 +16,13 @@ layer = "only"
 title = "GitHub"
 layer = "only"
 
-[[app.exclude]]
+[[app.not]]
 title = "C++ (draft)"
 regex = false
 
 [[app]]
 exe = "msedge.exe"
-exclude = []
+not = []
 layer = "only"
 
 # Expected:
@@ -30,7 +30,7 @@ layer = "only"
 # layers:
 #   only: {}
 # apps:
-#   class[ignore-case](Chrome_WidgetWin_1) exclude(exe[ignore-case](Code.exe)) exclude(exe[ignore-case](slack.exe) title[regex,ignore-case](^huddle)) -> only
+#   class[ignore-case](Chrome_WidgetWin_1) not(exe[ignore-case](Code.exe)) not(exe[ignore-case](slack.exe) title[regex,ignore-case](^huddle)) -> only
 #   class[ignore-case](Chrome_WidgetWin_1) -> only
-#   title[regex](GitHub) exclude(title(C++ (draft))) -> only
+#   title[regex](GitHub) not(title(C++ (draft))) -> only
 #   exe[ignore-case](msedge.exe) -> only

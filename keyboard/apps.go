@@ -17,7 +17,7 @@ type compiledApp struct {
 	config.App
 
 	include windowMatcher
-	exclude []windowMatcher
+	not     []windowMatcher
 }
 
 // compileApps sorts entries from the most to the least specific and skips invalid ones.
@@ -37,16 +37,16 @@ func compileApps(apps []config.App, layers map[string]config.Layer) []compiledAp
 
 func compileApp(app config.App) (compiledApp, bool) {
 	include, ok := compileConditions(app.Conditions)
-	if !ok || conditionCount(app.Conditions)+len(app.Exclude) == 0 {
+	if !ok || conditionCount(app.Conditions)+len(app.Not) == 0 {
 		return compiledApp{}, false
 	}
 	compiled := compiledApp{App: app, include: include}
-	for _, conditions := range app.Exclude {
-		exclude, ok := compileConditions(conditions)
+	for _, conditions := range app.Not {
+		not, ok := compileConditions(conditions)
 		if !ok || conditionCount(conditions) == 0 {
 			return compiledApp{}, false
 		}
-		compiled.exclude = append(compiled.exclude, exclude)
+		compiled.not = append(compiled.not, not)
 	}
 	return compiled, true
 }
@@ -148,7 +148,7 @@ func (m windowMatcher) matches(window config.Window) bool {
 
 func (app *compiledApp) matches(window config.Window) bool {
 	return app.include.matches(window) &&
-		!slices.ContainsFunc(app.exclude, func(m windowMatcher) bool { return m.matches(window) })
+		!slices.ContainsFunc(app.not, func(m windowMatcher) bool { return m.matches(window) })
 }
 
 // matchApp returns the most specific entry that matches window, or nil.

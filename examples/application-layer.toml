@@ -24,7 +24,7 @@ layer = "edge"
 # `dvorakz --debug` prints the class and title of each focused window.
 [[app]]
 class = "Chrome_WidgetWin_1"
-exclude = [{ exe = "Code.exe" }]
+not = { exe = "Code.exe" }
 layer = "chromium"
 
 # Match the title with a regular expression. Set `regex = false` to match plain text.
