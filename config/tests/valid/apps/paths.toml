@@ -21,7 +21,7 @@ layer = "only"
 # layers:
 #   only: {}
 # apps:
-#   exe(firefox.exe) -> only
-#   exe(C:\Program Files\Mozilla Firefox\firefox.exe) -> only
-#   exe(d:/tools/edit.exe) -> only
-#   exe(\\server\share\edit.exe) -> only
+#   exe[ignore-case](firefox.exe) -> only
+#   exe[ignore-case](C:\Program Files\Mozilla Firefox\firefox.exe) -> only
+#   exe[ignore-case](d:/tools/edit.exe) -> only
+#   exe[ignore-case](\\server\share\edit.exe) -> only

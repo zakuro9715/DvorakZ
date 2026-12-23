@@ -10,73 +10,125 @@ import (
 )
 
 type compiledApp struct {
-	window config.Window
-	title  *regexp.Regexp
-	layer  string
+	config.App
+
+	exe, class, title *regexp.Regexp
 }
 
 // compileApps sorts entries from the most to the least specific and skips invalid ones.
 func compileApps(apps []config.App, layers map[string]config.Layer) []compiledApp {
 	compiled := make([]compiledApp, 0, len(apps))
 	for _, app := range apps {
-		window := app.Window()
-		title, err := regexp.Compile(window.Title)
-		if _, ok := layers[app.Layer]; !ok || err != nil || window == (config.Window{}) {
+		exe, exeErr := compileCondition(app.Exe, exeExpression)
+		class, classErr := compileCondition(app.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
+		title, titleErr := compileCondition(app.Title, regexp.QuoteMeta)
+		_, ok := layers[app.Layer]
+		if !ok || exeErr != nil || classErr != nil || titleErr != nil || conditionCount(app) == 0 {
 			continue
 		}
-		compiled = append(compiled, compiledApp{window: window, title: title, layer: app.Layer})
+		compiled = append(compiled, compiledApp{App: app, exe: exe, class: class, title: title})
 	}
-	slices.SortStableFunc(compiled, compareApps)
+	slices.SortStableFunc(compiled, func(a, b compiledApp) int { return compareApps(a.App, b.App) })
 	return compiled
 }
 
-func compareApps(a, b compiledApp) int {
-	// More conditions first, then title, exe, and class. A full path precedes a file name.
+// compileCondition converts a condition to a regular expression, using literal unless
+// the condition already is one. It returns nil for an empty condition.
+func compileCondition(condition config.Condition, literal func(string) string) (*regexp.Regexp, error) {
+	if condition.Pattern == "" {
+		return nil, nil //nolint:nilnil
+	}
+	expression := condition.Pattern
+	if !condition.Regex {
+		expression = literal(expression)
+	}
+	if condition.IgnoreCase {
+		expression = "(?i)" + expression
+	}
+	return regexp.Compile(expression)
+}
+
+func exeExpression(exe string) string {
+	exe = normalizeExe(exe)
+	if strings.Contains(exe, `\`) {
+		return "^" + regexp.QuoteMeta(exe) + "$"
+	}
+	return `(?:^|\\)` + regexp.QuoteMeta(exe) + "$"
+}
+
+func normalizeExe(exe string) string {
+	return strings.ReplaceAll(exe, "/", `\`)
+}
+
+func compareApps(a, b config.App) int {
+	// More conditions first, then title, exe, and class, each from the most specific form.
 	return cmp.Or(
-		cmp.Compare(conditionCount(b.window), conditionCount(a.window)),
-		compareSet(a.window.Title, b.window.Title),
-		compareSet(a.window.Exe, b.window.Exe),
-		cmp.Compare(strings.Count(b.window.Exe, `\`), strings.Count(a.window.Exe, `\`)),
+		cmp.Compare(conditionCount(b), conditionCount(a)),
+		cmp.Compare(titleRank(a.Title), titleRank(b.Title)),
+		cmp.Compare(exeRank(a.Exe), exeRank(b.Exe)),
+		cmp.Compare(classRank(a.Class), classRank(b.Class)),
 	)
 }
 
-func conditionCount(window config.Window) int {
+func conditionCount(app config.App) int {
 	count := 0
-	for _, condition := range [...]string{window.Exe, window.Class, window.Title} {
-		if condition != "" {
+	for _, condition := range [...]config.Condition{app.Exe, app.Class, app.Title} {
+		if condition.Pattern != "" {
 			count++
 		}
 	}
 	return count
 }
 
-func compareSet(a, b string) int {
-	switch {
-	case (a == "") == (b == ""):
-		return 0
-	case a != "":
-		return -1
-	default:
+func titleRank(title config.Condition) int {
+	if title.Pattern == "" {
 		return 1
 	}
+	return 0
 }
 
-func (app compiledApp) matches(window config.Window) bool {
-	exe := window.Exe
-	if !strings.Contains(app.window.Exe, `\`) {
-		exe = exe[strings.LastIndexByte(exe, '\\')+1:]
+func exeRank(exe config.Condition) int {
+	switch {
+	case exe.Pattern == "":
+		return 3
+	case exe.Regex:
+		return 2
+	case !strings.Contains(normalizeExe(exe.Pattern), `\`):
+		return 1
+	default:
+		return 0
 	}
-	return (app.window.Exe == "" || app.window.Exe == exe) &&
-		(app.window.Class == "" || app.window.Class == window.Class) &&
-		app.title.MatchString(window.Title)
 }
 
-// matchApp returns the conditions and layer of the most specific entry that matches window.
-func (c compiledConfig) matchApp(window config.Window) (config.Window, string) {
-	for _, app := range c.apps {
-		if app.matches(window) {
-			return app.window, app.layer
+func classRank(class config.Condition) int {
+	switch {
+	case class.Pattern == "":
+		return 2
+	case class.Regex:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func matchCondition(condition *regexp.Regexp, value string) bool {
+	return condition == nil || condition.MatchString(value)
+}
+
+// matchApp returns the most specific entry that matches window, or nil.
+func (c compiledConfig) matchApp(window config.Window) *compiledApp {
+	for i := range c.apps {
+		app := &c.apps[i]
+		if matchCondition(app.exe, window.Exe) && matchCondition(app.class, window.Class) && matchCondition(app.title, window.Title) {
+			return app
 		}
 	}
-	return config.Window{}, ""
+	return nil
+}
+
+func (app *compiledApp) layerName() string {
+	if app == nil {
+		return ""
+	}
+	return app.Layer
 }

@@ -7,6 +7,8 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 )
 
+var absoluteExePattern = regexp.MustCompile(`^(?:[A-Za-z]:\\|\\\\).*[^\\]$`)
+
 func (p *validator) apps(value any, layers map[string]config.Layer) []config.App {
 	if value == nil {
 		return nil
@@ -17,10 +19,10 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 		return nil
 	}
 	var apps []config.App
-	seen := make(map[config.Window]bool)
+	seen := make(map[config.App]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
-		table := p.table(entry, path, false, "exe", "class", "title", "layer")
+		table := p.table(entry, path, false, "exe", "class", "title", "layer", "regex", "ignore-case")
 		if table == nil {
 			continue
 		}
@@ -34,45 +36,79 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 	return apps
 }
 
-func (p *validator) appConditions(table map[string]any, path string, seen map[config.Window]bool) (config.App, bool) {
+func (p *validator) appConditions(table map[string]any, path string, seen map[config.App]bool) (config.App, bool) {
 	if table["exe"] == nil && table["class"] == nil && table["title"] == nil {
 		p.reportf(path, "%s requires exe, class, or title", path)
 		return config.App{}, false
 	}
-	exe, exeOK := p.appCondition(table["exe"], path+".exe")
-	class, classOK := p.appCondition(table["class"], path+".class")
-	title, titleOK := p.appCondition(table["title"], path+".title")
-	app := config.App{Exe: exe, Class: class, Title: title}
-	window := app.Window()
-	if exe != "" && !isExeNameOrPath(window.Exe) {
-		p.reportContentf(path+".exe", "%s.exe must be a file name or an absolute path, got %q", path, exe)
+	exe, exeOK := p.appCondition(table, path, "exe", config.Condition{IgnoreCase: true})
+	class, classOK := p.appCondition(table, path, "class", config.Condition{IgnoreCase: true})
+	title, titleOK := p.appCondition(table, path, "title", config.Condition{Regex: true})
+	if exeOK && exe.Pattern != "" && !exe.Regex && !isExeNameOrPath(exe.Pattern) {
+		p.reportContentf(path+".exe", "%s.exe must be a file name or an absolute path, got %q", path, exe.Pattern)
 		exeOK = false
 	}
-	if _, err := regexp.Compile(title); err != nil {
-		p.reportContentf(path+".title", "%s.title is not a valid regular expression: %v", path, err)
-		titleOK = false
-	}
-	if !exeOK || !classOK || !titleOK {
+	regexOK := p.appFlag(table["regex"], path+".regex")
+	ignoreCaseOK := p.appFlag(table["ignore-case"], path+".ignore-case")
+	if !exeOK || !classOK || !titleOK || !regexOK || !ignoreCaseOK {
 		return config.App{}, false
 	}
-	if seen[window] {
+	app := config.App{Exe: exe, Class: class, Title: title}
+	key := config.App{Exe: conditionKey(exe), Class: conditionKey(class), Title: conditionKey(title)}
+	if !exe.Regex {
+		key.Exe.Pattern = strings.ReplaceAll(key.Exe.Pattern, "/", `\`)
+	}
+	if seen[key] {
 		p.reportf(path, "duplicate application condition")
 		return config.App{}, false
 	}
-	seen[window] = true
+	seen[key] = true
 	return app, true
 }
 
-func (p *validator) appCondition(value any, path string) (string, bool) {
+// appCondition reads one condition. The flags of the entry override those of defaults.
+func (p *validator) appCondition(table map[string]any, path, field string, defaults config.Condition) (config.Condition, bool) {
+	value := table[field]
 	if value == nil {
-		return "", true
+		return config.Condition{}, true
 	}
-	text, _ := value.(string)
-	if text == "" {
+	path = joinPath(path, field)
+	condition := defaults
+	condition.Pattern, _ = value.(string)
+	if condition.Pattern == "" {
 		p.reportContentf(path, "%s must be a non-empty string", path)
-		return "", false
+		return config.Condition{}, false
 	}
-	return text, true
+	if regex, ok := table["regex"].(bool); ok {
+		condition.Regex = regex
+	}
+	if ignoreCase, ok := table["ignore-case"].(bool); ok {
+		condition.IgnoreCase = ignoreCase
+	}
+	if condition.Regex {
+		if _, err := regexp.Compile(condition.Pattern); err != nil {
+			p.reportContentf(path, "%s is not a valid regular expression: %v", path, err)
+			return config.Condition{}, false
+		}
+	}
+	return condition, true
+}
+
+func (p *validator) appFlag(value any, path string) bool {
+	if _, ok := value.(bool); !ok && value != nil {
+		p.reportValuef(path, "%s must be a boolean", path)
+		return false
+	}
+	return true
+}
+
+// conditionKey returns the form used to find duplicates. Lowercasing a regular
+// expression could change its meaning, so those are compared as written.
+func conditionKey(condition config.Condition) config.Condition {
+	if condition.IgnoreCase && !condition.Regex {
+		condition.Pattern = strings.ToLower(condition.Pattern)
+	}
+	return condition
 }
 
 func (p *validator) appLayer(value any, path string, layers map[string]config.Layer) (string, bool) {
@@ -89,15 +125,10 @@ func (p *validator) appLayer(value any, path string, layers map[string]config.La
 }
 
 // isExeNameOrPath follows Windows path rules on every platform, unlike filepath.IsAbs.
-func isExeNameOrPath(normalized string) bool {
-	if !strings.ContainsAny(normalized, `\:`) {
+func isExeNameOrPath(exe string) bool {
+	exe = strings.ReplaceAll(exe, "/", `\`)
+	if !strings.ContainsAny(exe, `\:`) {
 		return true
 	}
-	if strings.HasSuffix(normalized, `\`) {
-		return false
-	}
-	if strings.HasPrefix(normalized, `\\`) {
-		return true
-	}
-	return len(normalized) > 3 && normalized[0] >= 'a' && normalized[0] <= 'z' && normalized[1:3] == `:\`
+	return absoluteExePattern.MatchString(exe)
 }

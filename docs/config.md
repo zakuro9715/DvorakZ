@@ -760,17 +760,28 @@ layer = "chromium"
 
 [[app]]
 exe = "msedge.exe"
-title = '(?i)\bgithub\b'
+title = '\bgithub\b'
+ignore-case = true
 layer = "github"
 ```
 
-- `exe`: Executable file name or absolute path. Case and the direction of slashes are ignored.
-- `class`: Class name of the focused top-level window. Case is ignored.
-- `title`: [Regular expression](https://pkg.go.dev/regexp/syntax) that matches any part of the title of the focused top-level window. Case is significant unless the pattern starts with `(?i)`. Use `^` and `$` to match the whole title, and literal strings (`'...'`) to avoid escaping backslashes.
+- `exe`: Executable file name or absolute path. The direction of slashes is ignored.
+- `class`: Class name of the focused top-level window.
+- `title`: Title of the focused top-level window.
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
+- `regex`: Whether `exe`, `class`, and `title` are [regular expressions](#regular-expressions).
+- `ignore-case`: Whether `exe`, `class`, and `title` ignore case.
+
+`regex` and `ignore-case` apply to all conditions of the entry. Without them, each condition uses its own default:
+
+| Condition | Default `regex` | Default `ignore-case` | Matches with `regex = false` | Matches with `regex = true` |
+| --------- | --------------- | --------------------- | ---------------------------- | --------------------------- |
+| `exe`     | `false`         | `true`    | File name or absolute path | Any part of the full path, with `\` as the separator |
+| `class`   | `false`         | `true`    | Whole class name           | Any part of the class name |
+| `title`   | `true`          | `false`   | Any part of the title      | Any part of the title |
 
 Specify at least one of `exe`, `class`, and `title`. An entry matches only when all of its conditions match.
-If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. A full path takes precedence over a file name. If entries are still equal, the first one is used.
+If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. For `exe`, a full path takes precedence over a file name, and a file name over a regular expression. For `class`, a name takes precedence over a regular expression. If entries are still equal, the first one is used.
 
 The layer follows title changes while the window keeps the focus, such as switching browser tabs.
 
@@ -787,6 +798,25 @@ Avoid full paths for these apps because the path contains the version number and
 The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
 
 See also [/examples/application-layer.toml](/examples/application-layer.toml).
+
+#### Regular expressions
+
+With `regex = true`, `exe`, `class`, and `title` are all regular expressions in [Go syntax](https://pkg.go.dev/regexp/syntax).
+With `regex = false`, they are all taken literally.
+
+```toml
+[[app]]
+exe = '\\(chrome|msedge)\.exe$'
+regex = true
+layer = "browser"
+
+[[app]]
+title = "C++ (draft)"
+regex = false
+layer = "draft"
+```
+
+Use `^` and `$` to match the whole value, and TOML literal strings (`'...'`) to avoid escaping backslashes.
 
 ## Tips
 

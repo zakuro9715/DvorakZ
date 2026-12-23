@@ -65,7 +65,7 @@ func FormatConfig(cfg config.Config) string {
 		b.WriteString("apps:\n")
 		for _, app := range cfg.Apps {
 			b.WriteString("  ")
-			b.WriteString(formatAppCondition(app))
+			b.WriteString(formatAppConditions(app))
 			b.WriteString(" -> ")
 			b.WriteString(app.Layer)
 			b.WriteByte('\n')
@@ -74,18 +74,29 @@ func FormatConfig(cfg config.Config) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func formatAppCondition(app config.App) string {
-	var conditions []string
-	if app.Exe != "" {
-		conditions = append(conditions, "exe("+app.Exe+")")
+func formatAppConditions(app config.App) string {
+	var parts []string
+	for _, field := range [...]struct {
+		name      string
+		condition config.Condition
+	}{{"exe", app.Exe}, {"class", app.Class}, {"title", app.Title}} {
+		if field.condition.Pattern == "" {
+			continue
+		}
+		var flags []string
+		if field.condition.Regex {
+			flags = append(flags, "regex")
+		}
+		if field.condition.IgnoreCase {
+			flags = append(flags, "ignore-case")
+		}
+		name := field.name
+		if len(flags) > 0 {
+			name += "[" + strings.Join(flags, ",") + "]"
+		}
+		parts = append(parts, name+"("+field.condition.Pattern+")")
 	}
-	if app.Class != "" {
-		conditions = append(conditions, "class("+app.Class+")")
-	}
-	if app.Title != "" {
-		conditions = append(conditions, "title("+app.Title+")")
-	}
-	return strings.Join(conditions, " ")
+	return strings.Join(parts, " ")
 }
 
 func isEmptyLayer(layer config.Layer) bool {

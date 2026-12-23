@@ -66,7 +66,7 @@ func applicationConfig(t *testing.T) config.Config {
 		t.Fatal(err)
 	}
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "own": {}})
-	cfg.Apps = []config.App{{Exe: exe, Layer: "own"}}
+	cfg.Apps = []config.App{{Exe: config.Condition{Pattern: exe, IgnoreCase: true}, Layer: "own"}}
 	return cfg
 }
 
@@ -229,8 +229,8 @@ func stubFrameHost(t *testing.T, attached *bool) {
 func frameHostConfig() config.Config {
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "host": {}, "calculator": {}})
 	cfg.Apps = []config.App{
-		{Exe: "ApplicationFrameHost.exe", Layer: "host"},
-		{Exe: "CalculatorApp.exe", Layer: "calculator"},
+		{Exe: config.Condition{Pattern: "ApplicationFrameHost.exe", IgnoreCase: true}, Layer: "host"},
+		{Exe: config.Condition{Pattern: "CalculatorApp.exe", IgnoreCase: true}, Layer: "calculator"},
 	}
 	return cfg
 }
@@ -320,7 +320,7 @@ func TestWatchForegroundMatchesWindowClass(t *testing.T) {
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
 	stubWindowProcess(t)
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "class": {}})
-	cfg.Apps = []config.App{{Class: "test", Layer: "class"}}
+	cfg.Apps = []config.App{{Class: config.Condition{Pattern: "test", IgnoreCase: true}, Layer: "class"}}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	if err != nil {
@@ -374,7 +374,7 @@ func TestWatchForegroundFollowsTitle(t *testing.T) {
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return window })
 
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "issues": {}})
-	cfg.Apps = []config.App{{Title: `^Issue #\d+`, Layer: "issues"}}
+	cfg.Apps = []config.App{{Title: config.Condition{Pattern: `^Issue #\d+`, Regex: true}, Layer: "issues"}}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	watcher, watchErr := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	if watchErr != nil {

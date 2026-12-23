@@ -23,7 +23,7 @@ layer = "only"
 # layers:
 #   only: {}
 # apps:
-#   title(^Issue #\d+) -> only
-#   exe(msedge.exe) class(Chrome_WidgetWin_1) title(GitHub) -> only
-#   title(github) -> only
-#   title(GitHub) -> only
+#   title[regex](^Issue #\d+) -> only
+#   exe[ignore-case](msedge.exe) class[ignore-case](Chrome_WidgetWin_1) title[regex](GitHub) -> only
+#   title[regex](github) -> only
+#   title[regex](GitHub) -> only

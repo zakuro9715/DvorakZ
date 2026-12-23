@@ -1,0 +1,62 @@
+[meta]
+default = "base"
+
+[[app]]
+exe = '\\(chrome|msedge)\.EXE$'
+regex = true
+layer = "browser"
+
+[[app]]
+exe = "msedge.exe"
+layer = "edge"
+
+[[app]]
+class = "^edit"
+regex = true
+layer = "editor"
+
+[[app]]
+class = "EditBox"
+layer = "box"
+
+[[app]]
+title = "C++(draft)"
+regex = false
+layer = "draft"
+
+[base.remaps]
+a = "1"
+
+[browser.remaps]
+a = "2"
+
+[edge.remaps]
+a = "3"
+
+[editor.remaps]
+a = "4"
+
+[box.remaps]
+a = "5"
+
+[draft.remaps]
+a = "6"
+
+# `regex` applies to every condition, and exact conditions win over patterns.
+# Input:
+# focus:C:/Apps/chrome.exe a
+# focus:C:/Apps/msedge.exe a
+# focus:C:/Apps/chrome.exe.bak a
+# focus:|EditArea a
+# focus:|EditBox a
+# focus:||My-C++(draft)-2 a
+# focus:||C(draft) a
+
+# Output:
+# 2
+# 3
+# 1
+# 4
+# 5
+# 6
+# 1

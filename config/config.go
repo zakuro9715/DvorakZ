@@ -2,7 +2,6 @@
 package config
 
 import (
-	"strings"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -19,34 +18,28 @@ type Config struct {
 	Apps         []App
 }
 
-// App selects the base layer while a matching window has the focus.
-// Exe is an executable file name or an absolute Windows path, Class is a window class name,
-// and Title is a regular expression. Empty conditions match any window.
+// App selects the base layer while a window that matches all conditions has the focus.
 type App struct {
-	Exe   string
-	Class string
-	Title string
+	Exe   Condition
+	Class Condition
+	Title Condition
 	Layer string
 }
 
-// Window describes a window, or the conditions of an App that match one.
+// Condition matches one property of a window. An empty Pattern matches any window.
+// Without Regex, Exe is a file name or an absolute path, Class is a whole class name,
+// and Title is a part of the title. With Regex, the pattern matches any part of the property.
+type Condition struct {
+	Pattern    string
+	Regex      bool
+	IgnoreCase bool
+}
+
+// Window describes the focused window. Exe is the full executable path. Unknown fields are empty.
 type Window struct {
 	Exe   string
 	Class string
 	Title string
-}
-
-// Window returns the conditions of the entry in normalized form.
-func (app App) Window() Window {
-	return Window{Exe: app.Exe, Class: app.Class, Title: app.Title}.Normalize()
-}
-
-// Normalize returns the form used for comparison, ignoring letter case and the
-// direction of slashes in Exe and letter case in Class.
-func (window Window) Normalize() Window {
-	window.Exe = strings.ToLower(strings.ReplaceAll(window.Exe, "/", `\`))
-	window.Class = strings.ToLower(window.Class)
-	return window
 }
 
 // NewConfig constructs a Config, initializing an empty Layers map if layers is nil.

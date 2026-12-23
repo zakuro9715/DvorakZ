@@ -18,6 +18,6 @@ layer = "only"
 # layers:
 #   only: {}
 # apps:
-#   class(ConsoleWindowClass) -> only
-#   exe(firefox.exe) class(MozillaDialogClass) -> only
-#   exe(firefox.exe) -> only
+#   class[ignore-case](ConsoleWindowClass) -> only
+#   exe[ignore-case](firefox.exe) class[ignore-case](MozillaDialogClass) -> only
+#   exe[ignore-case](firefox.exe) -> only

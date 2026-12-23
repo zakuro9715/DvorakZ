@@ -13,4 +13,4 @@ default = "base"
 #   base: {}
 #   code: {}
 # apps:
-#   exe(code.exe) -> code
+#   exe[ignore-case](code.exe) -> code

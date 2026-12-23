@@ -1,0 +1,42 @@
+[base]
+
+[[app]]
+exe = "code.exe"
+regex = "yes"
+ignore-case = 1
+layer = "base"
+
+[[app]]
+exe = '(code'
+class = '[a'
+regex = true
+layer = "base"
+
+[[app]]
+title = "Draft"
+regex = false
+ignore-case = true
+layer = "base"
+
+[[app]]
+title = "DRAFT"
+regex = false
+ignore-case = true
+layer = "base"
+
+# Expected:
+# [invalid-flags.toml:5, 9]: app[0].regex must be a boolean
+#    5 | regex = "yes"
+#      |         ^^^^^
+# [invalid-flags.toml:6, 15]: app[0].ignore-case must be a boolean
+#    6 | ignore-case = 1
+#      |               ^
+# [invalid-flags.toml:10, 8]: app[1].exe is not a valid regular expression: error parsing regexp: missing closing ): `(code`
+#   10 | exe = '(code'
+#      |        ^^^^^
+# [invalid-flags.toml:11, 10]: app[1].class is not a valid regular expression: error parsing regexp: missing closing ]: `[a`
+#   11 | class = '[a'
+#      |          ^^
+# [invalid-flags.toml:21, 3]: duplicate application condition
+#   21 | [[app]]
+#      |   ^^^

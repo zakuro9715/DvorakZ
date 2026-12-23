@@ -1,0 +1,34 @@
+[meta]
+default = "base"
+
+[[app]]
+title = "github"
+ignore-case = true
+layer = "title"
+
+[[app]]
+exe = "Code.exe"
+class = "Main"
+ignore-case = false
+layer = "exact"
+
+[base.remaps]
+a = "1"
+
+[title.remaps]
+a = "2"
+
+[exact.remaps]
+a = "3"
+
+# Input:
+# focus:edge.exe||GitHub a
+# focus:C:/Apps/Code.exe|Main a
+# focus:C:/Apps/Code.exe|main a
+# focus:C:/Other/code.exe|Main a
+
+# Output:
+# 2
+# 3
+# 1
+# 1

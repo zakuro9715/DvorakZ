@@ -30,11 +30,12 @@ The focus hook is always installed because a config reload can add `app` entries
 
 ## Layer selection
 
-`SimulatedKeyboard.SetApplication` normalizes the path and class, then uses
-the first matching entry. `compileApps` ([/keyboard/apps.go](/keyboard/apps.go))
-compiles the title patterns and sorts the entries by the number of conditions,
-then by title, exe, and class, with a full path before a file name. Equal entries
-keep their configuration order. The layer of the entry is stored in
+`SimulatedKeyboard.SetApplication` uses the first matching entry. `compileApps` ([/keyboard/apps.go](/keyboard/apps.go))
+compiles every condition to a regular expression, quoting and anchoring those with
+`regex = false`, and sorts the entries by the number of conditions, then by title,
+exe, and class. Exact conditions precede regular expressions for exe and class, and
+a full path precedes a file name. Equal entries keep their configuration order. The
+parser resolves the default flags of each condition. The layer of the entry is stored in
 `layerStack.app`, which overrides `layerStack.base`:
 
 | Event | `app` | `base` |

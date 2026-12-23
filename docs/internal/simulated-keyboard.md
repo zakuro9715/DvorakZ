@@ -55,7 +55,7 @@ See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tap
 `SimulatedKeyboard` guards all mutable fields with `mu` (`sync.Mutex`):
 
 - `config` (`compiledConfig`): Pre-compiled immutable snapshot of the active configuration, including `hasTaps`.
-- `focused` (`config.Window`): Normalized executable path, class, and title of the focused window.
+- `focused` (`config.Window`): Executable path, class, and title of the focused window.
 - `layers` (`layerStack`): Base layer name, application layer override, and stack of `{trigger keys.Key, layer string}` toggled entries ordered by priority.
 - `pressed` (`map[keys.Key]*keyPress`): Active physical presses mapped by trigger key.
 - `inFlight` (`map[*keyPress]keys.Key`): Presses with a pending delay step (`p.pending == true`), including already-released presses finishing on `Tick`.
