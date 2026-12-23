@@ -49,14 +49,14 @@ def=[
 # No remaps, just inherit from `src`.
 
 [dvorak]
-# define layer by string literal. separator is `|`, space or comma.
+# Define a layer with a string literal.
 def='''
-# separator is `|` or space.
+# Separate keys with `|` or whitespace.
 _ 1 2 3 4 5 6 7 8 9 0 [ ] _
 _|'|,|.|p|y|f|g|c|r|l|/|=|\
 _|a|o|e|u|i|d|h|t|n|s|-|`|_
 _|;|q|j|k|x|b|m|w|v|z|_
-_, _, _, _, _, _, _,
+_ _ _ _ _ _ _
 '''
 ```
 
@@ -337,7 +337,8 @@ US keyboard symbols can be used as shorthand for Shift plus the corresponding ke
 `def = '% ! ?'` emits Shift+5, Shift+1, and Shift+Slash.
 
 The supported symbols are `! @ # $ % ^ & * ( ) ~ _ + { } | : " < > ?`.
-In string definitions, use `{#}` and `{|}` to avoid comment and separator syntax.
+String definitions separate keys with whitespace or `|`.
+Use `{#}` and `{|}` to avoid comment and separator syntax.
 Use `{_}` for an underscore, since `_` is a placeholder in either form.
 Use `lbrace` and `rbrace` for braces in string definitions.
 Array definitions also accept literal brace entries such as `['{', '}']`.
