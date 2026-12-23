@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -22,7 +23,7 @@ type includeTraversal struct {
 }
 
 func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (document, error) {
-	source := &configSource{path: path, data: data}
+	source := &configSource{path: path, data: bytes.TrimPrefix(data, []byte("\uFEFF"))}
 	var local document
 	var err error
 	if format == FormatTOML {

@@ -177,6 +177,10 @@ func TestPrintConfigFormat(t *testing.T) {
 	if _, err := run("config.dvk", "--print-config", "toml"); err == nil || !strings.Contains(err.Error(), "--print-config=<format>") {
 		t.Errorf("--print-config toml error = %v, want usage hint", err)
 	}
+	var flag printFlag
+	if err := flag.Set("false"); err != nil || flag.enabled {
+		t.Errorf("--print-config=false = %+v, %v, want disabled", flag, err)
+	}
 	if got := (&printFlag{format: parser.FormatDVK}); got.String() != "dvk" || got.Get() != *got {
 		t.Errorf("printFlag = %q, %v", got.String(), got.Get())
 	}

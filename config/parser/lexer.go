@@ -1098,7 +1098,7 @@ func (p *dvkParser) readCommandQuotedToken(stop func() bool) (commandToken, span
 	if err != nil {
 		return commandToken{}, span{}, err
 	}
-	if !stop() && !p.atComment() && strings.IndexByte(" \t\r\n", p.src[p.pos]) < 0 {
+	if !p.eof() && !stop() && !p.atComment() && strings.IndexByte(" \t\r\n", p.src[p.pos]) < 0 {
 		return commandToken{}, span{}, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
 	}
 	return commandToken{value: val, quoted: true, span: sp}, content, nil

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -25,12 +26,14 @@ type printFlag struct {
 	format  parser.Format
 }
 
-// Set receives "true" when the flag has no value.
+// Set accepts a format or a boolean, and receives "true" when the flag has no value.
 func (f *printFlag) Set(value string) error {
+	if enabled, err := strconv.ParseBool(value); err == nil {
+		*f = printFlag{enabled: enabled}
+		return nil
+	}
 	format := parser.Format(value)
-	if value == "true" {
-		format = parser.FormatAuto
-	} else if format != parser.FormatDVK && format != parser.FormatTOML {
+	if format != parser.FormatDVK && format != parser.FormatTOML {
 		return fmt.Errorf("unsupported config format %q", value)
 	}
 	*f = printFlag{enabled: true, format: format}

@@ -1,6 +1,7 @@
 package parser_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -585,4 +586,56 @@ base {
 	assert.Equal(t, want, got)
 
 	require.ErrorIs(t, parser.WriteResolvedFile(closedWriter{}, path), io.ErrClosedPipe)
+}
+
+func TestParseTruncatedDVK(t *testing.T) {
+	t.Parallel()
+
+	paths, err := filepath.Glob("../tests/valid/*/*.dvk")
+	require.NoError(t, err)
+	require.NotEmpty(t, paths)
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		data, _, _ = bytes.Cut(data, []byte("// Expected:"))
+		for end := range data {
+			assert.NotPanics(t, func() { _, _ = parser.Parse(data[:end], parser.FormatDVK) }, "%s: %q", path, data[:end])
+		}
+	}
+
+	_, err = parser.Parse([]byte(`main { remaps { a: ("x"`), parser.FormatDVK)
+	require.ErrorContains(t, err, `unclosed "("`)
+}
+
+func TestParseIgnoresByteOrderMark(t *testing.T) {
+	t.Parallel()
+
+	for format, source := range map[parser.Format]string{
+		parser.FormatDVK:  "global { remaps { a: esc } }",
+		parser.FormatTOML: "global.remaps.a = 'esc'",
+	} {
+		cfg, err := parser.Parse([]byte("\uFEFF"+source), format)
+		require.NoError(t, err)
+		assertDestination(t, cfg, "a", "esc")
+
+		_, err = parser.Parse([]byte("\uFEFF"+strings.Replace(source, "esc", "unknown", 1)), format)
+		field, ok := errors.AsType[*diag.FieldError](err)
+		require.True(t, ok, "%v", err)
+		assert.NotContains(t, field.Location().Text, "\uFEFF")
+	}
+}
+
+func TestWriteResolvedDVKPreservesTOMLMeaning(t *testing.T) {
+	t.Parallel()
+
+	path := writeIncludeFixture(t, t.TempDir(), "config.toml",
+		"[global.actions]\nx = ' pause '\ny = [' _ ', 'a']\n\"a\u00A0b\" = 'c'\n[src]\ndef = 'a'\n[base]\ndef = [\"@a\u00A0b\"]\n")
+	want, err := parser.LoadFile(path)
+	require.NoError(t, err)
+
+	var out strings.Builder
+	require.NoError(t, parser.WriteResolvedFileAs(&out, path, parser.FormatAuto, parser.FormatDVK))
+	got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+	require.NoError(t, err, out.String())
+	assert.Equal(t, want, got, out.String())
 }

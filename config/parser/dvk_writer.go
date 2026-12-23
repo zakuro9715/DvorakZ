@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 type dvkWriter struct {
@@ -169,6 +170,10 @@ func dvkValue(node *valueNode) string {
 		if len(words) > 1 {
 			return "(" + keysActionName + " " + dvkWords(words) + ")"
 		}
+		// TOML reads a padded action name such as " pause " as a key.
+		if words[0] != node.scalar && isActionWord(words[0]) {
+			return "{" + words[0] + "}"
+		}
 		return dvkWords(words)
 	default:
 		return dvkToken(node.scalar, node.quoted && !node.fromTOML)
@@ -234,7 +239,7 @@ func dvkLayerName(name string) string {
 }
 
 func isBareDVK(value string) bool {
-	return !strings.ContainsAny(value, " \t\r\n{}(),:|\"") && !strings.Contains(value, "//") && !strings.Contains(value, "/*")
+	return !strings.ContainsFunc(value, unicode.IsSpace) && !strings.ContainsAny(value, "{}(),:|\"") && !strings.Contains(value, "//") && !strings.Contains(value, "/*")
 }
 
 func quoteDVK(value string) string {
