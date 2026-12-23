@@ -15,6 +15,43 @@ type Config struct {
 	DefaultLayer string
 	Global       Layer
 	Layers       map[string]Layer
+	Apps         []App
+}
+
+// App selects the base layer while a window that matches its conditions and none of
+// Not has the focus. Without Conditions, any window that does not match Not is accepted.
+type App struct {
+	Conditions
+
+	Not   []Conditions
+	Layer string
+}
+
+// Conditions matches a window that satisfies every condition.
+type Conditions struct {
+	Exe   Condition
+	Class Condition
+	Title Condition
+}
+
+// Condition matches one property of a window. An empty Pattern matches any window.
+// Without Regex, Exe is a file name or an absolute path, Class is a whole class name,
+// and Title is a part of the title. With Regex, the pattern matches any part of the property.
+type Condition struct {
+	Pattern    string
+	Regex      bool
+	IgnoreCase bool
+}
+
+// Window describes the focused window. Exe is the full executable path. Unknown fields are empty.
+type Window struct {
+	Handle uintptr // Tells windows apart.
+
+	Exe   string
+	Class string
+	Title string
+	// Pending reports that Exe is unknown only until the application has started.
+	Pending bool
 }
 
 func newConfig(defaultLayer string, global Layer, layers map[string]Layer) Config {

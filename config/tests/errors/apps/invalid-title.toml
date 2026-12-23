@@ -1,0 +1,30 @@
+default = "base"
+
+[base]
+
+[[app]]
+title = ""
+layer = "base"
+
+[[app]]
+title = '(GitHub'
+layer = "base"
+
+[[app]]
+title = "GitHub"
+layer = "base"
+
+[[app]]
+title = "GitHub"
+layer = "base"
+
+# Expected:
+# [invalid-title.toml:6, 9]: app[0].title must be a non-empty string
+#    6 | title = ""
+#      |         ^^
+# [invalid-title.toml:10, 10]: app[1].title is not a valid regular expression: error parsing regexp: missing closing ): `(GitHub`
+#   10 | title = '(GitHub'
+#      |          ^^^^^^^
+# [invalid-title.toml:17, 3]: duplicate application condition
+#   17 | [[app]]
+#      |   ^^^

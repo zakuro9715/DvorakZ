@@ -1,0 +1,67 @@
+default = "base"
+
+[base]
+
+[[app]]
+exe = "a.exe"
+not = "b.exe"
+layer = "base"
+
+[[app]]
+exe = "b.exe"
+not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+layer = "base"
+
+[[app]]
+exe = "d.exe"
+layer = "base"
+
+[[app]]
+exe = "D.exe"
+not = [{ title = "Draft" }]
+layer = "base"
+
+[[app]]
+not = []
+layer = "base"
+
+[[app]]
+exe = "e.exe"
+not = { exe = "bin/e.exe" }
+layer = "base"
+
+[[app]]
+not = {}
+layer = "base"
+
+# Expected:
+# [invalid-not.toml:7, 7]: app[0].not must be a table or an array of tables
+#    7 | not = "b.exe"
+#      |       ^^^^^^^
+# [invalid-not.toml:12, 8]: [app[1].not[0]] must be a TOML table
+#   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |        ^^^^^^^
+# [invalid-not.toml:12, 17]: app[1].not[1] requires exe, class, or title
+#   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                 ^^
+# [invalid-not.toml:12, 30]: app[1].not[2].exe must be a file name or an absolute path, got "bin/c.exe"
+#   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                              ^^^^^^^^^
+# [invalid-not.toml:12, 55]: app[1].not[3].title is not a valid regular expression: error parsing regexp: missing closing ): `(`
+#   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                                                       ^
+# [invalid-not.toml:12, 76]: unsupported [app[1].not[4]] field "layer"
+#   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                                                                            ^^^^^
+# [invalid-not.toml:19, 3]: duplicate application condition
+#   19 | [[app]]
+#      |   ^^^
+# [invalid-not.toml:24, 3]: app[4] requires exe, class, title, or not
+#   24 | [[app]]
+#      |   ^^^
+# [invalid-not.toml:30, 16]: app[5].not.exe must be a file name or an absolute path, got "bin/e.exe"
+#   30 | not = { exe = "bin/e.exe" }
+#      |                ^^^^^^^^^
+# [invalid-not.toml:34, 1]: app[6].not requires exe, class, or title
+#   34 | not = {}
+#      | ^^^

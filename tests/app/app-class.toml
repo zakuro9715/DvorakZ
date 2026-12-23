@@ -1,0 +1,53 @@
+default = "base"
+
+[[app]]
+class = "Dialog"
+layer = "dialog"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[[app]]
+exe = "firefox.exe"
+class = "Picture"
+layer = "picture"
+
+[[app]]
+exe = 'C:\Apps\edit.exe'
+class = "Dialog"
+layer = "editor"
+
+[base.remaps]
+a = "1"
+
+[dialog.remaps]
+a = "2"
+
+[firefox.remaps]
+a = "3"
+
+[picture.remaps]
+a = "4"
+
+[editor.remaps]
+a = "5"
+
+# Conditions with both fields win, followed by exe, then class.
+# Input:
+# focus:notepad.exe|DIALOG a
+# focus:|Dialog a
+# focus:firefox.exe|Dialog a
+# focus:firefox.exe|Picture a
+# focus:C:/Apps/edit.exe|Dialog a
+# focus:C:/Other/edit.exe|Dialog a
+# focus:C:/Apps/edit.exe|Main a
+
+# Output:
+# 2
+# 2
+# 3
+# 4
+# 5
+# 2
+# 1

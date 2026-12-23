@@ -1,0 +1,16 @@
+default = "base"
+
+[base]
+
+[[app]]
+exe = 'C:\Apps\firefox.exe'
+layer = "base"
+
+[[app]]
+exe = "c:/apps/Firefox.exe"
+layer = "base"
+
+# Expected:
+# [duplicate-exe.toml:9, 3]: duplicate application condition
+#    9 | [[app]]
+#      |   ^^^

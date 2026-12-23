@@ -1,0 +1,38 @@
+default = "base"
+
+[[app]]
+not = { exe = "game.exe" }
+layer = "typing"
+
+[global.remaps]
+0 = [{ delay = "100ms" }, { layer-switch = "other" }]
+
+[global.taps]
+"g g" = { layer-switch = "other" }
+"g g h" = "x"
+
+[base.remaps]
+a = "1"
+
+[typing.remaps]
+a = "2"
+
+[other.remaps]
+a = "3"
+
+# A layer-switch that completes while an application is starting counts for the entry that was left.
+# Input:
+# focus:notepad.exe a
+# 0 focus:? 50ms focus:calc.exe a 50ms a
+# focus:game.exe focus:notepad.exe a
+# 0 focus:? 100ms focus:calc.exe a
+# focus:game.exe focus:notepad.exe a
+# g g focus:? a focus:calc.exe a
+
+# Output:
+# 2
+# 2 3
+# 2
+# 3
+# 2
+# 3 3

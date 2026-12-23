@@ -1,0 +1,49 @@
+default = "base"
+
+[[app]]
+not = { exe = "game.exe" }
+layer = "typing"
+
+[[app]]
+exe = "edge.exe"
+layer = "edge"
+
+[[app]]
+class = "Frame"
+layer = "edge"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+
+[base.remaps]
+a = "1"
+
+[typing.remaps]
+a = "2"
+
+[edge.remaps]
+a = "3"
+
+[other.remaps]
+a = "4"
+
+# The entry left for a starting application keeps its manual switch if it matches again.
+# Input:
+# focus:notepad.exe a
+# focus:? a focus:calc.exe a
+# 0 focus:? a focus:?||Calculator a focus:calc.exe a
+# focus:? focus:edge.exe a
+# focus:? focus:notepad.exe a
+# 0 focus:? focus:game.exe a
+# focus:? focus:notepad.exe a
+# focus:?|Frame a 0 a
+
+# Output:
+# 2
+# 1 2
+# 4 4 4
+# 3
+# 2
+# 4
+# 2
+# 3 4

@@ -62,6 +62,11 @@ a = "c"
 			input: "1 a",
 		},
 		{
+			name:   "focus",
+			config: focusFlushConfig,
+			input:  "a focus:firefox.exe a",
+		},
+		{
 			name:   "empty-input",
 			config: "",
 			input:  "",
@@ -138,18 +143,20 @@ func TestRunBenchmarkStepsOutputError(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name  string
-		input string
+		name   string
+		config string
+		input  string
 	}{
-		{name: "handle release", input: "a"},
-		{name: "reset held key", input: "a:down"},
+		{name: "focus", config: focusFlushConfig, input: "a focus:firefox.exe"},
+		{name: "handle release", config: "[global.remaps]\na = 'b'\n", input: "a"},
+		{name: "reset held key", config: "[global.remaps]\na = 'b'\n", input: "a:down"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if !runBench(t, func(b *testing.B) {
 				b.Helper()
-				cfg := Config(b, "[global.remaps]\na = 'b'\n").config
+				cfg := Config(b, tt.config).config
 				steps := parseInputSteps(b, tt.input)
 				k := keyboard.NewSimulatedKeyboard(cfg, failOnRelease{})
 				runBenchmarkSteps(b, k, steps)

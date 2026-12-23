@@ -1,0 +1,23 @@
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[global.remaps]
+8 = "pause"
+9 = "resume"
+
+[base.remaps]
+a = "1"
+
+[firefox.remaps]
+a = "2"
+
+# Input:
+# 8 focus:firefox.exe a
+# 9 a
+
+# Output:
+# a
+# 2

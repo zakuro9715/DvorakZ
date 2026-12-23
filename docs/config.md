@@ -186,7 +186,7 @@ caps = "ctrl"
 h = "left"
 ```
 
-You can omit `default` if you define zero or one layer.
+You can omit `default` if you define zero or one layer and no [`[[app]]`](#layer-switching).
 If you define only one layer and omit `default`, that layer becomes the default.
 
 ## src
@@ -749,6 +749,116 @@ Exit DvorakZ immediately with status 0.
 ```
 
 See [Pause / Resume / Exit](#pause--resume--exit) for details.
+
+## Application
+
+### Layer switching
+
+Switching base layer for a specific application with `app` array.
+
+```toml
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[[app]]
+exe = 'C:\Program Files\Microsoft VS Code\Code.exe'
+layer = "code"
+
+[[app]]
+class = "Chrome_WidgetWin_1" # Chromium-based applications
+layer = "chromium"
+
+[[app]]
+exe = "msedge.exe"
+title = '\bgithub\b'
+ignore-case = true
+layer = "github"
+```
+
+- `exe`: Executable file name or absolute path. The direction of slashes is ignored.
+- `class`: Class name of the focused top-level window.
+- `title`: Title of the focused top-level window.
+- `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
+- `regex`: Whether `exe`, `class`, and `title` are [regular expressions](#regular-expressions).
+- `ignore-case`: Whether `exe`, `class`, and `title` ignore case.
+- `not`: Table or array of tables with conditions that [must not match](#negation).
+
+`regex` and `ignore-case` apply to all conditions of the entry. Without them, each condition uses its own default:
+
+| Condition | Default `regex` | Default `ignore-case` | Matches with `regex = false` | Matches with `regex = true` |
+| --------- | --------------- | --------------------- | ---------------------------- | --------------------------- |
+| `exe`     | `false`         | `true`    | File name or absolute path | Any part of the full path, with `\` as the separator |
+| `class`   | `false`         | `true`    | Whole class name           | Any part of the class name |
+| `title`   | `true`          | `false`   | Any part of the title      | Any part of the title |
+
+Specify at least one of `exe`, `class`, `title`, and `not`. An entry matches only when all of its conditions match.
+If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. For `exe`, a full path takes precedence over a file name, and a file name over a regular expression. For `class`, a name takes precedence over a regular expression. If entries are still equal, the first one is used.
+
+The layer follows title changes while the window keeps the focus, such as switching browser tabs.
+
+Run `dvorakz --debug` to print the `exe`, `class`, and `title` of the focused window.
+
+Leaving the application restores the previous base layer.
+A [`layer-switch`](#layer-switch) in the application takes effect immediately, and the selected layer remains the base layer after leaving it.
+The `layer` of an entry is selected again when the focus returns from a window that the entry does not match. Moving between windows or applications that match the same entry keeps the manually selected layer.
+
+`app` is a reserved name and cannot be used as a layer name.
+
+For Microsoft Store apps, use the file name of the app itself, such as `CalculatorApp.exe`, not `ApplicationFrameHost.exe`, which never matches.
+Avoid full paths for these apps because the path contains the version number and changes on updates.
+The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
+
+See also [/examples/application-layer.toml](/examples/application-layer.toml).
+
+#### Negation
+
+An entry does not match windows that match `not`.
+
+```toml
+[[app]]
+class = "Chrome_WidgetWin_1"
+not = { exe = "Code.exe" }
+layer = "chromium"
+```
+
+Omit `exe`, `class`, and `title` to use the layer in every other window. Use an array to list several conditions:
+
+```toml
+[[app]]
+not = [
+    { exe = "game.exe" },
+    { exe = "slack.exe", title = "^Huddle" },
+]
+layer = "typing"
+```
+
+- Each table takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to `not`.
+- With an array, the entry matches only windows that match none of the tables. A table matches when all of its conditions match.
+- A window rejected by `not` can still match other entries. If none match, the previous base layer is used.
+- If Windows does not let DvorakZ identify the executable, as with some protected games, `exe` conditions in `not` are assumed to match.
+- `not` does not affect which entry takes precedence. An entry with only `not` comes after all entries with `exe`, `class`, or `title`.
+
+See also [/examples/application-layer-not.toml](/examples/application-layer-not.toml).
+
+#### Regular expressions
+
+With `regex = true`, `exe`, `class`, and `title` are all regular expressions in [Go syntax](https://pkg.go.dev/regexp/syntax).
+With `regex = false`, they are all taken literally.
+
+```toml
+[[app]]
+exe = '\\(chrome|msedge)\.exe$'
+regex = true
+layer = "browser"
+
+[[app]]
+title = "C++ (draft)"
+regex = false
+layer = "draft"
+```
+
+Use `^` and `$` to match the whole value, and TOML literal strings (`'...'`) to avoid escaping backslashes.
 
 ## Environment conditional configuration
 

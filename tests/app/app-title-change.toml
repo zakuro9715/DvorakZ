@@ -1,0 +1,32 @@
+default = "base"
+
+[[app]]
+title = "Mail"
+layer = "mail"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+
+[base.remaps]
+a = "1"
+
+[mail.remaps]
+a = "2"
+
+[other.remaps]
+a = "3"
+
+# A title change keeps a manual switch while the same entry matches.
+# Input:
+# focus:edge.exe||News a
+# focus:edge.exe||Mail a
+# focus:edge.exe||News a
+# focus:edge.exe||Mail a
+# 0 focus:edge.exe||Mail-2 a
+
+# Output:
+# 1
+# 2
+# 1
+# 2
+# 3

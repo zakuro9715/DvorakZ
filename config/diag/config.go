@@ -30,7 +30,7 @@ var modifierTokens = [...]struct {
 }
 
 func formatConfig(cfg config.Config) string {
-	if cfg.DefaultLayer == "" && isEmptyLayer(cfg.Global) && len(cfg.Layers) == 0 {
+	if cfg.DefaultLayer == "" && isEmptyLayer(cfg.Global) && len(cfg.Layers) == 0 && len(cfg.Apps) == 0 {
 		return "(empty)"
 	}
 
@@ -60,7 +60,46 @@ func formatConfig(cfg config.Config) string {
 			writeLayer(&b, "    ", layer)
 		}
 	}
+	if len(cfg.Apps) > 0 {
+		b.WriteString("apps:\n")
+		for _, app := range cfg.Apps {
+			b.WriteString("  ")
+			parts := formatConditions(app.Conditions)
+			for _, not := range app.Not {
+				parts = append(parts, "not("+strings.Join(formatConditions(not), " ")+")")
+			}
+			b.WriteString(strings.Join(parts, " "))
+			b.WriteString(" -> ")
+			b.WriteString(app.Layer)
+			b.WriteByte('\n')
+		}
+	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func formatConditions(conditions config.Conditions) []string {
+	var parts []string
+	for _, field := range [...]struct {
+		name      string
+		condition config.Condition
+	}{{"exe", conditions.Exe}, {"class", conditions.Class}, {"title", conditions.Title}} {
+		if field.condition.Pattern == "" {
+			continue
+		}
+		var flags []string
+		if field.condition.Regex {
+			flags = append(flags, "regex")
+		}
+		if field.condition.IgnoreCase {
+			flags = append(flags, "ignore-case")
+		}
+		name := field.name
+		if len(flags) > 0 {
+			name += "[" + strings.Join(flags, ",") + "]"
+		}
+		parts = append(parts, name+"("+field.condition.Pattern+")")
+	}
+	return parts
 }
 
 func isEmptyLayer(layer config.Layer) bool {

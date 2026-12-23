@@ -1,5 +1,6 @@
 //go:build windows && e2e
 
+// Package env provides the Windows end-to-end test harness.
 package env
 
 import (
@@ -22,6 +23,7 @@ var (
 	createWindow    = user32.NewProc("CreateWindowExW")
 	destroyWindow   = user32.NewProc("DestroyWindow")
 	setForeground   = user32.NewProc("SetForegroundWindow")
+	allowForeground = user32.NewProc("AllowSetForegroundWindow")
 	getForeground   = user32.NewProc("GetForegroundWindow")
 	setFocus        = user32.NewProc("SetFocus")
 	peekMessage     = user32.NewProc("PeekMessageW")
@@ -89,15 +91,40 @@ func newReceiver(t *testing.T) uintptr {
 	window, _, err := createWindow.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(title)),
 		visibleOverlappedWindow, 0, 0, 320, 120, 0, 0, 0, 0)
 	if window == 0 {
-		t.Fatalf("create receiver window: %v", err)
+		t.Fatalf("create window: %v", err)
 	}
 	t.Cleanup(func() { _, _, _ = destroyWindow.Call(window) })
+	focusWindow(t, window)
+	return window
+}
+
+func focusWindow(t *testing.T, window uintptr) {
+	t.Helper()
 	_, _, _ = setForeground.Call(window)
 	_, _, _ = setFocus.Call(window)
+	if foreground, _, _ := getForeground.Call(); foreground != window {
+		t.Fatalf("window %#x is not in the foreground (foreground %#x)", window, foreground)
+	}
+}
 
-	foreground, _, _ := getForeground.Call()
-	t.Logf("created receiver window %#x (foreground %#x)", window, foreground)
-	return window
+// allowProcessForeground lets another process activate its window.
+func allowProcessForeground(t *testing.T, pid int) {
+	t.Helper()
+	ok, _, err := allowForeground.Call(uintptr(pid))
+	if ok == 0 {
+		t.Fatalf("allow process %d to activate its window: %v", pid, err)
+	}
+}
+
+// saveForeground returns a function that restores the active window.
+func saveForeground(t *testing.T) func() {
+	t.Helper()
+	window, _, _ := getForeground.Call()
+	return func() {
+		if ok, _, err := setForeground.Call(window); ok == 0 {
+			t.Errorf("restore foreground window %#x: %v", window, err)
+		}
+	}
 }
 
 func startRemapper(t *testing.T, exe, configText string) {
@@ -153,6 +180,34 @@ func startRemapper(t *testing.T, exe, configText string) {
 
 func assertKey(t *testing.T, window uintptr, source, destination uint16) {
 	t.Helper()
+	want := keyTap(destination)
+	if got := sendKey(t, window, source); !slices.Equal(got, want) {
+		t.Fatalf("input scan code %#x: got %+v, want %+v", source, got, want)
+	}
+}
+
+func assertKeyAfterFocus(t *testing.T, window uintptr, source, destination, previous uint16) {
+	t.Helper()
+	want := keyTap(destination)
+	old := keyTap(previous)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		got := sendKey(t, window, source)
+		if slices.Equal(got, want) {
+			return
+		}
+		if !slices.Equal(got, old) || time.Now().After(deadline) {
+			t.Fatalf("input scan code %#x after focus change: got %+v, want %+v", source, got, want)
+		}
+	}
+}
+
+func keyTap(scanCode uint16) []keyEvent {
+	return []keyEvent{{scanCode: scanCode}, {scanCode: scanCode, up: true}}
+}
+
+func sendKey(t *testing.T, window uintptr, source uint16) []keyEvent {
+	t.Helper()
 
 	const (
 		scanCodeFlag  = 0x0008
@@ -163,9 +218,9 @@ func assertKey(t *testing.T, window uintptr, source, destination uint16) {
 		pmRemove      = 0x0001
 	)
 	if foreground, _, _ := getForeground.Call(); foreground != window {
-		t.Fatalf("receiver %#x is not in the foreground (foreground %#x)", window, foreground)
+		t.Fatalf("window %#x is not in the foreground (foreground %#x)", window, foreground)
 	}
-	t.Logf("sending press and release for scan code %#02x, expecting %#02x", source, destination)
+	t.Logf("sending press and release for scan code %#02x", source)
 	inputs := [...]keyboardInput{
 		{kind: inputKeyboard, scanCode: source, flags: scanCodeFlag},
 		{kind: inputKeyboard, scanCode: source, flags: scanCodeFlag | keyUpFlag},
@@ -180,10 +235,9 @@ func assertKey(t *testing.T, window uintptr, source, destination uint16) {
 		t.Fatalf("SendInput sent %d of %d events: %v", sent, len(inputs), err)
 	}
 
-	want := []keyEvent{{scanCode: destination}, {scanCode: destination, up: true}}
 	var got []keyEvent
 	deadline := time.Now().Add(2 * time.Second)
-	var completeAt time.Time
+	complete := false
 	for time.Now().Before(deadline) {
 		var msg keyboardMessage
 		for {
@@ -193,23 +247,18 @@ func assertKey(t *testing.T, window uintptr, source, destination uint16) {
 			}
 			if msg.window == window && (msg.message == wmKeyDown || msg.message == wmKeyUp) {
 				got = append(got, keyEvent{scanCode: uint16(msg.lParam >> 16 & 0xff), up: msg.message == wmKeyUp})
-				if len(got) > len(want) || !slices.Equal(got, want[:len(got)]) {
-					t.Fatalf("input scan code %#x: got %+v, want %+v", source, got, want)
+				if len(got) > 2 {
+					return got
 				}
 			}
 			_, _, _ = dispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		}
-		if len(got) == len(want) {
-			if completeAt.IsZero() {
-				completeAt = time.Now()
-				// Keep pumping briefly to catch delayed duplicate or original events.
-				deadline = completeAt.Add(100 * time.Millisecond)
-			}
+		if len(got) == 2 && !complete {
+			complete = true
+			// Keep pumping briefly to catch delayed duplicate or original events.
+			deadline = time.Now().Add(100 * time.Millisecond)
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("input scan code %#x: got %+v, want %+v", source, got, want)
-	}
-	t.Logf("received press and release for scan code %#02x", destination)
+	return got
 }

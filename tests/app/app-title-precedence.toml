@@ -1,0 +1,76 @@
+default = "base"
+
+[[app]]
+class = "Browser"
+layer = "class"
+
+[[app]]
+exe = 'C:\Apps\edge.exe'
+layer = "path"
+
+[[app]]
+title = "Mail"
+layer = "title"
+
+[[app]]
+exe = 'C:\Apps\edge.exe'
+class = "Browser"
+layer = "path-class"
+
+[[app]]
+class = "Browser"
+title = "Mail"
+layer = "class-title"
+
+[[app]]
+exe = "edge.exe"
+title = "Mail"
+layer = "exe-title"
+
+[[app]]
+exe = "edge.exe"
+class = "Browser"
+title = "Mail"
+layer = "all"
+
+[base]
+
+[class.remaps]
+a = "1"
+
+[path.remaps]
+a = "2"
+
+[title.remaps]
+a = "3"
+
+[path-class.remaps]
+a = "4"
+
+[class-title.remaps]
+a = "5"
+
+[exe-title.remaps]
+a = "6"
+
+[all.remaps]
+a = "7"
+
+# Entries with more conditions win, then title, exe, and class.
+# Input:
+# focus:fox.exe|Browser a
+# focus:C:/Apps/edge.exe|Popup a
+# focus:C:/Apps/edge.exe|Browser a
+# focus:fox.exe|Popup|Mail a
+# focus:fox.exe|Browser|Mail a
+# focus:C:/Apps/edge.exe|Popup|Mail a
+# focus:C:/Apps/edge.exe|Browser|Mail a
+
+# Output:
+# 1
+# 2
+# 4
+# 3
+# 5
+# 6
+# 7

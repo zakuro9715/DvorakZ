@@ -45,6 +45,7 @@ type compiledConfig struct {
 	layers       map[string]compiledLayer
 	shiftKeys    map[keys.Key]struct{}
 	hasTaps      bool
+	apps         []compiledApp
 }
 
 func compareModifiers(a, b keys.Modifiers) int {
@@ -310,6 +311,7 @@ func compileConfig(cfg config.Config) compiledConfig {
 		defaultLayer: cfg.DefaultLayer,
 		global:       globalLayer,
 		layers:       make(map[string]compiledLayer, len(cfg.Layers)),
+		apps:         compileApps(cfg.Apps, cfg.Layers),
 	}
 	for name, layer := range cfg.Layers {
 		layerScope := config.NewActionScope(layer.Actions, cfg.Global.Actions)
@@ -332,7 +334,19 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 
 	k.mu.Lock()
 	k.cancelAllTapTrackers()
+	previous := k.config
 	k.config = compiled
+	base := k.layers.base
 	k.layers.prune(compiled.layers)
+	// Keep a manual layer-switch unless its layer or the application's rule changed.
+	changed := func(window config.Window) bool {
+		return k.layers.base != base || compiled.matchApp(window).layerName() != previous.matchApp(window).layerName()
+	}
+	if changed(k.settled) {
+		k.layers.selectApp(compiled.matchApp(k.settled).layerName())
+	}
+	if k.focused.Pending && changed(k.focused) {
+		k.layers.startApp(compiled.matchApp(k.focused).layerName(), true)
+	}
 	k.mu.Unlock()
 }

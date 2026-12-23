@@ -123,22 +123,29 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	if startTray != nil {
 		defer startTray(simulated)()
 	}
+	var foreground *foregroundWatcher
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
-		return handleHookEvent(simulated, timer, debugOutput, rawCode, wParam, event)
+		return handleHookEvent(simulated, timer, foreground, debugOutput, rawCode, wParam, event)
 	}
 
 	var msg message
 	// Ensure a thread message queue exists before PostThreadMessageW is called for timer callbacks or WM_QUIT.
 	_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
-	hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(callback), 0, 0)
+	hook, _, hookErr := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(callback), 0, 0)
 	if hook == 0 {
-		return fmt.Errorf("install low-level keyboard hook: %w", err)
+		return fmt.Errorf("install low-level keyboard hook: %w", hookErr)
 	}
 	debugf(debugOutput, "keyboard hook installed")
 	defer func() {
 		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), hook)
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
+
+	foreground, err := watchForeground(simulated, timer, debugOutput)
+	if err != nil {
+		return err
+	}
+	defer foreground.stop()
 
 	defer watchUpdates(ctx, updates, simulated, threadID)()
 
@@ -150,7 +157,10 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		case 0:
 			return nil
 		default:
-			if msg.Message == wmTimerCallback {
+			switch msg.Message {
+			case wmForegroundRetry:
+				foreground.retry()
+			case wmTimerCallback:
 				if err := simulated.Tick(time.Now()); err != nil {
 					debugf(debugOutput, "delayed SendInput failed: %v", err)
 				}
@@ -207,12 +217,16 @@ func (t *hookTimer) stop() {
 	t.mu.Unlock()
 }
 
-func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
+func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, foreground *foregroundWatcher, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
 	code := int(int32(rawCode))
 	if code < 0 || event.ExtraInfo == injectionMarker {
 		return callNext(code, wParam, event)
 	}
 
+	// Foreground notifications can arrive after keyboard input.
+	if foreground != nil {
+		foreground.syncWindow()
+	}
 	keyUp := event.Flags&0x80 != 0
 	kind := keyboard.Press
 	eventType := "down"

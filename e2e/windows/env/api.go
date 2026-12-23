@@ -29,3 +29,33 @@ func AssertKey(t *testing.T, window uintptr, source, destination uint16) {
 	t.Helper()
 	assertKey(t, window, source, destination)
 }
+
+// CopyExecutable copies the test executable under a distinct name.
+func CopyExecutable(t *testing.T, executable string) string {
+	t.Helper()
+	return copyExecutable(t, executable)
+}
+
+// NewOtherWindow waits for the parent to grant foreground access and creates a window.
+func NewOtherWindow(t *testing.T) uintptr {
+	t.Helper()
+	return newOtherWindow(t)
+}
+
+// RunOtherWindow runs a window test in a separate executable.
+func RunOtherWindow(t *testing.T, executable, testName string) {
+	t.Helper()
+	runOtherWindow(t, executable, testName)
+}
+
+// FocusWindow activates a window from its owning thread.
+func FocusWindow(t *testing.T, window uintptr) {
+	t.Helper()
+	focusWindow(t, window)
+}
+
+// AssertKeyAfterFocus allows the previous mapping while the foreground event is pending.
+func AssertKeyAfterFocus(t *testing.T, window uintptr, source, destination, previous uint16) {
+	t.Helper()
+	assertKeyAfterFocus(t, window, source, destination, previous)
+}

@@ -16,6 +16,8 @@ type SimulatedKeyboard struct {
 	mu            sync.Mutex
 	config        compiledConfig
 	layers        layerStack
+	focused       config.Window
+	settled       config.Window // The last focused window that was not pending.
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -64,6 +66,68 @@ func (k *SimulatedKeyboard) SetPaused(paused bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.setPausedLocked(paused)
+}
+
+// SetApplication selects the base layer configured for the focused window.
+// Call it again when the title changes.
+// It has no effect while the same entry matches, so a manual layer-switch is kept.
+func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) error {
+	window.Exe = normalizeExe(window.Exe)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.exiting() {
+		return nil
+	}
+	previous, settled := k.focused, k.settled
+	k.focused = window
+	if !window.Pending {
+		k.settled = window
+	}
+	app := k.config.matchApp(window)
+	samePrevious := app == k.config.matchApp(previous)
+	continued := previous.Pending && (window.Handle == previous.Handle || app != nil && samePrevious)
+	sameEntry := app == k.config.matchApp(settled)
+	if window.Pending && continued && samePrevious || !window.Pending && !previous.Pending && sameEntry {
+		return nil
+	}
+	change := func(s *layerStack) { s.startApp(app.layerName(), continued) }
+	if !window.Pending {
+		change = func(s *layerStack) { s.identifyApp(app.layerName(), sameEntry, continued) }
+	}
+	left := k.layers.starting
+	err := k.changeApp(now, change)
+	if left != nil && !continued {
+		k.expireLayerSwitches(left.seq)
+	}
+	return err
+}
+
+// expireLayerSwitches makes unfinished layer switches pressed since seq change only the base layer.
+func (k *SimulatedKeyboard) expireLayerSwitches(seq uint64) {
+	for p := range k.inFlight {
+		if p.layerSeq >= seq {
+			p.layerSeq = 0
+		}
+	}
+	for _, t := range k.taps {
+		for _, entry := range t.entries {
+			if entry.layerSeq >= seq {
+				entry.layerSeq = 0
+			}
+		}
+	}
+}
+
+func (k *SimulatedKeyboard) changeApp(now time.Time, change func(*layerStack)) error {
+	var err error
+	next := k.layers
+	change(&next)
+	if next.active(k.config.defaultLayer) != k.activeLayerName() {
+		// Keys pressed before the focus change belong to the previous layer.
+		err = k.flushAllTapTrackers(now)
+	}
+	change(&k.layers)
+	return err
 }
 
 func (k *SimulatedKeyboard) setPausedLocked(paused bool) {
@@ -231,7 +295,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time) (Dis
 			remainingMods: stripTriggerModifier(trigger, k.activeModifiers()),
 		}
 		res, plan, shortCircuit := resolveLayer(k.config.global, res, k.activeShiftKeys())
-		entry := &bufferedTap{res: res, at: at}
+		entry := &bufferedTap{res: res, at: at, layerSeq: k.layers.seq}
 		if shortCircuit {
 			disp, retry, err := k.handleShortCircuit(tapStageGlobal, entry, plan, tapFeedLive, at)
 			totalErr = errors.Join(totalErr, err)
@@ -296,9 +360,10 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, mode tapFee
 			continue
 		}
 		layerEntry := &bufferedTap{
-			res:   res,
-			at:    entry.at,
-			press: entry.press,
+			res:      res,
+			at:       entry.at,
+			layerSeq: entry.layerSeq,
+			press:    entry.press,
 		}
 		ctx := tapContext{trie: layer.taps, layerName: layerName}
 		disp, mismatch, err := k.feedTapStage(&k.taps[tapStageLayer], ctx, layerEntry, mode, now)
@@ -362,9 +427,10 @@ func (k *SimulatedKeyboard) refreshLayerEntry(entry *bufferedTap, mode tapFeedMo
 	res := entry.res
 	res.remainingMods = stripTriggerModifier(res.trigger, k.activeModifiers()) &^ res.consumedMods
 	return &bufferedTap{
-		res:   res,
-		at:    entry.at,
-		press: entry.press,
+		res:      res,
+		at:       entry.at,
+		layerSeq: entry.layerSeq,
+		press:    entry.press,
 	}
 }
 
@@ -514,7 +580,7 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress, now time
 	prevLayer := k.activeLayerName()
 	if p.switchLayer != "" {
 		if _, ok := k.config.layers[p.switchLayer]; ok {
-			k.layers.switchTo(p.switchLayer)
+			k.layers.switchTo(p.switchLayer, p.layerSeq)
 		}
 		p.switchLayer = ""
 	}

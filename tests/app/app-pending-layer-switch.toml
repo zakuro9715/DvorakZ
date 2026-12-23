@@ -1,0 +1,46 @@
+default = "base"
+
+[[app]]
+exe = "calc.exe"
+layer = "calc"
+
+[[app]]
+class = "Frame"
+layer = "frame"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+9 = [{ delay = "100ms" }, { layer-switch = "other" }]
+8 = { layer-switch = "base" }
+
+[base.remaps]
+a = "1"
+
+[calc.remaps]
+a = "2"
+
+[frame.remaps]
+a = "3"
+
+[other.remaps]
+a = "4"
+
+# A layer-switch in a starting application is kept when that application is identified.
+# In another window, it is kept only if the same entry matches.
+# Input:
+# focus:notepad.exe focus:? a started:calc.exe a
+# focus:notepad.exe focus:? 0 a started:calc.exe a 8
+# focus:notepad.exe focus:? 9 started:calc.exe a 100ms a 8
+# focus:notepad.exe focus:calc.exe focus:? 0 started:calc.exe a 8
+# focus:notepad.exe focus:? 0 focus:calc.exe a 8
+# focus:notepad.exe focus:? 0 focus:? focus:calc.exe a 8
+# focus:notepad.exe focus:?|Frame a 0 focus:?|Frame a focus:mail.exe|Frame a
+
+# Output:
+# 1 2
+# 4 4
+# 2 4
+# 4
+# 2
+# 2
+# 3 4 4

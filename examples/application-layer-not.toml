@@ -1,0 +1,24 @@
+default = "base"
+
+[base]
+
+[typing.remaps]
+caps = "esc"
+
+# Use `typing` in every application except games and Remote Desktop.
+[[app]]
+not = [
+    { exe = "game.exe" },
+    { exe = "mstsc.exe" },
+]
+layer = "typing"
+
+# Input:
+# focus:notepad.exe caps
+# focus:game.exe caps
+# focus:mstsc.exe caps
+
+# Output:
+# esc
+# caps
+# caps

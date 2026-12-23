@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -14,6 +15,7 @@ type inputStep struct {
 	events []keyboard.Event
 	token  string
 	wait   time.Duration
+	focus  config.Window
 }
 
 type sourceToken struct {
@@ -21,7 +23,12 @@ type sourceToken struct {
 	start, end int
 }
 
-const exitToken = "exit"
+const (
+	exitToken     = "exit"
+	focusPrefix   = "focus:"
+	startedPrefix = "started:"
+	pendingExe    = "?"
+)
 
 var modifierNames = map[string]string{
 	"C": "ctrl",
@@ -46,12 +53,34 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
 	var steps []inputStep
+	var handle uintptr
 	for token := range strings.FieldsSeq(stripComments(text)) {
 		if wait, isDuration, ok := parseDurationToken(token); isDuration {
 			if !ok {
 				t.Fatalf("invalid delay %q", token)
 			}
 			steps = append(steps, inputStep{wait: wait})
+			continue
+		}
+		target, isFocus := strings.CutPrefix(token, focusPrefix)
+		started, isStarted := strings.CutPrefix(token, startedPrefix)
+		if isFocus || isStarted {
+			if isFocus {
+				handle++
+			} else {
+				target = started
+			}
+			exe, rest, _ := strings.Cut(target, "|")
+			class, title, _ := strings.Cut(rest, "|")
+			focus := config.Window{Exe: exe, Class: class, Title: title}
+			if exe == pendingExe {
+				focus.Exe, focus.Pending = "", true
+			}
+			if focus == (config.Window{}) {
+				t.Fatalf("invalid focus %q", token)
+			}
+			focus.Handle = handle
+			steps = append(steps, inputStep{focus: focus, token: token})
 			continue
 		}
 		steps = append(steps, inputStep{

@@ -17,6 +17,7 @@ import (
 const (
 	defaultField = "default"
 	srcSection   = "src"
+	appSection   = "app"
 	defField     = "def"
 )
 
@@ -49,7 +50,8 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 	}
 
-	loaded.DefaultLayer = p.defaultLayer(raw[defaultField], loaded.Layers)
+	loaded.DefaultLayer = p.defaultLayer(raw[defaultField], loaded.Layers, raw[appSection] != nil)
+	loaded.Apps = p.apps(raw[appSection], loaded.Layers)
 	return loaded
 }
 
@@ -105,12 +107,12 @@ func (p *validator) shiftedDefinitions(table map[string]any, path string) config
 }
 
 func isReservedSection(name string) bool {
-	return name == "global" || name == srcSection
+	return name == "global" || name == srcSection || name == appSection
 }
 
 func hasDefinition(raw map[string]any) bool {
 	for name, value := range raw {
-		if name == srcSection {
+		if name == srcSection || name == appSection {
 			continue
 		}
 		table, ok := value.(map[string]any)
@@ -139,13 +141,17 @@ func layerNames(raw map[string]any) map[string]bool {
 	return layers
 }
 
-func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
+func (p *validator) defaultLayer(value any, layers map[string]config.Layer, hasApps bool) string {
 	if _, exists := layers[defaultField]; exists {
 		return defaultField
 	}
 	if value == nil {
 		if len(layers) > 1 {
 			p.reportRequiredf(defaultField, "default is required when multiple layers are defined")
+			return ""
+		}
+		if len(layers) == 1 && hasApps {
+			p.reportf(defaultField, "default is required when app is defined")
 			return ""
 		}
 		for name := range layers {

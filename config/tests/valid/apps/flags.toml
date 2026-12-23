@@ -1,0 +1,36 @@
+default = "only"
+
+[only]
+
+[[app]]
+exe = '\\(chrome|msedge)\.exe$'
+class = "^Chrome_"
+regex = true
+layer = "only"
+
+[[app]]
+class = "Editor"
+title = "C++ (draft)"
+regex = false
+ignore-case = true
+layer = "only"
+
+[[app]]
+exe = "Code.exe"
+ignore-case = false
+layer = "only"
+
+[[app]]
+exe = "code.exe"
+ignore-case = false
+layer = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   exe[regex,ignore-case](\\(chrome|msedge)\.exe$) class[regex,ignore-case](^Chrome_) -> only
+#   class[ignore-case](Editor) title[ignore-case](C++ (draft)) -> only
+#   exe(Code.exe) -> only
+#   exe(code.exe) -> only

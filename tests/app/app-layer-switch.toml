@@ -1,0 +1,34 @@
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+
+[base.remaps]
+a = "1"
+
+[firefox.remaps]
+a = "2"
+
+[other.remaps]
+a = "3"
+
+# A manual switch lasts within the same application and after leaving it.
+# Input:
+# focus:firefox.exe a
+# 0 a
+# focus:firefox.exe a
+# focus:notepad.exe a
+# focus:firefox.exe a
+# focus:notepad.exe a
+
+# Output:
+# 2
+# 3
+# 3
+# 3
+# 2
+# 3
