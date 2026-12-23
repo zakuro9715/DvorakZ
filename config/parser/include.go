@@ -22,10 +22,12 @@ type includeTraversal struct {
 	unreadable bool
 	// files records the contents of every include, or nil if it could not be read.
 	files map[string][]byte
+	// envConditions is kept outside the document so that it survives include errors.
+	envConditions envConditionSets
 }
 
 func newIncludeTraversal(files map[string][]byte) *includeTraversal {
-	return &includeTraversal{active: make(map[string]bool), files: files}
+	return &includeTraversal{active: make(map[string]bool), files: files, envConditions: make(envConditionSets)}
 }
 
 type configSource struct {
@@ -35,11 +37,10 @@ type configSource struct {
 }
 
 type document struct {
-	raw           map[string]any
-	positions     sourcePositions
-	source        *configSource
-	issues        []*diag.FieldError
-	envConditions envConditionSets
+	raw       map[string]any
+	positions sourcePositions
+	source    *configSource
+	issues    []*diag.FieldError
 }
 
 func loadDocument(path string, data []byte, traversal *includeTraversal, lookup func(string) (string, bool)) (document, error) {
@@ -52,7 +53,8 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 	if err != nil {
 		return document{}, fmt.Errorf("index config %q: %w", path, err)
 	}
-	local := resolveEnvDocument(document{raw: raw, positions: positions, source: source}, explicitTables, lookup)
+	local, conditions := resolveEnvDocument(document{raw: raw, positions: positions, source: source}, explicitTables, lookup)
+	traversal.envConditions[path] = conditions
 	value, exists := local.raw["include"]
 	if _, layer := value.(map[string]any); !exists || layer {
 		return local, nil
@@ -76,7 +78,7 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 		}
 	}
 
-	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: source, envConditions: make(envConditionSets)}
+	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: source}
 	for index, entry := range entries {
 		field := "include"
 		if ok {
@@ -199,7 +201,6 @@ func (doc *document) merge(other document) {
 	mergeTables(doc.raw, other.raw, "", doc.positions)
 	maps.Copy(doc.positions, other.positions)
 	doc.issues = append(doc.issues, other.issues...)
-	maps.Copy(doc.envConditions, other.envConditions)
 }
 
 func mergeTables(target, incoming map[string]any, parent string, positions sourcePositions) {

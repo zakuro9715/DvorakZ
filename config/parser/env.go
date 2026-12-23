@@ -131,7 +131,7 @@ type envResolver struct {
 	nested         bool
 }
 
-func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) document {
+func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) (document, [][]envCondition) {
 	scanner := envKeyScanner{positions: doc.positions, rootSource: doc.source}
 	scanner.scanTable(doc.raw, "", nil)
 	resolver := envResolver{
@@ -147,12 +147,11 @@ func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup fun
 		resolver.dropOverriddenAliases(doc.source)
 	}
 	return document{
-		raw:           resolver.outRaw,
-		positions:     resolver.outPos,
-		source:        doc.source,
-		issues:        scanner.issues,
-		envConditions: envConditionSets{doc.source.path: scanner.sets},
-	}
+		raw:       resolver.outRaw,
+		positions: resolver.outPos,
+		source:    doc.source,
+		issues:    scanner.issues,
+	}, scanner.sets
 }
 
 func (r *envResolver) resolveMap(table map[string]any, rawPrefix string, relPath []string, condCount int) {

@@ -193,3 +193,20 @@ func TestEnvStatesWithSameDescription(t *testing.T) {
 		t.Fatalf("unexpected diagnostics:\n%s", text)
 	}
 }
+
+func TestEnvStateKeepsConditionsOfFilesWithUnreadableIncludes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := writeIncludeFixture(t, dir, "config.toml", "'include:env:OUTER=1' = 'child.toml'\n")
+	writeIncludeFixture(t, dir, "child.toml", "'include:env:INNER!=1' = 'missing.toml'\n[global.remaps]\n'a:env:INNER=1' = 'badkey'\n")
+	var warnings error
+	if _, err := LoadFile(root, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("LoadFile() error = %v", err)
+	}
+	if warnings == nil {
+		t.Fatal("expected warnings")
+	}
+	if text := diag.FormatError(warnings, false); !strings.Contains(text, `unsupported remap destination key "badkey" (when INNER=1 and OUTER=1)`) {
+		t.Fatalf("unexpected warnings:\n%s", text)
+	}
+}

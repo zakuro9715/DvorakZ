@@ -225,11 +225,11 @@ func validateEnvState(path string, data []byte, lookup func(string) (string, boo
 	if err != nil {
 		// The file may exist only on machines where the condition matches.
 		if traversal.unreadable {
-			return nil, nil
+			return traversal.envConditions, nil
 		}
-		return nil, diag.Issues(err)
+		return traversal.envConditions, diag.Issues(err)
 	}
 	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues, otherEnv: true}
 	p.resolve(doc.raw)
-	return doc.envConditions, p.issueErrors()
+	return traversal.envConditions, p.issueErrors()
 }
