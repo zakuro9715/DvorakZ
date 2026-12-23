@@ -2,11 +2,13 @@ package parser
 
 import (
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func lookupEnvOption(vars map[string]string) Option {
@@ -523,19 +525,21 @@ to = { keys = "c" }
 [global.taps."a b"."env:X=1"]
 to = { send-keys = "d" }
 `
+	wantUnset := config.NewKeysAction(keys.NewChord(keys.Key{ScanCode: keys.C}))
+	wantSet := config.NewSendKeysAction(keys.NewChord(keys.Key{ScanCode: keys.D}))
 	for _, cfgText := range []string{suffixCfg, tableCfg} {
 		cfg, err := Parse([]byte(cfgText), lookupEnvOption(nil))
 		if err != nil {
 			t.Fatalf("Parse(unset) error = %v", err)
 		}
-		if len(cfg.Global.Taps) != 1 || cfg.Global.Taps[0].Target.Action.Kind != config.KeysAction {
+		if len(cfg.Global.Taps) != 1 || !reflect.DeepEqual(cfg.Global.Taps[0].Target.Action, wantUnset) {
 			t.Fatalf("unexpected taps for unset X: %#v", cfg.Global.Taps)
 		}
 		cfg, err = Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
 		if err != nil {
 			t.Fatalf("Parse(X=1) error = %v", err)
 		}
-		if len(cfg.Global.Taps) != 1 || cfg.Global.Taps[0].Target.Action.Kind != config.SendKeysAction {
+		if len(cfg.Global.Taps) != 1 || !reflect.DeepEqual(cfg.Global.Taps[0].Target.Action, wantSet) {
 			t.Fatalf("unexpected taps for X=1: %#v", cfg.Global.Taps)
 		}
 	}
