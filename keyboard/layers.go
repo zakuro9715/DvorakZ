@@ -100,7 +100,8 @@ func (s *layerStack) switchTo(layer string, seq uint64) {
 	switch {
 	case s.starting != nil && seq >= s.starting.seq:
 		if seq >= s.starting.layerSeq {
-			s.starting = &startingApp{seq: s.starting.seq, layerSeq: s.starting.layerSeq, manual: true}
+			s.starting.layer = ""
+			s.starting.manual = true
 		}
 	case seq >= s.appSeq:
 		s.app = ""
