@@ -180,3 +180,16 @@ func TestEnvStatesGrowLinearly(t *testing.T) {
 		t.Fatalf("len(envStates()) = %d, want %d", got, pairs*3)
 	}
 }
+
+func TestEnvStatesWithSameDescription(t *testing.T) {
+	t.Parallel()
+	const src = `
+[global.remaps]
+"a:env:X=1 and Y=2" = "b"
+"c:env:X=1:env:Y=2" = "badkey"
+`
+	_, err := parseWithWarnings([]byte(src), lookupEnvOption(nil))
+	if text := diag.FormatError(err, false); !strings.Contains(text, `unsupported remap destination key "badkey" (when X=1 and Y=2)`) {
+		t.Fatalf("unexpected diagnostics:\n%s", text)
+	}
+}

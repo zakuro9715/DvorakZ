@@ -72,6 +72,11 @@ func (s envState) String() string {
 	return strings.Join(parts, " and ")
 }
 
+// key identifies the state. Unlike String, it keeps names and values apart.
+func (s envState) key() string {
+	return fmt.Sprintf("%q", map[string]string(s))
+}
+
 func (s envState) lookup(current func(string) (string, bool)) func(string) (string, bool) {
 	return func(name string) (string, bool) {
 		if value, ok := s[name]; ok {
@@ -176,7 +181,7 @@ type issueKey struct {
 // Included files are recorded in read.
 func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool), read map[string][]byte) []error {
 	known := maps.Clone(files)
-	seen := map[string]bool{envState{}.String(): true}
+	seen := map[string]bool{envState{}.key(): true}
 	reported := make(map[issueKey]bool)
 	var issues []error
 	probes := []envProbe{{files: files}}
@@ -187,7 +192,7 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 			state := make(envState)
 			maps.Copy(state, probe.state)
 			maps.Copy(state, change)
-			key := state.String()
+			key := state.key()
 			if seen[key] {
 				continue
 			}
