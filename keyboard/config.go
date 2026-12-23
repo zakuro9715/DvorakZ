@@ -3,6 +3,7 @@ package keyboard
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -45,6 +46,25 @@ type compiledConfig struct {
 	layers       map[string]compiledLayer
 	shiftKeys    map[keys.Key]struct{}
 	hasTaps      bool
+	apps         map[string]string
+}
+
+// appLayer returns the layer for a normalized executable path, preferring a full path match.
+func (c compiledConfig) appLayer(path string) string {
+	if layer, ok := c.apps[path]; ok {
+		return layer
+	}
+	return c.apps[path[strings.LastIndexByte(path, '\\')+1:]]
+}
+
+func compileApps(apps []config.App, layers map[string]config.Layer) map[string]string {
+	compiled := make(map[string]string, len(apps))
+	for _, app := range apps {
+		if _, ok := layers[app.Layer]; ok {
+			compiled[config.NormalizeExe(app.Exe)] = app.Layer
+		}
+	}
+	return compiled
 }
 
 func compareModifiers(a, b keys.Modifiers) int {
@@ -310,6 +330,7 @@ func compileConfig(cfg config.Config) compiledConfig {
 		defaultLayer: cfg.DefaultLayer,
 		global:       globalLayer,
 		layers:       make(map[string]compiledLayer, len(cfg.Layers)),
+		apps:         compileApps(cfg.Apps, cfg.Layers),
 	}
 	for name, layer := range cfg.Layers {
 		layerScope := config.NewActionScope(layer.Actions, cfg.Global.Actions)
@@ -332,7 +353,12 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 
 	k.mu.Lock()
 	k.cancelAllTapTrackers()
+	previousApp := k.config.appLayer(k.application)
 	k.config = compiled
+	// Keep a manual layer-switch when the reload leaves the focused application's rule unchanged.
+	if layer := compiled.appLayer(k.application); layer != previousApp {
+		k.layers.app = layer
+	}
 	k.layers.prune(compiled.layers)
 	k.mu.Unlock()
 }

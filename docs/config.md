@@ -739,6 +739,35 @@ Exit DvorakZ immediately with status 0.
 
 See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
+## Application
+
+### Layer switching
+
+Switching base layer for a specific application with `app` array.
+
+```toml
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[[app]]
+exe = 'C:\Program Files\Microsoft VS Code\Code.exe'
+layer = "code"
+```
+
+- `exe` (required): Executable file name or absolute path. Case and the direction of slashes are ignored. A full path takes precedence over a file name.
+- `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
+
+Leaving the application restores the previous base layer.
+A [`layer-switch`](#layer-switch) in the application takes effect immediately, and the selected layer remains the base layer after leaving it.
+Focusing a configured application again selects its `layer`. Moving between windows of the same executable does not.
+
+`app` is a reserved name and cannot be used as a layer name.
+
+Some Microsoft Store apps run inside `ApplicationFrameHost.exe` and can only be matched by that name.
+
+See also [/examples/application-layer.toml](/examples/application-layer.toml).
+
 ## Tips
 
 ### One-shot layer

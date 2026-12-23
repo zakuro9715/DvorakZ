@@ -2,6 +2,7 @@
 package config
 
 import (
+	"strings"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -15,6 +16,19 @@ type Config struct {
 	DefaultLayer string
 	Global       Layer
 	Layers       map[string]Layer
+	Apps         []App
+}
+
+// App selects the base layer while an application has the focus.
+// Exe is an executable file name or an absolute Windows path.
+type App struct {
+	Exe   string
+	Layer string
+}
+
+// NormalizeExe returns the form of an executable name or path used for comparison.
+func NormalizeExe(exe string) string {
+	return strings.ToLower(strings.ReplaceAll(exe, "/", `\`))
 }
 
 // NewConfig constructs a Config, initializing an empty Layers map if layers is nil.

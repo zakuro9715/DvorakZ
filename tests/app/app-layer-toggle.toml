@@ -1,0 +1,26 @@
+[meta]
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[global.remaps]
+0 = { layer-toggle = "nav" }
+
+[base.remaps]
+a = "1"
+
+[firefox.remaps]
+a = "2"
+
+[nav.remaps]
+a = "3"
+
+# Input:
+# 0:down focus:firefox.exe a
+# 0:up a
+
+# Output:
+# 3
+# 2

@@ -16,6 +16,7 @@ type SimulatedKeyboard struct {
 	mu            sync.Mutex
 	config        compiledConfig
 	layers        layerStack
+	application   string
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -65,6 +66,21 @@ func (k *SimulatedKeyboard) SetPaused(paused bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.setPausedLocked(paused)
+}
+
+// SetApplication selects the base layer configured for the focused application.
+// Path is its executable path, or empty if unknown. Calls that repeat the current path have no effect.
+func (k *SimulatedKeyboard) SetApplication(path string, now time.Time) error {
+	path = config.NormalizeExe(path)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.exiting() || path == k.application {
+		return nil
+	}
+	prevLayer := k.activeLayerName()
+	k.application = path
+	k.layers.app = k.config.appLayer(path)
+	return k.flushLayerTapAfterChange(prevLayer, now)
 }
 
 func (k *SimulatedKeyboard) setPausedLocked(paused bool) {

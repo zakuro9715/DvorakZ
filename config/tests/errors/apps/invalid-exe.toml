@@ -1,0 +1,31 @@
+[base]
+
+[[app]]
+exe = "bin/firefox.exe"
+layer = "base"
+
+[[app]]
+exe = "C:firefox.exe"
+layer = "base"
+
+[[app]]
+exe = 'C:\Apps\'
+layer = "base"
+
+[[app]]
+exe = '\Apps\firefox.exe'
+layer = "base"
+
+# Expected:
+# [invalid-exe.toml:4, 8]: app[0].exe must be a file name or an absolute path, got "bin/firefox.exe"
+#    4 | exe = "bin/firefox.exe"
+#      |        ^^^^^^^^^^^^^^^
+# [invalid-exe.toml:8, 8]: app[1].exe must be a file name or an absolute path, got "C:firefox.exe"
+#    8 | exe = "C:firefox.exe"
+#      |        ^^^^^^^^^^^^^
+# [invalid-exe.toml:12, 8]: app[2].exe must be a file name or an absolute path, got "C:\\Apps\\"
+#   12 | exe = 'C:\Apps\'
+#      |        ^^^^^^^^
+# [invalid-exe.toml:16, 8]: app[3].exe must be a file name or an absolute path, got "\\Apps\\firefox.exe"
+#   16 | exe = '\Apps\firefox.exe'
+#      |        ^^^^^^^^^^^^^^^^^

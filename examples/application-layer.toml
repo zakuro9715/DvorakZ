@@ -1,0 +1,23 @@
+[meta]
+default = "base"
+
+[base]
+
+[firefox.remaps]
+h = "left"
+l = "right"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+# `h` and `l` become arrow keys only while Firefox has the focus.
+# Input:
+# h l
+# focus:firefox.exe h l
+# focus:notepad.exe h l
+
+# Output:
+# h l
+# left right
+# h l

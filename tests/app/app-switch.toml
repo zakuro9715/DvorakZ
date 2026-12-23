@@ -1,0 +1,31 @@
+[meta]
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[[app]]
+exe = "Code.exe"
+layer = "code"
+
+[base.remaps]
+a = "1"
+
+[firefox.remaps]
+a = "2"
+
+[code.remaps]
+a = "3"
+
+# Input:
+# a
+# focus:firefox.exe a
+# focus:C:/Apps/CODE.EXE a
+# focus:notepad.exe a
+
+# Output:
+# 1
+# 2
+# 3
+# 1

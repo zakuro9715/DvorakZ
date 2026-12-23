@@ -2,6 +2,7 @@ package keyboard_test
 
 import (
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -567,5 +568,86 @@ def-0 = "y"
 	}
 	if !slices.Equal(out.events, wantAfterReload) {
 		t.Errorf("events after reload = %v, want %v", out.events, wantAfterReload)
+	}
+}
+
+func TestApplicationLayerReload(t *testing.T) {
+	t.Parallel()
+
+	const layers = `
+[meta]
+default = "base"
+[global.remaps]
+1 = { layer-switch = "other" }
+[base]
+[firefox]
+[other]
+`
+	const rule = `
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+`
+	for _, tc := range []struct {
+		name, initial, reload string
+		manual                bool
+		want                  string
+	}{
+		{"added rule applies to the focused application", layers, layers + rule, false, "firefox"},
+		{"removed rule restores the base layer", layers + rule, layers, false, "base"},
+		{"changed rule replaces a manual switch", layers + rule, layers + strings.Replace(rule, `"firefox"`, `"base"`, 1), true, "base"},
+		{"unchanged rule keeps a manual switch", layers + rule, layers + rule + "[extra]\n", true, "other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, tc.initial), new(recordingOutput))
+			if err := k.SetApplication(`C:\Apps\Firefox.exe`, time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.manual {
+				if _, err := k.Handle(pressEvent(key(keys.Digit1)), time.Time{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			k.ReplaceConfig(parseConfig(t, tc.reload))
+			if got := k.State().ActiveLayer; got != tc.want {
+				t.Errorf("active layer = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestApplicationLayerIgnoresUndefinedLayer(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, "[base]")
+	cfg.Apps = []config.App{{Exe: "firefox.exe", Layer: "missing"}}
+	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	if err := k.SetApplication("firefox.exe", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.State().ActiveLayer; got != "base" {
+		t.Errorf("active layer = %q, want base", got)
+	}
+}
+
+func TestSetApplicationAfterExit(t *testing.T) {
+	t.Parallel()
+
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `
+[meta]
+default = "base"
+[base]
+[firefox]
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+`), new(recordingOutput))
+	k.RequestExit()
+	if err := k.SetApplication("firefox.exe", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.State().ActiveLayer; got != "base" {
+		t.Errorf("active layer = %q, want base", got)
 	}
 }

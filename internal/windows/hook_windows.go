@@ -136,15 +136,21 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	var msg message
 	// Ensure a thread message queue exists before PostThreadMessageW is called for timer callbacks or WM_QUIT.
 	_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
-	hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(callback), 0, 0)
+	hook, _, hookErr := syscall.SyscallN(procSetWindowsHookExW.Addr(), whKeyboardLL, syscall.NewCallback(callback), 0, 0)
 	if hook == 0 {
-		return fmt.Errorf("install low-level keyboard hook: %w", err)
+		return fmt.Errorf("install low-level keyboard hook: %w", hookErr)
 	}
 	debugf(debugOutput, "keyboard hook installed")
 	defer func() {
 		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), hook)
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
+
+	stopForeground, err := watchForeground(simulated, timer, debugOutput)
+	if err != nil {
+		return err
+	}
+	defer stopForeground()
 
 	defer watchUpdates(ctx, updates, simulated, threadID)()
 

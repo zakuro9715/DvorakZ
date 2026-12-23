@@ -13,6 +13,7 @@ type toggledLayer struct {
 
 type layerStack struct {
 	base    string
+	app     string // Overrides base while a configured application has the focus.
 	toggled []toggledLayer
 }
 
@@ -24,6 +25,9 @@ func (s *layerStack) active(defaultLayer string) string {
 }
 
 func (s *layerStack) baseName(defaultLayer string) string {
+	if s.app != "" {
+		return s.app
+	}
 	if s.base != "" {
 		return s.base
 	}
@@ -43,6 +47,7 @@ func (s *layerStack) toggledNames() []string {
 
 func (s *layerStack) switchTo(layer string) {
 	s.base = layer
+	s.app = ""
 }
 
 func (s *layerStack) toggle(trigger keys.Key, layer string) {

@@ -31,7 +31,7 @@ var modifierTokens = [...]struct {
 
 // FormatConfig formats cfg into a deterministic, lossless text representation.
 func FormatConfig(cfg config.Config) string {
-	if cfg.DefaultLayer == "" && isEmptyLayer(cfg.Global) && len(cfg.Layers) == 0 {
+	if cfg.DefaultLayer == "" && isEmptyLayer(cfg.Global) && len(cfg.Layers) == 0 && len(cfg.Apps) == 0 {
 		return "(empty)"
 	}
 
@@ -59,6 +59,16 @@ func FormatConfig(cfg config.Config) string {
 			b.WriteString(name)
 			b.WriteString(":\n")
 			writeLayer(&b, "    ", layer)
+		}
+	}
+	if len(cfg.Apps) > 0 {
+		b.WriteString("apps:\n")
+		for _, app := range cfg.Apps {
+			b.WriteString("  ")
+			b.WriteString(app.Exe)
+			b.WriteString(" -> ")
+			b.WriteString(app.Layer)
+			b.WriteByte('\n')
 		}
 	}
 	return strings.TrimSuffix(b.String(), "\n")
