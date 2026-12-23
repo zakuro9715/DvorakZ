@@ -7,6 +7,8 @@ syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
 
 ["env:OTHER=1".global.actions]
 in_inactive_branch = [{ "send-keys" = "a", "send-keys:env:X=1" = "bad_in_inactive_arr" }]
+wrapped_cond_bad = [{ sub = { "keys:env:X=1" = "a" } }]
+wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
 
 # Env:
 # MODE=on
@@ -33,3 +35,9 @@ in_inactive_branch = [{ "send-keys" = "a", "send-keys:env:X=1" = "bad_in_inactiv
 # [array-element-errors.toml:9, 67]: unsupported send-keys key "bad_in_inactive_arr"
 #    9 | in_inactive_branch = [{ "send-keys" = "a", "send-keys:env:X=1" = "bad_in_inactive_arr" }]
 #      |                                                                   ^^^^^^^^^^^^^^^^^^^
+# [array-element-errors.toml:10, 23]: unsupported action in "wrapped_cond_bad"
+#   10 | wrapped_cond_bad = [{ sub = { "keys:env:X=1" = "a" } }]
+#      |                       ^^^
+# [array-element-errors.toml:11, 29]: unsupported action in "wrapped_table_cond_bad"
+#   11 | wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
+#      |                             ^^^

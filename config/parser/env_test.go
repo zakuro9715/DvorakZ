@@ -782,3 +782,21 @@ timeout = "500ms"
 		t.Fatalf("expected missing tap-dance to error, got: %v", err)
 	}
 }
+
+func TestEnvInactiveArrayActionSchemaPreserved(t *testing.T) {
+	t.Parallel()
+	const inactiveOuter = `
+["env:Y=1".global.actions]
+bad = [{ sub = { "keys:env:X=1" = "a" } }]
+`
+	const activeArrayInactiveWrapper = `
+[global.actions]
+bad = [{ "sub:env:Y=1" = { "keys:env:X=1" = "a" } }]
+`
+	for _, cfgText := range []string{inactiveOuter, activeArrayInactiveWrapper} {
+		_, err := Parse([]byte(cfgText), lookupEnvOption(nil))
+		if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported action in "bad"`) {
+			t.Fatalf("expected unsupported action error, got: %v", err)
+		}
+	}
+}
