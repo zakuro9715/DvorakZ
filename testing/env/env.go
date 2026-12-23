@@ -99,7 +99,7 @@ func (environment *Environment) Simulate(text string) *Environment {
 		}
 		now := time.Time{}.Add(environment.now)
 		if step.focus != (config.Window{}) {
-			if err := environment.keyboard.SetApplication(step.focus.Exe, step.focus.Class, now); err != nil {
+			if err := environment.keyboard.SetApplication(step.focus, now); err != nil {
 				environment.t.Fatalf("%s: %v", step.token, err)
 			}
 			if environment.finishIfRequested() {

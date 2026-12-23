@@ -60,8 +60,9 @@ func parseInputSteps(t testingT, text string) []inputStep {
 			continue
 		}
 		if target, ok := strings.CutPrefix(token, focusPrefix); ok {
-			exe, class, _ := strings.Cut(target, "|")
-			focus := config.NewWindow(exe, class)
+			exe, rest, _ := strings.Cut(target, "|")
+			class, title, _ := strings.Cut(rest, "|")
+			focus := config.Window{Exe: exe, Class: class, Title: title}
 			if focus == (config.Window{}) {
 				t.Fatalf("invalid focus %q", token)
 			}
