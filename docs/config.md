@@ -789,7 +789,7 @@ def = 'a b c'
   - `env:VAR!=value` / `env:VAR != value` — does not equal `value`
 - **AND**: Nest `"env:..."` tables (e.g., `[global."env:A=1"."env:B=2"]`) or chain `:env:` suffixes (e.g., `"a:env:A=1:env:B!=2"`).
 - **Precedence**: More conditions beat fewer conditions; ties use the later declaration in the file. Conditions are resolved per file before `include` merging, and entry tables (such as actions or tap options) replace as a whole.
-- **Validation**: Settings for other environments are checked too, so mistakes are reported even when a condition does not match. Missing required settings and unreadable includes are only reported for the current environment.
+- **Validation**: Problems that only occur under other environment variable values are printed as warnings, such as `undefined action "act" (when VAR_NAME=value)`, and do not stop DvorakZ. Missing required settings and unreadable includes are only reported for the current environment.
 - **Inspecting**: Run `dvorakz --print-config` to see the resolved configuration.
 
 See also [/examples/env-conditional.toml](/examples/env-conditional.toml) and [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).

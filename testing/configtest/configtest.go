@@ -20,6 +20,14 @@ const (
 	expectedMarker = "# Expected:"
 )
 
+type fixtureKind uint8
+
+const (
+	validFixtures fixtureKind = iota
+	errorFixtures
+	warningFixtures
+)
+
 type fixture struct {
 	input    string
 	env      map[string]string
@@ -100,7 +108,7 @@ func parseEnvLines(path string, startLine int, lines []string) (map[string]strin
 	return envMap, nil
 }
 
-func run(t *testing.T, dir string, wantError bool) error {
+func run(t *testing.T, dir string, kind fixtureKind) error {
 	t.Helper()
 	fixtures, err := discoverFixtures(dir)
 	if err != nil {
@@ -114,12 +122,12 @@ func run(t *testing.T, dir string, wantError bool) error {
 				t.Fatal(err)
 			}
 			switch {
-			case !wantError:
+			case kind == validFixtures:
 				err = checkValid(f, contents)
 			case f.loadFile:
-				err = checkError(f.path, filepath.FromSlash(contents.expected), contents.env)
+				err = checkError(f.path, filepath.FromSlash(contents.expected), contents.env, kind)
 			default:
-				err = checkSingleError(f.path, contents, t.TempDir())
+				err = checkSingleError(f.path, contents, t.TempDir(), kind)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -172,15 +180,18 @@ func envLookupOption(vars map[string]string) parser.Option {
 
 func checkValid(f discoveredFixture, contents fixture) error {
 	var cfg config.Config
-	var err error
-	opt := envLookupOption(contents.env)
+	var err, warnings error
+	opts := []parser.Option{envLookupOption(contents.env), parser.WithWarnings(func(found error) { warnings = found })}
 	if f.loadFile {
-		cfg, err = parser.LoadFile(f.path, opt)
+		cfg, err = parser.LoadFile(f.path, opts...)
 	} else {
-		cfg, err = parser.Parse([]byte(contents.input), opt)
+		cfg, err = parser.Parse([]byte(contents.input), opts...)
 	}
 	if err != nil {
 		return fmt.Errorf("parse failed: %w", err)
+	}
+	if warnings != nil {
+		return fmt.Errorf("unexpected warnings: %w", warnings)
 	}
 	if got := diag.FormatConfig(cfg); got != contents.expected {
 		return fmt.Errorf("unexpected parsed config\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", contents.expected, got)
@@ -188,18 +199,28 @@ func checkValid(f discoveredFixture, contents fixture) error {
 	return nil
 }
 
-func checkSingleError(path string, contents fixture, tempDir string) error {
+func checkSingleError(path string, contents fixture, tempDir string, kind fixtureKind) error {
 	filename := filepath.Base(path)
 	configPath := filepath.Join(tempDir, filename)
 	if err := os.WriteFile(configPath, []byte(contents.input), 0o600); err != nil {
 		return fmt.Errorf("write temp fixture %q: %w", configPath, err)
 	}
 	want := strings.ReplaceAll(contents.expected, "["+filename+":", "["+configPath+":")
-	return checkError(configPath, want, contents.env)
+	return checkError(configPath, want, contents.env, kind)
 }
 
-func checkError(path, expected string, envVars map[string]string) error {
-	_, err := parser.LoadFile(path, envLookupOption(envVars))
+func checkError(path, expected string, envVars map[string]string, kind fixtureKind) error {
+	var warnings error
+	_, err := parser.LoadFile(path, envLookupOption(envVars), parser.WithWarnings(func(found error) { warnings = found }))
+	if kind == warningFixtures {
+		if err != nil {
+			return fmt.Errorf("parse failed: %w", err)
+		}
+		if warnings == nil {
+			return errors.New("parser reported no warnings")
+		}
+		err = warnings
+	}
 	if err == nil {
 		return errors.New("parser accepted an invalid configuration")
 	}

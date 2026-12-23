@@ -16,11 +16,18 @@ import (
 
 type parseOptions struct {
 	lookupEnv func(string) (string, bool)
+	warn      func(error)
 }
 
 func withLookupEnv(fn func(string) (string, bool)) Option {
 	return func(o *parseOptions) {
 		o.lookupEnv = fn
+	}
+}
+
+func withWarnings(fn func(error)) Option {
+	return func(o *parseOptions) {
+		o.warn = fn
 	}
 }
 
@@ -82,9 +89,13 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	}
 	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues}
 	loaded := p.resolve(doc.raw)
-	issues := append(p.issueErrors(), validateEnvStates(path, data, doc.envConditions, cfg.lookupEnv)...)
-	if len(issues) != 0 {
-		return document{}, config.Config{}, diag.NewValidationError(sortedUniqueIssues(issues))
+	if len(p.issues) != 0 {
+		return document{}, config.Config{}, newSortedValidationError(p.issueErrors())
+	}
+	if cfg.warn != nil {
+		if warnings := validateEnvStates(path, data, doc.envConditions, cfg.lookupEnv); len(warnings) != 0 {
+			cfg.warn(newSortedValidationError(warnings))
+		}
 	}
 	return doc, loaded, nil
 }
@@ -105,19 +116,8 @@ func issueLocation(err error) diag.Location {
 	return at
 }
 
-func sortedUniqueIssues(issues []error) []error {
-	type issueKey struct {
-		at      diag.Location
-		message string
-	}
-	seen := make(map[issueKey]bool)
-	unique := slices.DeleteFunc(issues, func(issue error) bool {
-		key := issueKey{at: issueLocation(issue), message: issue.Error()}
-		duplicate := seen[key]
-		seen[key] = true
-		return duplicate
-	})
-	slices.SortStableFunc(unique, func(a, b error) int {
+func newSortedValidationError(issues []error) error {
+	slices.SortStableFunc(issues, func(a, b error) int {
 		first, second := issueLocation(a), issueLocation(b)
 		return cmp.Or(
 			cmp.Compare(first.Path, second.Path),
@@ -125,7 +125,7 @@ func sortedUniqueIssues(issues []error) []error {
 			cmp.Compare(first.Column, second.Column),
 		)
 	})
-	return unique
+	return diag.NewValidationError(issues)
 }
 
 type validator struct {

@@ -50,8 +50,27 @@ func (s *envKeyScanner) scanValue(value any, path string, parent []envCondition)
 	}
 }
 
+// unlistedValue stands for any value the configuration does not mention.
+// Environment variables cannot contain NUL, so it never equals a real value.
+const unlistedValue = "\x00"
+
 // envState overrides variables of the current environment.
 type envState map[string]string
+
+func (s envState) String() string {
+	parts := make([]string, 0, len(s))
+	for _, name := range slices.Sorted(maps.Keys(s)) {
+		switch value := s[name]; value {
+		case "":
+			parts = append(parts, name+" is empty")
+		case unlistedValue:
+			parts = append(parts, name+" has another value")
+		default:
+			parts = append(parts, name+"="+value)
+		}
+	}
+	return strings.Join(parts, " and ")
+}
 
 func (s envState) lookup(current func(string) (string, bool)) func(string) (string, bool) {
 	return func(name string) (string, bool) {
@@ -99,9 +118,8 @@ func envValues(files envConditionSets, current func(string) (string, bool)) map[
 			add(cond.name, cond.value)
 		}
 	}
-	for name, known := range values {
-		// Longer than every known value, so it matches none of them.
-		add(name, strings.Join(known, "")+"_")
+	for name := range values {
+		add(name, unlistedValue)
 	}
 	return values
 }
@@ -131,10 +149,17 @@ type envProbe struct {
 	files envConditionSets
 }
 
+type issueKey struct {
+	at      diag.Location
+	message string
+}
+
 // validateEnvStates validates the configuration as it resolves in other environments.
+// Each issue is reported once, naming the first state that causes it.
 func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool)) []error {
 	known := maps.Clone(files)
-	seen := map[string]bool{fmt.Sprintf("%q", envState{}): true}
+	seen := map[string]bool{envState{}.String(): true}
+	reported := make(map[issueKey]bool)
 	var issues []error
 	probes := []envProbe{{files: files}}
 	for len(probes) > 0 {
@@ -144,13 +169,19 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 			state := make(envState)
 			maps.Copy(state, probe.state)
 			maps.Copy(state, change)
-			key := fmt.Sprintf("%q", state)
+			key := state.String()
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
 			found, stateIssues := validateEnvState(path, data, state.lookup(current))
-			issues = append(issues, stateIssues...)
+			for _, issue := range stateIssues {
+				key := issueKey{at: issueLocation(issue), message: issue.Error()}
+				if !reported[key] {
+					reported[key] = true
+					issues = append(issues, diag.NewFieldError(key.at, "", fmt.Sprintf("%s (when %s)", key.message, state)))
+				}
+			}
 			// Files included only in this state have conditions that must be explored from it.
 			maps.DeleteFunc(found, func(file string, _ [][]envCondition) bool {
 				_, exists := known[file]

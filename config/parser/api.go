@@ -14,6 +14,13 @@ func WithLookupEnv(fn func(string) (string, bool)) Option {
 	return withLookupEnv(fn)
 }
 
+// WithWarnings also validates the configuration under other environment variable values and
+// passes any problems found there to fn. It is called only when the configuration is valid
+// in the current environment.
+func WithWarnings(fn func(error)) Option {
+	return withWarnings(fn)
+}
+
 // LoadFile reads, parses, and validates a configuration file.
 func LoadFile(path string, opts ...Option) (config.Config, error) {
 	return loadFile(path, opts...)

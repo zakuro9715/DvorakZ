@@ -16,21 +16,21 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
-func printConfig(w io.Writer, path string) error {
+func printConfig(w io.Writer, path string, opts ...parser.Option) error {
 	file, ok := w.(*os.File)
 	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return parser.WriteResolvedFile(w, path)
+		return parser.WriteResolvedFile(w, path, opts...)
 	}
 	fd := file.Fd()
 	if !isatty.IsTerminal(fd) && !isatty.IsCygwinTerminal(fd) {
-		return parser.WriteResolvedFile(w, path)
+		return parser.WriteResolvedFile(w, path, opts...)
 	}
-	return printHighlightedConfig(colorable.NewColorable(file), path)
+	return printHighlightedConfig(colorable.NewColorable(file), path, opts...)
 }
 
-func printHighlightedConfig(w io.Writer, path string) error {
+func printHighlightedConfig(w io.Writer, path string, opts ...parser.Option) error {
 	var plain bytes.Buffer
-	if err := parser.WriteResolvedFile(&plain, path); err != nil {
+	if err := parser.WriteResolvedFile(&plain, path, opts...); err != nil {
 		return err
 	}
 	if _, err := io.WriteString(w, highlightTOML(plain.String())); err != nil {

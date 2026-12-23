@@ -16,12 +16,12 @@ timeout = "bad-timeout"
 # MODE=on
 
 # Expected:
-# [shadowed-base-errors.toml:2, 6]: unsupported remap destination key "badbase"
+# [overridden-values.toml:2, 6]: unsupported remap destination key "badbase" (when MODE is empty)
 #    2 | a = "badbase"
 #      |      ^^^^^^^
-# [shadowed-base-errors.toml:6, 22]: unsupported send-keys key "badaction"
+# [overridden-values.toml:6, 22]: unsupported send-keys key "badaction" (when MODE is empty)
 #    6 | act = { send-keys = "badaction" }
 #      |                      ^^^^^^^^^
-# [shadowed-base-errors.toml:12, 12]: invalid tap timeout duration "bad-timeout"
+# [overridden-values.toml:12, 12]: invalid tap timeout duration "bad-timeout" (when MODE is empty)
 #   12 | timeout = "bad-timeout"
 #      |            ^^^^^^^^^^^

@@ -185,3 +185,8 @@ open coverage/index.html
 ```sh
 task test.e2e
 ```
+
+### Config Warning Tests
+
+Configurations that are valid in the current environment but have problems in others belong under [/config/tests/warnings](/config/tests/warnings).
+They use the same format as error tests, with the environment that causes the problem at the end of each message.

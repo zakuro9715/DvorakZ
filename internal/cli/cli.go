@@ -66,10 +66,14 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	if err != nil {
 		return err
 	}
+	warnings := &warningReporter{output: command.ErrWriter}
 	if command.Bool("print-config") {
-		return diag.WithDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
+		warn := parser.WithWarnings(func(found error) {
+			warnings.report(diag.WithDisplayPath(found, configPath, displayPath))
+		})
+		return diag.WithDisplayPath(printConfig(command.Writer, configPath, warn), configPath, displayPath)
 	}
-	loaded, err := loadConfig(configPath, displayPath)
+	loaded, err := loadConfig(configPath, displayPath, warnings)
 	if err != nil {
 		return err
 	}
@@ -87,7 +91,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log)
+		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log, warnings)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
@@ -95,7 +99,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	return runner(ctx, loaded, updates, log)
 }
 
-func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
+func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
 	lastFailure := ""
 	for {
 		select {
@@ -103,7 +107,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 			return
 		case <-ticks:
 		}
-		cfg, err := loadConfig(path, displayPath)
+		cfg, err := loadConfig(path, displayPath, warnings)
 		if err != nil {
 			reportReloadFailure(path, err, &lastFailure)
 			continue
@@ -134,9 +138,31 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 	}
 }
 
-func loadConfig(path, displayPath string) (config.Config, error) {
-	loaded, err := parser.LoadFile(path)
-	return loaded, diag.WithDisplayPath(err, path, displayPath)
+func loadConfig(path, displayPath string, warnings *warningReporter) (config.Config, error) {
+	var found error
+	loaded, err := parser.LoadFile(path, parser.WithWarnings(func(warning error) { found = warning }))
+	if err != nil {
+		return config.Config{}, diag.WithDisplayPath(err, path, displayPath)
+	}
+	warnings.report(diag.WithDisplayPath(found, path, displayPath))
+	return loaded, nil
+}
+
+// warningReporter prints configuration warnings, skipping ones it has just printed.
+type warningReporter struct {
+	output io.Writer
+	last   string
+}
+
+func (r *warningReporter) report(warnings error) {
+	message := ""
+	if warnings != nil {
+		message = "dvorakz: warning: problems in other environments:\n" + diag.FormatError(warnings, false)
+	}
+	if message != "" && message != r.last {
+		_, _ = fmt.Fprintln(r.output, message)
+	}
+	r.last = message
 }
 
 func formatError(err error, color bool) string {

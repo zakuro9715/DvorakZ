@@ -18,13 +18,23 @@ func lookupEnvOption(vars map[string]string) Option {
 	})
 }
 
+// parseWithWarnings returns problems in other environments as an error.
+func parseWithWarnings(data []byte, opts ...Option) (config.Config, error) {
+	var warnings error
+	cfg, err := Parse(data, append(opts, WithWarnings(func(found error) { warnings = found }))...)
+	if err == nil {
+		err = warnings
+	}
+	return cfg, err
+}
+
 func TestEnvEmptyConditionalLayer(t *testing.T) {
 	t.Parallel()
 	const src = `
 ["env:ON=1"."my.layer"]
 [global."env:ON=1".remaps]
 `
-	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1"}))
+	cfg, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"ON": "1"}))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
@@ -88,7 +98,7 @@ other_inactive_act = "@extra_act"
 ["env:OTHER=1".extra]
 remaps = { x = "@extra_act", y = ["@other_inactive_act", "10ms"] }
 `
-	if _, err := Parse([]byte(src), lookupEnvOption(nil)); err != nil {
+	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(nil)); err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
 }
@@ -131,20 +141,13 @@ to = ["b", "bad"]
 foo = "bar"
 ["env:OTHER=1".meta.bad_deep]
 k = "v"
-[meta.bad_sub]
-"x:env:OTHER=1" = "v"
-[meta.bad_sub.deep]
-"y:env:OTHER=1" = "v"
 [base]
 "bad_layer_suffix:env:OTHER=1" = 1
 "def:bad_shift_suffix:env:OTHER=1" = "a b"
 "def:ctrl-lctl:env:OTHER=1" = "a b"
-[base.bad_sub]
-"x:env:OTHER=1" = "v"
-[base.bad_sub.deep]
-"y:env:OTHER=1" = "v"
+"bad_sub:env:OTHER=1" = { deep = { y = "v" } }
 `
-	_, err := Parse([]byte(src), lookupEnvOption(nil))
+	_, err := parseWithWarnings([]byte(src), lookupEnvOption(nil))
 	if err == nil {
 		t.Fatal("expected validation errors")
 	}
@@ -175,9 +178,10 @@ to = ["b", "c"]
 "extra:env:OTHER=1" = "val"
 
 [global.actions.a1]
+send-keys = "x"
 "send-keys:env:OTHER=1" = "bad"
 `
-	_, err := Parse([]byte(src), lookupEnvOption(nil))
+	_, err := parseWithWarnings([]byte(src), lookupEnvOption(nil))
 	if err == nil {
 		t.Fatal("expected validation errors")
 	}
@@ -227,14 +231,13 @@ k = "v"
 [global.actions.act.dup]
 k = "v"
 `
-	_, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1", "B": "2"}))
+	_, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"ON": "1", "B": "2"}))
 	if err == nil {
 		t.Fatal("expected validation errors")
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
 		`[global].remaps must be a TOML table`,
-		`[base].remaps must be a TOML table`,
 		`[other].remaps must be a TOML table`,
 		`action "act" must contain exactly one action`,
 	} {
@@ -276,7 +279,7 @@ send-keys = "w"
 [global.actions."arr_act:env:OTHER=1"]
 send-keys = ["a", "b"]
 `
-	_, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1", "B": "2"}))
+	_, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"ON": "1", "B": "2"}))
 	if err == nil {
 		t.Fatal("expected validation errors")
 	}
@@ -301,7 +304,7 @@ x = "y"
 "p:env:ON=1" = "1"
 "p:env:OTHER=1" = "2"
 `
-	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"ON": "1"}))
+	cfg, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"ON": "1"}))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
@@ -348,17 +351,17 @@ b_act = [{ "send-keys" = "a", "send-keys:env:OTHER=1" = "b" }, "@g_act"]
 ["env:OTHER=1".global]
 def = [[{ "send-keys:env:X=1" = "a" }]]
 `
-	if _, err := Parse([]byte(validSrc), lookupEnvOption(map[string]string{"ON": "1"})); err != nil {
+	if _, err := parseWithWarnings([]byte(validSrc), lookupEnvOption(map[string]string{"ON": "1"})); err != nil {
 		t.Fatalf("Parse(validSrc) error = %v", err)
 	}
 
 	const errSrc = `
 [meta]
 default = "base"
-bad_arr = [{ "k:env:OTHER=1" = "v" }]
+"bad_arr:env:OTHER=1" = [{ "k:env:OTHER=1" = "v" }]
 
 [base]
-bad_field = [{ "k:env:OTHER=1" = "v" }]
+"bad_field:env:OTHER=1" = [{ "k:env:OTHER=1" = "v" }]
 
 [global.actions]
 nested_sub = [{ "send-keys" = "a", "sub:env:OTHER=1" = { k = "v" } }]
@@ -366,7 +369,7 @@ nested_sub = [{ "send-keys" = "a", "sub:env:OTHER=1" = { k = "v" } }]
 ["env:OTHER=1".global.actions]
 dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" = { k = "w" } } }]
 `
-	_, err := Parse([]byte(errSrc), lookupEnvOption(nil))
+	_, err := parseWithWarnings([]byte(errSrc), lookupEnvOption(nil))
 	if err == nil {
 		t.Fatal("expected validation errors")
 	}
@@ -407,7 +410,7 @@ a = "@b"
 b = "@a"
 "a:env:X=1" = "c"
 `
-	if _, err := Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
+	if _, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
 
@@ -422,7 +425,7 @@ a = "_"
 combo = ["@a", "_"]
 `
 	for _, vars := range []map[string]string{nil, {"X": "1"}} {
-		_, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(vars))
+		_, err := parseWithWarnings([]byte(sameBranchMultiPassthrough), lookupEnvOption(vars))
 		if err == nil || !strings.Contains(diag.FormatError(err, false), "multi-action can contain only one passthrough step") {
 			t.Fatalf("Parse(%v) unexpected error: %v", vars, err)
 		}
@@ -440,7 +443,7 @@ dup = ["_", "_"]
 ["env:X=1".base.remaps]
 k = ["@missing_inline", "10ms"]
 `
-	_, err := Parse([]byte(literalInactiveMultiPassthrough), lookupEnvOption(nil))
+	_, err := parseWithWarnings([]byte(literalInactiveMultiPassthrough), lookupEnvOption(nil))
 	if err == nil {
 		t.Fatal("expected errors for literal inactive multi passthrough and undefined inline ref")
 	}
@@ -468,7 +471,7 @@ act = "a"
 "act:env:X=1" = "@act"
 `
 	for _, vars := range []map[string]string{nil, {"X": "1"}} {
-		_, err := Parse([]byte(cfgText), lookupEnvOption(vars))
+		_, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(vars))
 		if err == nil {
 			t.Fatalf("Parse(%v) expected circular action reference error", vars)
 		}
@@ -487,7 +490,7 @@ default = "base"
 act = "@act"
 "act:env:X=1" = "a"
 `
-	_, err := Parse([]byte(inactiveBaseSelfRef), lookupEnvOption(map[string]string{"X": "1"}))
+	_, err := parseWithWarnings([]byte(inactiveBaseSelfRef), lookupEnvOption(map[string]string{"X": "1"}))
 	if err == nil {
 		t.Fatal("Parse(X=1) expected circular action reference error")
 	}
@@ -519,14 +522,14 @@ to = { send-keys = "d" }
 	wantUnset := config.NewKeysAction(keys.NewChord(keys.Key{ScanCode: keys.C}))
 	wantSet := config.NewSendKeysAction(keys.NewChord(keys.Key{ScanCode: keys.D}))
 	for _, cfgText := range []string{suffixCfg, tableCfg} {
-		cfg, err := Parse([]byte(cfgText), lookupEnvOption(nil))
+		cfg, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(nil))
 		if err != nil {
 			t.Fatalf("Parse(unset) error = %v", err)
 		}
 		if len(cfg.Global.Taps) != 1 || !reflect.DeepEqual(cfg.Global.Taps[0].Target.Action, wantUnset) {
 			t.Fatalf("unexpected taps for unset X: %#v", cfg.Global.Taps)
 		}
-		cfg, err = Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
+		cfg, err = parseWithWarnings([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
 		if err != nil {
 			t.Fatalf("Parse(X=1) error = %v", err)
 		}
@@ -540,7 +543,7 @@ to = { send-keys = "d" }
 to = { keys = "bad" }
 "to:env:X=1" = { send-keys = "d" }
 `
-	_, err := Parse([]byte(shadowedInvalid), lookupEnvOption(map[string]string{"X": "1"}))
+	_, err := parseWithWarnings([]byte(shadowedInvalid), lookupEnvOption(map[string]string{"X": "1"}))
 	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported key "bad"`) {
 		t.Fatalf("unexpected shadowed error: %v", err)
 	}
@@ -549,7 +552,7 @@ to = { keys = "bad" }
 [global.actions]
 bad = [{ sub = { k = "v" } }]
 `
-	_, err = Parse([]byte(activeArrayNestedMap), lookupEnvOption(nil))
+	_, err = parseWithWarnings([]byte(activeArrayNestedMap), lookupEnvOption(nil))
 	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported action in "bad"`) {
 		t.Fatalf("unexpected array nested map error: %v", err)
 	}
@@ -558,7 +561,7 @@ bad = [{ sub = { k = "v" } }]
 [include.actions]
 a = [{ "send-keys" = "a", "send-keys:env:OTHER=1" = "badkey" }]
 `
-	_, err = Parse([]byte(includeLayerInactiveArray), lookupEnvOption(nil))
+	_, err = parseWithWarnings([]byte(includeLayerInactiveArray), lookupEnvOption(nil))
 	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported send-keys key "badkey"`) {
 		t.Fatalf("unexpected include layer inactive array error: %v", err)
 	}
@@ -579,7 +582,7 @@ timeout = "500ms"
 "to:env:X=1" = "c"
 "to:env:X!=1" = "d"
 `
-	cfg, err := Parse([]byte(validCfg), lookupEnvOption(nil))
+	cfg, err := parseWithWarnings([]byte(validCfg), lookupEnvOption(nil))
 	if err != nil {
 		t.Fatalf("Parse(unset) error = %v", err)
 	}
@@ -593,7 +596,7 @@ timeout = "500ms"
 	wantTapD := config.NewChordBinding(keys.NewChord(keys.Key{ScanCode: keys.D}))
 	wantTimeout := 500 * time.Millisecond
 
-	cfg, err = Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
+	cfg, err = parseWithWarnings([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(Y=1,X=1) error = %v", err)
 	}
@@ -607,7 +610,7 @@ timeout = "500ms"
 		t.Fatalf("taps = %#v, want target %#v timeout %v", cfg.Global.Taps, wantTapC, wantTimeout)
 	}
 
-	cfg, err = Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1"}))
+	cfg, err = parseWithWarnings([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(Y=1) error = %v", err)
 	}
@@ -626,7 +629,7 @@ timeout = "500ms"
 keys = "a"
 send-keys = "b"
 `
-	_, err = Parse([]byte(unconditionalConflict), lookupEnvOption(nil))
+	_, err = parseWithWarnings([]byte(unconditionalConflict), lookupEnvOption(nil))
 	if err == nil || !strings.Contains(diag.FormatError(err, false), "must contain exactly one action") {
 		t.Fatalf("unexpected conflict error: %v", err)
 	}
@@ -636,7 +639,7 @@ send-keys = "b"
 "keys:env:X=1" = "badkey"
 "send-keys:env:X!=1" = "b"
 `
-	_, err = Parse([]byte(invalidConditionalKey), lookupEnvOption(nil))
+	_, err = parseWithWarnings([]byte(invalidConditionalKey), lookupEnvOption(nil))
 	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported key "badkey"`) {
 		t.Fatalf("unexpected invalid conditional error: %v", err)
 	}
@@ -663,7 +666,7 @@ gb = "x"
 "r:env:X=1" = ["@g", "_"]
 `
 	for _, vars := range []map[string]string{nil, {"X": "1"}, {"X": "2"}} {
-		if _, err := Parse([]byte(cfgText), lookupEnvOption(vars)); err != nil {
+		if _, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(vars)); err != nil {
 			t.Fatalf("Parse(%v) error = %v", vars, err)
 		}
 	}
@@ -696,10 +699,10 @@ default = "base"
 [extra.remaps]
 "c:env:X=1" = "@extra_act"
 `
-	if _, err := Parse([]byte(cfgText), lookupEnvOption(nil)); err != nil {
+	if _, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(nil)); err != nil {
 		t.Fatalf("Parse(unset) error = %v", err)
 	}
-	cfg, err := Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
+	cfg, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
@@ -733,10 +736,10 @@ timeout = "500ms"
 ["env:Y=1".global.taps."a b"."env:X=1"."env:Z=1"]
 to = "c"
 `
-	if _, err := Parse([]byte(validNestedTap), lookupEnvOption(nil)); err != nil {
+	if _, err := parseWithWarnings([]byte(validNestedTap), lookupEnvOption(nil)); err != nil {
 		t.Fatalf("Parse(validNestedTap, unset) error = %v", err)
 	}
-	cfg, err := Parse([]byte(validNestedTap), lookupEnvOption(map[string]string{"Y": "1", "X": "1", "Z": "1"}))
+	cfg, err := parseWithWarnings([]byte(validNestedTap), lookupEnvOption(map[string]string{"Y": "1", "X": "1", "Z": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(validNestedTap, set) error = %v", err)
 	}
@@ -750,10 +753,10 @@ to = "c"
 timeout = "500ms"
 "to:env:X=1" = ["b", "c"]
 `
-	if _, err := Parse([]byte(validCondTapDance), lookupEnvOption(nil)); err != nil {
+	if _, err := parseWithWarnings([]byte(validCondTapDance), lookupEnvOption(nil)); err != nil {
 		t.Fatalf("Parse(validCondTapDance, unset) error = %v", err)
 	}
-	cfg, err = Parse([]byte(validCondTapDance), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
+	cfg, err = parseWithWarnings([]byte(validCondTapDance), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(validCondTapDance, set) error = %v", err)
 	}
@@ -767,10 +770,10 @@ timeout = "500ms"
 ["env:Y=1".global.tap-dance.a]
 timeout = "500ms"
 `
-	if _, err := Parse([]byte(missingTo), lookupEnvOption(nil)); err != nil {
+	if _, err := parseWithWarnings([]byte(missingTo), lookupEnvOption(nil)); err != nil {
 		t.Fatalf("Parse(missingTo, unset) error = %v", err)
 	}
-	_, err = Parse([]byte(missingTo), lookupEnvOption(map[string]string{"Y": "1"}))
+	_, err = parseWithWarnings([]byte(missingTo), lookupEnvOption(map[string]string{"Y": "1"}))
 	text := diag.FormatError(err, false)
 	for _, want := range []string{`tap entry "a b" requires a "to" field`, `tap-dance entry "a" requires a "to" field`} {
 		if !strings.Contains(text, want) {
@@ -787,10 +790,10 @@ bad = [{ sub = { "keys:env:X=1" = "a" } }]
 `
 	const activeArrayInactiveWrapper = `
 [global.actions]
-bad = [{ "sub:env:Y=1" = { "keys:env:X=1" = "a" } }]
+bad = [{ "send-keys:env:Y!=1" = "a", "sub:env:Y=1" = { "keys:env:X=1" = "a" } }]
 `
 	for _, cfgText := range []string{inactiveOuter, activeArrayInactiveWrapper} {
-		_, err := Parse([]byte(cfgText), lookupEnvOption(nil))
+		_, err := parseWithWarnings([]byte(cfgText), lookupEnvOption(nil))
 		if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported action in "bad"`) {
 			t.Fatalf("expected unsupported action error, got: %v", err)
 		}
@@ -827,7 +830,7 @@ base_alias3 = "@g3"
 "base_combo3:env:X=1" = ["@base_alias3", "_"]
 `
 	for _, vars := range []map[string]string{nil, {"X": "1"}} {
-		if _, err := Parse([]byte(validCfg), lookupEnvOption(vars)); err != nil {
+		if _, err := parseWithWarnings([]byte(validCfg), lookupEnvOption(vars)); err != nil {
 			t.Fatalf("Parse(validCfg, %v) error = %v", vars, err)
 		}
 	}
@@ -848,7 +851,7 @@ local_alias = "@p_alias"
 "dup:env:X=1" = ["@local_alias", "_"]
 `
 	for _, vars := range []map[string]string{nil, {"X": "1"}} {
-		_, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(vars))
+		_, err := parseWithWarnings([]byte(invalidGlobalAlias), lookupEnvOption(vars))
 		text := diag.FormatError(err, false)
 		if strings.Count(text, "multi-action can contain only one passthrough step") != 2 {
 			t.Fatalf("Parse(invalidGlobalAlias, %v) unexpected diagnostics:\n%s", vars, text)

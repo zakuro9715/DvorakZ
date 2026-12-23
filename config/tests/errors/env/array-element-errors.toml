@@ -1,14 +1,6 @@
 [global.actions]
 active_bad = [{ "send-keys:env:MODE=on" = "bad_active" }]
-shadowed_bad = [{ "send-keys" = "bad_shadowed", "send-keys:env:MODE=on" = "a" }]
-inactive_bad = [{ "send-keys:env:MODE=on" = "a", "send-keys:env:OTHER=1" = "bad_inactive" }]
-inactive_table_bad = [{ "send-keys" = "a", "env:OTHER=1" = { send-keys = "bad_nested" } }]
 syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
-
-["env:OTHER=1".global.actions]
-in_inactive_branch = [{ "send-keys" = "a", "send-keys:env:X=1" = "bad_in_inactive_arr" }]
-wrapped_cond_bad = [{ sub = { "keys:env:X=1" = "a" } }]
-wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
 
 # Env:
 # MODE=on
@@ -17,27 +9,9 @@ wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
 # [array-element-errors.toml:2, 44]: unsupported send-keys key "bad_active"
 #    2 | active_bad = [{ "send-keys:env:MODE=on" = "bad_active" }]
 #      |                                            ^^^^^^^^^^
-# [array-element-errors.toml:3, 34]: unsupported send-keys key "bad_shadowed"
-#    3 | shadowed_bad = [{ "send-keys" = "bad_shadowed", "send-keys:env:MODE=on" = "a" }]
-#      |                                  ^^^^^^^^^^^^
-# [array-element-errors.toml:4, 77]: unsupported send-keys key "bad_inactive"
-#    4 | inactive_bad = [{ "send-keys:env:MODE=on" = "a", "send-keys:env:OTHER=1" = "bad_inactive" }]
-#      |                                                                             ^^^^^^^^^^^^
-# [array-element-errors.toml:5, 75]: unsupported send-keys key "bad_nested"
-#    5 | inactive_table_bad = [{ "send-keys" = "a", "env:OTHER=1" = { send-keys = "bad_nested" } }]
-#      |                                                                           ^^^^^^^^^^
-# [array-element-errors.toml:6, 36]: invalid env condition in key "env:": missing variable name
-#    6 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
+# [array-element-errors.toml:3, 36]: invalid env condition in key "env:": missing variable name
+#    3 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
 #      |                                    ^^^^^^
-# [array-element-errors.toml:6, 61]: env condition "env:BAD" must be a TOML table
-#    6 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
+# [array-element-errors.toml:3, 61]: env condition "env:BAD" must be a TOML table
+#    3 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
 #      |                                                             ^^^
-# [array-element-errors.toml:9, 67]: unsupported send-keys key "bad_in_inactive_arr"
-#    9 | in_inactive_branch = [{ "send-keys" = "a", "send-keys:env:X=1" = "bad_in_inactive_arr" }]
-#      |                                                                   ^^^^^^^^^^^^^^^^^^^
-# [array-element-errors.toml:10, 23]: unsupported action in "wrapped_cond_bad"
-#   10 | wrapped_cond_bad = [{ sub = { "keys:env:X=1" = "a" } }]
-#      |                       ^^^
-# [array-element-errors.toml:11, 29]: unsupported action in "wrapped_table_cond_bad"
-#   11 | wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
-#      |                             ^^^

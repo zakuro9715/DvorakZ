@@ -26,14 +26,22 @@ func TestEnvStates(t *testing.T) {
 	want := []envState{
 		{"A": ""},
 		{"A": "2"},
-		{"A": "12_"},
-		{"B": "_"},
+		{"A": unlistedValue},
+		{"B": unlistedValue},
 		{},
-		{"B": "_"},
-		{"A": "", "B": "_"},
+		{"B": unlistedValue},
+		{"A": "", "B": unlistedValue},
 	}
 	if got := envStates(files, current); !reflect.DeepEqual(got, want) {
 		t.Fatalf("envStates() = %v, want %v", got, want)
+	}
+}
+
+func TestEnvStateString(t *testing.T) {
+	t.Parallel()
+	state := envState{"C": unlistedValue, "A": "", "B": "1"}
+	if got, want := state.String(), "A is empty and B=1 and C has another value"; got != want {
+		t.Fatalf("String() = %q, want %q", got, want)
 	}
 }
 
@@ -63,18 +71,18 @@ def = "a b"
 "def:env:KB=b" = "a b"
 `
 	for _, vars := range []map[string]string{nil, {"KB": "a"}} {
-		if _, err := Parse([]byte(matching), lookupEnvOption(vars)); err != nil {
+		if _, err := parseWithWarnings([]byte(matching), lookupEnvOption(vars)); err != nil {
 			t.Errorf("Parse(matching, %v) error = %v", vars, err)
 		}
-		_, err := Parse([]byte(forgotten), lookupEnvOption(vars))
+		_, err := parseWithWarnings([]byte(forgotten), lookupEnvOption(vars))
 		if text := diag.FormatError(err, false); strings.Count(text, "different lengths: 3 and 2") != 1 {
 			t.Errorf("Parse(forgotten, %v) unexpected diagnostics:\n%s", vars, text)
 		}
 	}
-	if _, err := Parse([]byte(withoutDefault), lookupEnvOption(map[string]string{"KB": "a"})); err != nil {
+	if _, err := parseWithWarnings([]byte(withoutDefault), lookupEnvOption(map[string]string{"KB": "a"})); err != nil {
 		t.Errorf("Parse(withoutDefault, KB=a) error = %v", err)
 	}
-	if _, err := Parse([]byte(withoutDefault), lookupEnvOption(nil)); err == nil {
+	if _, err := parseWithWarnings([]byte(withoutDefault), lookupEnvOption(nil)); err == nil {
 		t.Error("Parse(withoutDefault, unset) expected missing [src].def error")
 	}
 }
@@ -89,10 +97,10 @@ multi = ["@act", "10ms"]
 k = "@act"
 m = ["@act", "10ms"]
 `
-	if _, err := Parse([]byte(src), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
+	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
-	if _, err := Parse([]byte(src), lookupEnvOption(nil)); err == nil {
+	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(nil)); err == nil {
 		t.Fatal("Parse(unset) expected empty action error")
 	}
 }
@@ -114,15 +122,18 @@ func TestEnvStateIncludes(t *testing.T) {
 			dir := t.TempDir()
 			writeIncludeFixture(t, dir, "child.toml", test.child)
 			root := writeIncludeFixture(t, dir, "config.toml", "'include:env:OUTER=1' = 'child.toml'")
-			_, err := LoadFile(root, lookupEnvOption(nil))
+			var err error
+			if _, loadErr := LoadFile(root, lookupEnvOption(nil), WithWarnings(func(found error) { err = found })); loadErr != nil {
+				t.Fatalf("LoadFile() error = %v", loadErr)
+			}
 			if test.want == "" {
 				if err != nil {
-					t.Fatalf("LoadFile() error = %v", err)
+					t.Fatalf("LoadFile() warnings = %v", err)
 				}
 				return
 			}
 			if err == nil {
-				t.Fatal("LoadFile() expected error")
+				t.Fatal("LoadFile() expected warnings")
 			}
 			text := diag.FormatError(err, false)
 			if !strings.Contains(text, test.want) || !strings.Contains(text, filepath.Join(dir, "child.toml")) {

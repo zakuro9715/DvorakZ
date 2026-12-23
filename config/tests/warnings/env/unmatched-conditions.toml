@@ -54,42 +54,42 @@ keys = "a"
 "keys:env:X=1" = "badkey"
 
 # Expected:
-# [inactive-branch-errors.toml:7, 10]: unsupported source layer key "badsrc"
+# [unmatched-conditions.toml:7, 10]: unsupported source layer key "badsrc" (when OTHER=1)
 #    7 | def = "1 badsrc"
 #      |          ^^^^^^
-# [inactive-branch-errors.toml:13, 1]: unsupported [meta] field "unknown_meta"
+# [unmatched-conditions.toml:13, 1]: unsupported [meta] field "unknown_meta" (when OTHER=1)
 #   13 | unknown_meta = 1
 #      | ^^^^^^^^^^^^
-# [inactive-branch-errors.toml:16, 1]: unsupported [global] field "unknown_global"
+# [unmatched-conditions.toml:16, 1]: unsupported [global] field "unknown_global" (when OTHER=1)
 #   16 | unknown_global = true
 #      | ^^^^^^^^^^^^^^
-# [inactive-branch-errors.toml:17, 10]: unsupported layer key "baddef"
+# [unmatched-conditions.toml:17, 10]: unsupported layer key "baddef" (when OTHER=1)
 #   17 | def = "a baddef"
 #      |          ^^^^^^
-# [inactive-branch-errors.toml:18, 1]: unsupported shifting definition key "def:badshift"
+# [unmatched-conditions.toml:18, 1]: unsupported shifting definition key "def:badshift" (when OTHER=1)
 #   18 | "def:badshift" = "a b"
 #      | ^^^^^^^^^^^^^^
-# [inactive-branch-errors.toml:21, 26]: unsupported send-keys key "badkey"
+# [unmatched-conditions.toml:21, 26]: unsupported send-keys key "badkey" (when OTHER=1)
 #   21 | bad_act = { send-keys = "badkey" }
 #      |                          ^^^^^^
-# [inactive-branch-errors.toml:22, 12]: multi-action can contain only one passthrough step
+# [unmatched-conditions.toml:22, 12]: multi-action can contain only one passthrough step (when OTHER=1)
 #   22 | dup_pass = ["_", "_"]
 #      |            ^^^^^^^^^^
-# [inactive-branch-errors.toml:26, 1]: duplicate remap source key "S-a"
+# [unmatched-conditions.toml:26, 1]: duplicate remap source key "S-a" (when OTHER=1)
 #   26 | "S-a" = "c"
 #      | ^^^^^
-# [inactive-branch-errors.toml:29, 12]: invalid tap timeout duration "not-a-duration"
+# [unmatched-conditions.toml:29, 12]: invalid tap timeout duration "not-a-duration" (when OTHER=1)
 #   29 | timeout = "not-a-duration"
 #      |            ^^^^^^^^^^^^^^
-# [inactive-branch-errors.toml:36, 26]: invalid tap timeout duration "bad-duration"
+# [unmatched-conditions.toml:36, 26]: invalid tap timeout duration "bad-duration" (when OTHER=1)
 #   36 | "timeout:env:OTHER=1" = "bad-duration"
 #      |                          ^^^^^^^^^^^^
-# [inactive-branch-errors.toml:38, 12]: invalid tap timeout duration "bad-table-duration"
+# [unmatched-conditions.toml:38, 12]: invalid tap timeout duration "bad-table-duration" (when LATER=1)
 #   38 | timeout = "bad-table-duration"
 #      |            ^^^^^^^^^^^^^^^^^^
-# [inactive-branch-errors.toml:42, 27]: circular action reference "self_ref"
+# [unmatched-conditions.toml:42, 27]: circular action reference "self_ref" (when OTHER=1)
 #   42 | "self_ref:env:OTHER=1" = "@self_ref"
 #      |                           ^^^^^^^^^
-# [inactive-branch-errors.toml:54, 19]: unsupported key "badkey"
+# [unmatched-conditions.toml:54, 19]: unsupported key "badkey" (when OTHER=1 and X=1)
 #   54 | "keys:env:X=1" = "badkey"
 #      |                   ^^^^^^

@@ -213,19 +213,23 @@ x = "z"
 		t.Fatalf("unexpected alt resolved output:\n%s", outAlt.String())
 	}
 
-	invalidPath := writeIncludeFixture(t, dir, "invalid.toml", `
+	warningPath := writeIncludeFixture(t, dir, "warning.toml", `
 [global.remaps]
 a = "b"
 ["env:OTHER=1".global.remaps]
 a = "badkey"
 `)
-	var outErr strings.Builder
-	err := parser.WriteResolvedFile(&outErr, invalidPath, parser.WithLookupEnv(func(string) (string, bool) { return "", false }))
-	if _, ok := errors.AsType[*diag.ValidationError](err); !ok {
-		t.Fatalf("WriteResolvedFile(invalid) error = %v, want validation error", err)
+	var output strings.Builder
+	var warnings error
+	unset := parser.WithLookupEnv(func(string) (string, bool) { return "", false })
+	if err := parser.WriteResolvedFile(&output, warningPath, unset, parser.WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("WriteResolvedFile(warning) error = %v", err)
 	}
-	if outErr.Len() != 0 {
-		t.Fatalf("expected empty output on validation error, got %q", outErr.String())
+	if !strings.Contains(output.String(), "a = 'b'") {
+		t.Fatalf("unexpected resolved output:\n%s", output.String())
+	}
+	if text := diag.FormatError(warnings, false); !strings.Contains(text, `unsupported remap destination key "badkey" (when OTHER=1)`) {
+		t.Fatalf("unexpected warnings:\n%s", text)
 	}
 }
 

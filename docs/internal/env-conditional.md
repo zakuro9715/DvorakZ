@@ -12,8 +12,9 @@ flowchart TD
     Scan --> Env["envResolver\n(active tree + positions)"]
     Env --> Include["include expansion & mergeTables"]
     Include --> Validate["validator.resolve"]
-    Validate --> States["validateEnvStates\n(repeat for other environment states)"]
-    States --> Sort["Deduplicate and sort issues"]
+    Validate --> Errors["Errors"]
+    Validate -->|"Valid, and WithWarnings is set"| States["validateEnvStates\n(repeat for other environment states)"]
+    States --> Warnings["Warnings"]
 ```
 
 ---
@@ -53,6 +54,10 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 
 Mistakes in settings that do not apply to the current environment are found by loading the configuration again under other environment states and running the normal validator on each result.
 
+These problems are warnings and never make loading fail. They are passed to the function given to `WithWarnings`, and only when the configuration is valid in the current environment. Without that option, other environments are not checked. Malformed `env:` keys in loaded files are always errors.
+
+Each problem is reported once, with the first state that causes it, such as `(when MODE=on)`. Variables that are not named keep their current values. The CLI prints warnings to standard error and does not repeat unchanged warnings when it reloads the configuration.
+
 A condition only distinguishes values that are empty, equal to a compared literal, or anything else, so each variable has a small set of values to try. `envStates` starts from the current environment and generates:
 
 1. Each variable changed to each of its other values.
@@ -77,6 +82,7 @@ Everything else is reported, including undefined references, circular references
 - **[/config/parser/env_states_test.go](/config/parser/env_states_test.go)** — Unit tests for state generation and validation of other environments
 - **[/config/tests/valid/env](/config/tests/valid/env)** — Valid parser fixtures covering forms, operators, AND conditions, precedence, pruning, and partial depth-3 overrides
 - **[/config/tests/valid/includes/env-override](/config/tests/valid/includes/env-override)** & **[/config/tests/valid/includes/env-conditional-include](/config/tests/valid/includes/env-conditional-include)** — Include + environment interaction fixtures
-- **[/config/tests/errors/env](/config/tests/errors/env)** — Diagnostics for invalid `env:` syntax, active errors, other environments, undefined cross-references, and shadowed base values
+- **[/config/tests/errors/env](/config/tests/errors/env)** — Diagnostics for invalid `env:` syntax and active errors
+- **[/config/tests/warnings/env](/config/tests/warnings/env)** — Problems in other environments, including undefined references and overridden values
 - **[/tests/env](/tests/env)** — Behavior tests verifying runtime remapping, definitions, and operators
 - **[/examples/env-conditional.toml](/examples/env-conditional.toml)** — Runnable example

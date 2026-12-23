@@ -101,13 +101,22 @@ func TestCheckFailures(t *testing.T) {
 			return checkValid(discoveredFixture{}, fixture{input: valid, expected: "(empty)"})
 		}, "unexpected parsed config"},
 		{"temp fixture write error", func() error {
-			return checkSingleError("fixture.toml", fixture{}, filepath.Join(dir, "missing"))
+			return checkSingleError("fixture.toml", fixture{}, filepath.Join(dir, "missing"), errorFixtures)
 		}, "write temp fixture"},
 		{"accepted invalid fixture", func() error {
-			return checkError(validPath, "want", nil)
+			return checkError(validPath, "want", nil, errorFixtures)
 		}, "parser accepted an invalid configuration"},
+		{"unexpected warnings", func() error {
+			return checkValid(discoveredFixture{}, fixture{input: "[global.remaps]\n'a:env:X=1' = 'badkey'\n"})
+		}, "unexpected warnings"},
+		{"invalid warning fixture", func() error {
+			return checkError(invalidPath, "want", nil, warningFixtures)
+		}, "parse failed"},
+		{"missing warnings", func() error {
+			return checkError(validPath, "want", nil, warningFixtures)
+		}, "parser reported no warnings"},
 		{"diagnostic mismatch", func() error {
-			return checkError(invalidPath, "want", nil)
+			return checkError(invalidPath, "want", nil, errorFixtures)
 		}, "unexpected error output"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
