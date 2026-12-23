@@ -68,10 +68,12 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	}
 	warnings := &warningReporter{output: command.ErrWriter}
 	if command.Bool("print-config") {
-		warn := parser.WithWarnings(func(found error) {
-			warnings.print(diag.WithDisplayPath(found, configPath, displayPath))
-		})
-		return diag.WithDisplayPath(printConfig(command.Writer, configPath, warn), configPath, displayPath)
+		if err := printConfig(command.Writer, configPath, parser.WithWarningCheck(&warnings.check)); err != nil {
+			return diag.WithDisplayPath(err, configPath, displayPath)
+		}
+		check := warnings.check.Next()
+		warnings.print(diag.WithDisplayPath(check(), configPath, displayPath))
+		return nil
 	}
 	loaded, err := loadConfig(configPath, displayPath, warnings)
 	if err != nil {

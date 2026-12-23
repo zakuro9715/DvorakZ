@@ -87,6 +87,16 @@ func TestConfigWarningsDoNotStopLoading(t *testing.T) {
 		t.Errorf("unexpected stdout: %q", printed.String())
 	}
 	assertErrorOutput(t, output.String(), strings.Replace(warning, "[config.toml:", "["+path+":", 1))
+
+	var combined strings.Builder
+	command = newCommand(nil)
+	command.Writer, command.ErrWriter = &combined, &combined
+	if err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := combined.String(); !strings.HasPrefix(got, printed.String()) || !strings.HasSuffix(got, output.String()) {
+		t.Errorf("the configuration must be printed before the warnings: %q", got)
+	}
 }
 
 func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
