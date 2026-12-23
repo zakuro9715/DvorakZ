@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -101,7 +102,19 @@ func (s *envKeyScanner) scanValue(value any, path string, scope envScope) {
 // Environment variables cannot contain NUL, so it never equals a real value.
 const unlistedValue = "\x00"
 
-// envState overrides variables of the current environment.
+// envNameKey identifies a variable. Windows ignores the case of variable names.
+func envNameKey(goos, name string) string {
+	if goos == "windows" {
+		return strings.ToUpper(name)
+	}
+	return name
+}
+
+func (c envCondition) nameKey() string {
+	return envNameKey(runtime.GOOS, c.name)
+}
+
+// envState overrides variables of the current environment, by envNameKey.
 type envState map[string]string
 
 func (s envState) String() string {
@@ -126,7 +139,7 @@ func (s envState) key() string {
 
 func (s envState) lookup(current func(string) (string, bool)) func(string) (string, bool) {
 	return func(name string) (string, bool) {
-		if value, ok := s[name]; ok {
+		if value, ok := s[envNameKey(runtime.GOOS, name)]; ok {
 			return value, true
 		}
 		return current(name)
@@ -159,14 +172,14 @@ func envValues(files envConditionSets, current func(string) (string, bool)) map[
 	conds := make(map[string][]envCondition)
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		for _, cond := range slices.Concat(files[path]...) {
-			if !slices.Contains(conds[cond.name], cond) {
-				conds[cond.name] = append(conds[cond.name], cond)
+			if key := cond.nameKey(); !slices.Contains(conds[key], cond) {
+				conds[key] = append(conds[key], cond)
 			}
 		}
 	}
 	values := make(map[string][]string, len(conds))
 	for name, conds := range conds {
-		value, _ := current(name)
+		value, _ := current(conds[0].name)
 		candidates := []string{value, ""}
 		for _, cond := range conds {
 			candidates = append(candidates, cond.value)
@@ -196,17 +209,17 @@ func matchOutcome(conds []envCondition, value string) string {
 func satisfyingState(set []envCondition, values map[string][]string) (envState, bool) {
 	state := make(envState)
 	for _, cond := range set {
-		candidates := values[cond.name]
+		candidates := values[cond.nameKey()]
 		index := slices.IndexFunc(candidates, func(value string) bool {
 			return !slices.ContainsFunc(set, func(other envCondition) bool {
-				return other.name == cond.name && !other.match(value)
+				return other.nameKey() == cond.nameKey() && !other.match(value)
 			})
 		})
 		if index < 0 {
 			return nil, false
 		}
 		if index > 0 {
-			state[cond.name] = candidates[index]
+			state[cond.nameKey()] = candidates[index]
 		}
 	}
 	return state, true

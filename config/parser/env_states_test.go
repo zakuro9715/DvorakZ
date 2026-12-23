@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -264,5 +265,25 @@ func TestDecodedFileIsReused(t *testing.T) {
 	}
 	if changed, err := traversal.decode("config.toml", []byte("[global]\n")); err != nil || changed.source == first.source {
 		t.Fatalf("decode() reused a file with other contents: %v", err)
+	}
+}
+
+func TestEnvNameKey(t *testing.T) {
+	t.Parallel()
+	if got := envNameKey("windows", "Foo"); got != "FOO" {
+		t.Errorf("windows key = %q, want FOO", got)
+	}
+	if got := envNameKey("linux", "Foo"); got != "Foo" {
+		t.Errorf("linux key = %q, want Foo", got)
+	}
+}
+
+func TestEnvStatesFollowVariableNameCase(t *testing.T) {
+	t.Parallel()
+	// These are the same variable on Windows, so the entry can never be active there.
+	const src = "[global.remaps]\n'a:env:Foo=1:env:FOO=2' = 'badkey'\n"
+	_, err := parseWithWarnings([]byte(src), lookupEnvOption(nil))
+	if windows := runtime.GOOS == "windows"; (err == nil) != windows {
+		t.Fatalf("warnings = %v, windows = %v", err, windows)
 	}
 }
