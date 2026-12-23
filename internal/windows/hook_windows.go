@@ -123,8 +123,9 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	if startTray != nil {
 		defer startTray(simulated)()
 	}
+	var foreground *foregroundWatcher
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
-		return handleHookEvent(simulated, timer, debugOutput, rawCode, wParam, event)
+		return handleHookEvent(simulated, timer, foreground, debugOutput, rawCode, wParam, event)
 	}
 
 	var msg message
@@ -216,12 +217,16 @@ func (t *hookTimer) stop() {
 	t.mu.Unlock()
 }
 
-func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
+func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, foreground *foregroundWatcher, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
 	code := int(int32(rawCode))
 	if code < 0 || event.ExtraInfo == injectionMarker {
 		return callNext(code, wParam, event)
 	}
 
+	// Foreground notifications can arrive after keyboard input.
+	if foreground != nil {
+		foreground.syncWindow()
+	}
 	keyUp := event.Flags&0x80 != 0
 	kind := keyboard.Press
 	eventType := "down"

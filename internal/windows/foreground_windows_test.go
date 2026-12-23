@@ -95,7 +95,8 @@ func TestWatchForeground(t *testing.T) {
 		delete(hooks, hook)
 		return 1
 	})
-	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
+	currentWindow := uintptr(ownWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
 	stubWindowProcess(t)
 
 	var log bytes.Buffer
@@ -120,6 +121,17 @@ func TestWatchForeground(t *testing.T) {
 		if !strings.Contains(log.String(), line) {
 			t.Errorf("missing %q in log:\n%s", line, log.String())
 		}
+	}
+	// The foreground can change before its WinEvent reaches the hook thread.
+	currentWindow = 0
+	watcher.syncWindow()
+	if got := simulated.State().ActiveLayer; got != "base" {
+		t.Errorf("layer after foreground changed without an event = %q, want base", got)
+	}
+	currentWindow = ownWindow
+	watcher.syncWindow()
+	if got := simulated.State().ActiveLayer; got != "own" {
+		t.Errorf("layer after foreground returned without an event = %q, want own", got)
 	}
 	watcher.stop()
 	if len(hooks) != 0 {

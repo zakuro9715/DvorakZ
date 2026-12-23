@@ -86,6 +86,13 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 	return w, nil
 }
 
+func (w *foregroundWatcher) syncWindow() {
+	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
+	if window != w.window {
+		w.focus(window)
+	}
+}
+
 func (w *foregroundWatcher) focus(window uintptr) {
 	w.window = window
 	w.retries = maxForegroundRetries
