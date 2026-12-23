@@ -13,6 +13,7 @@ go run ./cmd/tools/gocov2lcov coverage.out lcov.info
 ## loc
 
 Reports implementation, test, and fixture line counts for each Go package.
+The final row shows the total for each column.
 
 ```sh
 go run ./cmd/tools/loc
