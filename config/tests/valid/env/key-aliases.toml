@@ -43,8 +43,8 @@ esc = "a"
 #   taps:
 #     [esc, q] (200ms) -> b
 #   tap-dance:
-#     [tab, tab] (200ms) -> [c, d]
 #     [m, m] (200ms) -> [c, d]
 #     [n, n, n] (200ms) -> [d, e, f]
 #     [o, o, o] (200ms) -> [c, d, e]
 #     [enter, enter, enter] (200ms) -> [c, d, e]
+#     [tab, tab] (200ms) -> [c, d]

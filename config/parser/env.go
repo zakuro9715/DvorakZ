@@ -61,12 +61,13 @@ func parseEnvKey(key string) (baseKey string, isTableCond bool, conds []envCondi
 		conds, errMsg = parseEnvConditions(key, rest)
 		return "", true, conds, errMsg
 	}
-	if idx := strings.Index(key, envSuffixMarker); idx >= 0 {
-		if idx == 0 {
+	if base, suffix, ok := strings.Cut(key, envSuffixMarker); ok {
+		baseKey = strings.TrimSpace(base)
+		if baseKey == "" {
 			return "", false, nil, fmt.Sprintf("invalid env condition key %q: missing key before %q", key, envSuffixMarker)
 		}
-		conds, errMsg = parseEnvConditions(key, key[idx+len(envSuffixMarker):])
-		return key[:idx], false, conds, errMsg
+		conds, errMsg = parseEnvConditions(key, suffix)
+		return baseKey, false, conds, errMsg
 	}
 	return key, false, nil, ""
 }

@@ -953,3 +953,22 @@ func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
+	t.Parallel()
+	const src = "[global.actions]\nact = 'a'\n'act :env:X=1' = 'b'\n"
+	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"X": "1"}))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	want, err := Parse([]byte("[global.actions]\nact = 'b'\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Global.Actions, want.Global.Actions) {
+		t.Fatalf("actions = %v, want %v", cfg.Global.Actions, want.Global.Actions)
+	}
+	if _, err := Parse([]byte("[global.actions]\n' :env:X=1' = 'b'\n")); err == nil || !strings.Contains(err.Error(), "missing key before") {
+		t.Fatalf("Parse(blank key) error = %v, want a missing key", err)
+	}
+}
