@@ -82,14 +82,14 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 		return nil, fmt.Errorf("install foreground event hook: %w", err)
 	}
 	w.hook = hook
-	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
-	w.focus(window)
+	w.syncWindow()
 	return w, nil
 }
 
+// syncWindow keeps the last window while none has the focus, which happens briefly during activation.
 func (w *foregroundWatcher) syncWindow() {
 	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
-	if window != w.window {
+	if window != 0 && window != w.window {
 		w.focus(window)
 	}
 }
@@ -104,9 +104,6 @@ func (w *foregroundWatcher) focus(window uintptr) {
 // watchTitle limits title events to the thread of the focused window because they are frequent.
 func (w *foregroundWatcher) watchTitle() {
 	w.unwatchTitle()
-	if w.window == 0 {
-		return
-	}
 	var processID uint32
 	thread, _, _ := syscall.SyscallN(procGetWindowThreadProcessID.Addr(), w.window, uintptr(unsafe.Pointer(&processID)))
 	if thread == 0 {
@@ -179,19 +176,13 @@ func (w *foregroundWatcher) stop() {
 
 // windowTitle returns the title of window, or an empty title when it has none.
 func windowTitle(window uintptr) string {
-	if window == 0 {
-		return ""
-	}
 	var title [maxTitleLength + 1]uint16
 	length, _, _ := syscall.SyscallN(procInternalGetWindowText.Addr(), window, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
 	return syscall.UTF16ToString(title[:length])
 }
 
-// windowClass returns the class name of window, or an empty name when no window has the focus.
+// windowClass returns the class name of window.
 func windowClass(window uintptr) (string, error) {
-	if window == 0 {
-		return "", nil
-	}
 	var class [maxClassNameLength + 1]uint16
 	length, _, err := syscall.SyscallN(procGetClassNameW.Addr(), window, uintptr(unsafe.Pointer(&class[0])), uintptr(len(class)))
 	if length == 0 {
@@ -200,13 +191,10 @@ func windowClass(window uintptr) (string, error) {
 	return syscall.UTF16ToString(class[:length]), nil
 }
 
-// applicationPath returns the executable path of the application shown in window,
-// or an empty path when no window has the focus. Hosted reports that the path is
-// the UWP frame host because the window of the application is not attached yet.
+// applicationPath returns the executable path of the application shown in window.
+// Hosted reports that the path is the UWP frame host because the window of the
+// application is not attached yet.
 func applicationPath(window uintptr) (path string, hosted bool, err error) {
-	if window == 0 {
-		return "", false, nil
-	}
 	path, err = processPath(window)
 	if err != nil || !strings.HasSuffix(strings.ToLower(path), frameHostSuffix) {
 		return path, false, err

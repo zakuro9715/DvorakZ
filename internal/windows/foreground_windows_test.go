@@ -111,7 +111,7 @@ func TestWatchForeground(t *testing.T) {
 	for _, tc := range []struct {
 		window uintptr
 		want   string
-	}{{0, "base"}, {unknownWindow, "base"}, {ownWindow, "own"}} {
+	}{{0, "own"}, {unknownWindow, "base"}, {0, "base"}, {ownWindow, "own"}} {
 		currentWindow = tc.window
 		_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, tc.window, 0, 0, 0, 0)
 		if got := simulated.State().ActiveLayer; got != tc.want {
@@ -124,7 +124,7 @@ func TestWatchForeground(t *testing.T) {
 		}
 	}
 	// The foreground can change before its WinEvent reaches the hook thread.
-	currentWindow = 0
+	currentWindow = unknownWindow
 	watcher.syncWindow()
 	if got := simulated.State().ActiveLayer; got != "base" {
 		t.Errorf("layer after foreground changed without an event = %q, want base", got)
@@ -168,6 +168,14 @@ func TestForegroundKeepsManualLayer(t *testing.T) {
 	watcher.syncWindow()
 	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
 		t.Fatal(err)
+	}
+	// No window has the focus for a moment while another one is activated.
+	currentWindow = 0
+	watcher.syncWindow()
+	currentWindow = ownWindow
+	watcher.syncWindow()
+	if got := simulated.State().ActiveLayer; got != "manual" {
+		t.Errorf("layer after a moment without focus = %q, want manual", got)
 	}
 	for _, window := range []uintptr{unknownWindow, ownWindow} {
 		_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, window, 0, 0, 0, 0)

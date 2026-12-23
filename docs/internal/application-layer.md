@@ -7,7 +7,8 @@ registers a `SetWinEventHook` callback for `EVENT_SYSTEM_FOREGROUND`. The hook
 runs out of context, so Windows delivers events through the message loop that
 also serves the keyboard hook. An event only signals a change: the current window
 is always read with `GetForegroundWindow`, because a key press synchronizes the
-window before handling the key and queued events may be older.
+window before handling the key and queued events may be older. While no window has
+the focus, which happens briefly during activation, the last window is kept.
 
 The window is resolved to the executable path of its process. If this fails,
 the error is written to the debug log and the application is treated as
