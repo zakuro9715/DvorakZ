@@ -139,7 +139,8 @@ func (w *foregroundWatcher) unwatchTitle() {
 func (w *foregroundWatcher) retry() {
 	if w.retries > 0 {
 		w.retries--
-		w.update()
+		// The window may have closed since the retry was scheduled.
+		w.syncWindow()
 	}
 }
 

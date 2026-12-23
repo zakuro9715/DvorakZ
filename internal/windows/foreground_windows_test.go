@@ -340,6 +340,8 @@ func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
 	stubNoForeground(t)
 	attached := true
 	stubFrameHost(t, &attached)
+	currentWindow := uintptr(frameWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
 	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
 	cfg := frameHostConfig()
 	cfg.Apps = []config.App{{Not: []config.Conditions{{Exe: config.Condition{Pattern: "game.exe"}}}, Layer: "other"}}
@@ -362,6 +364,20 @@ func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
 	watcher.retry()
 	if got := simulated.State().ActiveLayer; got != "calculator" {
 		t.Errorf("layer = %q, want the manual layer calculator", got)
+	}
+
+	// The application closes before it has started.
+	attached = false
+	watcher.focus(frameWindow)
+	stubProcedure(t, &procGetWindowThreadProcessID, func(_ uintptr, _ *uint32) uintptr { return 0 })
+	stubProcedure(t, &procGetClassNameW, func(_ uintptr, _ *uint16, _ uintptr) uintptr { return 0 })
+	currentWindow = 0
+	watcher.retry()
+	attached = true
+	stubFrameHost(t, &attached)
+	watcher.focus(frameWindow)
+	if got := simulated.State().ActiveLayer; got != "calculator" {
+		t.Errorf("layer after the application closed = %q, want the manual layer calculator", got)
 	}
 }
 
