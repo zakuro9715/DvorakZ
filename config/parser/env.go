@@ -200,7 +200,9 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		}
 		// A layer exists once its own conditions match, even if everything in it is inactive.
 		isLayer := len(relPath) == 1 && !isReservedSection(relPath[0])
-		if isLayer || r.explicitTables[rawPath] {
+		// [src] is optional, so it is dropped if everything in it is inactive.
+		isFilledSource := relPath[0] == srcSection && len(subTable) > 0
+		if isLayer || (r.explicitTables[rawPath] && !isFilledSource) {
 			r.ensureActiveTable(relPath, rawPath)
 		}
 		r.resolveMap(subTable, rawPath, relPath, condCount)

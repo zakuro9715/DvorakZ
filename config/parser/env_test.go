@@ -940,3 +940,16 @@ func TestEnvSyntaxErrorOfSharedIncludeIsReportedOnce(t *testing.T) {
 		t.Fatalf("issues = %v, want one per malformed key", issues)
 	}
 }
+
+func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ src, want string }{
+		"empty source":     {"[src]\n[global.remaps]\na = 'b'\n", "[src].def is required"},
+		"needed by layer":  {"[src]\n'def:env:X=1' = '1'\n[base]\ndef = 'a'\n", "layer definition requires [src]"},
+		"unsupported name": {"[src]\nfoo = 1\n'def:env:X=1' = '1'\n", "unsupported [src] field"},
+	} {
+		if _, err := Parse([]byte(tt.src), lookupEnvOption(nil)); err == nil || !strings.Contains(diag.FormatError(err, false), tt.want) {
+			t.Errorf("%s: error = %v, want %q", name, err, tt.want)
+		}
+	}
+}

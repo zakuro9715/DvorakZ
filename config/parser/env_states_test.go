@@ -82,8 +82,8 @@ def = "a b"
 	if _, err := parseWithWarnings([]byte(withoutDefault), lookupEnvOption(map[string]string{"KB": "a"})); err != nil {
 		t.Errorf("Parse(withoutDefault, KB=a) error = %v", err)
 	}
-	if _, err := parseWithWarnings([]byte(withoutDefault), lookupEnvOption(nil)); err == nil {
-		t.Error("Parse(withoutDefault, unset) expected missing [src].def error")
+	if _, err := parseWithWarnings([]byte(withoutDefault), lookupEnvOption(nil)); err != nil {
+		t.Errorf("Parse(withoutDefault, unset) error = %v, want no definitions", err)
 	}
 }
 
