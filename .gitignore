@@ -34,3 +34,6 @@ go.work.sum
 
 # temporary config
 /*.toml
+
+# local taskfile
+/Taskfile.local.yaml
