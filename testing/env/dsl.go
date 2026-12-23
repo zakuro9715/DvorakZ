@@ -14,6 +14,7 @@ type inputStep struct {
 	events []keyboard.Event
 	token  string
 	wait   time.Duration
+	focus  string
 }
 
 type sourceToken struct {
@@ -21,7 +22,10 @@ type sourceToken struct {
 	start, end int
 }
 
-const exitToken = "exit"
+const (
+	exitToken   = "exit"
+	focusPrefix = "focus:"
+)
 
 var modifierNames = map[string]string{
 	"C": "ctrl",
@@ -52,6 +56,13 @@ func parseInputSteps(t testingT, text string) []inputStep {
 				t.Fatalf("invalid delay %q", token)
 			}
 			steps = append(steps, inputStep{wait: wait})
+			continue
+		}
+		if exe, ok := strings.CutPrefix(token, focusPrefix); ok {
+			if exe == "" {
+				t.Fatalf("invalid focus %q", token)
+			}
+			steps = append(steps, inputStep{focus: exe})
 			continue
 		}
 		steps = append(steps, inputStep{

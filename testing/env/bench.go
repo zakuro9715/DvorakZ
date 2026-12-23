@@ -62,6 +62,12 @@ func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, steps []inpu
 			continue
 		}
 		nowTime := time.Time{}.Add(now)
+		if step.focus != "" {
+			if err := k.SetApplication(step.focus, nowTime); err != nil {
+				b.Fatalf("focus %q: %v", step.focus, err)
+			}
+			continue
+		}
 		for _, ev := range step.events {
 			if _, err := k.Handle(ev, nowTime); err != nil {
 				b.Fatalf("simulate event %#v: %v", ev, err)

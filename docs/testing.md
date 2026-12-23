@@ -32,6 +32,7 @@ a      # same as `key:down key:up`
 C-a    # same as `ctrl:down a:down a:up ctrl:up`
 0x30   # scan code in hex
 100ms  # advance simulated clock by duration (e.g. 100ms, 1s; input only)
+focus:firefox.exe # focus an application by file name or path without spaces (input only)
 exit   # expect the keyboard to exit (last token in output only)
 
 a b c  # events are separated by space
