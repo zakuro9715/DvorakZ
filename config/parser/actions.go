@@ -246,7 +246,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		raw := rawActions[name]
 		visiting[name] = true
 		flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-			return p.lookupRawActionRef(step, rawActions, global, visiting, resolve)
+			return p.lookupRawActionRef(name, step, rawActions, global, visiting, resolve)
 		})
 		delete(visiting, name)
 		done[name] = true
@@ -270,6 +270,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 }
 
 func (p *validator) lookupRawActionRef(
+	owner string,
 	step rawActionStep,
 	rawActions map[string]rawAction,
 	global config.Actions,
@@ -277,7 +278,7 @@ func (p *validator) lookupRawActionRef(
 	resolve func(string) ([]config.Action, bool),
 ) ([]config.Action, bool) {
 	if _, inLocal := rawActions[step.ref]; inLocal {
-		if p.inactive && p.hasMultipleActionDefs(step.ref) {
+		if p.inactive && step.ref != owner && p.hasMultipleActionDefs(step.ref) {
 			return nil, true
 		}
 		if visiting[step.ref] {

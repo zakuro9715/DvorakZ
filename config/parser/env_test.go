@@ -457,3 +457,44 @@ combo = ["@a", "_"]
 		t.Fatalf("unexpected error: %s", diag.FormatError(err, false))
 	}
 }
+
+func TestEnvInactiveSelfReferenceOverrideErrors(t *testing.T) {
+	t.Parallel()
+	const cfgText = `
+[meta]
+default = "base"
+
+[base]
+
+[global.actions]
+act = "a"
+"act:env:X=1" = "@act"
+`
+	for _, vars := range []map[string]string{nil, {"X": "1"}} {
+		_, err := Parse([]byte(cfgText), lookupEnvOption(vars))
+		if err == nil {
+			t.Fatalf("Parse(%v) expected circular action reference error", vars)
+		}
+		if !strings.Contains(diag.FormatError(err, false), `circular action reference "act"`) {
+			t.Fatalf("Parse(%v) unexpected error: %s", vars, diag.FormatError(err, false))
+		}
+	}
+
+	const inactiveBaseSelfRef = `
+[meta]
+default = "base"
+
+[base]
+
+[global.actions]
+act = "@act"
+"act:env:X=1" = "a"
+`
+	_, err := Parse([]byte(inactiveBaseSelfRef), lookupEnvOption(map[string]string{"X": "1"}))
+	if err == nil {
+		t.Fatal("Parse(X=1) expected circular action reference error")
+	}
+	if !strings.Contains(diag.FormatError(err, false), `circular action reference "act"`) {
+		t.Fatalf("Parse(X=1) unexpected error: %s", diag.FormatError(err, false))
+	}
+}

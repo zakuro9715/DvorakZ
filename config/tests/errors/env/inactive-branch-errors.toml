@@ -38,6 +38,10 @@ to = "r"
 [global.taps."p q"."env:OTHER=1"]
 timeout = "bad-table-duration"
 
+[global.actions]
+self_ref = "a"
+"self_ref:env:OTHER=1" = "@self_ref"
+
 # Expected:
 # [inactive-branch-errors.toml:7, 10]: unsupported source layer key "badsrc"
 #    7 | def = "1 badsrc"
@@ -78,3 +82,6 @@ timeout = "bad-table-duration"
 # [inactive-branch-errors.toml:39, 12]: invalid tap timeout duration "bad-table-duration"
 #   39 | timeout = "bad-table-duration"
 #      |            ^^^^^^^^^^^^^^^^^^
+# [inactive-branch-errors.toml:43, 27]: circular action reference "self_ref"
+#   43 | "self_ref:env:OTHER=1" = "@self_ref"
+#      |                           ^^^^^^^^^
