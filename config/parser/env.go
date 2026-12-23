@@ -356,7 +356,10 @@ func lastUnquotedDot(path string) int {
 	for i := 0; i < len(path); i++ {
 		switch path[i] {
 		case '\\':
-			i++
+			// Unquoted segments are not escaped.
+			if inQuotes {
+				i++
+			}
 		case '"':
 			inQuotes = !inQuotes
 		case '.':

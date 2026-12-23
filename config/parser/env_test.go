@@ -921,6 +921,7 @@ func TestFindAncestorPosSkipsQuotedDots(t *testing.T) {
 		`global."env:X=a.b"`:          1,
 		`global."env:X=a\".b"`:        1,
 		`global."env:X=a.b".remaps.k`: 3,
+		`global.env:X=C:\.remaps`:     2,
 	} {
 		if got, ok := r.findAncestorPos(path, levels); !ok || got != want {
 			t.Errorf("findAncestorPos(%s, %d) = %v, %v, want the position of global", path, levels, got, ok)
@@ -971,6 +972,15 @@ func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
 	}
 	if _, err := Parse([]byte("[global.actions]\n' :env:X=1' = 'b'\n")); err == nil || !strings.Contains(err.Error(), "missing key before") {
 		t.Fatalf("Parse(blank key) error = %v, want a missing key", err)
+	}
+}
+
+func TestEnvAliasOverrideWithBackslashValue(t *testing.T) {
+	t.Parallel()
+	const src = "[global.remaps]\nescape = 'a'\n[global.remaps.'env:DIR=C:\\']\nesc = 'b'\n"
+	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"DIR": `C:\`}))
+	if err != nil || len(cfg.Global.Remaps) != 1 {
+		t.Fatalf("Parse() = %v, %v, want one remap", cfg.Global.Remaps, err)
 	}
 }
 
