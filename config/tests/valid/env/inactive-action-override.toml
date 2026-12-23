@@ -20,6 +20,10 @@ act = "_"
 a = "@b"
 b = "@a"
 "a:env:X=1" = "c"
+c = "@d"
+d = "@c"
+"c:env:X=1" = "e"
+"d:env:X=1" = "f"
 
 ["env:Y=1".base]
 actions = { p = "_", "p:env:Y=1" = "x" }
