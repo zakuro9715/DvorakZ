@@ -16,39 +16,56 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 		return nil
 	}
 	var apps []config.App
-	seen := make(map[string]bool)
+	seen := make(map[config.Window]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
-		table := p.table(entry, path, false, "exe", "layer")
+		table := p.table(entry, path, false, "exe", "class", "layer")
 		if table == nil {
 			continue
 		}
-		exe, exeOK := p.appExe(table["exe"], path+".exe", seen)
+		window, windowOK := p.appWindow(table, path, seen)
 		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
-		if exeOK && layerOK {
-			apps = append(apps, config.App{Exe: exe, Layer: layer})
+		if windowOK && layerOK {
+			apps = append(apps, config.App{Exe: window.Exe, Class: window.Class, Layer: layer})
 		}
 	}
 	return apps
 }
 
-func (p *validator) appExe(value any, path string, seen map[string]bool) (string, bool) {
-	exe, _ := value.(string)
-	if exe == "" {
+// appWindow returns the window condition of an entry as written in the configuration.
+func (p *validator) appWindow(table map[string]any, path string, seen map[config.Window]bool) (config.Window, bool) {
+	if table["exe"] == nil && table["class"] == nil {
+		p.reportf(path, "%s requires exe or class", path)
+		return config.Window{}, false
+	}
+	exe, exeOK := p.appCondition(table["exe"], path+".exe")
+	class, classOK := p.appCondition(table["class"], path+".class")
+	normalized := config.NewWindow(exe, class)
+	if exe != "" && !isExeNameOrPath(normalized.Exe) {
+		p.reportContentf(path+".exe", "%s.exe must be a file name or an absolute path, got %q", path, exe)
+		return config.Window{}, false
+	}
+	if !exeOK || !classOK {
+		return config.Window{}, false
+	}
+	if seen[normalized] {
+		p.reportf(path, "duplicate application condition")
+		return config.Window{}, false
+	}
+	seen[normalized] = true
+	return config.Window{Exe: exe, Class: class}, true
+}
+
+func (p *validator) appCondition(value any, path string) (string, bool) {
+	if value == nil {
+		return "", true
+	}
+	text, _ := value.(string)
+	if text == "" {
 		p.reportContentf(path, "%s must be a non-empty string", path)
 		return "", false
 	}
-	normalized := config.NormalizeExe(exe)
-	if !isExeNameOrPath(normalized) {
-		p.reportContentf(path, "%s must be a file name or an absolute path, got %q", path, exe)
-		return "", false
-	}
-	if seen[normalized] {
-		p.reportContentf(path, "duplicate application %q", exe)
-		return "", false
-	}
-	seen[normalized] = true
-	return exe, true
+	return text, true
 }
 
 func (p *validator) appLayer(value any, path string, layers map[string]config.Layer) (string, bool) {

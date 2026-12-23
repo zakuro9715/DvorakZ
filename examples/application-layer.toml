@@ -3,21 +3,33 @@ default = "base"
 
 [base]
 
-[firefox.remaps]
+[edge.remaps]
 h = "left"
 l = "right"
 
-[[app]]
-exe = "firefox.exe"
-layer = "firefox"
+[chromium.remaps]
+h = "home"
+l = "end"
 
-# `h` and `l` become arrow keys only while Firefox has the focus.
+# Takes precedence over the Chromium entry below because `exe` is preferred to `class`.
+[[app]]
+exe = "msedge.exe"
+layer = "edge"
+
+# Match every Chromium-based application, such as Chrome and VS Code.
+[[app]]
+class = "Chrome_WidgetWin_1"
+layer = "chromium"
+
+# `h` and `l` become arrow keys in Edge, and Home and End in other Chromium-based applications.
 # Input:
 # h l
-# focus:firefox.exe h l
-# focus:notepad.exe h l
+# focus:msedge.exe|Chrome_WidgetWin_1 h l
+# focus:chrome.exe|Chrome_WidgetWin_1 h l
+# focus:notepad.exe|Notepad h l
 
 # Output:
 # h l
 # left right
+# home end
 # h l

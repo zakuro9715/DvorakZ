@@ -21,7 +21,7 @@ remaps = { a = 'b', d = [{ layer-switch = 'manual-layer' }, '_'] }
 [manual-layer]
 remaps = { a = 'c' }
 [[app]]
-exe = %q
+%s = %q
 layer = 'app-layer'
 `
 
@@ -49,10 +49,14 @@ func TestWindowsApplicationLayer(t *testing.T) {
 	}
 
 	// The window belongs to the test process.
-	for name, app := range map[string]string{"file name": filepath.Base(path), "full path": path} {
-		t.Run(name, func(t *testing.T) {
+	for _, tc := range []struct{ name, field, value string }{
+		{"file name", "exe", filepath.Base(path)},
+		{"full path", "exe", path},
+		{"window class", "class", "EDIT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			window := env.NewWindow(t)
-			env.StartRemapper(t, exe, fmt.Sprintf(applicationLayerConfig, app))
+			env.StartRemapper(t, exe, fmt.Sprintf(applicationLayerConfig, tc.field, tc.value))
 			env.AssertKeyAfterFocus(t, window, keys.A, keys.B, keys.A)
 		})
 	}
@@ -66,7 +70,7 @@ func TestWindowsApplicationLayerSwitch(t *testing.T) {
 	}
 	other := env.CopyExecutable(t, path)
 	window := env.NewWindow(t)
-	env.StartRemapper(t, remapper, fmt.Sprintf(applicationLayerConfig, filepath.Base(path)))
+	env.StartRemapper(t, remapper, fmt.Sprintf(applicationLayerConfig, "exe", filepath.Base(path)))
 
 	env.AssertKeyAfterFocus(t, window, keys.A, keys.B, keys.A)
 	env.RunOtherWindow(t, other, "TestWindowsApplicationLayerOtherWindow")

@@ -753,18 +753,30 @@ layer = "firefox"
 [[app]]
 exe = 'C:\Program Files\Microsoft VS Code\Code.exe'
 layer = "code"
+
+[[app]]
+class = "Chrome_WidgetWin_1" # Chromium-based applications
+layer = "chromium"
 ```
 
-- `exe` (required): Executable file name or absolute path. Case and the direction of slashes are ignored. A full path takes precedence over a file name.
+- `exe`: Executable file name or absolute path. Case and the direction of slashes are ignored.
+- `class`: Class name of the focused top-level window. Case is ignored.
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
+
+Specify `exe`, `class`, or both. An entry with both matches only when both match.
+If several entries match, those with both `exe` and `class` come first, then `exe`, then `class`. A full path takes precedence over a file name.
+
+Run `dvorakz --debug` to print the `exe` and `class` of each window that gets the focus.
 
 Leaving the application restores the previous base layer.
 A [`layer-switch`](#layer-switch) in the application takes effect immediately, and the selected layer remains the base layer after leaving it.
-Focusing a configured application again selects its `layer`. Moving between windows of the same executable does not.
+Focusing a configured application again selects its `layer`. Moving between windows of the same executable does not, unless a different entry matches.
 
 `app` is a reserved name and cannot be used as a layer name.
 
-Some Microsoft Store apps run inside `ApplicationFrameHost.exe` and can only be matched by that name.
+For Microsoft Store apps, use the file name of the app itself, such as `CalculatorApp.exe`, not `ApplicationFrameHost.exe`.
+Avoid full paths for these apps because the path contains the version number and changes on updates.
+The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
 
 See also [/examples/application-layer.toml](/examples/application-layer.toml).
 

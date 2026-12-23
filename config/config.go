@@ -19,16 +19,27 @@ type Config struct {
 	Apps         []App
 }
 
-// App selects the base layer while an application has the focus.
-// Exe is an executable file name or an absolute Windows path.
+// App selects the base layer while a matching window has the focus.
+// Exe is an executable file name or an absolute Windows path, and Class is a window class name.
+// An empty Exe or Class matches any window.
 type App struct {
 	Exe   string
+	Class string
 	Layer string
 }
 
-// NormalizeExe returns the form of an executable name or path used for comparison.
-func NormalizeExe(exe string) string {
-	return strings.ToLower(strings.ReplaceAll(exe, "/", `\`))
+// Window identifies windows in the form used for comparison.
+type Window struct {
+	Exe   string
+	Class string
+}
+
+// NewWindow constructs a Window, normalizing letter case and path separators.
+func NewWindow(exe, class string) Window {
+	return Window{
+		Exe:   strings.ToLower(strings.ReplaceAll(exe, "/", `\`)),
+		Class: strings.ToLower(class),
+	}
 }
 
 // NewConfig constructs a Config, initializing an empty Layers map if layers is nil.

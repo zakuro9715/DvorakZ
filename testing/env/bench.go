@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keyboard"
@@ -62,9 +63,9 @@ func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, steps []inpu
 			continue
 		}
 		nowTime := time.Time{}.Add(now)
-		if step.focus != "" {
-			if err := k.SetApplication(step.focus, nowTime); err != nil {
-				b.Fatalf("focus %q: %v", step.focus, err)
+		if step.focus != (config.Window{}) {
+			if err := k.SetApplication(step.focus.Exe, step.focus.Class, nowTime); err != nil {
+				b.Fatalf("%s: %v", step.token, err)
 			}
 			continue
 		}

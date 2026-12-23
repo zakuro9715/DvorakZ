@@ -146,11 +146,11 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
 
-	stopForeground, err := watchForeground(simulated, timer, debugOutput)
+	foreground, err := watchForeground(simulated, timer, debugOutput)
 	if err != nil {
 		return err
 	}
-	defer stopForeground()
+	defer foreground.stop()
 
 	defer watchUpdates(ctx, updates, simulated, threadID)()
 
@@ -162,7 +162,10 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		case 0:
 			return nil
 		default:
-			if msg.Message == wmTimerCallback {
+			switch msg.Message {
+			case wmForegroundRetry:
+				foreground.retry()
+			case wmTimerCallback:
 				if err := simulated.Tick(time.Now()); err != nil {
 					debugf(debugOutput, "delayed SendInput failed: %v", err)
 				}

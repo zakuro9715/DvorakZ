@@ -65,13 +65,24 @@ func FormatConfig(cfg config.Config) string {
 		b.WriteString("apps:\n")
 		for _, app := range cfg.Apps {
 			b.WriteString("  ")
-			b.WriteString(app.Exe)
+			b.WriteString(formatAppCondition(app))
 			b.WriteString(" -> ")
 			b.WriteString(app.Layer)
 			b.WriteByte('\n')
 		}
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func formatAppCondition(app config.App) string {
+	var conditions []string
+	if app.Exe != "" {
+		conditions = append(conditions, "exe("+app.Exe+")")
+	}
+	if app.Class != "" {
+		conditions = append(conditions, "class("+app.Class+")")
+	}
+	return strings.Join(conditions, " ")
 }
 
 func isEmptyLayer(layer config.Layer) bool {

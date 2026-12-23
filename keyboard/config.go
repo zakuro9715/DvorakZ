@@ -46,22 +46,32 @@ type compiledConfig struct {
 	layers       map[string]compiledLayer
 	shiftKeys    map[keys.Key]struct{}
 	hasTaps      bool
-	apps         map[string]string
+	apps         map[config.Window]string
 }
 
-// appLayer returns the layer for a normalized executable path, preferring a full path match.
-func (c compiledConfig) appLayer(path string) string {
-	if layer, ok := c.apps[path]; ok {
-		return layer
+// matchApp returns the most specific condition that matches window and its layer.
+func (c compiledConfig) matchApp(window config.Window) (config.Window, string) {
+	name := window.Exe[strings.LastIndexByte(window.Exe, '\\')+1:]
+	for _, condition := range [...]config.Window{
+		window,
+		{Exe: name, Class: window.Class},
+		{Exe: window.Exe},
+		{Exe: name},
+		{Class: window.Class},
+	} {
+		if layer, ok := c.apps[condition]; ok {
+			return condition, layer
+		}
 	}
-	return c.apps[path[strings.LastIndexByte(path, '\\')+1:]]
+	return config.Window{}, ""
 }
 
-func compileApps(apps []config.App, layers map[string]config.Layer) map[string]string {
-	compiled := make(map[string]string, len(apps))
+func compileApps(apps []config.App, layers map[string]config.Layer) map[config.Window]string {
+	compiled := make(map[config.Window]string, len(apps))
 	for _, app := range apps {
-		if _, ok := layers[app.Layer]; ok {
-			compiled[config.NormalizeExe(app.Exe)] = app.Layer
+		condition := config.NewWindow(app.Exe, app.Class)
+		if _, ok := layers[app.Layer]; ok && condition != (config.Window{}) {
+			compiled[condition] = app.Layer
 		}
 	}
 	return compiled
@@ -353,10 +363,10 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 
 	k.mu.Lock()
 	k.cancelAllTapTrackers()
-	previousApp := k.config.appLayer(k.application)
+	_, previous := k.config.matchApp(k.focused)
 	k.config = compiled
 	// Keep a manual layer-switch when the reload leaves the focused application's rule unchanged.
-	if layer := compiled.appLayer(k.application); layer != previousApp {
+	if _, layer := compiled.matchApp(k.focused); layer != previous {
 		k.layers.app = layer
 	}
 	k.layers.prune(compiled.layers)
