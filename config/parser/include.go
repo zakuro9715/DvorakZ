@@ -108,11 +108,10 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 		return local, nil
 	}
 
-	entries, ok := value.([]any)
-	if _, single := value.(string); single {
-		entries = []any{value}
-	} else if !ok {
-		return document{}, local.includeError("include", "include must be a string or an array of strings")
+	p := validator{positions: local.positions, rootSource: local.source}
+	entries, array := p.includeEntries(value)
+	if len(p.issues) != 0 {
+		return document{}, diag.NewValidationError(p.issueErrors())
 	}
 	if len(entries) > 0 && path == "" {
 		if err := traversal.unreadableInclude(local.includeError("include", "include requires a configuration file path")); !errors.Is(err, errSkipInclude) {
@@ -130,13 +129,10 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 
 	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: file.source}
 	for index, entry := range entries {
-		field := "include"
-		if ok {
-			field = indexPath(field, index)
-		}
-		name, valid := entry.(string)
-		if !valid || name == "" {
-			return document{}, local.includeError(field, "include path must be a non-empty string")
+		field := includeEntryPath(index, array)
+		name := p.includeName(field, entry)
+		if len(p.issues) != 0 {
+			return document{}, diag.NewValidationError(p.issueErrors())
 		}
 		child, err := local.loadInclude(field, name, traversal, lookup)
 		if errors.Is(err, errSkipInclude) {
@@ -151,6 +147,33 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 	removePositions(local.positions, "include")
 	merged.merge(local)
 	return merged, nil
+}
+
+func (p *validator) includeEntries(value any) ([]any, bool) {
+	switch entries := value.(type) {
+	case string:
+		return []any{entries}, false
+	case []any:
+		return entries, true
+	default:
+		p.reportValuef("include", "include must be a string or an array of strings")
+		return nil, false
+	}
+}
+
+func includeEntryPath(index int, array bool) string {
+	if array {
+		return indexPath("include", index)
+	}
+	return "include"
+}
+
+func (p *validator) includeName(field string, value any) string {
+	name, _ := value.(string)
+	if name == "" {
+		p.reportValuef(field, "include path must be a non-empty string")
+	}
+	return name
 }
 
 func canonicalPath(path string) (string, error) {

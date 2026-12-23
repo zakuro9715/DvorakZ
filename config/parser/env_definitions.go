@@ -66,11 +66,17 @@ func (f envFile) validateDefinition(def envDefinition) []error {
 	} else {
 		r.applyEntry(def.value, def.rawPath, def.relPath, 0)
 	}
-	// Includes are checked while loading. A table named include is a layer.
-	if _, layer := r.outRaw["include"].(map[string]any); !layer {
-		delete(r.outRaw, "include")
-	}
 	p := validator{positions: r.outPos, rootSource: f.source, otherEnv: true, standalone: true}
+	// Validate include values without loading files. A table named include is a layer.
+	if value, exists := r.outRaw["include"]; exists {
+		if _, layer := value.(map[string]any); !layer {
+			entries, array := p.includeEntries(value)
+			for index, entry := range entries {
+				p.includeName(includeEntryPath(index, array), entry)
+			}
+			delete(r.outRaw, "include")
+		}
+	}
 	p.resolve(r.outRaw)
 	return p.issueErrors()
 }
