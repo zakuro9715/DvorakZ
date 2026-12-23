@@ -181,52 +181,28 @@ func (p *dvkParser) parseTopLevelSection(doc *document, name string, quoted bool
 	if !quoted {
 		switch name {
 		case metaSection:
-			return p.setUniqueSection(&doc.meta, metaSection, nameSpan, openOffset, false)
+			return p.setUniqueSection(&doc.meta, metaSection, nameSpan, func() (*valueNode, error) {
+				return p.parseTableEntries(openOffset)
+			})
 		case srcSection:
-			return p.setUniqueDefSection(&doc.src, nameSpan, openOffset)
+			return p.setUniqueSection(&doc.src, srcSection, nameSpan, func() (*valueNode, error) {
+				return p.parseDefBlock(openOffset, false)
+			})
 		case globalSection:
-			return p.setUniqueSection(&doc.global, globalSection, nameSpan, openOffset, true)
+			return p.setUniqueSection(&doc.global, globalSection, nameSpan, func() (*valueNode, error) {
+				return p.parseLayerBlock(openOffset)
+			})
 		case includeSection:
-			return p.setUniqueIncludeSection(&doc.include, nameSpan, openOffset)
+			return p.setUniqueSection(&doc.include, includeSection, nameSpan, func() (*valueNode, error) {
+				return p.parseIncludeBlock(openOffset)
+			})
 		}
 	}
 	return p.addLayerSection(doc, name, nameSpan, openOffset)
 }
 
-func (p *dvkParser) setUniqueIncludeSection(target **entryNode, nameSpan span, openOffset int) error {
-	if *target != nil {
-		return p.syntaxError(nameSpan.offset, nameSpan.length, `duplicate "include" section`)
-	}
-	val, err := p.parseIncludeBlock(openOffset)
-	if err != nil {
-		return err
-	}
-	*target = &entryNode{key: includeSection, keySpan: nameSpan, value: val}
-	return nil
-}
-
 func (p *dvkParser) parseIncludeBlock(openOffset int) (*valueNode, error) {
-	var items []*valueNode
-	for {
-		if err := p.skipTrivia(); err != nil {
-			return nil, err
-		}
-		if p.eof() {
-			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
-		}
-		if p.src[p.pos] == '}' {
-			p.pos++
-			return &valueNode{kind: valueArray, span: p.span(openOffset, p.pos-openOffset), items: items}, nil
-		}
-		item, err := p.parseIncludeItem()
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-		if err := p.consumeBlockSeparator(); err != nil {
-			return nil, err
-		}
-	}
+	return p.parseBraceList(openOffset, p.parseIncludeItem)
 }
 
 func (p *dvkParser) parseIncludeItem() (*valueNode, error) {
@@ -249,33 +225,15 @@ func (p *dvkParser) parseIncludeItem() (*valueNode, error) {
 	return &valueNode{kind: valueScalar, span: sp, content: sp, scalar: raw}, nil
 }
 
-func (p *dvkParser) setUniqueSection(target **entryNode, name string, nameSpan span, openOffset int, layer bool) error {
+func (p *dvkParser) setUniqueSection(target **entryNode, name string, nameSpan span, parse func() (*valueNode, error)) error {
 	if *target != nil {
 		return p.syntaxErrorf(nameSpan.offset, nameSpan.length, "duplicate %q section", name)
 	}
-	var val *valueNode
-	var err error
-	if layer {
-		val, err = p.parseLayerBlock(openOffset)
-	} else {
-		val, err = p.parseTableEntries(openOffset)
-	}
+	val, err := parse()
 	if err != nil {
 		return err
 	}
 	*target = &entryNode{key: name, keySpan: nameSpan, value: val}
-	return nil
-}
-
-func (p *dvkParser) setUniqueDefSection(target **entryNode, nameSpan span, openOffset int) error {
-	if *target != nil {
-		return p.syntaxError(nameSpan.offset, nameSpan.length, `duplicate "src" section`)
-	}
-	val, err := p.parseDefBlock(openOffset)
-	if err != nil {
-		return err
-	}
-	*target = &entryNode{key: "src", keySpan: nameSpan, value: val}
 	return nil
 }
 
@@ -336,36 +294,28 @@ func (p *dvkParser) readHeaderToken() (string, bool, span, error) {
 
 func (p *dvkParser) parseLayerBlock(openOffset int) (*valueNode, error) {
 	entries := make(map[string]*entryNode)
-	for {
-		if err := p.skipTrivia(); err != nil {
-			return nil, err
-		}
-		if p.eof() {
-			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
-		}
-		if p.src[p.pos] == '}' {
-			p.pos++
-			return &valueNode{kind: valueTable, span: p.span(openOffset, p.pos-openOffset), entries: entries}, nil
-		}
-		key, keySpan, keyQuoted, sep, err := p.readKeyAndSep(missingSeparator, false)
+	sp, err := p.parseBraceBlock(openOffset, func() error {
+		key, keySpan, keyQuoted, sep, err := p.readKeyAndSep(missingSeparator)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if _, exists := entries[key]; exists {
-			return nil, p.syntaxErrorf(keySpan.offset, keySpan.length, "duplicate key %q", key)
+			return p.syntaxErrorf(keySpan.offset, keySpan.length, "duplicate key %q", key)
 		}
 		if strings.HasPrefix(key, "def:") {
-			return nil, p.syntaxErrorf(keySpan.offset, keySpan.length, `use "def-%s" for a shifting definition`, key[4:])
+			return p.syntaxErrorf(keySpan.offset, keySpan.length, `use "def-%s" for a shifting definition`, key[4:])
 		}
 		val, err := p.parseLayerFieldValue(key, sep)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		entries[key] = &entryNode{key: key, keySpan: keySpan, keyQuoted: keyQuoted, value: val}
-		if err := p.consumeBlockSeparator(); err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	return &valueNode{kind: valueTable, span: sp, entries: entries}, nil
 }
 
 func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*valueNode, error) {
@@ -410,7 +360,7 @@ func (p *dvkParser) parseLayerDefField(sep byte) (*valueNode, error) {
 	if sep != '{' {
 		return nil, p.syntaxError(p.pos-1, 1, `expected "{" for definition block, e.g. "def { ... }" or "def-ctrl { ... }"`)
 	}
-	return p.parseLayerDefBlock(p.pos - 1)
+	return p.parseDefBlock(p.pos-1, true)
 }
 
 func (p *dvkParser) atDefBoundary() bool {
@@ -421,7 +371,15 @@ func (p *dvkParser) atDefBoundary() bool {
 	return unicode.IsSpace(r) || r == '|' || r == '}'
 }
 
-func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
+func (p *dvkParser) skipDefComment() error {
+	if p.atBlockComment() {
+		return p.skipBlockComment()
+	}
+	p.skipLineComment()
+	return nil
+}
+
+func (p *dvkParser) parseDefBlock(openOffset int, allowParens bool) (*valueNode, error) {
 	var items []*valueNode
 	var tok strings.Builder
 	tokStart := 0
@@ -434,16 +392,11 @@ func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
 		tok.Reset()
 	}
 	for !p.eof() {
-		if p.atBlockComment() {
+		if p.atComment() {
 			flush(p.pos)
-			if err := p.skipBlockComment(); err != nil {
+			if err := p.skipDefComment(); err != nil {
 				return nil, err
 			}
-			continue
-		}
-		if p.atLineComment() {
-			flush(p.pos)
-			p.skipLineComment()
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
@@ -454,16 +407,16 @@ func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
 				return nil, err
 			}
 			items = append(items, item)
-		case r == '(':
-			item, err := p.parseLayerDefDelimited(tok.Len(), "( must start an inline action", p.parseParenthesized)
+		case allowParens && r == '(':
+			item, err := p.parseDefDelimited(tok.Len(), "( must start an inline action", p.parseParenthesized)
 			if err != nil {
 				return nil, err
 			}
 			items = append(items, item)
-		case r == ')':
+		case allowParens && r == ')':
 			return nil, p.syntaxError(p.pos, 1, `unexpected ")"`)
 		case r == '{':
-			item, err := p.parseLayerDefDelimited(tok.Len(), "{ must start a key definition", p.readDefEscapedKey)
+			item, err := p.parseDefDelimited(tok.Len(), "{ must start a key definition", p.readDefEscapedKey)
 			if err != nil {
 				return nil, err
 			}
@@ -588,7 +541,7 @@ func (p *dvkParser) readDefQuotedNode(tokLen int) (*valueNode, error) {
 	return &valueNode{kind: valueScalar, span: sp, content: content, quoted: true, scalar: val}, nil
 }
 
-func (p *dvkParser) parseLayerDefDelimited(tokLen int, msg string, parse func(int) (*valueNode, error)) (*valueNode, error) {
+func (p *dvkParser) parseDefDelimited(tokLen int, msg string, parse func(int) (*valueNode, error)) (*valueNode, error) {
 	if tokLen > 0 {
 		return nil, p.syntaxError(p.pos, 1, msg)
 	}
@@ -652,114 +605,6 @@ func (p *dvkParser) takeEscapedKey() string {
 	return p.src[start:p.pos]
 }
 
-func (p *dvkParser) readSrcQuotedToken(tokLen int) (defToken, error) {
-	if tokLen > 0 {
-		return defToken{}, p.syntaxError(p.pos, 1, `" must start a quoted token`)
-	}
-	val, _, content, err := p.readQuotedString()
-	if err != nil {
-		return defToken{}, err
-	}
-	if !p.atDefBoundary() {
-		return defToken{}, p.syntaxError(p.pos, 1, "unexpected token after quoted string")
-	}
-	return defToken{value: val, span: content}, nil
-}
-
-func (p *dvkParser) parseDefBlock(openOffset int) (*valueNode, error) {
-	var tokens []defToken
-	var tok strings.Builder
-	escaped := false
-	tokStart := 0
-	flush := func(end int) {
-		if tok.Len() > 0 {
-			tokens = append(tokens, defToken{value: tok.String(), escaped: escaped, span: p.span(tokStart, end-tokStart)})
-			tok.Reset()
-		}
-	}
-	for !p.eof() {
-		if escaped {
-			nextTokStart, stillEscaped, err := p.stepDefEscaped(&tok, &tokens, tokStart)
-			if err != nil {
-				return nil, err
-			}
-			escaped = stillEscaped
-			tokStart = nextTokStart
-			continue
-		}
-		if p.atBlockComment() {
-			flush(p.pos)
-			if err := p.skipBlockComment(); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if p.atLineComment() {
-			flush(p.pos)
-			p.skipLineComment()
-			continue
-		}
-		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
-		switch {
-		case r == '"':
-			defTok, err := p.readSrcQuotedToken(tok.Len())
-			if err != nil {
-				return nil, err
-			}
-			tokens = append(tokens, defTok)
-		case r == '{':
-			if tok.Len() > 0 {
-				return nil, p.syntaxError(p.pos, 1, "{ must start a key definition")
-			}
-			tokStart = p.pos
-			escaped = true
-			p.pos++
-		case r == '}':
-			flush(p.pos)
-			p.pos++
-			return &valueNode{kind: valueDefBlock, span: p.span(openOffset, p.pos-openOffset), defTokens: tokens}, nil
-		case unicode.IsSpace(r) || r == '|':
-			flush(p.pos)
-			p.pos += size
-		default:
-			if tok.Len() == 0 {
-				tokStart = p.pos
-			}
-			tok.WriteRune(r)
-			p.pos += size
-		}
-	}
-	if escaped {
-		return nil, p.syntaxError(tokStart, 1, "unclosed {")
-	}
-	return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
-}
-
-func (p *dvkParser) stepDefEscaped(tok *strings.Builder, tokens *[]defToken, tokStart int) (int, bool, error) {
-	ch := p.src[p.pos]
-	switch ch {
-	case '{':
-		return 0, false, p.syntaxError(p.pos, 1, "nested { is not allowed")
-	case '}':
-		if tok.Len() == 0 {
-			return 0, false, p.syntaxError(tokStart, 2, "{} is not allowed")
-		}
-		*tokens = append(*tokens, defToken{value: tok.String(), escaped: true, span: p.span(tokStart, p.pos+1-tokStart)})
-		tok.Reset()
-		p.pos++
-		if !p.atDefBoundary() {
-			return 0, false, p.syntaxError(p.pos, 1, `unexpected token after "}"`)
-		}
-		return 0, false, nil
-	case '\n':
-		return 0, false, p.syntaxError(tokStart, 1, "unclosed {")
-	default:
-		tok.WriteByte(ch)
-		p.pos++
-		return tokStart, true, nil
-	}
-}
-
 func (p *dvkParser) parseBindingBlock(openOffset int, missingSep string, parseBlock func(string, int) (*valueNode, error)) (*valueNode, error) {
 	return p.parseTableEntriesWith(
 		openOffset,
@@ -785,27 +630,44 @@ func (p *dvkParser) parseStepBlock(name string, openOffset int) (*valueNode, err
 	if !p.eof() && strings.IndexByte(" \t\r\n}", p.src[p.pos]) < 0 {
 		return nil, p.syntaxErrorf(openOffset, 1, `expected a space or newline after "{"; use "%s: {key}" for an escaped key`, name)
 	}
-	var items []*valueNode
+	return p.parseBraceList(openOffset, p.parseValue)
+}
+
+func (p *dvkParser) parseBraceBlock(openOffset int, parseItem func() error) (span, error) {
 	for {
 		if err := p.skipTrivia(); err != nil {
-			return nil, err
+			return span{}, err
 		}
 		if p.eof() {
-			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
+			return span{}, p.syntaxError(openOffset, 1, `unclosed "{"`)
 		}
 		if p.src[p.pos] == '}' {
 			p.pos++
-			return &valueNode{kind: valueArray, span: p.span(openOffset, p.pos-openOffset), items: items}, nil
+			return p.span(openOffset, p.pos-openOffset), nil
 		}
-		item, err := p.parseValue()
-		if err != nil {
-			return nil, err
+		if err := parseItem(); err != nil {
+			return span{}, err
 		}
-		items = append(items, item)
 		if err := p.consumeBlockSeparator(); err != nil {
-			return nil, err
+			return span{}, err
 		}
 	}
+}
+
+func (p *dvkParser) parseBraceList(openOffset int, parseItem func() (*valueNode, error)) (*valueNode, error) {
+	var items []*valueNode
+	sp, err := p.parseBraceBlock(openOffset, func() error {
+		item, err := parseItem()
+		if err != nil {
+			return err
+		}
+		items = append(items, item)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &valueNode{kind: valueArray, span: sp, items: items}, nil
 }
 
 func (p *dvkParser) parseTapDanceBlock(openOffset int) (*valueNode, error) {
@@ -939,17 +801,7 @@ func (p *dvkParser) parseTableEntriesWith(
 	parseBlock func(string, int) (*valueNode, error),
 ) (*valueNode, error) {
 	entries := make(map[string]*entryNode)
-	for {
-		if err := p.skipTrivia(); err != nil {
-			return nil, err
-		}
-		if p.eof() {
-			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
-		}
-		if p.src[p.pos] == '}' {
-			p.pos++
-			return &valueNode{kind: valueTable, span: p.span(openOffset, p.pos-openOffset), entries: entries}, nil
-		}
+	sp, err := p.parseBraceBlock(openOffset, func() error {
 		var key string
 		var keySpan span
 		var keyQuoted bool
@@ -959,13 +811,13 @@ func (p *dvkParser) parseTableEntriesWith(
 		if seqKeys {
 			key, keySpan, keyQuoted, keyTokens, sep, err = p.readSequenceKeyAndSep(missingSep)
 		} else {
-			key, keySpan, keyQuoted, sep, err = p.readKeyAndSep(missingSep, false)
+			key, keySpan, keyQuoted, sep, err = p.readKeyAndSep(missingSep)
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if _, exists := entries[key]; exists {
-			return nil, p.syntaxErrorf(keySpan.offset, keySpan.length, "duplicate key %q", key)
+			return p.syntaxErrorf(keySpan.offset, keySpan.length, "duplicate key %q", key)
 		}
 		var val *valueNode
 		if sep == '{' {
@@ -976,13 +828,15 @@ func (p *dvkParser) parseTableEntriesWith(
 			}
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 		entries[key] = &entryNode{key: key, keySpan: keySpan, keyQuoted: keyQuoted, keyTokens: keyTokens, value: val}
-		if err := p.consumeBlockSeparator(); err != nil {
-			return nil, err
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	return &valueNode{kind: valueTable, span: sp, entries: entries}, nil
 }
 
 func (p *dvkParser) consumeBlockSeparator() error {
@@ -1002,7 +856,7 @@ func (p *dvkParser) consumeBlockSeparator() error {
 	return p.syntaxError(p.pos, 1, `expected ",", newline, or "}"`)
 }
 
-func (p *dvkParser) readKeyAndSep(missingSep string, _ bool) (string, span, bool, byte, error) {
+func (p *dvkParser) readKeyAndSep(missingSep string) (string, span, bool, byte, error) {
 	key, keySpan, keyQuoted, err := p.readKey()
 	if err != nil {
 		return "", span{}, false, 0, err

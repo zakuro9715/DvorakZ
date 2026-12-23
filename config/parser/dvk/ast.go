@@ -99,7 +99,6 @@ type valueNode struct {
 	cmdTokens []commandToken
 	items     []*valueNode
 	entries   map[string]*entryNode
-	defTokens []defToken
 }
 
 func (n *valueNode) contentSpan() span {

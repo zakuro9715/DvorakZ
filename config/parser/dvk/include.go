@@ -281,8 +281,5 @@ func cloneValue(node *valueNode) *valueNode {
 	if node.cmdTokens != nil {
 		cloned.cmdTokens = append([]commandToken(nil), node.cmdTokens...)
 	}
-	if node.defTokens != nil {
-		cloned.defTokens = append([]defToken(nil), node.defTokens...)
-	}
 	return &cloned
 }

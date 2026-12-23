@@ -52,11 +52,19 @@ func (v *validator) literalToken(raw string, sp span, path string) (defToken, bo
 func (v *validator) definitionTokens(node *valueNode, path string) []defToken {
 	switch node.kind {
 	case valueDefBlock:
-		if len(node.defTokens) == 0 {
+		if len(node.items) == 0 {
 			v.addError(path, node.span, path+" must contain at least one key")
 			return nil
 		}
-		return node.defTokens
+		tokens := make([]defToken, len(node.items))
+		for i, item := range node.items {
+			sp := item.span
+			if item.quoted {
+				sp = item.contentSpan()
+			}
+			tokens[i] = defToken{value: item.scalar, escaped: item.escaped, span: sp}
+		}
+		return tokens
 	case valueArray:
 		if len(node.items) == 0 {
 			v.addError(path, node.span, path+" must contain at least one key")
