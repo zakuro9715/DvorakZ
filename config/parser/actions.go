@@ -69,9 +69,6 @@ func (p *validator) parseActions(value any, path string, global config.Actions) 
 	}
 	rawActions := make(map[string]rawAction, len(table))
 	for _, name := range slices.Sorted(maps.Keys(table)) {
-		if p.skipUniqueActions && p.validatedUniqueInactive[p.currentSection][name] {
-			continue
-		}
 		rawActions[name] = p.parseRawAction(table[name], joinPath(path, name), name)
 	}
 	return p.resolveRawActions(rawActions, global, path)
@@ -280,10 +277,10 @@ func (p *validator) lookupRawActionRef(
 	visiting map[string]bool,
 	resolve func(string) ([]config.Action, bool),
 ) ([]config.Action, bool) {
+	if p.inactive {
+		return p.lookupInactiveActionRef(owner, step)
+	}
 	if _, inLocal := rawActions[step.ref]; inLocal {
-		if p.inactive && step.ref != owner && p.hasMultipleActionDefs(step.ref) {
-			return nil, true
-		}
 		if visiting[step.ref] {
 			p.reportContentf(step.refPath, "circular action reference %q", step.ref)
 			return nil, false
@@ -293,7 +290,16 @@ func (p *validator) lookupRawActionRef(
 	if globalAct, inGlobal := global[step.ref]; inGlobal {
 		return actionSteps(globalAct), true
 	}
-	if p.inactive && p.hasAction(step.ref) {
+	p.reportContentf(step.refPath, "undefined action %q", step.ref)
+	return nil, false
+}
+
+func (p *validator) lookupInactiveActionRef(owner string, step rawActionStep) ([]config.Action, bool) {
+	if step.ref == owner {
+		p.reportContentf(step.refPath, "circular action reference %q", step.ref)
+		return nil, false
+	}
+	if p.hasAction(step.ref) {
 		return nil, true
 	}
 	p.reportContentf(step.refPath, "undefined action %q", step.ref)
@@ -364,18 +370,15 @@ func (p *validator) validateMultiPassthrough(steps []config.Action, path string)
 func (p *validator) resolveInlineMultiAction(entries []any, path, name string) (config.Action, bool) {
 	raw := p.parseMultiAction(entries, path, name)
 	flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-		if p.inactive && p.hasMultipleActionDefs(step.ref) {
-			return nil, true
-		}
-		target, ok := p.scope.Lookup(step.ref)
-		if !ok {
-			if p.inactive && p.hasAction(step.ref) {
+		if p.inactive {
+			if p.hasAction(step.ref) {
 				return nil, true
 			}
-			p.reportContentf(step.refPath, "undefined action %q", step.ref)
-			return nil, false
+		} else if target, ok := p.scope.Lookup(step.ref); ok {
+			return actionSteps(target), true
 		}
-		return actionSteps(target), true
+		p.reportContentf(step.refPath, "undefined action %q", step.ref)
+		return nil, false
 	})
 	if !ok || !p.validateMultiPassthrough(flat, path) {
 		return config.Action{}, false

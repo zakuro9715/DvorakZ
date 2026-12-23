@@ -453,12 +453,41 @@ default = "base"
 a = "_"
 combo = ["@a", "_"]
 `
-	_, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(nil))
+	if _, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(unset) unexpected error = %v", err)
+	}
+	_, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(map[string]string{"X": "1"}))
 	if err == nil {
-		t.Fatal("expected error for same-branch multi passthrough")
+		t.Fatal("expected error for same-branch multi passthrough when active")
 	}
 	if !strings.Contains(diag.FormatError(err, false), "multi-action can contain only one passthrough step") {
 		t.Fatalf("unexpected error: %s", diag.FormatError(err, false))
+	}
+
+	const literalInactiveMultiPassthrough = `
+[meta]
+default = "base"
+
+[base]
+
+["env:X=1".base.actions]
+dup = ["_", "_"]
+
+["env:X=1".base.remaps]
+k = ["@missing_inline", "10ms"]
+`
+	_, err = Parse([]byte(literalInactiveMultiPassthrough), lookupEnvOption(nil))
+	if err == nil {
+		t.Fatal("expected errors for literal inactive multi passthrough and undefined inline ref")
+	}
+	text := diag.FormatError(err, false)
+	for _, want := range []string{
+		"multi-action can contain only one passthrough step",
+		`undefined action "missing_inline"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in:\n%s", want, text)
+		}
 	}
 }
 
@@ -876,14 +905,15 @@ p_alias = "@pass"
 local_alias = "@p_alias"
 "dup:env:X=1" = ["@local_alias", "_"]
 `
-	for _, vars := range []map[string]string{nil, {"X": "1"}} {
-		_, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(vars))
-		if err == nil {
-			t.Fatalf("Parse(invalidGlobalAlias, %v) expected error", vars)
-		}
-		text := diag.FormatError(err, false)
-		if strings.Count(text, "multi-action can contain only one passthrough step") != 2 {
-			t.Fatalf("Parse(invalidGlobalAlias, %v) unexpected diagnostics:\n%s", vars, text)
-		}
+	if _, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(invalidGlobalAlias, unset) error = %v", err)
+	}
+	_, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(map[string]string{"X": "1"}))
+	if err == nil {
+		t.Fatal("Parse(invalidGlobalAlias, X=1) expected error")
+	}
+	text := diag.FormatError(err, false)
+	if strings.Count(text, "multi-action can contain only one passthrough step") != 2 {
+		t.Fatalf("Parse(invalidGlobalAlias, X=1) unexpected diagnostics:\n%s", text)
 	}
 }

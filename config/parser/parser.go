@@ -80,14 +80,13 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	if err != nil {
 		return document{}, config.Config{}, err
 	}
-	allLayers, allActions, inactiveActions, hasSkippedInclude := collectKnownSymbols(doc.raw, doc.inactive)
+	allLayers, allActions, hasSkippedInclude := collectKnownSymbols(doc.raw, doc.inactive)
 	p := validator{
 		positions:         doc.positions,
 		rootSource:        doc.source,
 		issues:            doc.issues,
 		allLayers:         allLayers,
 		allActions:        allActions,
-		inactiveActions:   inactiveActions,
 		hasSkippedInclude: hasSkippedInclude,
 	}
 	loaded, err := p.validate(doc.raw, doc.inactive)
@@ -96,7 +95,6 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 
 func (p *validator) validate(raw map[string]any, inactive []inactiveBranch) (config.Config, error) {
 	loaded := p.resolve(raw)
-	p.resolveUniqueInactiveActions(raw, loaded)
 	for _, branch := range inactive {
 		p.validateInactive(branch)
 	}
@@ -119,21 +117,17 @@ func (p *validator) validate(raw map[string]any, inactive []inactiveBranch) (con
 }
 
 type validator struct {
-	positions               sourcePositions
-	rootSource              *configSource
-	issues                  []*diag.FieldError
-	referenceCost           int
-	layers                  map[string]bool
-	source                  []keys.Key
-	scope                   config.ActionScope
-	inactive                bool
-	partialTapOptions       bool
-	currentSection          string
-	allLayers               map[string]bool
-	allActions              map[string]map[string]int
-	inactiveActions         map[string]map[string]inactiveActionDef
-	uniqueActions           map[string]config.Actions
-	validatedUniqueInactive map[string]map[string]bool
-	skipUniqueActions       bool
-	hasSkippedInclude       bool
+	positions         sourcePositions
+	rootSource        *configSource
+	issues            []*diag.FieldError
+	referenceCost     int
+	layers            map[string]bool
+	source            []keys.Key
+	scope             config.ActionScope
+	inactive          bool
+	partialTapOptions bool
+	currentSection    string
+	allLayers         map[string]bool
+	allActions        map[string]map[string]bool
+	hasSkippedInclude bool
 }

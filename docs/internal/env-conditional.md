@@ -55,10 +55,9 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 
 Every unmatched branch and every active-loser value shadowed by a higher-priority entry is preserved as an `inactiveBranch` with its own remapped `sourcePositions` and `*configSource`.
 
-1. `collectKnownSymbols` gathers `allLayers`, `allActions` per section, `inactiveActions`, and `hasSkippedInclude` across both the active tree and all inactive branches.
-2. `resolveUniqueInactiveActions` resolves unambiguous single-definition actions (across active and inactive branches when no `include` was skipped) per section before branch-by-branch validation so cross-branch cycles and duplicate passthrough steps are diagnosed without false positives on overridden actions.
-3. `validateInactive` validates array element action entries via `validateInactiveArrayAction`, or wraps non-array branches by `logicalPath` into `validateInactiveRoot` and reuses existing `validator` methods with `p.inactive = true`.
-4. Definition length mismatches (`def` vs `[src].def`), missing required `[meta].default` / `[src].def`, missing `to` on partial depth-4 tap overrides (`p.partialTapOptions`), and file-existence checks for skipped `include` paths are bypassed, while syntax, key names, duplicates, action definitions, circular action references, and invalid `include` value types are still diagnosed with their original file locations.
+1. `collectKnownSymbols` gathers `allLayers`, `allActions` per section, and `hasSkippedInclude` across both the active tree and all inactive branches.
+2. `validateInactive` validates each inactive branch independently—array element action entries via `validateInactiveArrayAction`, or non-array branches wrapped by `logicalPath` into `validateInactiveRoot`—reusing existing `validator` methods with `p.inactive = true`.
+3. Cross-action reference expansion checks (cycles across distinct actions, referenced passthrough counts, and reference step limits) run only on active configurations, while syntax, key names, duplicates, action definitions, undefined layer/action references, direct self-references, literal duplicate passthroughs, and invalid `include` value types are diagnosed on inactive branches as well (bypassing definition length mismatches, missing required `[meta].default` / `[src].def`, missing `to` on partial depth-4 tap overrides, and file-existence checks for skipped `include` paths).
 
 ---
 
