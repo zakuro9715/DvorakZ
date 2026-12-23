@@ -367,6 +367,7 @@ func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
 
 func TestForegroundRetryStops(t *testing.T) {
 	stubNoForeground(t)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return frameWindow })
 	attached := false
 	stubFrameHost(t, &attached)
 	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
@@ -387,7 +388,14 @@ func TestForegroundRetryStops(t *testing.T) {
 	if watcher.retryTimer != nil {
 		t.Error("retry continued past the limit")
 	}
+	// A key press looks up an application that took longer to start.
+	attached = true
+	watcher.syncWindow()
+	if got := simulated.State().ActiveLayer; got != "calculator" {
+		t.Errorf("layer after a slow start = %q, want calculator", got)
+	}
 
+	attached = false
 	watcher.focus(frameWindow)
 	attached = true
 	watcher.focus(frameWindow)

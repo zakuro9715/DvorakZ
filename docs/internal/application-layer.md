@@ -20,7 +20,7 @@ UWP applications are shown in a frame window owned by `ApplicationFrameHost.exe`
 For these frames, the process that owns the `Windows.UI.Core.CoreWindow` child
 is used instead. The child can be attached after the focus event, for example
 while the application starts, so the lookup is repeated every 100 ms for up to
-five seconds. Each retry is posted to the hook thread, and a new focus event
+five seconds, and after that on each key event. Each retry is posted to the hook thread, and a new focus event
 replaces pending retries. Until the child appears, the
 application is treated as unknown and `config.Window.Pending` is set. A manual
 switch then survives if the application turns out to match the entry that was left.

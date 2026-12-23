@@ -56,6 +56,7 @@ type foregroundWatcher struct {
 	onTitle     uintptr
 	window      uintptr
 	title       string
+	hosted      bool
 	logged      string
 	retries     int
 	retryTimer  *time.Timer
@@ -96,7 +97,7 @@ func (w *foregroundWatcher) syncWindow() {
 	case window == 0:
 	case window != w.window:
 		w.focus(window)
-	case windowTitle(window) != w.title:
+	case w.hosted || windowTitle(window) != w.title:
 		w.update()
 	}
 }
@@ -145,6 +146,7 @@ func (w *foregroundWatcher) retry() {
 func (w *foregroundWatcher) update() {
 	w.stopRetry()
 	path, hosted, err := applicationPath(w.window)
+	w.hosted = hosted
 	if err != nil {
 		debugf(w.debugOutput, "identify focused application: %v", err)
 	}
