@@ -17,8 +17,7 @@ type SimulatedKeyboard struct {
 	config        compiledConfig
 	layers        layerStack
 	focused       config.Window
-	settled       config.Window // Focused before the current pending window.
-	settledManual bool          // Whether a manual layer-switch was active in settled.
+	settled       config.Window // The last focused window that was not pending.
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -79,27 +78,37 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if k.exiting() {
 		return nil
 	}
-	previous := k.focused
+	previous, settled := k.focused, k.settled
 	k.focused = window
-	if window.Pending && !previous.Pending {
-		k.settled, k.settledManual = previous, k.layers.app == ""
-	}
 	app := k.config.matchApp(window)
-	if app == k.config.matchApp(previous) {
+	if window.Pending {
+		if previous.Pending && app == k.config.matchApp(previous) {
+			return nil
+		}
+		return k.changeApp(now, func(s *layerStack) { s.startApp(app.layerName()) })
+	}
+	k.settled = window
+	sameEntry := app == k.config.matchApp(settled)
+	if sameEntry && !previous.Pending {
 		return nil
 	}
-	layer := app.layerName()
-	if previous.Pending && k.settledManual && app == k.config.matchApp(k.settled) {
-		layer = ""
-	}
+	return k.changeApp(now, func(s *layerStack) {
+		s.starting = nil
+		if !sameEntry {
+			s.selectApp(app.layerName())
+		}
+	})
+}
+
+func (k *SimulatedKeyboard) changeApp(now time.Time, change func(*layerStack)) error {
 	var err error
 	next := k.layers
-	next.selectApp(layer)
+	change(&next)
 	if next.active(k.config.defaultLayer) != k.activeLayerName() {
 		// Keys pressed before the focus change belong to the previous layer.
 		err = k.flushAllTapTrackers(now)
 	}
-	k.layers.selectApp(layer)
+	change(&k.layers)
 	return err
 }
 
@@ -268,7 +277,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time) (Dis
 			remainingMods: stripTriggerModifier(trigger, k.activeModifiers()),
 		}
 		res, plan, shortCircuit := resolveLayer(k.config.global, res, k.activeShiftKeys())
-		entry := &bufferedTap{res: res, at: at, appSeq: k.layers.appSeq}
+		entry := &bufferedTap{res: res, at: at, layerSeq: k.layers.seq}
 		if shortCircuit {
 			disp, retry, err := k.handleShortCircuit(tapStageGlobal, entry, plan, tapFeedLive, at)
 			totalErr = errors.Join(totalErr, err)
@@ -333,10 +342,10 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, mode tapFee
 			continue
 		}
 		layerEntry := &bufferedTap{
-			res:    res,
-			at:     entry.at,
-			appSeq: entry.appSeq,
-			press:  entry.press,
+			res:      res,
+			at:       entry.at,
+			layerSeq: entry.layerSeq,
+			press:    entry.press,
 		}
 		ctx := tapContext{trie: layer.taps, layerName: layerName}
 		disp, mismatch, err := k.feedTapStage(&k.taps[tapStageLayer], ctx, layerEntry, mode, now)
@@ -400,10 +409,10 @@ func (k *SimulatedKeyboard) refreshLayerEntry(entry *bufferedTap, mode tapFeedMo
 	res := entry.res
 	res.remainingMods = stripTriggerModifier(res.trigger, k.activeModifiers()) &^ res.consumedMods
 	return &bufferedTap{
-		res:    res,
-		at:     entry.at,
-		appSeq: entry.appSeq,
-		press:  entry.press,
+		res:      res,
+		at:       entry.at,
+		layerSeq: entry.layerSeq,
+		press:    entry.press,
 	}
 }
 
@@ -553,7 +562,7 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress, now time
 	prevLayer := k.activeLayerName()
 	if p.switchLayer != "" {
 		if _, ok := k.config.layers[p.switchLayer]; ok {
-			k.layers.switchTo(p.switchLayer, p.appSeq)
+			k.layers.switchTo(p.switchLayer, p.layerSeq)
 		}
 		p.switchLayer = ""
 	}

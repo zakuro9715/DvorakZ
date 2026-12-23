@@ -11,11 +11,18 @@ type toggledLayer struct {
 	layer   string
 }
 
+type startingApp struct {
+	layer string
+	seq   uint64
+}
+
 type layerStack struct {
-	base    string
-	app     string // Overrides base while a configured application has the focus.
-	appSeq  uint64 // Identifies the current selection of app.
-	toggled []toggledLayer
+	base     string
+	app      string       // Overrides base while a configured application has the focus.
+	appSeq   uint64       // The value of seq when app was selected.
+	seq      uint64       // Counts selections. Each key press remembers its value.
+	starting *startingApp // Hides app until the focused application is identified.
+	toggled  []toggledLayer
 }
 
 func (s *layerStack) active(defaultLayer string) string {
@@ -26,8 +33,12 @@ func (s *layerStack) active(defaultLayer string) string {
 }
 
 func (s *layerStack) baseName(defaultLayer string) string {
-	if s.app != "" {
-		return s.app
+	app := s.app
+	if s.starting != nil {
+		app = s.starting.layer
+	}
+	if app != "" {
+		return app
 	}
 	if s.base != "" {
 		return s.base
@@ -47,16 +58,25 @@ func (s *layerStack) toggledNames() []string {
 }
 
 func (s *layerStack) selectApp(layer string) {
+	s.seq++
 	s.app = layer
-	s.appSeq++
+	s.appSeq = s.seq
 }
 
-// switchTo changes the base layer. It overrides the application layer only if appSeq,
-// taken when the key was pressed, is still current.
-func (s *layerStack) switchTo(layer string, appSeq uint64) {
+func (s *layerStack) startApp(layer string) {
+	s.seq++
+	s.starting = &startingApp{layer: layer, seq: s.seq}
+}
+
+// switchTo changes the base layer. It overrides an application layer only if that
+// layer was already selected at seq, when the key was pressed.
+func (s *layerStack) switchTo(layer string, seq uint64) {
 	s.base = layer
-	if appSeq == s.appSeq {
+	if seq >= s.appSeq {
 		s.app = ""
+	}
+	if s.starting != nil && seq >= s.starting.seq {
+		s.starting = &startingApp{seq: s.starting.seq}
 	}
 }
 

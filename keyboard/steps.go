@@ -16,7 +16,7 @@ type keyPress struct {
 	suppressed      []keys.Key
 	pendingSuppress keys.Modifiers
 	switchLayer     string
-	appSeq          uint64
+	layerSeq        uint64
 	toggleLayer     string
 	toggled         bool
 	released        bool
@@ -68,7 +68,7 @@ func (k *SimulatedKeyboard) startPlan(
 		steps:           plan.steps,
 		pendingSuppress: suppressMods,
 		switchLayer:     plan.switchLayer,
-		appSeq:          k.layers.appSeq,
+		layerSeq:        k.layers.seq,
 		toggleLayer:     plan.toggleLayer,
 	}
 	if len(extraModKeys) > 0 {
@@ -139,7 +139,7 @@ func (k *SimulatedKeyboard) executeSyntheticPlan(entry *bufferedTap, plan pressP
 	if err != nil {
 		return err
 	}
-	p.appSeq = entry.appSeq
+	p.layerSeq = entry.layerSeq
 
 	if stillHeld {
 		k.pressed[key] = p

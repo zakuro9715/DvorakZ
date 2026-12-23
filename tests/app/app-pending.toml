@@ -9,6 +9,10 @@ layer = "typing"
 exe = "edge.exe"
 layer = "edge"
 
+[[app]]
+class = "Frame"
+layer = "edge"
+
 [global.remaps]
 0 = { layer-switch = "other" }
 
@@ -33,6 +37,7 @@ a = "4"
 # focus:? focus:notepad.exe a
 # 0 focus:? focus:game.exe a
 # focus:? focus:notepad.exe a
+# focus:?|Frame a 0 a
 
 # Output:
 # 2
@@ -42,3 +47,4 @@ a = "4"
 # 2
 # 4
 # 2
+# 3 4

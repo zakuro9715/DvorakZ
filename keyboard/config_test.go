@@ -618,6 +618,62 @@ layer = "firefox"
 	}
 }
 
+func TestApplicationLayerReloadWhilePending(t *testing.T) {
+	t.Parallel()
+
+	const layers = `
+[meta]
+default = "base"
+[global.remaps]
+1 = { layer-switch = "other" }
+[base]
+[note]
+[edge]
+[other]
+[frame]
+`
+	const rules = `
+[[app]]
+exe = "note.exe"
+layer = "note"
+`
+	const frameRule = `
+[[app]]
+class = "Frame"
+layer = "frame"
+`
+	for _, tc := range []struct {
+		name, reload, wantPending, want string
+	}{
+		{"unchanged rule keeps a manual switch", layers + rules + "[extra]\n", "other", "other"},
+		{"changed rule replaces a manual switch", layers + strings.Replace(rules, `"note"`, `"edge"`, 1), "other", "edge"},
+		{"added rule applies to the pending window", layers + rules + frameRule, "frame", "other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, layers+rules), new(recordingOutput))
+			focus := func(window config.Window) {
+				if err := k.SetApplication(window, time.Time{}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			focus(config.Window{Exe: "note.exe"})
+			if _, err := k.Handle(pressEvent(key(keys.Digit1)), time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			focus(config.Window{Class: "Frame", Pending: true})
+			k.ReplaceConfig(parseConfig(t, tc.reload))
+			if got := k.State().ActiveLayer; got != tc.wantPending {
+				t.Errorf("active layer of the pending window = %q, want %q", got, tc.wantPending)
+			}
+			focus(config.Window{Exe: "note.exe"})
+			if got := k.State().ActiveLayer; got != tc.want {
+				t.Errorf("active layer = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	t.Parallel()
 

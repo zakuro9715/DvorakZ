@@ -334,14 +334,19 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 
 	k.mu.Lock()
 	k.cancelAllTapTrackers()
-	previous := k.config.matchApp(k.focused).layerName()
+	previous := k.config
 	k.config = compiled
 	base := k.layers.base
 	k.layers.prune(compiled.layers)
-	// Keep a manual layer-switch unless its layer or the focused application's rule changed.
-	if layer := compiled.matchApp(k.focused).layerName(); layer != previous || k.layers.base != base {
-		k.layers.selectApp(layer)
-		k.settledManual = false
+	// Keep a manual layer-switch unless its layer or the application's rule changed.
+	changed := func(window config.Window) bool {
+		return k.layers.base != base || compiled.matchApp(window).layerName() != previous.matchApp(window).layerName()
+	}
+	if changed(k.settled) {
+		k.layers.selectApp(compiled.matchApp(k.settled).layerName())
+	}
+	if k.focused.Pending && changed(k.focused) {
+		k.layers.startApp(compiled.matchApp(k.focused).layerName())
 	}
 	k.mu.Unlock()
 }

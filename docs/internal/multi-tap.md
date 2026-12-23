@@ -55,7 +55,7 @@ Each `tapTracker` stores:
 
 - `node *tapNode`, `ctx tapContext` (`trie`, `layerName`)
 - `lastAt time.Time`, `maxGap time.Duration`
-- `entries []*bufferedTap` (`res`, `at`, `appSeq`, `press *keyPress`)
+- `entries []*bufferedTap` (`res`, `at`, `layerSeq`, `press *keyPress`)
 - `lastMatch tapMatch` (`length`, `rule`, `mods`)
 - `hasDeadline bool`, `deadline time.Time`, `deadlineSeq uint64`
 

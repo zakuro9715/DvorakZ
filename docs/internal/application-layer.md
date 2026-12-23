@@ -22,8 +22,8 @@ is used instead. The child can be attached after the focus event, for example
 while the application starts, so the lookup is repeated every 100 ms for up to
 five seconds, and after that on each key event. Each retry is posted to the hook thread, and a new focus event
 replaces pending retries. Until the child appears, the
-application is treated as unknown and `config.Window.Pending` is set. A manual
-switch then survives if the application turns out to match the entry that was left.
+application is treated as unknown and `config.Window.Pending` is set (see
+[Starting applications](#starting-applications)).
 
 A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
 frequent, so the hook covers only the thread of the focused window and is
@@ -59,8 +59,8 @@ window that `not` does not match. When no window has the focus, no entry matches
 
 Clearing `app` restores the previous base layer without saving it separately.
 A buffered tap or an action with a delay can run `layer-switch` after the focus
-changed. `layerStack.appSeq` counts selections of `app`, and each key press
-remembers its value, so such a switch does not clear the layer of the new application.
+changed. `layerStack.seq` counts selections of `app`, and each key press
+remembers its value, so such a switch does not clear a layer that was selected later.
 Toggled layers stay above both. Focus and title changes have no
 effect while the same entry matches, so a manual switch survives moving between
 the windows and applications of one entry.
@@ -71,3 +71,11 @@ before the focus change are resolved in the previous layer. Focus is also tracke
 `ReplaceConfig` updates `app` only when the layer configured for the focused
 application changes or the manually selected layer no longer exists, so unrelated
 reloads keep a manual switch.
+
+### Starting applications
+
+A pending window does not change `app`. Instead, `layerStack.starting` hides it and
+holds the layer of the entry that matches without the executable, if any. When the
+window is identified, `starting` is removed and the entry is compared with that of
+the last identified window, as if the focus had moved there directly. Layer switches
+and reloads in the meantime therefore apply to `app` as usual.
