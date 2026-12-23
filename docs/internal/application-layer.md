@@ -49,8 +49,12 @@ window that `not` does not match. When no window has the focus, no entry matches
 | Focus a configured application | its layer | unchanged |
 | Focus another application | cleared | unchanged |
 | `layer-switch` | cleared | selected layer |
+| `layer-switch` pressed before the focus change | unchanged | selected layer |
 
 Clearing `app` restores the previous base layer without saving it separately.
+An action with a delay can run `layer-switch` after the focus
+changed. `layerStack.appSeq` counts selections of `app`, and each key press
+remembers its value, so such a switch does not clear the layer of the new application.
 Toggled layers stay above both. Focus and title changes have no
 effect while the same entry matches, so a manual switch survives moving between
 the windows and applications of one entry.

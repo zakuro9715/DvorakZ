@@ -338,7 +338,7 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	k.config = compiled
 	// Keep a manual layer-switch when the reload leaves the focused application's rule unchanged.
 	if layer := compiled.matchApp(k.focused).layerName(); layer != previous {
-		k.layers.app = layer
+		k.layers.selectApp(layer)
 	}
 	k.layers.prune(compiled.layers)
 	k.mu.Unlock()

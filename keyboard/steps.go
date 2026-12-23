@@ -16,6 +16,7 @@ type keyPress struct {
 	suppressed      []keys.Key
 	pendingSuppress keys.Modifiers
 	switchLayer     string
+	appSeq          uint64
 	toggleLayer     string
 	toggled         bool
 	released        bool
@@ -67,6 +68,7 @@ func (k *SimulatedKeyboard) startPlan(
 		steps:           plan.steps,
 		pendingSuppress: suppressMods,
 		switchLayer:     plan.switchLayer,
+		appSeq:          k.layers.appSeq,
 		toggleLayer:     plan.toggleLayer,
 	}
 	if len(extraModKeys) > 0 {

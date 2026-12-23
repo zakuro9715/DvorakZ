@@ -84,7 +84,7 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 		return nil
 	}
 	prevLayer := k.activeLayerName()
-	k.layers.app = app.layerName()
+	k.layers.selectApp(app.layerName())
 	return k.flushLayerTapAfterChange(prevLayer, now)
 }
 
@@ -536,7 +536,7 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress, now time
 	prevLayer := k.activeLayerName()
 	if p.switchLayer != "" {
 		if _, ok := k.config.layers[p.switchLayer]; ok {
-			k.layers.switchTo(p.switchLayer)
+			k.layers.switchTo(p.switchLayer, p.appSeq)
 		}
 		p.switchLayer = ""
 	}
