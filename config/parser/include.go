@@ -1,4 +1,4 @@
-package dvk
+package parser
 
 import (
 	"errors"
@@ -23,11 +23,11 @@ type includeTraversal struct {
 	tomlOnly bool
 }
 
-func loadDocument(path string, data []byte, isTOML bool, traversal *includeTraversal) (document, error) {
+func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (document, error) {
 	source := &configSource{path: path, data: data}
 	var local document
 	var err error
-	if isTOML {
+	if format == FormatTOML {
 		local, err = parseTOMLDocument(source)
 	} else {
 		local, err = parseDVKDocument(source)
@@ -124,8 +124,11 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal
 	}
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
-	isTOML := traversal.tomlOnly || strings.EqualFold(filepath.Ext(target), ".toml")
-	return loadDocument(target, data, isTOML, traversal)
+	format := formatForPath(target)
+	if traversal.tomlOnly {
+		format = FormatTOML
+	}
+	return loadDocument(target, data, format, traversal)
 }
 
 func canonicalPath(path string) (string, error) {

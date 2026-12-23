@@ -1,4 +1,4 @@
-package dvk
+package parser
 
 import (
 	"fmt"
@@ -7,14 +7,10 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-func writeResolvedTOMLFile(w io.Writer, path string) error {
-	doc, loaded, err := loadFile(path, true)
-	if err != nil {
-		return err
-	}
+func (doc document) writeTOML(w io.Writer, defaultLayer string) error {
 	raw := doc.tomlTable()
-	if loaded.DefaultLayer != "" {
-		raw[metaSection] = map[string]any{"default": loaded.DefaultLayer}
+	if defaultLayer != "" {
+		raw[metaSection] = map[string]any{"default": defaultLayer}
 	}
 	if err := toml.NewEncoder(w).Encode(raw); err != nil {
 		return fmt.Errorf("write resolved config: %w", err)

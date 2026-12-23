@@ -28,7 +28,7 @@ Each `taps` stage maintains a `tapTracker` (`taps[tapStageGlobal]` and `taps[tap
 - `config.Taps` is `[]TapBinding`, stored on `config.Layer.Taps`.
 - `config.NewTapBinding(sequence, target, timeout)` defaults non-positive `timeout` values to `DefaultTapTimeout`.
 
-### Configuration Parsing and Validation ([/config/parser/dvk/taps.go](/config/parser/dvk/taps.go))
+### Configuration Parsing and Validation ([/config/parser/taps.go](/config/parser/taps.go))
 
 `taps` accepts a TOML table (`[global.taps]` or `[<layer>.taps]`).
 

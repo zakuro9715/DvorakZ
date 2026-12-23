@@ -1,4 +1,4 @@
-package dvk
+package parser
 
 import (
 	"errors"
@@ -7,8 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
+
+func parseTOML(data []byte) (config.Config, error) {
+	return Parse(data, FormatTOML)
+}
 
 func hasErrorMessage(err error, want string) bool {
 	issues, ok := validationIssues(err)
@@ -24,7 +29,7 @@ func hasErrorMessage(err error, want string) bool {
 }
 
 func TestValidationErrorUnwrapReturnsIndependentCopy(t *testing.T) {
-	_, err := ParseTOMLFile("", []byte("[global]\nunknown = true\n"))
+	_, err := parseTOML([]byte("[global]\nunknown = true\n"))
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want validation error", err)
@@ -75,7 +80,7 @@ x = "@full"
 
 [base]
 `
-	loaded, err := ParseTOMLFile("", []byte(data))
+	loaded, err := parseTOML([]byte(data))
 	if err != nil {
 		t.Fatalf("Parse() at the reference limit: %v", err)
 	}
@@ -83,7 +88,7 @@ x = "@full"
 		t.Errorf("expanded steps = %d, want %d", got, maxReferencedActionSteps)
 	}
 
-	_, err = ParseTOMLFile("", []byte(data+`
+	_, err = parseTOML([]byte(data + `
 [base.actions]
 overflow = ["@full", "@leaf"]
 `))
@@ -111,7 +116,7 @@ x = "@long"
 [base.actions]
 unused = [` + strings.Repeat(`"@long",`, 9) + `]
 `
-	_, err := ParseTOMLFile("", []byte(data))
+	_, err := parseTOML([]byte(data))
 	issues, ok := validationIssues(err)
 	if !ok || len(issues) != 1 {
 		t.Fatalf("Parse() error = %v, want one configuration expansion error", err)
@@ -143,7 +148,7 @@ func TestParseInlineRemapEnforcesExpansionLimits(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := ParseTOMLFile("", []byte(test.data))
+			_, err := parseTOML([]byte(test.data))
 			if err == nil || !hasErrorMessage(err, test.want) {
 				t.Fatalf("Parse() error = %v, want %q", err, test.want)
 			}
@@ -154,7 +159,7 @@ func TestParseInlineRemapEnforcesExpansionLimits(t *testing.T) {
 func TestParseInlineDefinitionRejectsExcessReferencedSteps(t *testing.T) {
 	steps := strings.Repeat(`"@s", `, 2049) + `"@s"`
 	data := "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + steps + "]]\n"
-	_, err := ParseTOMLFile("", []byte(data))
+	_, err := parseTOML([]byte(data))
 	const want = "exceeds the limit of 4096 referenced steps"
 	if !hasErrorMessage(err, want) {
 		t.Fatalf("Parse() error = %v, want %q", err, want)
@@ -162,7 +167,7 @@ func TestParseInlineDefinitionRejectsExcessReferencedSteps(t *testing.T) {
 }
 
 func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
-	_, err := ParseTOMLFile("", []byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
+	_, err := parseTOML([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 2 {
 		t.Fatalf("Parse() = %v, want two validation errors", err)
@@ -181,10 +186,10 @@ func TestTOMLIncludeReadLimit(t *testing.T) {
 	}
 	root := filepath.Join(dir, "config.toml")
 	entries := strings.Repeat(`"child.toml",`, maxIncludeReads)
-	if _, err := ParseTOMLFile(root, []byte("include = ["+entries+"]")); err != nil {
+	if _, err := ParseFile(root, []byte("include = ["+entries+"]")); err != nil {
 		t.Fatalf("include at the limit: %v", err)
 	}
-	_, err := ParseTOMLFile(root, []byte("include = ["+entries+`"child.toml"]`))
+	_, err := ParseFile(root, []byte("include = ["+entries+`"child.toml"]`))
 	if err == nil || !strings.Contains(err.Error(), "exceeds the limit") {
 		t.Fatalf("include above the limit: %v", err)
 	}

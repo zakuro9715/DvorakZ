@@ -1,4 +1,4 @@
-package dvk
+package parser
 
 import (
 	"bytes"

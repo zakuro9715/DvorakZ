@@ -1,12 +1,13 @@
-# DVK Configuration Parser
+# Configuration Parser
 
-`[/config/parser/dvk](/config/parser/dvk)` is the parser for DvorakZ `.dvk` configuration files as documented in `[/docs/config.md](/docs/config.md)`. The facade `[/config/parser](/config/parser)` parses `.toml` paths as TOML and all other paths as DVK through this package, and accepts an explicit `Format` in `Parse`.
+`[/config/parser](/config/parser)` parses DvorakZ `.dvk` and `.toml` configuration files as documented in `[/docs/config.md](/docs/config.md)`. Both formats load into the same `document`, which shares include merging, validation, and resolution.
 
 ## Package API
 
-- `LoadFile(path string) (config.Config, error)` reads a `.dvk` file from disk and parses it.
-- `Parse(data []byte) (config.Config, error)` parses `.dvk` bytes without a file path (disallowing `include`).
-- `ParseFile(path string, data []byte) (config.Config, error)` parses `.dvk` bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
+- `LoadFile(path string) (config.Config, error)` reads and parses a file. Paths ending in `.toml` are parsed as TOML and all others as DVK.
+- `Parse(data []byte, format Format) (config.Config, error)` parses bytes without a file path (disallowing `include`).
+- `ParseFile(path string, data []byte) (config.Config, error)` parses bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
+- `WriteResolvedFile(w io.Writer, path string) error` writes a validated TOML configuration with its includes merged (`toml_writer.go`).
 
 All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.SyntaxError` and `*diag.ValidationError` wrapping `*diag.FieldError`) with exact source locations.
 
@@ -14,7 +15,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
 
 1. **Format-Independent AST (`ast.go`)**:
    - `document` keeps reserved top-level declarations (`include`, `meta`, `src`, `global`) separate from `layers`, allowing `layer <name> { ... }` to declare layers whose names match reserved sections.
-   - `valueNode` represents scalars (`valueScalar`), arrays (`valueArray`), key-value tables (`valueTable`), definition blocks (`valueDefBlock`), parenthesized action calls (`valueCall`), and non-string TOML primitives (`valueOther`), with `fromTOML` tracking nodes loaded from included `.toml` files.
+   - `valueNode` represents scalars (`valueScalar`), arrays (`valueArray`), key-value tables (`valueTable`), definition blocks (`valueDefBlock`), parenthesized action calls (`valueCall`), and non-string TOML primitives (`valueOther`), with `fromTOML` tracking nodes loaded from TOML. `syntaxTerm` uses it to word diagnostics for the source format.
    - Every node, key, command argument, and definition token carries a `span` pointing into its originating `configSource`.
 
 2. **DVK Lexer & Parser (`lexer.go`)**:
@@ -31,12 +32,12 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - Recognizes `{x}` key literals at the start of keys, values, arguments, and tap-dance targets with `escapedKeyLen` / `takeEscapedKey`. The raw text is kept and unescaped during validation by `unescapeKeyName`.
    - Splits unquoted values into `commandToken` slices by horizontal whitespace, recognizing double-quoted arguments after whitespace (`send-keys "a" b`) while keeping mid-token quotes literal and always treating `'` as a literal key character.
 
-3. **Includes & TOML Interoperability (`include.go`, `toml_loader.go`, `definition.go`)**:
+3. **Includes & TOML Loading (`include.go`, `toml_loader.go`, `definition.go`)**:
    - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`; TOML roots load every include as TOML), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
    - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's `,`/`|`/` ` definition string splitting in `splitTOMLDefString`.
    - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `dropOverriddenShifts` first removes shifting definitions whose condition is redefined under another spelling.
 
 4. **Validation & Resolution (`validate.go`, `actions.go`, `taps.go`)**:
    - Resolves `src`, `global`, layers, and `meta.default`.
-   - Recognizes command-style unquoted actions (`noop`, `passthrough`, `_`, `pause`, `resume`, `exit`, `layer-switch`, `layer-toggle`, `delay`, `send-keys`, `keys`), parenthesized `(action args)` calls and `(k1 k2 ...)` multi-key `keys` shorthands (`valueCall`), string shorthands (`@action`, positive durations), and multi-actions (`valueArray`), while rejecting `.dvk` action tables (`valueTable` without `fromTOML`) and unparenthesized multi-key `keys` strings while keeping TOML action tables and `'ctrl c'` strings for included `.toml` files. Enforces action scope lookup, circular reference checks, passthrough uniqueness, and reference expansion limits (4,096 steps per action, 65,536 total steps and keys).
-   - Validates `taps` and `tap-dance` sequences, option tables, target lists (built by `parseTargetListValue`, or arrays in included `.toml` files), and first-key conflicts.
+   - Recognizes command-style unquoted actions (`noop`, `passthrough`, `_`, `pause`, `resume`, `exit`, `layer-switch`, `layer-toggle`, `delay`, `send-keys`, `keys`), parenthesized `(action args)` calls and `(k1 k2 ...)` multi-key `keys` shorthands (`valueCall`), string shorthands (`@action`, positive durations), and multi-actions (`valueArray`), while rejecting `.dvk` action tables (`valueTable` without `fromTOML`) and unparenthesized multi-key `keys` strings while keeping TOML action tables and `'ctrl c'` strings for TOML. Enforces action scope lookup, circular reference checks, passthrough uniqueness, and reference expansion limits (4,096 steps per action, 65,536 total steps and keys).
+   - Validates `taps` and `tap-dance` sequences, option tables, target lists (built by `parseTargetListValue`, or arrays in TOML), and first-key conflicts.

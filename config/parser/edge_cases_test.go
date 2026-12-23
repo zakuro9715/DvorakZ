@@ -1,4 +1,4 @@
-package dvk
+package parser
 
 import (
 	"errors"
@@ -12,8 +12,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
+
+func parseDVK(data []byte) (config.Config, error) {
+	return Parse(data, FormatDVK)
+}
 
 func TestIncludeEdgeCases(t *testing.T) {
 	t.Parallel()
@@ -232,7 +237,7 @@ def = [1]
 
 	t.Run("call as tap-dance timeout", func(t *testing.T) {
 		t.Parallel()
-		_, err := Parse([]byte("global { tap-dance { a { to: x y, timeout: (delay 1s) } } }\n"))
+		_, err := parseDVK([]byte("global { tap-dance { a { to: x y, timeout: (delay 1s) } } }\n"))
 		require.ErrorContains(t, err, "tap-dance timeout must be a string, got action")
 	})
 
@@ -606,7 +611,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"global { tap-dance { a: x , y } }\n",
 	}
 	for _, input := range invalidSyntax {
-		_, err := Parse([]byte(input))
+		_, err := parseDVK([]byte(input))
 		require.Error(t, err, "expected syntax error for:\n%s", input)
 	}
 
@@ -639,7 +644,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 			require.NoError(t, err)
 			continue
 		}
-		_, err := Parse([]byte(input))
+		_, err := parseDVK([]byte(input))
 		require.NoError(t, err, input)
 	}
 }
@@ -667,13 +672,13 @@ func TestValidationAndActionLimits(t *testing.T) {
 			"global {\n  actions {\n    a: (_ x)\n    b: _ x\n    c: ++1s\n    d: .s\n    e: -5ms\n    f: +0ms\n    g: (send-keys \"\")\n    h: (send-keys \"   \")\n    i: send-keys {bad\n    j: (keys a unknown)\n    k: (layer-toggle missing)\n    l: ()\n    m: \"ctrl unknown\"\n    n: (delay 0ms)\n    o: \"{pause}\"\n    p: (send-keys \"{pause}\")\n  }\n}\n",
 			"global {\n  actions {\n    pass: _\n    m1: (@pass, @pass)\n  }\n  remaps {\n    a: (@pass, _)\n    b: (send-keys x, _)\n    c: ()\n    d: ctrl unknown\n    e: \"{}\"\n    f: \"{a{b}}\"\n    g: \"a{b}\"\n    h { noop: a }\n    i: (@missing,)\n    j: \"{pause}\"\n  }\n  taps {\n    \"{bad a\": 1\n    a {bad: 1\n    C-ctrl a: 1\n    a a: \"\"\n    b b { to: unknown }\n    \"a\": 1\n  }\n  tap-dance {\n    \"\": 1 2\n    \"{bad\": 1 2\n    a { timeout: 0ms }\n    b: (unknown, 2)\n    c { to: (1,), timeout: 100ms }\n    d: (send-keys x)\n    e { to: () }\n    f { to { x: 1 } }\n    g: unknown1 unknown2\n    h { to: unknown1 unknown2 }\n    i { to { a } }\n    j { extra { x: 1 } }\n  }\n}\n",
 		} {
-			_, err := Parse([]byte(input))
+			_, err := parseDVK([]byte(input))
 			require.Error(t, err, input)
 		}
 
 		// Test lineText out-of-range and valid line after trailing newline error path
 		assert.Empty(t, lineText([]string{"a"}, 2))
-		_, err := Parse([]byte("global { remaps { a: \n"))
+		_, err := parseDVK([]byte("global { remaps { a: \n"))
 		require.Error(t, err)
 		assert.Contains(t, diag.FormatError(err, false), "expected value")
 	})
@@ -686,7 +691,7 @@ func TestValidationAndActionLimits(t *testing.T) {
 			fmt.Fprintf(&b, "    a%d: (@a%d, @a%d)\n", i, i-1, i-1)
 		}
 		b.WriteString("  }\n}\n")
-		_, err := Parse([]byte(b.String()))
+		_, err := parseDVK([]byte(b.String()))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "exceeds the limit")
 	})
@@ -706,7 +711,7 @@ func TestValidationAndActionLimits(t *testing.T) {
 			fmt.Fprintf(&b, "    u%d: (@a10,)\n", i)
 		}
 		b.WriteString("  }\n}\n")
-		_, err := Parse([]byte(b.String()))
+		_, err := parseDVK([]byte(b.String()))
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "configuration limit")
 	})
