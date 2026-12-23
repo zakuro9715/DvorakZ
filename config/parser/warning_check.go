@@ -5,15 +5,10 @@ import (
 	"maps"
 )
 
-func (c *WarningCheck) warnings() error {
-	if c.run != nil {
-		c.issues = c.run()
-		c.run = nil
-	}
-	if len(c.issues) == 0 {
-		return nil
-	}
-	return newSortedValidationError(c.issues)
+func (c *WarningCheck) takeNext() func() error {
+	next := c.next
+	c.next = nil
+	return next
 }
 
 // sameInput compares the files loaded in the current environment. Files used only in other

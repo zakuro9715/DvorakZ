@@ -105,14 +105,18 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	if len(p.issues) != 0 {
 		return document{}, config.Config{}, newSortedValidationError(p.issueErrors())
 	}
-	check := WarningCheck{path: path, files: traversal.envFiles, run: func() []error {
-		return validateEnvStates(path, data, traversal.envFiles, traversal.decoded, cfg.lookupEnv)
+	check := WarningCheck{path: path, files: traversal.envFiles, next: func() error {
+		issues := validateEnvStates(path, data, traversal.envFiles, traversal.decoded, cfg.lookupEnv)
+		if len(issues) == 0 {
+			return nil
+		}
+		return newSortedValidationError(issues)
 	}}
 	if cfg.check != nil && !cfg.check.sameInput(check) {
 		*cfg.check = check
 	}
 	if cfg.warn != nil {
-		if warnings := check.warnings(); warnings != nil {
+		if warnings := check.next(); warnings != nil {
 			cfg.warn(warnings)
 		}
 	}

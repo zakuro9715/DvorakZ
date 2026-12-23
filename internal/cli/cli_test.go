@@ -63,10 +63,9 @@ func TestConfigWarningsDoNotStopLoading(t *testing.T) {
 		if err != nil || len(cfg.Global.Remaps) != 1 {
 			t.Fatalf("loadConfig() = %v, %v, want one remap", cfg, err)
 		}
-		if output.Len() != 0 {
-			t.Fatalf("loadConfig() reported warnings before the configuration was applied: %s", output.String())
+		if warnings.startCheck(); warnings.results != nil {
+			warnings.finishCheck(diag.WithDisplayPath(<-warnings.results, path, "config.toml"))
 		}
-		warnings.report(path, "config.toml")
 		assertErrorOutput(t, output.String(), want)
 	}
 	write("badkey")
@@ -134,6 +133,42 @@ func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
 		write("c", "bad3")
 		ticks <- time.Now()
 		expect("only an inactive setting changed", `"bad3"`)
+	})
+}
+
+func TestWatchConfigDoesNotWaitForSlowCheck(t *testing.T) {
+	t.Setenv("DVORAKZ_TEST_UNSET", "")
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(path, []byte("[global.remaps]\na = 'b'\n'a:env:DVORAKZ_TEST_UNSET=1' = 'badkey'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, finish := range []bool{true, false} {
+			var output strings.Builder
+			slow := make(chan error, 1)
+			warnings := &warningReporter{output: &output, results: slow}
+			ticks := make(chan time.Time)
+			updates := make(chan config.Config)
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				watchConfig(ctx, path, "", config.Config{}, updates, ticks, nil, warnings)
+			}()
+			ticks <- time.Now()
+			<-updates
+			want := ""
+			if finish {
+				slow <- errors.New("outdated warning")
+				want = `"badkey"`
+			}
+			synctest.Wait()
+			cancel()
+			<-done
+			if got := output.String(); !strings.Contains(got, want) || strings.Contains(got, "outdated") || (want == "" && got != "") {
+				t.Errorf("finish = %v: output = %q, want %q", finish, got, want)
+			}
+		}
 	})
 }
 

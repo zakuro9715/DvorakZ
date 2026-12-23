@@ -101,11 +101,14 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 
 func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
 	lastFailure := ""
-	warnings.report(path, displayPath)
+	warnings.startCheck()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case found := <-warnings.results:
+			warnings.finishCheck(diag.WithDisplayPath(found, path, displayPath))
+			continue
 		case <-ticks:
 		}
 		cfg, err := loadConfig(path, displayPath, warnings)
@@ -115,7 +118,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 		}
 		lastFailure = ""
 		if reflect.DeepEqual(previous, cfg) {
-			warnings.report(path, displayPath)
+			warnings.startCheck()
 			continue
 		}
 		previous = cfg
@@ -130,7 +133,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 				return
 			}
 		}
-		warnings.report(path, displayPath)
+		warnings.startCheck()
 	}
 }
 
@@ -154,11 +157,30 @@ type warningReporter struct {
 	output io.Writer
 	last   string
 	check  parser.WarningCheck
+	// results receives the result of the running check. It is nil while none is running.
+	results chan error
 }
 
-// report checks other environments, which can be slow. Apply the configuration first.
-func (r *warningReporter) report(path, displayPath string) {
-	r.print(diag.WithDisplayPath(r.check.Warnings(), path, displayPath))
+// startCheck checks other environments in the background, because it can be slow. Only one
+// check runs at a time.
+func (r *warningReporter) startCheck() {
+	if r.results != nil {
+		return
+	}
+	if check := r.check.Next(); check != nil {
+		// The buffer lets the check end after the watcher has stopped.
+		results := make(chan error, 1)
+		r.results = results
+		go func() { results <- check() }()
+	}
+}
+
+// finishCheck prints the result, unless the configuration has changed since the check started.
+func (r *warningReporter) finishCheck(found error) {
+	r.results = nil
+	if r.startCheck(); r.results == nil {
+		r.print(found)
+	}
 }
 
 func (r *warningReporter) print(warnings error) {

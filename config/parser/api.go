@@ -21,21 +21,21 @@ func WithWarnings(fn func(error)) Option {
 	return withWarnings(fn)
 }
 
-// WarningCheck validates a configuration under other environment variable values on demand.
-// The zero value is ready to use. It must not be shared between different environments or
-// used concurrently.
+// WarningCheck provides checks for problems in other environments, to be run separately from
+// loading. The zero value is ready to use. It must not be shared between different
+// environments or used concurrently.
 type WarningCheck struct {
-	path   string
-	files  map[string]envFile
-	run    func() []error
-	issues []error
+	path  string
+	files map[string]envFile
+	next  func() error
 }
 
-// Warnings returns the problems found in other environments for the last valid configuration.
-// It reads included files that are inactive in the current environment, which can be slow.
-// The result is kept until a file used in the current environment changes.
-func (c *WarningCheck) Warnings() error {
-	return c.warnings()
+// Next returns a check of the last valid configuration, or nil if there is nothing new to
+// check since the previous call. The check returns the problems found, if any. It reads
+// includes that are inactive in the current environment, which can be slow, but it can run
+// while other configurations are loaded.
+func (c *WarningCheck) Next() func() error {
+	return c.takeNext()
 }
 
 // WithWarningCheck prepares check for a valid configuration without running it.

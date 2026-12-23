@@ -14,19 +14,23 @@ func TestWarningCheck(t *testing.T) {
 	writeIncludeFixture(t, dir, "active.toml", "[global.remaps]\na = 'b'\n")
 
 	var check WarningCheck
-	if err := check.Warnings(); err != nil {
-		t.Fatalf("Warnings() before loading = %v", err)
+	if check.Next() != nil {
+		t.Fatal("Next() before loading returned a check")
 	}
 	expect := func(step string, wantRun bool, want string) {
 		t.Helper()
 		if _, err := LoadFile(root, lookupEnvOption(nil), WithWarningCheck(&check)); err != nil {
 			t.Fatalf("%s: LoadFile() error = %v", step, err)
 		}
-		if run := check.run != nil; run != wantRun {
-			t.Errorf("%s: check pending = %v, want %v", step, run, wantRun)
+		next := check.Next()
+		if (next != nil) != wantRun {
+			t.Fatalf("%s: has check = %v, want %v", step, next != nil, wantRun)
+		}
+		if !wantRun {
+			return
 		}
 		got := ""
-		if warnings := check.Warnings(); warnings != nil {
+		if warnings := next(); warnings != nil {
 			got = diag.Issues(warnings)[0].Error()
 		}
 		if got != want {
@@ -40,7 +44,7 @@ func TestWarningCheck(t *testing.T) {
 	expect("inactive include created", false, "")
 	writeIncludeFixture(t, dir, "active.toml", "[global.remaps]\na = 'c'\n")
 	expect("active include changed", true, badKey)
-	expect("unchanged", false, badKey)
+	expect("unchanged", false, "")
 	writeIncludeFixture(t, dir, "config.toml", "include = 'active.toml'\n")
 	expect("root changed", true, "")
 }
@@ -58,11 +62,11 @@ func TestWarningCheckKeepsReusedBuffer(t *testing.T) {
 	}
 	parse()
 	copy(buffer, strings.Replace(before, "bad", "esc", 1))
-	if check.Warnings() == nil {
+	if check.Next()() == nil {
 		t.Fatal("expected a warning for the buffer as it was parsed")
 	}
 	parse()
-	if warnings := check.Warnings(); warnings != nil {
+	if warnings := check.Next()(); warnings != nil {
 		t.Fatalf("stale warnings after the buffer changed: %v", warnings)
 	}
 }
