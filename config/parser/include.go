@@ -71,6 +71,10 @@ func decodeFile(path string, data []byte) (envFile, error) {
 	}
 	scanner := envKeyScanner{positions: positions, rootSource: source}
 	scanner.scanTable(raw, "", envScope{})
+	// Only one of them could be used, and the other would disappear silently.
+	if scanner.includeLayer != "" && scanner.includeSetting != "" {
+		scanner.reportf(scanner.includeLayer, "a layer named \"include\" cannot be defined in a file that uses the include setting")
+	}
 	return envFile{
 		raw:            raw,
 		positions:      positions,

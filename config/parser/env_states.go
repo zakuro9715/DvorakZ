@@ -25,6 +25,9 @@ func conditionSets(files map[string]envFile) envConditionSets {
 type envKeyScanner struct {
 	validator
 	definitions []envDefinition
+	// includeLayer and includeSetting are the raw paths of the last top-level include keys.
+	includeLayer   string
+	includeSetting string
 }
 
 // envScope describes the keys enclosing a value.
@@ -53,6 +56,7 @@ func (s *envKeyScanner) scanTable(table map[string]any, prefix string, scope env
 		inner := scope
 		if inner.entry == nil && !isTableCond {
 			inner.relPath = appendPath(scope.relPath, baseKey)
+			s.recordInclude(inner.relPath, path, isTable)
 			if !isTable || len(inner.relPath) > 2 {
 				inner.entry = &envDefinition{value: value, rawPath: path, relPath: inner.relPath}
 			}
@@ -68,6 +72,17 @@ func (s *envKeyScanner) scanTable(table map[string]any, prefix string, scope env
 			s.definitions = append(s.definitions, def)
 		}
 		s.scanValue(value, path, inner)
+	}
+}
+
+func (s *envKeyScanner) recordInclude(relPath []string, path string, isTable bool) {
+	if len(relPath) != 1 || relPath[0] != "include" {
+		return
+	}
+	if isTable {
+		s.includeLayer = path
+	} else {
+		s.includeSetting = path
 	}
 }
 
