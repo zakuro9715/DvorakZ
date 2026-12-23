@@ -3,6 +3,7 @@ package parser
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
 )
@@ -154,28 +155,92 @@ func (p *validator) isUniqueAction(section, name string) bool {
 	return p.allActions[section][name] == 1 && p.allActions[globalSection][name] == 0
 }
 
-func (p *validator) resolveUniqueInactiveActions(loaded config.Config) {
+func rawActionTable(raw map[string]any, section string) map[string]any {
+	table, ok := raw[section].(map[string]any)
+	if !ok {
+		return nil
+	}
+	actions, _ := table[actionsField].(map[string]any)
+	return actions
+}
+
+func actionRefs(entry any) []string {
+	switch v := entry.(type) {
+	case string:
+		if ref, ok := strings.CutPrefix(v, "@"); ok {
+			return []string{ref}
+		}
+	case []any:
+		var refs []string
+		for _, elem := range v {
+			if s, ok := elem.(string); ok {
+				if ref, ok := strings.CutPrefix(s, "@"); ok {
+					refs = append(refs, ref)
+				}
+			}
+		}
+		return refs
+	}
+	return nil
+}
+
+func (p *validator) stableActiveActions(
+	section string,
+	rawActions map[string]any,
+	activeActions, globalUnique config.Actions,
+) config.Actions {
+	memo := make(map[string]bool, len(activeActions))
+	var isStable func(string) bool
+	isStable = func(name string) bool {
+		if stable, seen := memo[name]; seen {
+			return stable
+		}
+		if !p.isUniqueAction(section, name) {
+			memo[name] = false
+			return false
+		}
+		for _, ref := range actionRefs(rawActions[name]) {
+			if _, inLocal := activeActions[ref]; inLocal {
+				if !isStable(ref) {
+					memo[name] = false
+					return false
+				}
+				continue
+			}
+			if _, inGlobal := globalUnique[ref]; !inGlobal || p.allActions[section][ref] != 0 {
+				memo[name] = false
+				return false
+			}
+		}
+		memo[name] = true
+		return true
+	}
+	resolved := make(config.Actions, len(activeActions))
+	for _, name := range slices.Sorted(maps.Keys(activeActions)) {
+		if isStable(name) {
+			resolved[name] = activeActions[name]
+		}
+	}
+	return resolved
+}
+
+func (p *validator) resolveUniqueInactiveActions(raw map[string]any, loaded config.Config) {
 	p.uniqueActions = make(map[string]config.Actions)
 	p.validatedUniqueInactive = make(map[string]map[string]bool)
 	if p.hasSkippedInclude {
 		return
 	}
-	p.resolveSectionUniqueActions(globalSection, loaded.Global.Actions, nil)
+	p.resolveSectionUniqueActions(globalSection, rawActionTable(raw, globalSection), loaded.Global.Actions, nil)
 	for _, sec := range slices.Sorted(maps.Keys(p.allActions)) {
 		if sec == globalSection {
 			continue
 		}
-		p.resolveSectionUniqueActions(sec, loaded.Layers[sec].Actions, p.uniqueActions[globalSection])
+		p.resolveSectionUniqueActions(sec, rawActionTable(raw, sec), loaded.Layers[sec].Actions, p.uniqueActions[globalSection])
 	}
 }
 
-func (p *validator) resolveSectionUniqueActions(section string, activeActions, globalUnique config.Actions) {
-	resolved := make(config.Actions)
-	for name, act := range activeActions {
-		if p.isUniqueAction(section, name) {
-			resolved[name] = act
-		}
-	}
+func (p *validator) resolveSectionUniqueActions(section string, rawActions map[string]any, activeActions, globalUnique config.Actions) {
+	resolved := p.stableActiveActions(section, rawActions, activeActions, globalUnique)
 	if defs := p.inactiveActions[section]; len(defs) > 0 {
 		p.resolveInactiveSectionUniqueActions(section, defs, resolved, globalUnique)
 	}

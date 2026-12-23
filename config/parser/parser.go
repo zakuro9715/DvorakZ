@@ -96,7 +96,7 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 
 func (p *validator) validate(raw map[string]any, inactive []inactiveBranch) (config.Config, error) {
 	loaded := p.resolve(raw)
-	p.resolveUniqueInactiveActions(loaded)
+	p.resolveUniqueInactiveActions(raw, loaded)
 	for _, branch := range inactive {
 		p.validateInactive(branch)
 	}

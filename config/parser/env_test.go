@@ -825,3 +825,65 @@ bad = [{ "sub:env:Y=1" = { "keys:env:X=1" = "a" } }]
 		}
 	}
 }
+
+func TestEnvInactiveAliasDependencyStability(t *testing.T) {
+	t.Parallel()
+	const validCfg = `
+[meta]
+default = "base"
+
+[global.actions]
+g = "_"
+"g:env:X=1" = "a"
+alias = "@g"
+chain = ["@alias", "b"]
+"combo:env:X=1" = ["@alias", "_"]
+"chain_combo:env:X=1" = ["@chain", "_"]
+
+g2 = "_"
+g3 = "x"
+
+[global.remaps]
+"k:env:X=1" = ["@alias", "_"]
+
+[base.actions]
+"g2:env:X=1" = "a"
+base_alias = "@g2"
+"base_combo:env:X=1" = ["@base_alias", "_"]
+
+"g3:env:X!=1" = "_"
+base_alias3 = "@g3"
+"base_combo3:env:X=1" = ["@base_alias3", "_"]
+`
+	for _, vars := range []map[string]string{nil, {"X": "1"}} {
+		if _, err := Parse([]byte(validCfg), lookupEnvOption(vars)); err != nil {
+			t.Fatalf("Parse(validCfg, %v) error = %v", vars, err)
+		}
+	}
+
+	const invalidGlobalAlias = `
+[meta]
+default = "base"
+
+[global.actions]
+pass = "_"
+p_alias = "@pass"
+
+[global.remaps]
+"r:env:X=1" = ["@p_alias", "_"]
+
+[base.actions]
+local_alias = "@p_alias"
+"dup:env:X=1" = ["@local_alias", "_"]
+`
+	for _, vars := range []map[string]string{nil, {"X": "1"}} {
+		_, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(vars))
+		if err == nil {
+			t.Fatalf("Parse(invalidGlobalAlias, %v) expected error", vars)
+		}
+		text := diag.FormatError(err, false)
+		if strings.Count(text, "multi-action can contain only one passthrough step") != 2 {
+			t.Fatalf("Parse(invalidGlobalAlias, %v) unexpected diagnostics:\n%s", vars, text)
+		}
+	}
+}
