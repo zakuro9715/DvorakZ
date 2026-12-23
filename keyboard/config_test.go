@@ -722,6 +722,35 @@ func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	}
 }
 
+func TestSetApplicationWithOnlyWindowHandle(t *testing.T) {
+	t.Parallel()
+
+	cfg := parseConfig(t, `
+default = "base"
+[base]
+[typing]
+
+[[app]]
+not = { class = "Console" }
+layer = "typing"
+`)
+	for _, tc := range []struct {
+		window config.Window
+		layer  string
+	}{
+		{config.Window{}, "base"},
+		{config.Window{Handle: 1}, "typing"},
+	} {
+		k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+		if err := k.SetApplication(tc.window, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := k.State().ActiveLayer; got != tc.layer {
+			t.Errorf("active layer for window %+v = %q, want %q", tc.window, got, tc.layer)
+		}
+	}
+}
+
 func TestSetApplicationAfterExit(t *testing.T) {
 	t.Parallel()
 
