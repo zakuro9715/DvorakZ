@@ -45,8 +45,7 @@ delayed = [{ send-keys = "a" }, { delay = "10ms" }, { send-keys = "b" }]
 		},
 		{
 			name: "layer-switch",
-			config: `[meta]
-default = "first"
+			config: `default = "first"
 
 [global.actions]
 to-second = { layer-switch = "second" }

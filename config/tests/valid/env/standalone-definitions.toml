@@ -1,5 +1,4 @@
 # Definitions that depend on each other are not reported when checked separately.
-[meta]
 "default:env:X=1" = "base"
 "default:env:X!=1" = "extra"
 

@@ -1,5 +1,4 @@
 # Omitting [src] and def allows remaps-only layers and empty passthrough layers.
-[meta]
 default = "qwerty"
 
 [global.actions]

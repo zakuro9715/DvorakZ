@@ -69,7 +69,6 @@ func TestInlineActionSnapshotImmutability(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -109,7 +108,6 @@ func TestLayerSwitchReloadBehavior(t *testing.T) {
 	t.Parallel()
 
 	initial := `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -140,7 +138,6 @@ to-other = { layer-switch = "other" }
 		// Inherited default tracks default changes until an explicit switch occurs.
 		tapA(t, k)
 		k.ReplaceConfig(parseConfig(t, `
-[meta]
 default = "other"
 [src]
 def = ["a"]
@@ -159,7 +156,6 @@ def = ["c"]
 			}
 		}
 		k.ReplaceConfig(parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -233,7 +229,6 @@ func TestLayerToggleReloadBehavior(t *testing.T) {
 	t.Parallel()
 
 	initial := `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -258,7 +253,6 @@ hold-other = { layer-toggle = "other" }
 		{
 			name: "preserves toggled layer when still present",
 			reloads: []string{`
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -274,7 +268,6 @@ def = ["d"]
 			name: "invalidates removed toggle immediately even if restored",
 			reloads: []string{
 				`
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -332,7 +325,6 @@ func TestConcurrentReloadAndHandle(t *testing.T) {
 
 	configs := []config.Config{
 		parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -348,7 +340,6 @@ to-other = { layer-switch = "other" }
 2 = "@to-other"
 `),
 		parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -356,7 +347,6 @@ def = ["a"]
 def = ["b"]
 `),
 		parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -512,7 +502,6 @@ func TestShiftedDefinitionSnapshotImmutabilityAndReload(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = "a"

@@ -1,4 +1,3 @@
-[meta]
 default = "base"
 "default:env:VAR_NAME=value" = "alt"
 

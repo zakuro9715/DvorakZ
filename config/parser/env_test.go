@@ -48,8 +48,8 @@ func TestEnvInactiveCrossBranchValidation(t *testing.T) {
 	const src = `
 "include:env:OTHER=1" = "skip-suffix.toml"
 
-[meta]
 default = "base"
+"default:env:OTHER=1" = "missing_but_has_include"
 
 [src]
 def = "1 2"
@@ -85,9 +85,6 @@ taps = { "a b" = "c" }
 tap-dance = { d = ["b", "c"] }
 actions = { local_act = "@active_act", multi_act = ["@active_act", "10ms"] }
 
-["env:OTHER=1".meta]
-default = "missing_but_has_include"
-
 ["env:OTHER=1".src]
 def = "1 2"
 
@@ -108,12 +105,11 @@ func TestEnvInactiveRootAndFieldErrors(t *testing.T) {
 	const src = `
 ["env:OTHER=1"]
 bad_top = 1
-[meta]
 default = "base"
-"bad_meta_suffix:env:OTHER=1" = 1
-["env:OTHER=1".meta]
-default = 123
-bad_meta = true
+"default:env:OTHER=1" = 123
+["env:OTHER=1".extra]
+"bad_extra_suffix:env:OTHER=1" = 1
+bad_extra = true
 [src]
 def = "1 2"
 "bad_src_suffix:env:OTHER=1" = 1
@@ -139,7 +135,7 @@ to = ["b", "bad"]
 "q w:env:OTHER=1" = "bad"
 ["env:OTHER=1".global.unknown_sub]
 foo = "bar"
-["env:OTHER=1".meta.bad_deep]
+["env:OTHER=1".extra.bad_deep]
 k = "v"
 [base]
 "bad_layer_suffix:env:OTHER=1" = 1
@@ -153,8 +149,8 @@ k = "v"
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`unsupported [meta] field "bad_meta"`,
-		`unsupported [meta] field "bad_meta_suffix"`,
+		`unsupported [extra] field "bad_extra"`,
+		`unsupported [extra] field "bad_extra_suffix"`,
 		`unsupported [src] field "bad_src"`,
 		`unsupported [src] field "bad_src_suffix"`,
 		`duplicate modifier in shifting definition key "def:ctrl-lctl"`,
@@ -292,7 +288,6 @@ send-keys = ["a", "b"]
 func TestEnvQuotedDotsAndHelperEdgeCases(t *testing.T) {
 	t.Parallel()
 	const src = `
-[meta]
 default = "base"
 [base]
 ["a\"b.c"."env:ON=1"]
@@ -333,7 +328,6 @@ x = "y"
 func TestEnvArrayEdgeCases(t *testing.T) {
 	t.Parallel()
 	const validSrc = `
-[meta]
 default = "base"
 
 [src]
@@ -356,11 +350,9 @@ def = [[{ "send-keys:env:X=1" = "a" }]]
 	}
 
 	const errSrc = `
-[meta]
 default = "base"
-"bad_arr:env:OTHER=1" = [{ "k:env:OTHER=1" = "v" }]
-
 [base]
+"bad_arr:env:OTHER=1" = [{ "k:env:OTHER=1" = "v" }]
 "bad_field:env:OTHER=1" = [{ "k:env:OTHER=1" = "v" }]
 
 [global.actions]
@@ -375,7 +367,7 @@ dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" 
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`unsupported [meta] field "bad_arr"`,
+		`unsupported [base] field "bad_arr"`,
 		`unsupported [base] field "bad_field"`,
 		`action "nested_sub" must contain exactly one action`,
 		`unsupported action in "dup_sub"`,
@@ -389,7 +381,6 @@ dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" 
 func TestEnvInactiveOverridePassthroughAndSameBranchErrors(t *testing.T) {
 	t.Parallel()
 	const cfgText = `
-[meta]
 default = "base"
 
 [global.actions]
@@ -415,7 +406,6 @@ b = "@a"
 	}
 
 	const sameBranchMultiPassthrough = `
-[meta]
 default = "base"
 
 [base]
@@ -432,7 +422,6 @@ combo = ["@a", "_"]
 	}
 
 	const literalInactiveMultiPassthrough = `
-[meta]
 default = "base"
 
 [base]
@@ -461,7 +450,6 @@ k = ["@missing_inline", "10ms"]
 func TestEnvInactiveSelfReferenceOverrideErrors(t *testing.T) {
 	t.Parallel()
 	const cfgText = `
-[meta]
 default = "base"
 
 [base]
@@ -481,7 +469,6 @@ act = "a"
 	}
 
 	const inactiveBaseSelfRef = `
-[meta]
 default = "base"
 
 [base]
@@ -648,7 +635,6 @@ send-keys = "b"
 func TestEnvInactiveUniqueActionNoFalsePositives(t *testing.T) {
 	t.Parallel()
 	const cfgText = `
-[meta]
 default = "base"
 
 [global.actions]
@@ -675,7 +661,6 @@ gb = "x"
 func TestEnvInactiveConditionalActionFieldSymbol(t *testing.T) {
 	t.Parallel()
 	const cfgText = `
-[meta]
 default = "base"
 "default:env:X=1" = "extra"
 
@@ -803,7 +788,6 @@ bad = [{ "send-keys:env:Y!=1" = "a", "sub:env:Y=1" = { "keys:env:X=1" = "a" } }]
 func TestEnvInactiveAliasDependencyStability(t *testing.T) {
 	t.Parallel()
 	const validCfg = `
-[meta]
 default = "base"
 
 [global.actions]
@@ -836,7 +820,6 @@ base_alias3 = "@g3"
 	}
 
 	const invalidGlobalAlias = `
-[meta]
 default = "base"
 
 [global.actions]

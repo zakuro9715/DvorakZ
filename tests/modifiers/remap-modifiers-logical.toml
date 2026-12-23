@@ -1,5 +1,4 @@
 # Chords match logical active modifiers, including modifiers consumed by non-output actions.
-[meta]
 default = "base"
 
 [global.actions]

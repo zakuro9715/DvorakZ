@@ -1,5 +1,5 @@
-[meta]
 default = "base"
+"default:env:OTHER=1" = "missing_layer"
 
 [base]
 
@@ -9,9 +9,6 @@ onlyLocal = "a"
 [global."env:ON=1"]
 actions = { bad = "@onlyLocal" }
 
-["env:OTHER=1".meta]
-default = "missing_layer"
-
 ["env:OTHER=1".global.actions]
 undef = "@missing_action"
 to_missing = { layer-switch = "missing_layer" }
@@ -20,18 +17,18 @@ to_missing = { layer-switch = "missing_layer" }
 a = "@missing_remap_action"
 
 # Expected:
+# [undefined-references.toml:2, 26]: default references undefined layer "missing_layer" (when OTHER=1)
+#    2 | "default:env:OTHER=1" = "missing_layer"
+#      |                          ^^^^^^^^^^^^^
 # [undefined-references.toml:10, 20]: undefined action "onlyLocal" (when ON=1)
 #   10 | actions = { bad = "@onlyLocal" }
 #      |                    ^^^^^^^^^^
-# [undefined-references.toml:13, 12]: [meta].default references undefined layer "missing_layer" (when OTHER=1)
-#   13 | default = "missing_layer"
-#      |            ^^^^^^^^^^^^^
-# [undefined-references.toml:16, 10]: undefined action "missing_action" (when OTHER=1)
-#   16 | undef = "@missing_action"
+# [undefined-references.toml:13, 10]: undefined action "missing_action" (when OTHER=1)
+#   13 | undef = "@missing_action"
 #      |          ^^^^^^^^^^^^^^^
-# [undefined-references.toml:17, 32]: layer-switch references undefined layer "missing_layer" (when OTHER=1)
-#   17 | to_missing = { layer-switch = "missing_layer" }
+# [undefined-references.toml:14, 32]: layer-switch references undefined layer "missing_layer" (when OTHER=1)
+#   14 | to_missing = { layer-switch = "missing_layer" }
 #      |                                ^^^^^^^^^^^^^
-# [undefined-references.toml:20, 6]: undefined action "missing_remap_action" (when OTHER=1)
-#   20 | a = "@missing_remap_action"
+# [undefined-references.toml:17, 6]: undefined action "missing_remap_action" (when OTHER=1)
+#   17 | a = "@missing_remap_action"
 #      |      ^^^^^^^^^^^^^^^^^^^^^

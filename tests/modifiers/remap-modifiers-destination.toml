@@ -1,5 +1,4 @@
 # Destination modifier chords remap, preserve shared modifiers, and short-circuit remaining stages.
-[meta]
 default = "base"
 
 [global.actions]

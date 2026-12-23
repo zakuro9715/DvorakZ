@@ -1,7 +1,6 @@
 # Verify inline actions in global.def and layer.def (array and string forms):
 # tables, multi-action arrays, string shorthands, delays, passthrough vs '_' placeholder,
 # layer switches/toggles, @action scoping, and stage short-circuiting.
-[meta]
 default = "base"
 
 [src]

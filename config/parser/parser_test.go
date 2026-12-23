@@ -96,7 +96,6 @@ func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
 
 func TestParseMultiActionAtAndAboveReferenceStepLimit(t *testing.T) {
 	data := `
-[meta]
 default = "base"
 
 [global.actions]
@@ -133,7 +132,6 @@ overflow = ["@full", "@leaf"]
 
 func TestParseConfigExpansionLimitCountsKeysAcrossScopes(t *testing.T) {
 	data := `
-[meta]
 default = "base"
 
 [global.actions]

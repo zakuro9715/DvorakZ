@@ -80,7 +80,6 @@ func TestSessionSyncTimerRejectsStaleSync(t *testing.T) {
 	)
 
 	res := s.LoadConfig(`
-[meta]
 default = "base"
 
 [global.actions]
@@ -167,7 +166,6 @@ func TestSessionLoadConfigAndDiagnostics(t *testing.T) {
 func TestSessionPreviewAndBindings(t *testing.T) {
 	s := NewSession()
 	res := s.LoadConfig(`
-[meta]
 default = "base"
 
 [global.actions]
@@ -261,7 +259,6 @@ func TestSessionKeyHandlingAsyncAndReset(t *testing.T) {
 	)
 
 	res := s.LoadConfig(`
-[meta]
 default = "base"
 
 [global.actions]

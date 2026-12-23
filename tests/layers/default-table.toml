@@ -1,0 +1,18 @@
+[src]
+def = "a b"
+
+[default]
+def = "x @nav"
+
+[default.actions]
+nav = { layer-switch = "nav" }
+
+[nav.remaps]
+a = "y"
+b = { layer-switch = "default" }
+
+# Input:
+# a b a b a
+
+# Output:
+# x y x

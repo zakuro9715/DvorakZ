@@ -1,5 +1,4 @@
 # A layer exists when the conditions up to its name match, even if its settings do not.
-[meta]
 default = "table"
 
 [table.remaps."env:X=1"]

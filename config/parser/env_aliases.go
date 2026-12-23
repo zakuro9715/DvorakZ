@@ -15,7 +15,7 @@ func (r *envResolver) dropOverriddenAliases(source *configSource) {
 	scratch := validator{rootSource: source}
 	for section, value := range r.outRaw {
 		table, ok := value.(map[string]any)
-		if !ok || section == metaSection || section == srcSection {
+		if !ok || section == srcSection {
 			continue
 		}
 		r.dropOverridden(table, []string{section}, shiftIdentity)

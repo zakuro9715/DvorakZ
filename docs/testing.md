@@ -136,7 +136,6 @@ Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to suppl
 Place the expected formatted `config.Config` output after `# Expected:`, with each line prefixed by `# `.
 
 ```toml
-[meta]
 default = "base"
 
 [global.remaps]

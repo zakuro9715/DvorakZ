@@ -1,5 +1,4 @@
 # Repeating a held layer-toggle key is consumed and gives its layer priority.
-[meta]
 default = "first"
 
 [global.actions]
