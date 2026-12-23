@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
@@ -594,22 +595,46 @@ timeout = "500ms"
 "to:env:X=1" = "c"
 "to:env:X!=1" = "d"
 `
-	if _, err := Parse([]byte(validCfg), lookupEnvOption(nil)); err != nil {
+	cfg, err := Parse([]byte(validCfg), lookupEnvOption(nil))
+	if err != nil {
 		t.Fatalf("Parse(unset) error = %v", err)
 	}
-	cfg, err := Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
+	if len(cfg.Global.Actions) != 0 || len(cfg.Global.Taps) != 0 {
+		t.Fatalf("expected empty actions/taps for unset Y, got actions=%#v taps=%#v", cfg.Global.Actions, cfg.Global.Taps)
+	}
+
+	wantKeysA := config.NewKeysAction(keys.NewChord(keys.Key{ScanCode: keys.A}))
+	wantSendB := config.NewSendKeysAction(keys.NewChord(keys.Key{ScanCode: keys.B}))
+	wantTapC := config.NewChordBinding(keys.NewChord(keys.Key{ScanCode: keys.C}))
+	wantTapD := config.NewChordBinding(keys.NewChord(keys.Key{ScanCode: keys.D}))
+	wantTimeout := 500 * time.Millisecond
+
+	cfg, err = Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(Y=1,X=1) error = %v", err)
 	}
-	if cfg.Global.Actions["act"].Kind != config.KeysAction {
-		t.Fatalf("act kind = %v, want KeysAction", cfg.Global.Actions["act"].Kind)
+	if !reflect.DeepEqual(cfg.Global.Actions["act"], wantKeysA) {
+		t.Fatalf("act = %#v, want %#v", cfg.Global.Actions["act"], wantKeysA)
 	}
+	if wantArr := config.NewMultiAction(wantKeysA); !reflect.DeepEqual(cfg.Global.Actions["arr"], wantArr) {
+		t.Fatalf("arr = %#v, want %#v", cfg.Global.Actions["arr"], wantArr)
+	}
+	if len(cfg.Global.Taps) != 1 || !reflect.DeepEqual(cfg.Global.Taps[0].Target, wantTapC) || cfg.Global.Taps[0].Timeout != wantTimeout {
+		t.Fatalf("taps = %#v, want target %#v timeout %v", cfg.Global.Taps, wantTapC, wantTimeout)
+	}
+
 	cfg, err = Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(Y=1) error = %v", err)
 	}
-	if cfg.Global.Actions["act"].Kind != config.SendKeysAction {
-		t.Fatalf("act kind = %v, want SendKeysAction", cfg.Global.Actions["act"].Kind)
+	if !reflect.DeepEqual(cfg.Global.Actions["act"], wantSendB) {
+		t.Fatalf("act = %#v, want %#v", cfg.Global.Actions["act"], wantSendB)
+	}
+	if wantArr := config.NewMultiAction(wantSendB); !reflect.DeepEqual(cfg.Global.Actions["arr"], wantArr) {
+		t.Fatalf("arr = %#v, want %#v", cfg.Global.Actions["arr"], wantArr)
+	}
+	if len(cfg.Global.Taps) != 1 || !reflect.DeepEqual(cfg.Global.Taps[0].Target, wantTapD) || cfg.Global.Taps[0].Timeout != wantTimeout {
+		t.Fatalf("taps = %#v, want target %#v timeout %v", cfg.Global.Taps, wantTapD, wantTimeout)
 	}
 
 	const unconditionalConflict = `
