@@ -253,7 +253,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time) (Dis
 			remainingMods: stripTriggerModifier(trigger, k.activeModifiers()),
 		}
 		res, plan, shortCircuit := resolveLayer(k.config.global, res, k.activeShiftKeys())
-		entry := &bufferedTap{res: res, at: at}
+		entry := &bufferedTap{res: res, at: at, appSeq: k.layers.appSeq}
 		if shortCircuit {
 			disp, retry, err := k.handleShortCircuit(tapStageGlobal, entry, plan, tapFeedLive, at)
 			totalErr = errors.Join(totalErr, err)
@@ -318,9 +318,10 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, mode tapFee
 			continue
 		}
 		layerEntry := &bufferedTap{
-			res:   res,
-			at:    entry.at,
-			press: entry.press,
+			res:    res,
+			at:     entry.at,
+			appSeq: entry.appSeq,
+			press:  entry.press,
 		}
 		ctx := tapContext{trie: layer.taps, layerName: layerName}
 		disp, mismatch, err := k.feedTapStage(&k.taps[tapStageLayer], ctx, layerEntry, mode, now)
@@ -384,9 +385,10 @@ func (k *SimulatedKeyboard) refreshLayerEntry(entry *bufferedTap, mode tapFeedMo
 	res := entry.res
 	res.remainingMods = stripTriggerModifier(res.trigger, k.activeModifiers()) &^ res.consumedMods
 	return &bufferedTap{
-		res:   res,
-		at:    entry.at,
-		press: entry.press,
+		res:    res,
+		at:     entry.at,
+		appSeq: entry.appSeq,
+		press:  entry.press,
 	}
 }
 

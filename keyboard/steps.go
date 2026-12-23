@@ -139,6 +139,7 @@ func (k *SimulatedKeyboard) executeSyntheticPlan(entry *bufferedTap, plan pressP
 	if err != nil {
 		return err
 	}
+	p.appSeq = entry.appSeq
 
 	if stillHeld {
 		k.pressed[key] = p
