@@ -68,9 +68,6 @@ func (p *validator) tapDances(value any, path string, tapPrefixes map[keys.Chord
 		if !ok {
 			continue
 		}
-		if p.partialTapOptions && len(targets) == 0 {
-			continue
-		}
 		seq, ok := p.expandTapDanceSequence(rawSeq, len(targets), targetsPath)
 		if !ok {
 			continue
@@ -239,8 +236,8 @@ func (p *validator) parseTapOptionHeader(table map[string]any, entry, name, labe
 		}
 	}
 	rawTo, hasTo := table[tapOptionTo]
-	if !hasTo && !p.partialTapOptions {
-		p.reportValuef(entry, "%s entry %q requires a \"to\" field", label, name)
+	if !hasTo {
+		p.reportRequiredf(entry, "%s entry %q requires a \"to\" field", label, name)
 		valid = false
 	}
 	timeout := config.DefaultTapTimeout

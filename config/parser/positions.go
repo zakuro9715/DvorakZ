@@ -252,6 +252,14 @@ func (p *validator) reportContentf(path, format string, args ...any) {
 	p.reportValuef(path, format, args...)
 }
 
+// reportRequiredf reports a missing setting. Other environments may never occur in
+// practice, so settings missing only there are ignored.
+func (p *validator) reportRequiredf(path, format string, args ...any) {
+	if !p.otherEnv {
+		p.reportValuef(path, format, args...)
+	}
+}
+
 func joinPathSlice(parts []string) string {
 	path := ""
 	for _, part := range parts {
@@ -267,49 +275,14 @@ func positionOffset(positions sourcePositions, path string) int {
 	return 0
 }
 
-func remapPositionPath(key, oldPrefix, newPrefix string) (string, bool) {
-	if oldPrefix == "" {
-		if key == "" {
-			return newPrefix, true
-		}
-		if newPrefix == "" {
-			return key, true
-		}
-		if strings.HasPrefix(key, "[") {
-			return newPrefix + key, true
-		}
-		return newPrefix + "." + key, true
-	}
-	if key == oldPrefix {
-		return newPrefix, true
-	}
-	if rest, ok := strings.CutPrefix(key, oldPrefix+"."); ok {
-		if newPrefix == "" {
-			return rest, true
-		}
-		return newPrefix + "." + rest, true
-	}
-	if rest, ok := strings.CutPrefix(key, oldPrefix+"["); ok {
-		return newPrefix + "[" + rest, true
-	}
-	return "", false
-}
-
-func extractPositions(positions sourcePositions, oldPrefix, newPrefix string) sourcePositions {
-	out := make(sourcePositions)
-	for key, pos := range positions {
-		if mapped, ok := remapPositionPath(key, oldPrefix, newPrefix); ok && (mapped != "" || key == oldPrefix) {
-			out[mapped] = pos
-		}
-	}
-	return out
-}
-
-func copyRemappedPositions(dst, src sourcePositions, oldPrefix, newPrefix string) {
-	removePositions(dst, newPrefix)
+// replacePositions replaces the positions at prefix with src, whose keys are relative to it.
+func replacePositions(dst, src sourcePositions, prefix string) {
+	removePositions(dst, prefix)
 	for key, pos := range src {
-		if mapped, ok := remapPositionPath(key, oldPrefix, newPrefix); ok && mapped != "" {
-			dst[mapped] = pos
+		if key == "" || key[0] == '[' {
+			dst[prefix+key] = pos
+		} else {
+			dst[prefix+"."+key] = pos
 		}
 	}
 }

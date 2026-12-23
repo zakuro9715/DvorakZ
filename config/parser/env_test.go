@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -98,7 +97,6 @@ func TestEnvInactiveRootAndFieldErrors(t *testing.T) {
 	t.Parallel()
 	const src = `
 ["env:OTHER=1"]
-include = ""
 bad_top = 1
 [meta]
 default = "base"
@@ -152,7 +150,6 @@ k = "v"
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`include path must be a non-empty string`,
 		`unsupported [meta] field "bad_meta"`,
 		`unsupported [meta] field "bad_meta_suffix"`,
 		`unsupported [src] field "bad_src"`,
@@ -169,12 +166,9 @@ k = "v"
 	}
 }
 
-func TestEnvInactiveIncludeArrayAndTapDancePartial(t *testing.T) {
+func TestEnvOtherStatePartialTapDance(t *testing.T) {
 	t.Parallel()
 	const src = `
-["env:OTHER=1"]
-include = [""]
-
 [global.tap-dance.a]
 to = ["b", "c"]
 "timeout:env:OTHER=1" = "bad"
@@ -189,7 +183,6 @@ to = ["b", "c"]
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`include path must be a non-empty string`,
 		`invalid tap-dance timeout duration "bad"`,
 		`unsupported send-keys key "bad"`,
 		`unsupported tap-dance option "extra"`,
@@ -297,7 +290,8 @@ func TestEnvQuotedDotsAndHelperEdgeCases(t *testing.T) {
 	t.Parallel()
 	const src = `
 [meta]
-default = 'd"e.f'
+default = "base"
+[base]
 ["a\"b.c"."env:ON=1"]
 remaps = { x = "y" }
 ["d\"e.f"."env:ON=1".remaps]
@@ -323,35 +317,13 @@ x = "y"
 	}
 	deleteRawPath(map[string]any{}, nil)
 	deleteRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"})
-	if mapped, ok := remapPositionPath("", "", ""); !ok || mapped != "" {
-		t.Fatalf("remapPositionPath(empty) = %q, %v", mapped, ok)
-	}
-	if mapped, ok := remapPositionPath("k", "", ""); !ok || mapped != "k" {
-		t.Fatalf("remapPositionPath(k) = %q, %v", mapped, ok)
-	}
-	if mapped, ok := remapPositionPath("[0]", "", "arr"); !ok || mapped != "arr[0]" {
-		t.Fatalf("remapPositionPath([0]) = %q, %v", mapped, ok)
-	}
-	if mapped, ok := remapPositionPath("a[0]", "a", "b"); !ok || mapped != "b[0]" {
-		t.Fatalf("remapPositionPath(a[0]) = %q, %v", mapped, ok)
-	}
 	if off := positionOffset(sourcePositions{}, "missing"); off != 0 {
 		t.Fatalf("positionOffset(missing) = %d, want 0", off)
 	}
 
-	var v validator
-	v.validateInactiveRoot("not-a-map")
-	if (envCondition{name: "X", op: envOp(99)}).match(func(string) (string, bool) { return "1", true }) {
-		t.Log("unknown op defaulted to non-empty")
-	}
-
-	r := envResolver{positions: sourcePositions{}, source: &configSource{path: filepath.Join(t.TempDir(), "x.toml")}}
+	r := envResolver{positions: sourcePositions{}}
 	if _, ok := r.findAncestorPos("leaf", 2); ok {
 		t.Fatal("expected findAncestorPos to fail when no parent dot exists")
-	}
-	r.reportValueError("missing", "msg")
-	if len(r.issues) != 1 || !strings.Contains(r.issues[0].Error(), "msg") {
-		t.Fatalf("unexpected issues: %#v", r.issues)
 	}
 }
 
@@ -402,17 +374,13 @@ dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" 
 	for _, want := range []string{
 		`unsupported [meta] field "bad_arr"`,
 		`unsupported [base] field "bad_field"`,
-		`unsupported action in "nested_sub"`,
+		`action "nested_sub" must contain exactly one action`,
 		`unsupported action in "dup_sub"`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
 		}
 	}
-
-	// Length-1 logicalPath array element with inactive branch.
-	var v validator
-	v.validateInactiveArrayAction(inactiveBranch{logicalPath: []string{"include"}, actionPath: "include[0]"})
 }
 
 func TestEnvInactiveOverridePassthroughAndSameBranchErrors(t *testing.T) {
@@ -453,15 +421,11 @@ default = "base"
 a = "_"
 combo = ["@a", "_"]
 `
-	if _, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(nil)); err != nil {
-		t.Fatalf("Parse(unset) unexpected error = %v", err)
-	}
-	_, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(map[string]string{"X": "1"}))
-	if err == nil {
-		t.Fatal("expected error for same-branch multi passthrough when active")
-	}
-	if !strings.Contains(diag.FormatError(err, false), "multi-action can contain only one passthrough step") {
-		t.Fatalf("unexpected error: %s", diag.FormatError(err, false))
+	for _, vars := range []map[string]string{nil, {"X": "1"}} {
+		_, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(vars))
+		if err == nil || !strings.Contains(diag.FormatError(err, false), "multi-action can contain only one passthrough step") {
+			t.Fatalf("Parse(%v) unexpected error: %v", vars, err)
+		}
 	}
 
 	const literalInactiveMultiPassthrough = `
@@ -476,7 +440,7 @@ dup = ["_", "_"]
 ["env:X=1".base.remaps]
 k = ["@missing_inline", "10ms"]
 `
-	_, err = Parse([]byte(literalInactiveMultiPassthrough), lookupEnvOption(nil))
+	_, err := Parse([]byte(literalInactiveMultiPassthrough), lookupEnvOption(nil))
 	if err == nil {
 		t.Fatal("expected errors for literal inactive multi passthrough and undefined inline ref")
 	}
@@ -532,19 +496,10 @@ act = "@act"
 	}
 }
 
-func TestPositionHelpersCoverage(t *testing.T) {
+func TestCollectSourcePositionsSyntaxError(t *testing.T) {
 	t.Parallel()
-	if mapped, ok := remapPositionPath("a.b", "a", ""); !ok || mapped != "b" {
-		t.Fatalf("remapPositionPath(a.b) = %q, %v, want %q, true", mapped, ok, "b")
-	}
 	if _, _, err := collectSourcePositions([]byte("[broken"), &configSource{path: "broken.toml", data: []byte("[broken")}); err == nil {
 		t.Fatal("collectSourcePositions() error = nil, want non-nil")
-	}
-	if got := joinRelActionPath("a[0]", []string{"x.y", "z"}); got != `a[0]."x.y".z` {
-		t.Fatalf("joinRelActionPath(dotted) = %q, want %q", got, `a[0]."x.y".z`)
-	}
-	if got := joinRelActionPath("a[0]", nil); got != "a[0]" {
-		t.Fatalf("joinRelActionPath(empty) = %q, want %q", got, "a[0]")
 	}
 }
 
@@ -806,34 +761,21 @@ timeout = "500ms"
 		t.Fatalf("unexpected tap-dance: %#v", cfg.Global.TapDances)
 	}
 
-	const missingToTableCondTimeout = `
+	const missingTo = `
 ["env:Y=1".global.taps."a b"]
 timeout = "500ms"
-["env:Y=1".global.taps."a b"."env:X=1"]
-timeout = "600ms"
-["env:Y=1".global.taps."a b"."env:X=1"."env:Z=1"]
-timeout = "700ms"
-`
-	const missingToSuffixTapTimeout = `
-["env:Y=1".global.taps."a b"]
-timeout = "500ms"
-"timeout:env:X=1" = "600ms"
-`
-	for _, cfgText := range []string{missingToTableCondTimeout, missingToSuffixTapTimeout} {
-		_, err := Parse([]byte(cfgText), lookupEnvOption(nil))
-		if err == nil || !strings.Contains(diag.FormatError(err, false), `tap entry "a b" requires a "to" field`) {
-			t.Fatalf("expected missing tap to error, got: %v", err)
-		}
-	}
-
-	const missingToSuffixTapDanceTimeout = `
 ["env:Y=1".global.tap-dance.a]
 timeout = "500ms"
-"timeout:env:X=1" = "600ms"
 `
-	_, err = Parse([]byte(missingToSuffixTapDanceTimeout), lookupEnvOption(nil))
-	if err == nil || !strings.Contains(diag.FormatError(err, false), `tap-dance entry "a" requires a "to" field`) {
-		t.Fatalf("expected missing tap-dance to error, got: %v", err)
+	if _, err := Parse([]byte(missingTo), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(missingTo, unset) error = %v", err)
+	}
+	_, err = Parse([]byte(missingTo), lookupEnvOption(map[string]string{"Y": "1"}))
+	text := diag.FormatError(err, false)
+	for _, want := range []string{`tap entry "a b" requires a "to" field`, `tap-dance entry "a" requires a "to" field`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
 	}
 }
 
@@ -905,15 +847,11 @@ p_alias = "@pass"
 local_alias = "@p_alias"
 "dup:env:X=1" = ["@local_alias", "_"]
 `
-	if _, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(nil)); err != nil {
-		t.Fatalf("Parse(invalidGlobalAlias, unset) error = %v", err)
-	}
-	_, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(map[string]string{"X": "1"}))
-	if err == nil {
-		t.Fatal("Parse(invalidGlobalAlias, X=1) expected error")
-	}
-	text := diag.FormatError(err, false)
-	if strings.Count(text, "multi-action can contain only one passthrough step") != 2 {
-		t.Fatalf("Parse(invalidGlobalAlias, X=1) unexpected diagnostics:\n%s", text)
+	for _, vars := range []map[string]string{nil, {"X": "1"}} {
+		_, err := Parse([]byte(invalidGlobalAlias), lookupEnvOption(vars))
+		text := diag.FormatError(err, false)
+		if strings.Count(text, "multi-action can contain only one passthrough step") != 2 {
+			t.Fatalf("Parse(invalidGlobalAlias, %v) unexpected diagnostics:\n%s", vars, text)
+		}
 	}
 }

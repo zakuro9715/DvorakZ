@@ -6,14 +6,11 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-
-	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 const (
 	envPrefix       = "env:"
 	envSuffixMarker = ":env:"
-	includeField    = "include"
 )
 
 type envOp uint8
@@ -30,8 +27,7 @@ type envCondition struct {
 	value string
 }
 
-func (c envCondition) match(lookup func(string) (string, bool)) bool {
-	val, _ := lookup(c.name)
+func (c envCondition) match(val string) bool {
 	if c.op == envOpEqual {
 		return val == c.value
 	}
@@ -43,7 +39,7 @@ func (c envCondition) match(lookup func(string) (string, bool)) bool {
 
 func matchAllEnv(conds []envCondition, lookup func(string) (string, bool)) bool {
 	for _, cond := range conds {
-		if !cond.match(lookup) {
+		if val, _ := lookup(cond.name); !cond.match(val) {
 			return false
 		}
 	}
@@ -123,176 +119,118 @@ func (p envPriority) beats(other envPriority) bool {
 	return p.offset > other.offset
 }
 
+// envResolver resolves one table. Tables nested below the depth-2 sections use their own
+// resolver because their values replace each other as a whole.
 type envResolver struct {
 	lookup         func(string) (string, bool)
 	positions      sourcePositions
 	explicitTables map[string]bool
-	source         *configSource
 	outRaw         map[string]any
 	outPos         sourcePositions
 	priorities     map[string]envPriority
-	inactive       []inactiveBranch
-	issues         []*diag.FieldError
-	baseLogical    []string
-	actionPath     string
+	nested         bool
 }
 
 func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) document {
+	scanner := envKeyScanner{positions: doc.positions, rootSource: doc.source}
+	scanner.scanTable(doc.raw, "", nil)
 	resolver := envResolver{
 		lookup:         lookup,
 		positions:      doc.positions,
 		explicitTables: explicitTables,
-		source:         doc.source,
 		outRaw:         make(map[string]any),
 		outPos:         make(sourcePositions),
 		priorities:     make(map[string]envPriority),
 	}
 	resolver.resolveMap(doc.raw, "", nil, 0)
 	return document{
-		raw:       resolver.outRaw,
-		positions: resolver.outPos,
-		source:    doc.source,
-		inactive:  resolver.inactive,
-		issues:    resolver.issues,
+		raw:           resolver.outRaw,
+		positions:     resolver.outPos,
+		source:        doc.source,
+		issues:        scanner.issues,
+		envConditions: envConditionSets{doc.source.path: scanner.sets},
 	}
-}
-
-func (r *envResolver) fullLogical(relPath []string) []string {
-	if len(r.baseLogical) == 0 {
-		return relPath
-	}
-	return append(slices.Clone(r.baseLogical), relPath...)
 }
 
 func (r *envResolver) resolveMap(table map[string]any, rawPrefix string, relPath []string, condCount int) {
 	for _, key := range slices.Sorted(maps.Keys(table)) {
-		rawPath := joinPath(rawPrefix, key)
-		value := table[key]
 		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
-		if errMsg != "" {
-			r.reportKeyError(rawPath, errMsg)
+		if errMsg != "" || !matchAllEnv(conds, r.lookup) {
 			continue
 		}
-		if isTableCond {
-			subTable, ok := value.(map[string]any)
-			if !ok {
-				r.reportValueError(rawPath, fmt.Sprintf("env condition %q must be a TOML table", key))
-				continue
+		rawPath := joinPath(rawPrefix, key)
+		if !isTableCond {
+			r.applyEntry(table[key], rawPath, appendPath(relPath, baseKey), condCount+len(conds))
+			continue
+		}
+		if subTable, ok := table[key].(map[string]any); ok {
+			if !r.nested && r.explicitTables[rawPath] && len(relPath) > 0 && len(relPath) <= 2 {
+				r.ensureActiveTable(relPath, rawPath)
 			}
-			r.handleTableCondition(subTable, rawPath, relPath, condCount, conds)
-			continue
+			r.resolveMap(subTable, rawPath, relPath, condCount+len(conds))
 		}
-		nextRel := appendPath(relPath, baseKey)
-		if len(conds) > 0 && !matchAllEnv(conds, r.lookup) {
-			r.collectInactiveEntry(value, rawPath, nextRel)
-			continue
-		}
-		r.applyEntry(value, rawPath, nextRel, condCount+len(conds))
 	}
-}
-
-func (r *envResolver) handleTableCondition(subTable map[string]any, rawPath string, relPath []string, condCount int, conds []envCondition) {
-	if !matchAllEnv(conds, r.lookup) {
-		r.collectInactiveSubTable(subTable, rawPath, relPath)
-		return
-	}
-	if len(r.baseLogical) == 0 && r.explicitTables[rawPath] && len(relPath) > 0 && len(relPath) <= 2 {
-		r.ensureActiveTable(relPath, rawPath)
-	}
-	r.resolveMap(subTable, rawPath, relPath, condCount+len(conds))
 }
 
 func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, condCount int) {
-	if subTable, isMap := value.(map[string]any); isMap && r.applyMapEntry(subTable, rawPath, relPath, condCount) {
+	priority := envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
+	if subTable, ok := value.(map[string]any); ok && !r.nested && len(relPath) <= 2 {
+		if !r.canMergeTableAt(relPath, priority) {
+			return
+		}
+		if r.explicitTables[rawPath] {
+			r.ensureActiveTable(relPath, rawPath)
+		}
+		r.resolveMap(subTable, rawPath, relPath, condCount)
 		return
 	}
-	resolvedVal, valPos := r.resolveValue(value, rawPath, relPath, condCount)
-	r.assignLeaf(relPath, rawPath, resolvedVal, valPos, envPriority{
-		condCount: condCount,
-		offset:    positionOffset(r.positions, rawPath),
-	})
+	resolvedVal, valPos := r.resolveValue(value, rawPath, condCount)
+	r.assignLeaf(relPath, rawPath, resolvedVal, valPos, priority)
 }
 
-func (r *envResolver) applyMapEntry(subTable map[string]any, rawPath string, relPath []string, condCount int) bool {
-	if len(r.baseLogical) > 0 || len(relPath) > 2 {
-		return false
+func (r *envResolver) resolveValue(value any, rawPath string, condCount int) (any, sourcePositions) {
+	switch v := value.(type) {
+	case map[string]any:
+		return r.resolveSubTable(v, rawPath, condCount)
+	case []any:
+		return r.resolveArray(v, rawPath, condCount)
+	default:
+		return value, sourcePositions{"": r.positions[rawPath]}
 	}
-	if !r.canMergeTableAt(relPath, condCount, rawPath) {
-		r.collectInactiveSubTable(subTable, rawPath, relPath)
-		return true
-	}
-	if r.explicitTables[rawPath] {
-		r.ensureActiveTable(relPath, rawPath)
-	}
-	r.resolveMap(subTable, rawPath, relPath, condCount)
-	return true
 }
 
-func (r *envResolver) resolveValue(value any, rawPath string, relPath []string, condCount int) (any, sourcePositions) {
-	if subTable, ok := value.(map[string]any); ok {
-		full := r.fullLogical(relPath)
-		subActionPath := ""
-		if r.actionPath != "" {
-			subActionPath = joinRelActionPath(r.actionPath, relPath)
-		}
-		return r.resolveSubTable(subTable, rawPath, full, subActionPath, condCount)
-	}
-	if items, ok := value.([]any); ok {
-		full := r.fullLogical(relPath)
-		return r.resolveArray(items, rawPath, full, joinPathSlice(full), condCount)
-	}
-	return value, extractPositions(r.positions, rawPath, "")
-}
-
-func (r *envResolver) resolveArray(items []any, rawPrefix string, targetPath []string, baseActionPath string, condCount int) ([]any, sourcePositions) {
+func (r *envResolver) resolveArray(items []any, rawPrefix string, condCount int) ([]any, sourcePositions) {
 	out := make([]any, len(items))
 	outPos := make(sourcePositions)
 	if pos, ok := r.positions[rawPrefix]; ok {
 		outPos[""] = pos
 	}
 	for i, elem := range items {
-		elemRaw := indexPath(rawPrefix, i)
-		elemRel := indexPath("", i)
-		elemActionPath := indexPath(baseActionPath, i)
-		switch v := elem.(type) {
-		case map[string]any:
-			resolvedMap, elemPos := r.resolveSubTable(v, elemRaw, targetPath, elemActionPath, condCount)
-			out[i] = resolvedMap
-			copyRemappedPositions(outPos, elemPos, "", elemRel)
-		case []any:
-			resolvedArr, subPos := r.resolveArray(v, elemRaw, targetPath, elemActionPath, condCount)
-			out[i] = resolvedArr
-			copyRemappedPositions(outPos, subPos, "", elemRel)
-		default:
-			out[i] = elem
-			copyRemappedPositions(outPos, r.positions, elemRaw, elemRel)
-		}
+		resolved, elemPos := r.resolveValue(elem, indexPath(rawPrefix, i), condCount)
+		out[i] = resolved
+		replacePositions(outPos, elemPos, indexPath("", i))
 	}
 	return out, outPos
 }
 
-func (r *envResolver) resolveSubTable(table map[string]any, rawPrefix string, baseLogical []string, actionPath string, condCount int) (map[string]any, sourcePositions) {
+func (r *envResolver) resolveSubTable(table map[string]any, rawPrefix string, condCount int) (map[string]any, sourcePositions) {
 	sub := envResolver{
 		lookup:         r.lookup,
 		positions:      r.positions,
 		explicitTables: r.explicitTables,
-		source:         r.source,
 		outRaw:         make(map[string]any),
 		outPos:         make(sourcePositions),
 		priorities:     make(map[string]envPriority),
-		baseLogical:    baseLogical,
-		actionPath:     actionPath,
+		nested:         true,
 	}
 	if pos, ok := r.positions[rawPrefix]; ok {
 		sub.outPos[""] = pos
 	}
 	sub.resolveMap(table, rawPrefix, nil, condCount)
-	r.issues = append(r.issues, sub.issues...)
-	r.inactive = append(r.inactive, sub.inactive...)
 	return sub.outRaw, sub.outPos
 }
 
-func (r *envResolver) canMergeTableAt(targetPath []string, condCount int, rawPath string) bool {
+func (r *envResolver) canMergeTableAt(targetPath []string, incoming envPriority) bool {
 	targetKey := joinPathSlice(targetPath)
 	existing, exists := lookupRawPath(r.outRaw, targetPath)
 	if !exists {
@@ -301,12 +239,10 @@ func (r *envResolver) canMergeTableAt(targetPath []string, condCount int, rawPat
 	if _, isMap := existing.(map[string]any); isMap {
 		return true
 	}
-	incoming := envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
-	current := r.priorities[targetKey]
-	if !incoming.beats(current) {
+	if !incoming.beats(r.priorities[targetKey]) {
 		return false
 	}
-	r.demoteExisting(targetPath, targetKey, existing)
+	r.removeExisting(targetPath, targetKey)
 	delete(r.priorities, targetKey)
 	return true
 }
@@ -368,56 +304,26 @@ func lastUnquotedDot(path string) int {
 	return last
 }
 
-func joinRelActionPath(base string, rel []string) string {
-	path := base
-	for _, seg := range rel {
-		path = joinPath(path, seg)
-	}
-	return path
-}
-
 func (r *envResolver) assignLeaf(relPath []string, rawPath string, value any, valPos sourcePositions, incoming envPriority) {
 	relKey := joinPathSlice(relPath)
-	if existing, exists := lookupRawPath(r.outRaw, relPath); exists {
+	if _, exists := lookupRawPath(r.outRaw, relPath); exists {
 		if !incoming.beats(r.priorities[relKey]) {
-			r.emitInactive(relPath, value, valPos)
 			return
 		}
-		r.demoteExisting(relPath, relKey, existing)
+		r.removeExisting(relPath, relKey)
 	}
 	parent := ensureParentMap(r.outRaw, relPath[:len(relPath)-1])
 	parent[relPath[len(relPath)-1]] = value
-	copyRemappedPositions(r.outPos, valPos, "", relKey)
-	if len(r.baseLogical) == 0 {
+	replacePositions(r.outPos, valPos, relKey)
+	if !r.nested {
 		r.fillAncestorPositions(relPath, rawPath)
 	}
 	r.priorities[relKey] = incoming
 }
 
-func (r *envResolver) demoteExisting(relPath []string, relKey string, existing any) {
-	r.emitInactive(relPath, existing, extractPositions(r.outPos, relKey, ""))
+func (r *envResolver) removeExisting(relPath []string, relKey string) {
 	removePositions(r.outPos, relKey)
 	deleteRawPath(r.outRaw, relPath)
-}
-
-func (r *envResolver) reportKeyError(path, message string) {
-	r.addError(path, r.positions[path].key, message)
-}
-
-func (r *envResolver) reportValueError(path, message string) {
-	sp := r.positions[path].value
-	if sp.source == nil {
-		sp = r.positions[path].key
-	}
-	r.addError(path, sp, message)
-}
-
-func (r *envResolver) addError(path string, sp span, message string) {
-	at := diag.Location{Path: r.source.path, Line: 1, Column: 1, Text: lineText(r.source.sourceLines(), 1)}
-	if sp.source != nil {
-		at = sp.source.location(sp.offset, sp.length)
-	}
-	r.issues = append(r.issues, diag.NewFieldError(at, path, message))
 }
 
 func appendPath(base []string, elem string) []string {

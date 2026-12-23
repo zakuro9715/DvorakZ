@@ -28,13 +28,13 @@ A = "b"
 ["env:OTHER=1".global.taps."x y"]
 timeout = "not-a-duration"
 
-["env:OTHER=1"]
-include = 123
+# Overridden values are checked in the states where they apply.
+
 
 [global.taps."p q"]
 to = "r"
 "timeout:env:OTHER=1" = "bad-duration"
-[global.taps."p q"."env:OTHER=1"]
+[global.taps."p q"."env:LATER=1"]
 timeout = "bad-table-duration"
 
 [global.actions]
@@ -78,15 +78,9 @@ keys = "a"
 # [inactive-branch-errors.toml:26, 1]: duplicate remap source key "S-a"
 #   26 | "S-a" = "c"
 #      | ^^^^^
-# [inactive-branch-errors.toml:28, 28]: tap entry "x y" requires a "to" field
-#   28 | ["env:OTHER=1".global.taps."x y"]
-#      |                            ^^^^^
 # [inactive-branch-errors.toml:29, 12]: invalid tap timeout duration "not-a-duration"
 #   29 | timeout = "not-a-duration"
 #      |            ^^^^^^^^^^^^^^
-# [inactive-branch-errors.toml:32, 11]: include must be a string or an array of strings
-#   32 | include = 123
-#      |           ^^^
 # [inactive-branch-errors.toml:36, 26]: invalid tap timeout duration "bad-duration"
 #   36 | "timeout:env:OTHER=1" = "bad-duration"
 #      |                          ^^^^^^^^^^^^
@@ -96,12 +90,6 @@ keys = "a"
 # [inactive-branch-errors.toml:42, 27]: circular action reference "self_ref"
 #   42 | "self_ref:env:OTHER=1" = "@self_ref"
 #      |                           ^^^^^^^^^
-# [inactive-branch-errors.toml:44, 28]: tap entry "u v" requires a "to" field
-#   44 | ["env:OTHER=1".global.taps."u v"]
-#      |                            ^^^^^
-# [inactive-branch-errors.toml:48, 33]: tap-dance entry "t" requires a "to" field
-#   48 | ["env:OTHER=1".global.tap-dance.t]
-#      |                                 ^
 # [inactive-branch-errors.toml:54, 19]: unsupported key "badkey"
 #   54 | "keys:env:X=1" = "badkey"
 #      |                   ^^^^^^

@@ -170,6 +170,11 @@ func isDelayShorthand(s string) bool {
 }
 
 func (p *validator) parseActionTable(body map[string]any, path, actionName string) (config.Action, bool) {
+	if len(body) == 0 {
+		p.reportRequiredf(path, "action %q must contain exactly one action", actionName)
+		// Keep the name defined in other environments so references to it stay valid.
+		return noArgActions["noop"], p.otherEnv
+	}
 	if len(body) != 1 {
 		p.reportValuef(path, "action %q must contain exactly one action", actionName)
 		return config.Action{}, false
@@ -246,7 +251,18 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		raw := rawActions[name]
 		visiting[name] = true
 		flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-			return p.lookupRawActionRef(name, step, rawActions, global, visiting, resolve)
+			if _, inLocal := rawActions[step.ref]; inLocal {
+				if visiting[step.ref] {
+					p.reportContentf(step.refPath, "circular action reference %q", step.ref)
+					return nil, false
+				}
+				return resolve(step.ref)
+			}
+			if globalAct, inGlobal := global[step.ref]; inGlobal {
+				return actionSteps(globalAct), true
+			}
+			p.reportContentf(step.refPath, "undefined action %q", step.ref)
+			return nil, false
 		})
 		delete(visiting, name)
 		done[name] = true
@@ -267,43 +283,6 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		resolve(name)
 	}
 	return actions
-}
-
-func (p *validator) lookupRawActionRef(
-	owner string,
-	step rawActionStep,
-	rawActions map[string]rawAction,
-	global config.Actions,
-	visiting map[string]bool,
-	resolve func(string) ([]config.Action, bool),
-) ([]config.Action, bool) {
-	if p.inactive {
-		return p.lookupInactiveActionRef(owner, step)
-	}
-	if _, inLocal := rawActions[step.ref]; inLocal {
-		if visiting[step.ref] {
-			p.reportContentf(step.refPath, "circular action reference %q", step.ref)
-			return nil, false
-		}
-		return resolve(step.ref)
-	}
-	if globalAct, inGlobal := global[step.ref]; inGlobal {
-		return actionSteps(globalAct), true
-	}
-	p.reportContentf(step.refPath, "undefined action %q", step.ref)
-	return nil, false
-}
-
-func (p *validator) lookupInactiveActionRef(owner string, step rawActionStep) ([]config.Action, bool) {
-	if step.ref == owner {
-		p.reportContentf(step.refPath, "circular action reference %q", step.ref)
-		return nil, false
-	}
-	if p.hasAction(step.ref) {
-		return nil, true
-	}
-	p.reportContentf(step.refPath, "undefined action %q", step.ref)
-	return nil, false
 }
 
 func (p *validator) expandActionSteps(
@@ -370,15 +349,12 @@ func (p *validator) validateMultiPassthrough(steps []config.Action, path string)
 func (p *validator) resolveInlineMultiAction(entries []any, path, name string) (config.Action, bool) {
 	raw := p.parseMultiAction(entries, path, name)
 	flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-		if p.inactive {
-			if p.hasAction(step.ref) {
-				return nil, true
-			}
-		} else if target, ok := p.scope.Lookup(step.ref); ok {
-			return actionSteps(target), true
+		target, ok := p.scope.Lookup(step.ref)
+		if !ok {
+			p.reportContentf(step.refPath, "undefined action %q", step.ref)
+			return nil, false
 		}
-		p.reportContentf(step.refPath, "undefined action %q", step.ref)
-		return nil, false
+		return actionSteps(target), true
 	})
 	if !ok || !p.validateMultiPassthrough(flat, path) {
 		return config.Action{}, false
@@ -457,7 +433,7 @@ func (p *validator) parseLayerTarget(args []actionArg, path, actionName string) 
 		p.reportContentf(argPath, "%s must specify a layer name", actionName)
 		return "", false
 	}
-	if !p.layers[name] && (!p.inactive || !p.hasSkippedInclude) {
+	if !p.layers[name] {
 		p.reportContentf(argPath, "%s references undefined layer %q", actionName, name)
 		return "", false
 	}

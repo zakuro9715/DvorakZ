@@ -1,6 +1,6 @@
 # Environment Conditional Configuration
 
-This document explains how environment variable conditions (`env:...`) are parsed, evaluated, merged by priority, and validated across active and inactive branches in [/config/parser](/config/parser).
+This document explains how environment variable conditions (`env:...`) are parsed, evaluated, merged by priority, and validated across environments in [/config/parser](/config/parser).
 
 ## Overview
 
@@ -8,14 +8,12 @@ Environment conditional resolution runs per file immediately after TOML decoding
 
 ```mermaid
 flowchart TD
-    Decode["toml.Unmarshal + collectSourcePositions\n(records explicitTables)"] --> Env["resolveEnvDocument\n(/config/parser/env.go)"]
-    Env -->|"Active tree + positions"| Include["include expansion & mergeTables\n(/config/parser/include.go)"]
-    Env -->|"Inactive & shadowed branches"| Include
-    Include --> Symbols["collectKnownSymbols\n(allLayers, allActions, hasSkippedInclude)\n(/config/parser/env_inactive.go)"]
-    Symbols --> ActiveVal["validator.resolve\n(active configuration)"]
-    Symbols --> InactiveVal["validator.validateInactive\n(inactive & shadowed branches)\n(/config/parser/env_inactive.go)"]
-    ActiveVal --> Sort["Sort issues by (Path, Line, Column)"]
-    InactiveVal --> Sort
+    Decode["toml.Unmarshal + collectSourcePositions"] --> Scan["envKeyScanner\n(syntax errors + condition sets)"]
+    Scan --> Env["envResolver\n(active tree + positions)"]
+    Env --> Include["include expansion & mergeTables"]
+    Include --> Validate["validator.resolve"]
+    Validate --> States["validateEnvStates\n(repeat for other environment states)"]
+    States --> Sort["Deduplicate and sort issues"]
 ```
 
 ---
@@ -51,21 +49,34 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 
 ---
 
-## Inactive Branch Validation ([/config/parser/env_inactive.go](/config/parser/env_inactive.go))
+## Validating Other Environments ([/config/parser/env_states.go](/config/parser/env_states.go))
 
-Every unmatched branch and every active-loser value shadowed by a higher-priority entry is preserved as an `inactiveBranch` with its own remapped `sourcePositions` and `*configSource`.
+Mistakes in settings that do not apply to the current environment are found by loading the configuration again under other environment states and running the normal validator on each result.
 
-1. `collectKnownSymbols` gathers `allLayers`, `allActions` per section, and `hasSkippedInclude` across both the active tree and all inactive branches.
-2. `validateInactive` validates each inactive branch independently—array element action entries via `validateInactiveArrayAction`, or non-array branches wrapped by `logicalPath` into `validateInactiveRoot`—reusing existing `validator` methods with `p.inactive = true`.
-3. Cross-action reference expansion checks (cycles across distinct actions, referenced passthrough counts, and reference step limits) run only on active configurations, while syntax, key names, duplicates, action definitions, undefined layer/action references, direct self-references, literal duplicate passthroughs, and invalid `include` value types are diagnosed on inactive branches as well (bypassing definition length mismatches, missing required `[meta].default` / `[src].def`, missing `to` on partial depth-4 tap overrides, and file-existence checks for skipped `include` paths).
+A condition only distinguishes values that are empty, equal to a compared literal, or anything else, so each variable has a small set of values to try. `envStates` starts from the current environment and generates:
+
+1. Each variable changed to each of its other values.
+2. One state satisfying each set of AND-ed conditions, unless the set contradicts itself.
+
+The number of states grows linearly with the number of conditions. Interactions between unrelated conditions are not all covered, such as an entry that is always overridden in the generated states.
+
+When a state includes a file that was not loaded before, the conditions in that file are explored starting from that state.
+
+Some errors are ignored outside the current environment, because the state may never occur in practice:
+
+- Missing required settings (`reportRequiredf`), such as `[src].def` or a tap entry's `to`
+- Includes that cannot be read, which skip the state
+
+Everything else is reported, including undefined references, circular references, and definition length mismatches.
 
 ---
 
 ## Testing
 
 - **[/config/parser/env_test.go](/config/parser/env_test.go)** — Unit tests for `os.LookupEnv` (`t.Setenv`), `WithLookupEnv`, and `WriteResolvedFile` (`--print-config`)
+- **[/config/parser/env_states_test.go](/config/parser/env_states_test.go)** — Unit tests for state generation and validation of other environments
 - **[/config/tests/valid/env](/config/tests/valid/env)** — Valid parser fixtures covering forms, operators, AND conditions, precedence, pruning, and partial depth-3 overrides
 - **[/config/tests/valid/includes/env-override](/config/tests/valid/includes/env-override)** & **[/config/tests/valid/includes/env-conditional-include](/config/tests/valid/includes/env-conditional-include)** — Include + environment interaction fixtures
-- **[/config/tests/errors/env](/config/tests/errors/env)** — Diagnostics for invalid `env:` syntax, active errors, inactive branches, undefined cross-references, and shadowed base values
+- **[/config/tests/errors/env](/config/tests/errors/env)** — Diagnostics for invalid `env:` syntax, active errors, other environments, undefined cross-references, and shadowed base values
 - **[/tests/env](/tests/env)** — Behavior tests verifying runtime remapping, definitions, and operators
 - **[/examples/env-conditional.toml](/examples/env-conditional.toml)** — Runnable example

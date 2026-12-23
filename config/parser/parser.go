@@ -80,54 +80,62 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	if err != nil {
 		return document{}, config.Config{}, err
 	}
-	allLayers, allActions, hasSkippedInclude := collectKnownSymbols(doc.raw, doc.inactive)
-	p := validator{
-		positions:         doc.positions,
-		rootSource:        doc.source,
-		issues:            doc.issues,
-		allLayers:         allLayers,
-		allActions:        allActions,
-		hasSkippedInclude: hasSkippedInclude,
+	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues}
+	loaded := p.resolve(doc.raw)
+	issues := append(p.issueErrors(), validateEnvStates(path, data, doc.envConditions, cfg.lookupEnv)...)
+	if len(issues) != 0 {
+		return document{}, config.Config{}, diag.NewValidationError(sortedUniqueIssues(issues))
 	}
-	loaded, err := p.validate(doc.raw, doc.inactive)
-	return doc, loaded, err
+	return doc, loaded, nil
 }
 
-func (p *validator) validate(raw map[string]any, inactive []inactiveBranch) (config.Config, error) {
-	loaded := p.resolve(raw)
-	for _, branch := range inactive {
-		p.validateInactive(branch)
+func (p *validator) issueErrors() []error {
+	issues := make([]error, len(p.issues))
+	for i, issue := range p.issues {
+		issues[i] = issue
 	}
-	if len(p.issues) != 0 {
-		slices.SortStableFunc(p.issues, func(a, b *diag.FieldError) int {
-			first, second := a.Location(), b.Location()
-			return cmp.Or(
-				cmp.Compare(first.Path, second.Path),
-				cmp.Compare(first.Line, second.Line),
-				cmp.Compare(first.Column, second.Column),
-			)
-		})
-		issues := make([]error, len(p.issues))
-		for i, issue := range p.issues {
-			issues[i] = issue
-		}
-		return config.Config{}, diag.NewValidationError(issues)
+	return issues
+}
+
+func issueLocation(err error) diag.Location {
+	var at diag.Location
+	if located, ok := err.(interface{ Location() diag.Location }); ok {
+		at = located.Location()
 	}
-	return loaded, nil
+	return at
+}
+
+func sortedUniqueIssues(issues []error) []error {
+	type issueKey struct {
+		at      diag.Location
+		message string
+	}
+	seen := make(map[issueKey]bool)
+	unique := slices.DeleteFunc(issues, func(issue error) bool {
+		key := issueKey{at: issueLocation(issue), message: issue.Error()}
+		duplicate := seen[key]
+		seen[key] = true
+		return duplicate
+	})
+	slices.SortStableFunc(unique, func(a, b error) int {
+		first, second := issueLocation(a), issueLocation(b)
+		return cmp.Or(
+			cmp.Compare(first.Path, second.Path),
+			cmp.Compare(first.Line, second.Line),
+			cmp.Compare(first.Column, second.Column),
+		)
+	})
+	return unique
 }
 
 type validator struct {
-	positions         sourcePositions
-	rootSource        *configSource
-	issues            []*diag.FieldError
-	referenceCost     int
-	layers            map[string]bool
-	source            []keys.Key
-	scope             config.ActionScope
-	inactive          bool
-	partialTapOptions bool
-	currentSection    string
-	allLayers         map[string]bool
-	allActions        map[string]map[string]bool
-	hasSkippedInclude bool
+	positions     sourcePositions
+	rootSource    *configSource
+	issues        []*diag.FieldError
+	referenceCost int
+	layers        map[string]bool
+	source        []keys.Key
+	scope         config.ActionScope
+	// otherEnv is set when validating a state other than the current environment.
+	otherEnv bool
 }

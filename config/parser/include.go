@@ -17,8 +17,9 @@ import (
 const maxIncludeReads = 256
 
 type includeTraversal struct {
-	active map[string]bool
-	reads  int
+	active     map[string]bool
+	reads      int
+	unreadable bool
 }
 
 type configSource struct {
@@ -28,11 +29,11 @@ type configSource struct {
 }
 
 type document struct {
-	raw       map[string]any
-	positions sourcePositions
-	source    *configSource
-	inactive  []inactiveBranch
-	issues    []*diag.FieldError
+	raw           map[string]any
+	positions     sourcePositions
+	source        *configSource
+	issues        []*diag.FieldError
+	envConditions envConditionSets
 }
 
 func loadDocument(path string, data []byte, traversal *includeTraversal, lookup func(string) (string, bool)) (document, error) {
@@ -58,6 +59,7 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 		return document{}, local.includeError("include", "include must be a string or an array of strings")
 	}
 	if len(entries) > 0 && path == "" {
+		traversal.unreadable = true
 		return document{}, local.includeError("include", "include requires a configuration file path")
 	}
 	// ParseFile can receive bytes for a root path that does not exist on disk.
@@ -68,7 +70,7 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 		}
 	}
 
-	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: source}
+	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: source, envConditions: make(envConditionSets)}
 	for index, entry := range entries {
 		field := "include"
 		if ok {
@@ -115,6 +117,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	}
 	canonical, err := canonicalPath(path)
 	if err != nil {
+		traversal.unreadable = true
 		if errors.Is(err, os.ErrNotExist) {
 			return document{}, doc.includeError(field, "include %q does not exist", name)
 		}
@@ -124,9 +127,11 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 		return document{}, doc.includeError(field, "include cycle through %q", path)
 	}
 	if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
+		traversal.unreadable = true
 		return document{}, err
 	}
 	data, err := doc.readInclude(field, path, canonical)
+	traversal.unreadable = err != nil
 	if err != nil {
 		return document{}, err
 	}
@@ -184,8 +189,8 @@ func (doc document) includeError(field, format string, args ...any) error {
 func (doc *document) merge(other document) {
 	mergeTables(doc.raw, other.raw, "", doc.positions)
 	maps.Copy(doc.positions, other.positions)
-	doc.inactive = append(doc.inactive, other.inactive...)
 	doc.issues = append(doc.issues, other.issues...)
+	maps.Copy(doc.envConditions, other.envConditions)
 }
 
 func mergeTables(target, incoming map[string]any, parent string, positions sourcePositions) {
