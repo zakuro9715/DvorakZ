@@ -789,6 +789,16 @@ def = 'a b c'
   - `env:VAR!=value` / `env:VAR != value` — does not equal `value`
 - **AND**: Nest `"env:..."` tables (e.g., `[global."env:A=1"."env:B=2"]`) or chain `:env:` suffixes (e.g., `"a:env:A=1:env:B!=2"`).
 - **Precedence**: More conditions beat fewer conditions; ties use the later declaration in the file. Different spellings of a key, such as `esc` and `escape`, count as the same key, but a tie between them is a duplicate error. Conditions are resolved per file before `include` merging, and entry tables (such as actions or tap options) replace as a whole. An entry whose settings are all conditional is ignored when none of them match.
+  - Conditions inside an entry only choose between settings of that entry. They do not count when it competes with another definition of the same entry:
+
+    ```toml
+    [global.actions.act]
+    keys = "a"
+    "keys:env:A=1:env:B=2" = "b" # beats keys = "a" within this entry only
+
+    [global.actions."act:env:A=1"] # replaces the whole entry above when A=1
+    keys = "c"
+    ```
 - **Validation**: Problems that only occur under other environment variable values are printed as warnings, such as `undefined action "act" (when VAR_NAME=value)`, and do not stop DvorakZ. Missing required settings and unreadable includes are only reported for the current environment.
 - **Inspecting**: Run `dvorakz --print-config` to see the resolved configuration.
 

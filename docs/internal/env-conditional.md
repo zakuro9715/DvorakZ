@@ -43,6 +43,8 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 1. Higher `condCount` (more nested or chained `env:` conditions) always beats lower `condCount`, regardless of file order.
 2. When `condCount` is equal, a larger byte `offset` in the source file wins (later declaration wins).
 
+An entry at depth 3 competes with the conditions on its key and its parents. Conditions inside it are resolved separately and do not raise its priority.
+
 Priorities are compared by TOML key. `dropOverriddenAliases` then removes entries that name the same remap source, tap sequence, or shifting definition with fewer conditions than another spelling. Equal condition counts are left for the validator to report as duplicates.
 
 ### Depth Rules (`applyEntry`)
