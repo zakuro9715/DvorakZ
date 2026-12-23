@@ -1,4 +1,3 @@
-[meta]
 default = 'base'
 [base.actions]
 local = 'noop'
@@ -11,18 +10,18 @@ cycle-a = '@cycle-b'
 cycle-b = '@cycle-a'
 
 # Expected:
-# [invalid-action-aliases.toml:6, 10]: undefined action ""
-#    6 | empty = '@'
+# [invalid-action-aliases.toml:5, 10]: undefined action ""
+#    5 | empty = '@'
 #      |          ^
-# [invalid-action-aliases.toml:7, 16]: undefined action "missing"
-#    7 | missing-ref = '@missing'
+# [invalid-action-aliases.toml:6, 16]: undefined action "missing"
+#    6 | missing-ref = '@missing'
 #      |                ^^^^^^^^
-# [invalid-action-aliases.toml:8, 16]: undefined action "local"
-#    8 | wrong-scope = '@local'
+# [invalid-action-aliases.toml:7, 16]: undefined action "local"
+#    7 | wrong-scope = '@local'
 #      |                ^^^^^^
-# [invalid-action-aliases.toml:9, 9]: circular action reference "self"
-#    9 | self = '@self'
+# [invalid-action-aliases.toml:8, 9]: circular action reference "self"
+#    8 | self = '@self'
 #      |         ^^^^^
-# [invalid-action-aliases.toml:11, 12]: circular action reference "cycle-a"
-#   11 | cycle-b = '@cycle-a'
+# [invalid-action-aliases.toml:10, 12]: circular action reference "cycle-a"
+#   10 | cycle-b = '@cycle-a'
 #      |            ^^^^^^^^

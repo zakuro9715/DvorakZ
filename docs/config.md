@@ -7,7 +7,7 @@ DvorakZ is configured by toml file.
 ## Summary
 
 - One layer, One table.
-- configure DvorakZ on the `[meta]` table
+- Choose the starting layer with the top-level `default` key.
 - There are some special string.
 - String literals with prefixes have special meanings.
     - `#keyword` is pre-defined [keyword](#Keyword).
@@ -15,19 +15,8 @@ DvorakZ is configured by toml file.
 ## Example
 
 ```toml
-# -- global config --
-[meta]
-# configure DvorakZ itself
-
-# table name of source definition. by default, `src`.
-# To avoid key duplication, Don't write `src='src'`, just omit it.
-# src='mysource'
-
 # Select the startup layer by its table name.
-default="qwerty"
-
-# define layer order. This is used for `#next` and `#prev` keyword.
-#order=['qwerty', 'dvorak']
+default = "qwerty"
 
 [global]
 remaps={ caps = 'ctrl', "0" = "@dv" }
@@ -102,7 +91,6 @@ root file that references them.
 
 ```toml
 # base1.toml
-[meta]
 default = "base"
 [src]
 def = "1 2 3"
@@ -126,7 +114,6 @@ x = "y"
 will be:
 
 ```toml
-[meta]
 default = 'base'
 [src]
 def = '1 2 3'
@@ -180,16 +167,11 @@ When this config, `1` will be mappend to `0`.
 
 See also [/tests/remaps/remaps-flow.toml](/tests/remaps/remaps-flow.toml).
 
-## meta
+## default
 
-`[meta]` is a special table for DvorakZ itself.
-
-### Default
-
-`default` is the default layer name.
+Set `default` to the starting layer name before the first table header. The name `default` is reserved for this key.
 
 ```
-[meta]
 default = "default-layer"
 ```
 
@@ -459,7 +441,6 @@ In `def`, a top-level `'_'` remains a placeholder that passes the key to the nex
 `@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
 
 ```toml
-[meta]
 default = 'nav'
 
 [src]
@@ -765,7 +746,6 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 Combine a key output step with [`layer-switch`](#layer-switch) in a [multi-action](#multi) to return to the base layer automatically after one press:
 
 ```toml
-[meta]
 default = 'symbols'
 
 [base]
@@ -788,7 +768,6 @@ See also [/tests/actions/multi-action.toml](/tests/actions/multi-action.toml).
 Combine [`layer-toggle`](#layer-toggle) with `_` ([`passthrough`](#passthrough)) in a multi-action to keep the trigger key's normal behavior while also activating a layer for as long as the key is held:
 
 ```toml
-[meta]
 default = 'base'
 
 [base]
@@ -859,7 +838,6 @@ See also [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-mo
 Use [`delay`](#delay) in a multi-action to pause between `send-keys` sequences, or place a delay before [`layer-toggle`](#layer-toggle) so the layer only activates when the key is held longer than the delay (releasing early skips the toggle):
 
 ```toml
-[meta]
 default = 'base'
 
 [base]

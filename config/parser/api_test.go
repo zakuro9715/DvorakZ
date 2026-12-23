@@ -114,13 +114,13 @@ func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
 }
 
 func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
-	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
+	input := "default = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
 	_, err := parser.Parse([]byte(input))
 	field, ok := errors.AsType[*diag.FieldError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want field error", err)
 	}
-	want := diag.Location{Line: 8, Column: 2, Length: 11, Text: " invalid-key"}
+	want := diag.Location{Line: 7, Column: 2, Length: 11, Text: " invalid-key"}
 	if got := field.Location(); got != want {
 		t.Errorf("Location() = %#v, want %#v", got, want)
 	}
@@ -143,13 +143,12 @@ func TestWriteResolvedFile(t *testing.T) {
 	if err := parser.WriteResolvedFile(&output, path); err != nil {
 		t.Fatal(err)
 	}
-	const want = `[base]
+	const want = `default = 'base'
+
+[base]
 [base.remaps]
 a = 'c'
 z = 'x'
-
-[meta]
-default = 'base'
 `
 	if got := output.String(); got != want {
 		t.Fatalf("output = %q, want %q", got, want)

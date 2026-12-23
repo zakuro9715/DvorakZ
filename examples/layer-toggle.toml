@@ -2,7 +2,6 @@
 # ctrl: toggle to xyz layer
 # shift: toggle to xyz layer with pass-through
 
-[meta]
 default = "base"
 
 [global.actions]

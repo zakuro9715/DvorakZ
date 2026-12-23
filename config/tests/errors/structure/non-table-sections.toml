@@ -1,5 +1,5 @@
 global = 1
-meta = false
+default = false
 src = []
 base = "invalid"
 
@@ -7,9 +7,9 @@ base = "invalid"
 # [non-table-sections.toml:1, 10]: [global] must be a TOML table
 #    1 | global = 1
 #      |          ^
-# [non-table-sections.toml:2, 8]: [meta] must be a TOML table
-#    2 | meta = false
-#      |        ^^^^^
+# [non-table-sections.toml:2, 11]: default must be a non-empty string layer name
+#    2 | default = false
+#      |           ^^^^^
 # [non-table-sections.toml:3, 7]: [src] must be a TOML table
 #    3 | src = []
 #      |       ^^

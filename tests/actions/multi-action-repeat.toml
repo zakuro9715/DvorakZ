@@ -1,6 +1,5 @@
 # Repeating a held multi-action re-emits its send-keys steps in order
 # without re-triggering its layer-switch step after another key switches layers.
-[meta]
 default = "first"
 
 [global.actions]

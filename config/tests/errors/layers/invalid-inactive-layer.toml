@@ -1,4 +1,3 @@
-[meta]
 default = 'base'
 [src]
 def = 'a b'
@@ -9,12 +8,12 @@ def = ['unknown']
 invalid = "ctrl"
 
 # Expected:
-# [invalid-inactive-layer.toml:7, 7]: source and layer definitions have different lengths: 2 and 1
-#    7 | def = ['unknown']
+# [invalid-inactive-layer.toml:6, 7]: source and layer definitions have different lengths: 2 and 1
+#    6 | def = ['unknown']
 #      |       ^^^^^^^^^^^
-# [invalid-inactive-layer.toml:7, 8]: unsupported layer key "unknown"
-#    7 | def = ['unknown']
+# [invalid-inactive-layer.toml:6, 8]: unsupported layer key "unknown"
+#    6 | def = ['unknown']
 #      |        ^^^^^^^^^
-# [invalid-inactive-layer.toml:9, 1]: unsupported remap source key "invalid"
-#    9 | invalid = "ctrl"
+# [invalid-inactive-layer.toml:8, 1]: unsupported remap source key "invalid"
+#    8 | invalid = "ctrl"
 #      | ^^^^^^^

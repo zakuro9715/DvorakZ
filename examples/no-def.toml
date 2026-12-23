@@ -1,7 +1,6 @@
-[meta]
-default = "default"
+default = "base"
 
-[default]
+[base]
 remaps = { 'caps' = 'ctrl' }
 
 # Input:

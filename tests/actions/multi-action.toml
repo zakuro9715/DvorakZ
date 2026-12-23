@@ -1,7 +1,6 @@
 # Verify multi actions: event order across send-keys steps,
 # @action composition with local shadowing, one-shot layer macros,
 # sequential layer switches, and noop steps.
-[meta]
 default = "base"
 
 [global.actions]

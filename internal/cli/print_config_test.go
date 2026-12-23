@@ -50,13 +50,12 @@ a = 'b'
 	if err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config", "--debug"}); err != nil {
 		t.Fatal(err)
 	}
-	const want = `[base]
+	const want = `default = 'base'
+
+[base]
 [global]
 [global.remaps]
 a = 'c'
-
-[meta]
-default = 'base'
 `
 	if got := output.String(); got != want {
 		t.Fatalf("stdout = %q, want %q", got, want)

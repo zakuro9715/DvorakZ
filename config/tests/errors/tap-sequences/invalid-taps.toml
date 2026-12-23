@@ -1,4 +1,3 @@
-[meta]
 default = 'base'
 
 [base]
@@ -29,66 +28,66 @@ taps = [{ "a a" = "b" }]
 "o o" = "unknown"
 
 # Expected:
-# [invalid-taps.toml:5, 8]: [base].taps must be a TOML table
-#    5 | taps = false
+# [invalid-taps.toml:4, 8]: [base].taps must be a TOML table
+#    4 | taps = false
 #      |        ^^^^^
-# [invalid-taps.toml:8, 8]: [other].taps must be a TOML table
-#    8 | taps = [{ "a a" = "b" }]
+# [invalid-taps.toml:7, 8]: [other].taps must be a TOML table
+#    7 | taps = [{ "a a" = "b" }]
 #      |        ^^^^^^^^^^^^^^^^^
-# [invalid-taps.toml:11, 1]: tap sequence "" must contain at least 2 keys
-#   11 | "" = "a"
+# [invalid-taps.toml:10, 1]: tap sequence "" must contain at least 2 keys
+#   10 | "" = "a"
 #      | ^^
-# [invalid-taps.toml:12, 1]: tap sequence "a" must contain at least 2 keys
-#   12 | "a" = "b"
+# [invalid-taps.toml:11, 1]: tap sequence "a" must contain at least 2 keys
+#   11 | "a" = "b"
 #      | ^^^
-# [invalid-taps.toml:13, 1]: "{a" must be enclosed by one pair of braces
-#   13 | "{a b" = "c"
+# [invalid-taps.toml:12, 1]: "{a" must be enclosed by one pair of braces
+#   12 | "{a b" = "c"
 #      | ^^^^^^
-# [invalid-taps.toml:14, 1]: unsupported tap sequence key "unknown"
-#   14 | "a unknown" = "d"
+# [invalid-taps.toml:13, 1]: unsupported tap sequence key "unknown"
+#   13 | "a unknown" = "d"
 #      | ^^^^^^^^^^^
-# [invalid-taps.toml:15, 1]: duplicate tap sequence "a S-b"
-#   15 | "a S-b" = "1"
+# [invalid-taps.toml:14, 1]: duplicate tap sequence "a S-b"
+#   14 | "a S-b" = "1"
 #      | ^^^^^^^
-# [invalid-taps.toml:17, 9]: invalid tap entry: expected string, table, or array, got number
-#   17 | "c c" = 123
+# [invalid-taps.toml:16, 9]: invalid tap entry: expected string, table, or array, got number
+#   16 | "c c" = 123
 #      |         ^^^
-# [invalid-taps.toml:18, 11]: unsupported action in "d d"
-#   18 | "d d" = { unknown = "x" }
+# [invalid-taps.toml:17, 11]: unsupported action in "d d"
+#   17 | "d d" = { unknown = "x" }
 #      |           ^^^^^^^
-# [invalid-taps.toml:19, 9]: action "e e" must contain at least one action
-#   19 | "e e" = []
+# [invalid-taps.toml:18, 9]: action "e e" must contain at least one action
+#   18 | "e e" = []
 #      |         ^^
-# [invalid-taps.toml:20, 9]: tap entry "f f" requires a "to" field
-#   20 | "f f" = { timeout = "100ms" }
+# [invalid-taps.toml:19, 9]: tap entry "f f" requires a "to" field
+#   19 | "f f" = { timeout = "100ms" }
 #      |         ^^^^^^^^^^^^^^^^^^^^^
-# [invalid-taps.toml:21, 21]: unsupported tap option "foo"
-#   21 | "g g" = { to = "1", foo = "bar" }
+# [invalid-taps.toml:20, 21]: unsupported tap option "foo"
+#   20 | "g g" = { to = "1", foo = "bar" }
 #      |                     ^^^
-# [invalid-taps.toml:22, 9]: tap entry "h h" requires a "to" field
-#   22 | "h h" = { send-keys = "a", timeout = "100ms" }
+# [invalid-taps.toml:21, 9]: tap entry "h h" requires a "to" field
+#   21 | "h h" = { send-keys = "a", timeout = "100ms" }
 #      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# [invalid-taps.toml:22, 11]: unsupported tap option "send-keys"
-#   22 | "h h" = { send-keys = "a", timeout = "100ms" }
+# [invalid-taps.toml:21, 11]: unsupported tap option "send-keys"
+#   21 | "h h" = { send-keys = "a", timeout = "100ms" }
 #      |           ^^^^^^^^^
-# [invalid-taps.toml:23, 16]: invalid remap destination: expected string, table, or array, got number
-#   23 | "i i" = { to = 123 }
+# [invalid-taps.toml:22, 16]: invalid remap destination: expected string, table, or array, got number
+#   22 | "i i" = { to = 123 }
 #      |                ^^^
-# [invalid-taps.toml:24, 21]: unsupported tap option "mute"
-#   24 | "j j" = { to = "1", mute = false }
+# [invalid-taps.toml:23, 21]: unsupported tap option "mute"
+#   23 | "j j" = { to = "1", mute = false }
 #      |                     ^^^^
-# [invalid-taps.toml:25, 31]: tap timeout must be a string, got number
-#   25 | "k k" = { to = "1", timeout = 100 }
+# [invalid-taps.toml:24, 31]: tap timeout must be a string, got number
+#   24 | "k k" = { to = "1", timeout = 100 }
 #      |                               ^^^
-# [invalid-taps.toml:26, 32]: invalid tap timeout duration "bad"
-#   26 | "l l" = { to = "1", timeout = "bad" }
+# [invalid-taps.toml:25, 32]: invalid tap timeout duration "bad"
+#   25 | "l l" = { to = "1", timeout = "bad" }
+#      |                                ^^^
+# [invalid-taps.toml:26, 32]: tap timeout must be greater than 0
+#   26 | "m m" = { to = "1", timeout = "0ms" }
 #      |                                ^^^
 # [invalid-taps.toml:27, 32]: tap timeout must be greater than 0
-#   27 | "m m" = { to = "1", timeout = "0ms" }
-#      |                                ^^^
-# [invalid-taps.toml:28, 32]: tap timeout must be greater than 0
-#   28 | "n n" = { to = "1", timeout = "-5ms" }
+#   27 | "n n" = { to = "1", timeout = "-5ms" }
 #      |                                ^^^^
-# [invalid-taps.toml:29, 10]: unsupported remap destination key "unknown"
-#   29 | "o o" = "unknown"
+# [invalid-taps.toml:28, 10]: unsupported remap destination key "unknown"
+#   28 | "o o" = "unknown"
 #      |          ^^^^^^^

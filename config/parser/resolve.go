@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	metaSection = "meta"
-	srcSection  = "src"
-	defField    = "def"
+	defaultField = "default"
+	srcSection   = "src"
+	defField     = "def"
 )
 
 var layerFields = []string{defField, "actions", "remaps", "taps", "tap-dance"}
@@ -45,7 +45,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 	}
 
-	loaded.DefaultLayer = p.defaultLayer(raw[metaSection], loaded.Layers)
+	loaded.DefaultLayer = p.defaultLayer(raw[defaultField], loaded.Layers)
 	return loaded
 }
 
@@ -101,12 +101,12 @@ func (p *validator) shiftedDefinitions(table map[string]any, path string) config
 }
 
 func isReservedSection(name string) bool {
-	return name == "global" || name == metaSection || name == srcSection
+	return name == "global" || name == defaultField || name == srcSection
 }
 
 func hasDefinition(raw map[string]any) bool {
 	for name, value := range raw {
-		if name == metaSection || name == srcSection {
+		if name == defaultField || name == srcSection {
 			continue
 		}
 		table, ok := value.(map[string]any)
@@ -136,17 +136,9 @@ func layerNames(raw map[string]any) map[string]bool {
 }
 
 func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
-	var meta map[string]any
-	if value != nil {
-		meta = p.table(value, metaSection, false, "default")
-		if meta == nil {
-			return ""
-		}
-	}
-	rawName, exists := meta["default"]
-	if !exists {
+	if value == nil {
 		if len(layers) > 1 {
-			p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
+			p.reportf(defaultField, "default is required when multiple layers are defined")
 			return ""
 		}
 		for name := range layers {
@@ -154,13 +146,13 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 		}
 		return ""
 	}
-	name, _ := rawName.(string)
+	name, _ := value.(string)
 	if name == "" {
-		p.reportContentf("meta.default", "[meta].default must be a non-empty string layer name")
+		p.reportContentf(defaultField, "default must be a non-empty string layer name")
 		return ""
 	}
 	if _, exists := layers[name]; !exists {
-		p.reportContentf("meta.default", "[meta].default references undefined layer %q", name)
+		p.reportContentf(defaultField, "default references undefined layer %q", name)
 		return ""
 	}
 	return name

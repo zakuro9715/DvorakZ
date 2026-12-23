@@ -25,12 +25,7 @@ func writeResolvedFile(w io.Writer, path string) error {
 		return err
 	}
 	if loaded.DefaultLayer != "" {
-		meta, ok := doc.raw["meta"].(map[string]any)
-		if !ok {
-			meta = make(map[string]any)
-			doc.raw["meta"] = meta
-		}
-		meta["default"] = loaded.DefaultLayer
+		doc.raw[defaultField] = loaded.DefaultLayer
 	}
 	if err := toml.NewEncoder(w).Encode(doc.raw); err != nil {
 		return fmt.Errorf("write resolved config: %w", err)
