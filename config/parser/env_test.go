@@ -715,3 +715,70 @@ default = "base"
 		t.Fatalf("unexpected extra actions/remaps: %#v %#v", extraLayer.Actions, extraLayer.Remaps)
 	}
 }
+
+func TestEnvInactiveTapRequiredTargetWithConditions(t *testing.T) {
+	t.Parallel()
+	const validNestedTap = `
+["env:Y=1".global.taps."a b"]
+timeout = "500ms"
+["env:Y=1".global.taps."a b"."env:X=1"."env:Z=1"]
+to = "c"
+`
+	if _, err := Parse([]byte(validNestedTap), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(validNestedTap, unset) error = %v", err)
+	}
+	cfg, err := Parse([]byte(validNestedTap), lookupEnvOption(map[string]string{"Y": "1", "X": "1", "Z": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(validNestedTap, set) error = %v", err)
+	}
+	wantC := config.NewChordBinding(keys.NewChord(keys.Key{ScanCode: keys.C}))
+	if len(cfg.Global.Taps) != 1 || !reflect.DeepEqual(cfg.Global.Taps[0].Target, wantC) {
+		t.Fatalf("unexpected nested tap: %#v", cfg.Global.Taps)
+	}
+
+	const validCondTapDance = `
+["env:Y=1".global.tap-dance.a]
+timeout = "500ms"
+"to:env:X=1" = ["b", "c"]
+`
+	if _, err := Parse([]byte(validCondTapDance), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(validCondTapDance, unset) error = %v", err)
+	}
+	cfg, err = Parse([]byte(validCondTapDance), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(validCondTapDance, set) error = %v", err)
+	}
+	if len(cfg.Global.TapDances) != 1 || len(cfg.Global.TapDances[0].Targets) != 2 {
+		t.Fatalf("unexpected tap-dance: %#v", cfg.Global.TapDances)
+	}
+
+	const missingToTableCondTimeout = `
+["env:Y=1".global.taps."a b"]
+timeout = "500ms"
+["env:Y=1".global.taps."a b"."env:X=1"]
+timeout = "600ms"
+["env:Y=1".global.taps."a b"."env:X=1"."env:Z=1"]
+timeout = "700ms"
+`
+	const missingToSuffixTapTimeout = `
+["env:Y=1".global.taps."a b"]
+timeout = "500ms"
+"timeout:env:X=1" = "600ms"
+`
+	for _, cfgText := range []string{missingToTableCondTimeout, missingToSuffixTapTimeout} {
+		_, err := Parse([]byte(cfgText), lookupEnvOption(nil))
+		if err == nil || !strings.Contains(diag.FormatError(err, false), `tap entry "a b" requires a "to" field`) {
+			t.Fatalf("expected missing tap to error, got: %v", err)
+		}
+	}
+
+	const missingToSuffixTapDanceTimeout = `
+["env:Y=1".global.tap-dance.a]
+timeout = "500ms"
+"timeout:env:X=1" = "600ms"
+`
+	_, err = Parse([]byte(missingToSuffixTapDanceTimeout), lookupEnvOption(nil))
+	if err == nil || !strings.Contains(diag.FormatError(err, false), `tap-dance entry "a" requires a "to" field`) {
+		t.Fatalf("expected missing tap-dance to error, got: %v", err)
+	}
+}

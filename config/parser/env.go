@@ -489,13 +489,47 @@ func (r *envResolver) collectInactiveTable(table map[string]any, rawPrefix strin
 	}
 }
 
+func tableDefinesKey(table map[string]any, target string) bool {
+	for key, value := range table {
+		baseKey, isTableCond, _, _ := parseEnvKey(key)
+		if isTableCond {
+			if sub, ok := value.(map[string]any); ok && tableDefinesKey(sub, target) {
+				return true
+			}
+			continue
+		}
+		if baseKey == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *envResolver) unwrapInactiveTableCond(key string, value any, rawPath string, logicalPath []string, posPrefix string) bool {
+	subTable, ok := value.(map[string]any)
+	if !ok {
+		r.reportValueError(rawPath, fmt.Sprintf("env condition %q must be a TOML table", key))
+		return false
+	}
+	if posPrefix != joinPathSlice(logicalPath) {
+		if sub, ok := r.unwrapInactiveTableAt(subTable, rawPath, logicalPath, posPrefix, false); ok {
+			sub.actionPath = posPrefix
+			sub.actionName = arrayActionName(logicalPath, posPrefix)
+			r.inactive = append(r.inactive, sub)
+		}
+		return false
+	}
+	r.collectInactiveTable(subTable, rawPath, logicalPath, isTapEntryPath(logicalPath))
+	return isTapEntryPath(logicalPath) && tableDefinesKey(subTable, tapOptionTo)
+}
+
 func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix string, logicalPath []string, posPrefix string, preserveEmpty bool) (inactiveBranch, bool) {
 	clean := make(map[string]any)
 	cleanPos := make(sourcePositions)
 	if pos, ok := r.positions[rawPrefix]; ok && posPrefix != "" {
 		cleanPos[posPrefix] = pos
 	}
-	hasCond := false
+	hasCondTo := false
 	for _, key := range slices.Sorted(maps.Keys(table)) {
 		rawPath := joinPath(rawPrefix, key)
 		value := table[key]
@@ -505,27 +539,17 @@ func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix stri
 			continue
 		}
 		if isTableCond {
-			hasCond = true
-			subTable, ok := value.(map[string]any)
-			if !ok {
-				r.reportValueError(rawPath, fmt.Sprintf("env condition %q must be a TOML table", key))
-				continue
+			if r.unwrapInactiveTableCond(key, value, rawPath, logicalPath, posPrefix) {
+				hasCondTo = true
 			}
-			if posPrefix != joinPathSlice(logicalPath) {
-				if sub, ok := r.unwrapInactiveTableAt(subTable, rawPath, logicalPath, posPrefix, false); ok {
-					sub.actionPath = posPrefix
-					sub.actionName = arrayActionName(logicalPath, posPrefix)
-					r.inactive = append(r.inactive, sub)
-				}
-				continue
-			}
-			r.collectInactiveTable(subTable, rawPath, logicalPath, isTapEntryPath(logicalPath))
 			continue
 		}
 		childPath := appendPath(logicalPath, baseKey)
 		childPosPrefix := joinPath(posPrefix, baseKey)
 		if _, exists := clean[baseKey]; exists || len(conds) > 0 {
-			hasCond = hasCond || len(conds) > 0
+			if len(conds) > 0 && baseKey == tapOptionTo {
+				hasCondTo = true
+			}
 			r.collectDuplicateInactiveValue(value, rawPath, logicalPath, childPath, posPrefix, childPosPrefix, baseKey)
 			continue
 		}
@@ -539,7 +563,7 @@ func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix stri
 		value:             clean,
 		positions:         cleanPos,
 		source:            r.source,
-		partialTapOptions: isTapEntryPath(logicalPath) && hasCond,
+		partialTapOptions: isTapEntryPath(logicalPath) && hasCondTo,
 	}, true
 }
 

@@ -42,6 +42,14 @@ timeout = "bad-table-duration"
 self_ref = "a"
 "self_ref:env:OTHER=1" = "@self_ref"
 
+["env:OTHER=1".global.taps."u v"]
+timeout = "500ms"
+"timeout:env:X=1" = "600ms"
+
+["env:OTHER=1".global.tap-dance.t]
+timeout = "500ms"
+"timeout:env:X=1" = "600ms"
+
 # Expected:
 # [inactive-branch-errors.toml:7, 10]: unsupported source layer key "badsrc"
 #    7 | def = "1 badsrc"
@@ -85,3 +93,9 @@ self_ref = "a"
 # [inactive-branch-errors.toml:43, 27]: circular action reference "self_ref"
 #   43 | "self_ref:env:OTHER=1" = "@self_ref"
 #      |                           ^^^^^^^^^
+# [inactive-branch-errors.toml:45, 28]: tap entry "u v" requires a "to" field
+#   45 | ["env:OTHER=1".global.taps."u v"]
+#      |                            ^^^^^
+# [inactive-branch-errors.toml:49, 33]: tap-dance entry "t" requires a "to" field
+#   49 | ["env:OTHER=1".global.tap-dance.t]
+#      |                                 ^
