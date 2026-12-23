@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -26,8 +27,7 @@ type envDefinition struct {
 
 // validateDefinitions reports malformed conditions, then validates the unconditional settings
 // and each conditional definition without the other definitions that could override them.
-// Definitions that match in none of the states that load the file are ignored.
-func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, current func(string) (string, bool)) {
+func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, current func(string) (string, bool), loadsFile func(envState) bool) {
 	when := loadedIn[0].String()
 	active := when == ""
 	if active && len(f.definitions) == 0 {
@@ -42,19 +42,45 @@ func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, cur
 	}
 	issues.add(f.validateDefinition(envDefinition{value: f.raw, contents: true}), unconditional)
 	for _, def := range f.definitions {
-		index := slices.IndexFunc(loadedIn, func(state envState) bool {
-			return matchAllEnv(def.conds, state.lookup(current))
-		})
-		if index < 0 {
+		found := f.validateDefinition(def)
+		if len(found) == 0 {
+			continue
+		}
+		state, ok := definitionState(def.conds, loadedIn, current, loadsFile)
+		if !ok {
 			continue
 		}
 		when := describeConditions(def.conds)
 		if !active {
 			// The conditions of the include must match too.
-			when = loadedIn[index].String()
+			when = state.String()
 		}
-		issues.add(f.validateDefinition(def), when)
+		issues.add(found, when)
 	}
+}
+
+func definitionState(conds []envCondition, loadedIn []envState, current func(string) (string, bool), loadsFile func(envState) bool) (envState, bool) {
+	for _, state := range loadedIn {
+		if matchAllEnv(conds, state.lookup(current)) {
+			return state, true
+		}
+	}
+	// A sampled include route can also load with different values for variables
+	// used by the definition. Confirm that the combined state still loads the file.
+	sets := envConditionSets{"": {conds}}
+	for _, state := range loadedIn {
+		change, ok := satisfyingState(conds, envValues(sets, state.lookup(current)))
+		if !ok {
+			continue
+		}
+		candidate := make(envState, len(state)+len(change))
+		maps.Copy(candidate, state)
+		maps.Copy(candidate, change)
+		if loadsFile(candidate) {
+			return candidate, true
+		}
+	}
+	return nil, false
 }
 
 func (f envFile) validateDefinition(def envDefinition) []error {

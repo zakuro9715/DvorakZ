@@ -294,7 +294,19 @@ func validateEnvStates(path string, data []byte, initial *includeTraversal, curr
 		}
 	}
 	for _, file := range slices.Sorted(maps.Keys(known)) {
-		known[file].validateDefinitions(&issues, loadedIn[file], current)
+		known[file].validateDefinitions(&issues, loadedIn[file], current, func(state envState) bool {
+			key := state.key()
+			if !seen[key] {
+				seen[key] = true
+				found, _ := validateEnvState(path, data, state.lookup(current), initial)
+				for loaded := range found {
+					loadedIn[loaded] = append(loadedIn[loaded], state)
+				}
+			}
+			return slices.ContainsFunc(loadedIn[file], func(loaded envState) bool {
+				return maps.Equal(loaded, state)
+			})
+		})
 	}
 	return issues.issues
 }
