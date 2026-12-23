@@ -23,7 +23,7 @@ flowchart TD
 
 When several definitions of a setting match, `envPriority` picks the one with more conditions, then the later one in the file.
 
-- Down to the `remaps`, `actions`, `taps`, and `tap-dance` tables, tables are merged.
+- Down to the `remaps`, `actions`, `taps`, and `tap-dance` tables, tables are merged. When a non-table value competes with the merged table, the table takes the priority of its strongest matching definition.
 - Entries below them are replaced as a whole. Conditions inside an entry are resolved separately and do not raise its priority.
 - This applies within a file. `mergeTables` later merges entries across includes recursively, with or without conditions.
 - A layer exists when the conditions up to its name match, even if everything in it is inactive.

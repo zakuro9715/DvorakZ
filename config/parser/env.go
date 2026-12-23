@@ -130,6 +130,13 @@ func (p envPriority) beats(other envPriority) bool {
 	return p.offset > other.offset
 }
 
+type envValue struct {
+	value    any
+	rawPath  string
+	relPath  []string
+	priority envPriority
+}
+
 // envResolver resolves one table. Tables nested below the depth-2 sections use their own
 // resolver because their values replace each other as a whole.
 type envResolver struct {
@@ -142,6 +149,7 @@ type envResolver struct {
 	priorities     map[string]envPriority
 	rawPaths       map[string]string
 	nested         bool
+	sectionValues  [2][]envValue
 }
 
 // resolve returns the document with only the settings whose conditions match.
@@ -150,6 +158,7 @@ func (f envFile) resolve(lookup func(string) (string, bool)) document {
 		return matchAllEnv(conds, lookup)
 	})
 	resolver.resolveMap(f.raw, "", nil, 0)
+	resolver.applySectionValues()
 	if len(f.definitions) > 0 {
 		resolver.dropOverriddenAliases(f.source)
 	}
@@ -195,9 +204,6 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		if strongest := r.strongestDefinition(subTable, rawPath, len(relPath), condCount); strongest.beats(priority) {
 			priority = strongest
 		}
-		if !r.canMergeTableAt(relPath, priority) {
-			return
-		}
 		if key := joinPathSlice(relPath); priority.beats(r.priorities[key]) {
 			r.priorities[key] = priority
 		}
@@ -209,11 +215,31 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		r.resolveMap(subTable, rawPath, relPath, condCount)
 		return
 	}
-	resolvedVal, valPos := r.resolveValue(value, rawPath, condCount)
-	if onlyUnmatched(value, resolvedVal) {
+	entry := envValue{value: value, rawPath: rawPath, relPath: relPath, priority: priority}
+	if !r.nested && len(relPath) <= len(r.sectionValues) {
+		depth := len(relPath) - 1
+		r.sectionValues[depth] = append(r.sectionValues[depth], entry)
 		return
 	}
-	r.assignLeaf(relPath, rawPath, resolvedVal, valPos, priority)
+	r.assignValue(entry)
+}
+
+// applySectionValues compares values after every competing table has been merged.
+// Apply deeper values first so a winning parent value replaces its entire table.
+func (r *envResolver) applySectionValues() {
+	for _, entries := range slices.Backward(r.sectionValues[:]) {
+		for _, entry := range entries {
+			r.assignValue(entry)
+		}
+	}
+}
+
+func (r *envResolver) assignValue(entry envValue) {
+	resolvedVal, valPos := r.resolveValue(entry.value, entry.rawPath, entry.priority.condCount)
+	if onlyUnmatched(entry.value, resolvedVal) {
+		return
+	}
+	r.assignLeaf(entry.relPath, entry.rawPath, resolvedVal, valPos, entry.priority)
 }
 
 // definesTable reports whether a table exists even if everything in it is inactive.
@@ -294,23 +320,6 @@ func (r *envResolver) resolveSubTable(table map[string]any, rawPrefix string, co
 	return sub.outRaw, sub.outPos
 }
 
-func (r *envResolver) canMergeTableAt(targetPath []string, incoming envPriority) bool {
-	targetKey := joinPathSlice(targetPath)
-	existing, exists := lookupRawPath(r.outRaw, targetPath)
-	if !exists {
-		return true
-	}
-	if _, isMap := existing.(map[string]any); isMap {
-		return true
-	}
-	if !incoming.beats(r.priorities[targetKey]) {
-		return false
-	}
-	r.removeExisting(targetPath, targetKey)
-	delete(r.priorities, targetKey)
-	return true
-}
-
 func (r *envResolver) ensureActiveTable(targetPath []string, rawPath string) {
 	targetKey := joinPathSlice(targetPath)
 	parent := ensureParentMap(r.outRaw, targetPath[:len(targetPath)-1])
@@ -373,7 +382,7 @@ func lastUnquotedDot(path string) int {
 
 func (r *envResolver) assignLeaf(relPath []string, rawPath string, value any, valPos sourcePositions, incoming envPriority) {
 	relKey := joinPathSlice(relPath)
-	if _, exists := lookupRawPath(r.outRaw, relPath); exists {
+	if hasRawPath(r.outRaw, relPath) {
 		if !incoming.beats(r.priorities[relKey]) {
 			return
 		}
@@ -401,20 +410,20 @@ func appendPath(base []string, elem string) []string {
 	return next
 }
 
-func lookupRawPath(root map[string]any, path []string) (any, bool) {
+func hasRawPath(root map[string]any, path []string) bool {
 	var current any = root
 	for _, seg := range path {
 		m, ok := current.(map[string]any)
 		if !ok {
-			return nil, false
+			return false
 		}
 		val, exists := m[seg]
 		if !exists {
-			return nil, false
+			return false
 		}
 		current = val
 	}
-	return current, true
+	return true
 }
 
 func ensureParentMap(root map[string]any, path []string) map[string]any {

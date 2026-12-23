@@ -310,8 +310,8 @@ x = "y"
 		t.Fatalf("expected layer d\"e.f, got %#v", cfg.Layers)
 	}
 
-	if _, ok := lookupRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"}); ok {
-		t.Fatal("expected lookupRawPath through scalar to fail")
+	if hasRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"}) {
+		t.Fatal("expected hasRawPath through scalar to be false")
 	}
 	deleteRawPath(map[string]any{}, nil)
 	deleteRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"})
@@ -891,6 +891,33 @@ func TestEnvTableCompetesByStrongestDefinition(t *testing.T) {
 			}
 			if len(cfg.Global.Remaps) != 1 {
 				t.Fatalf("remaps = %#v, want one", cfg.Global.Remaps)
+			}
+		})
+	}
+}
+
+func TestEnvTableScalarConflictKeepsAllRemaps(t *testing.T) {
+	t.Parallel()
+	const source = `
+["env:A=1".global.remaps]
+a = "b"
+["env:B=1:env:C=1".global]
+remaps = 1
+["env:D=1".global.remaps]
+"c:env:E=1:env:F=1" = "d"
+`
+	lookup := lookupEnvOption(map[string]string{"A": "1", "B": "1", "C": "1", "D": "1", "E": "1", "F": "1"})
+	for name, input := range map[string]string{
+		"weak table first":   source,
+		"strong table first": strings.NewReplacer("env:A=1", "env:D=1", "env:D=1", "env:A=1").Replace(source),
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Parse([]byte(input), lookup)
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			if len(cfg.Global.Remaps) != 2 {
+				t.Fatalf("remaps = %#v, want both table entries", cfg.Global.Remaps)
 			}
 		})
 	}

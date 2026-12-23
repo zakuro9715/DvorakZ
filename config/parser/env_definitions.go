@@ -66,6 +66,7 @@ func (f envFile) validateDefinition(def envDefinition) []error {
 	} else {
 		r.applyEntry(def.value, def.rawPath, def.relPath, 0)
 	}
+	r.applySectionValues()
 	p := validator{positions: r.outPos, rootSource: f.source, otherEnv: true, standalone: true}
 	// Validate include values without loading files. A table named include is a layer.
 	if value, exists := r.outRaw["include"]; exists {
