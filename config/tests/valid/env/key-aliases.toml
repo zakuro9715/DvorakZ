@@ -19,6 +19,10 @@ esc = "a"
 [global.tap-dance]
 "tab" = ["a", "b"]
 " tab:env:X=1" = ["c", "d"]
+"m" = ["a", "b"]
+"m m:env:X=1" = ["c", "d"]
+"n n n" = ["a", "b", "c"]
+"n:env:X=1" = { to = ["d", "e", "f"] }
 
 # Env:
 # X=1
@@ -35,3 +39,5 @@ esc = "a"
 #     [esc, q] (200ms) -> b
 #   tap-dance:
 #     [tab, tab] (200ms) -> [c, d]
+#     [m, m] (200ms) -> [c, d]
+#     [n, n, n] (200ms) -> [d, e, f]

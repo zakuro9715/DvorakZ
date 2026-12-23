@@ -6,6 +6,10 @@ escape = "b"
 "bad{key:env:X=1" = "a"
 "badkey:env:X=1" = "a"
 
+[global.tap-dance]
+d = ["a", "b"]
+"d d" = ["c", "e"]
+
 # Env:
 # X=1
 # Y=1
@@ -23,3 +27,6 @@ escape = "b"
 # [key-alias-ties.toml:7, 1]: unsupported remap source key "badkey"
 #    7 | "badkey:env:X=1" = "a"
 #      | ^^^^^^^^^^^^^^^^
+# [key-alias-ties.toml:11, 1]: duplicate tap-dance sequence "d d"
+#   11 | "d d" = ["c", "e"]
+#      | ^^^^^
