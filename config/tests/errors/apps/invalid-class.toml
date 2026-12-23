@@ -20,6 +20,9 @@ layer = "base"
 class = "EDITOR"
 layer = "base"
 
+[meta]
+default = "base"
+
 # Expected:
 # [invalid-class.toml:4, 9]: app[0].class must be a non-empty string
 #    4 | class = ""

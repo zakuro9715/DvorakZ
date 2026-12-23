@@ -24,6 +24,9 @@ regex = false
 ignore-case = true
 layer = "base"
 
+[meta]
+default = "base"
+
 # Expected:
 # [invalid-flags.toml:5, 9]: app[0].regex must be a boolean
 #    5 | regex = "yes"

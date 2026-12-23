@@ -13,6 +13,9 @@ layer = "only"
 exe = "firefox.exe"
 layer = "only"
 
+[meta]
+default = "only"
+
 # Expected:
 # default: only
 # layers:

@@ -18,6 +18,9 @@ layer = "only"
 title = "GitHub"
 layer = "only"
 
+[meta]
+default = "only"
+
 # Expected:
 # default: only
 # layers:

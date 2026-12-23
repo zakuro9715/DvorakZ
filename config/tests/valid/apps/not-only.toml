@@ -14,6 +14,9 @@ layer = "only"
 [app.not]
 class = "Popup"
 
+[meta]
+default = "only"
+
 # Expected:
 # default: only
 # layers:

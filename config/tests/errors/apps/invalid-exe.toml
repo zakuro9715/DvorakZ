@@ -16,6 +16,9 @@ layer = "base"
 exe = '\Apps\firefox.exe'
 layer = "base"
 
+[meta]
+default = "base"
+
 # Expected:
 # [invalid-exe.toml:4, 8]: app[0].exe must be a file name or an absolute path, got "bin/firefox.exe"
 #    4 | exe = "bin/firefox.exe"

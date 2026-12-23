@@ -16,6 +16,9 @@ layer = "only"
 exe = '\\server\share\edit.exe'
 layer = "only"
 
+[meta]
+default = "only"
+
 # Expected:
 # default: only
 # layers:

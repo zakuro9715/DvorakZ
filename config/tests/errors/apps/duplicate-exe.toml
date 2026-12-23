@@ -8,6 +8,9 @@ layer = "base"
 exe = "c:/apps/Firefox.exe"
 layer = "base"
 
+[meta]
+default = "base"
+
 # Expected:
 # [duplicate-exe.toml:7, 3]: duplicate application condition
 #    7 | [[app]]

@@ -16,6 +16,9 @@ layer = "base"
 title = "GitHub"
 layer = "base"
 
+[meta]
+default = "base"
+
 # Expected:
 # [invalid-title.toml:4, 9]: app[0].title must be a non-empty string
 #    4 | title = ""

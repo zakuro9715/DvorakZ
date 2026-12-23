@@ -193,7 +193,7 @@ See also [/tests/remaps/remaps-flow.toml](/tests/remaps/remaps-flow.toml).
 default = "default-layer"
 ```
 
-You can omit `default` if you define zero or one layer.
+You can omit `default` if you define zero or one layer and no [`[[app]]`](#layer-switching).
 If you define only one layer and omit `default`, that layer becomes the default.
 
 ## src

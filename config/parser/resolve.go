@@ -46,7 +46,7 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		}
 	}
 
-	loaded.DefaultLayer = p.defaultLayer(raw[metaSection], loaded.Layers)
+	loaded.DefaultLayer = p.defaultLayer(raw[metaSection], loaded.Layers, raw[appSection] != nil)
 	loaded.Apps = p.apps(raw[appSection], loaded.Layers)
 	return loaded
 }
@@ -137,7 +137,7 @@ func layerNames(raw map[string]any) map[string]bool {
 	return layers
 }
 
-func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
+func (p *validator) defaultLayer(value any, layers map[string]config.Layer, hasApps bool) string {
 	var meta map[string]any
 	if value != nil {
 		meta = p.table(value, metaSection, false, "default")
@@ -149,6 +149,10 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 	if !exists {
 		if len(layers) > 1 {
 			p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
+			return ""
+		}
+		if len(layers) == 1 && hasApps {
+			p.reportf("meta.default", "[meta].default is required when app is defined")
 			return ""
 		}
 		for name := range layers {
