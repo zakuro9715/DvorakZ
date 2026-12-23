@@ -81,4 +81,5 @@ the last identified window, as if the focus had moved there directly. Reloads an
 layer switches pressed before the focus change therefore apply to `app` as usual.
 A switch pressed in the pending window is recorded in `starting` and applied to `app`
 only if `config.Window.Handle` shows that the same window was identified, or if the
-next window matches the same entry.
+next window matches the same entry. Otherwise, switches that are still delayed or
+buffered when the focus leaves the pending window change only `base`.

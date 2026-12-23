@@ -1,0 +1,42 @@
+[meta]
+default = "base"
+
+[[app]]
+exe = "note.exe"
+layer = "note"
+
+[[app]]
+class = "Frame"
+layer = "frame"
+
+[global.remaps]
+0 = [{ delay = "100ms" }, { layer-switch = "other" }]
+
+[global.taps]
+"g g" = { layer-switch = "other" }
+"g g h" = "x"
+
+[base.remaps]
+a = "1"
+
+[note.remaps]
+a = "2"
+
+[frame.remaps]
+a = "3"
+
+[other.remaps]
+a = "4"
+
+# A layer-switch pressed in a starting application does not affect the application focused next.
+# Input:
+# focus:note.exe focus:? 0 focus:note.exe a 100ms a
+# focus:note.exe focus:? 0 focus:?|Frame 100ms a focus:note.exe a
+# focus:note.exe focus:? g g focus:note.exe a 1s a
+# focus:mail.exe a
+
+# Output:
+# 2 2
+# 3 2
+# 2 2
+# 4
