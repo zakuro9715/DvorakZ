@@ -1,6 +1,6 @@
 //go:build windows && e2e
 
-package windows_test
+package env_test
 
 import (
 	"fmt"
@@ -27,7 +27,7 @@ layer = 'app-layer'
 
 func TestWindowsRemap(t *testing.T) {
 	exe := env.BuildRemapper(t)
-	window := env.NewWindow(t)
+	window := env.NewReceiver(t)
 
 	// Confirm that Windows delivers unmodified input before installing the hook.
 	env.AssertKey(t, window, keys.C, keys.C)
@@ -56,7 +56,7 @@ func TestWindowsApplicationLayer(t *testing.T) {
 		{"window title", "title", `DvorakZ\s`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			window := env.NewWindow(t)
+			window := env.NewReceiver(t)
 			env.StartRemapper(t, exe, fmt.Sprintf(applicationLayerConfig, tc.field, tc.value))
 			env.AssertKeyAfterFocus(t, window, keys.A, keys.B, keys.A)
 		})
@@ -70,7 +70,7 @@ func TestWindowsApplicationLayerSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := env.CopyExecutable(t, path)
-	window := env.NewWindow(t)
+	window := env.NewReceiver(t)
 	env.StartRemapper(t, remapper, fmt.Sprintf(applicationLayerConfig, "exe", filepath.Base(path)))
 
 	env.AssertKeyAfterFocus(t, window, keys.A, keys.B, keys.A)

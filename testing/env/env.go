@@ -43,8 +43,7 @@ func addDuration(base, delta time.Duration) (time.Duration, bool) {
 	return base + delta, true
 }
 
-// New returns a new testing environment with an empty configuration.
-func New(t testingT) *Environment {
+func newEnvironment(t testingT) *Environment {
 	t.Helper()
 	output := new(recordingOutput)
 	return &Environment{

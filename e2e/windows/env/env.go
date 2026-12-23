@@ -59,17 +59,14 @@ type keyEvent struct {
 	up       bool
 }
 
-// BuildRemapper builds the CLI executable for a test.
-func BuildRemapper(t *testing.T) string {
+func buildRemapper(t *testing.T) string {
 	t.Helper()
 
 	tempDir := t.TempDir()
 	exe := filepath.Join(tempDir, "dvorakz.exe")
 	buildCtx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(buildCtx, "go", "build", "-o", exe, "./cmd/dvorakz")
-	build.Dir = filepath.Join("..", "..")
-	t.Logf("building dvorakz from %s", build.Dir)
+	build := exec.CommandContext(buildCtx, "go", "build", "-o", exe, "github.com/zakuro9715/DvorakZ/cmd/dvorakz")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build dvorakz: %v\n%s", err, output)
 	}
@@ -77,8 +74,7 @@ func BuildRemapper(t *testing.T) string {
 	return exe
 }
 
-// NewWindow creates a foreground window on the test's locked OS thread.
-func NewWindow(t *testing.T) uintptr {
+func newReceiver(t *testing.T) uintptr {
 	t.Helper()
 
 	runtime.LockOSThread()
@@ -98,12 +94,11 @@ func NewWindow(t *testing.T) uintptr {
 		t.Fatalf("create window: %v", err)
 	}
 	t.Cleanup(func() { _, _, _ = destroyWindow.Call(window) })
-	FocusWindow(t, window)
+	focusWindow(t, window)
 	return window
 }
 
-// FocusWindow activates a window from its owning thread.
-func FocusWindow(t *testing.T, window uintptr) {
+func focusWindow(t *testing.T, window uintptr) {
 	t.Helper()
 	_, _, _ = setForeground.Call(window)
 	_, _, _ = setFocus.Call(window)
@@ -132,8 +127,7 @@ func saveForeground(t *testing.T) func() {
 	}
 }
 
-// StartRemapper runs the CLI with the given configuration and waits for its keyboard hook.
-func StartRemapper(t *testing.T, exe, configText string) {
+func startRemapper(t *testing.T, exe, configText string) {
 	t.Helper()
 	config := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(config, []byte(configText), 0o600); err != nil {
@@ -184,8 +178,7 @@ func StartRemapper(t *testing.T, exe, configText string) {
 	}
 }
 
-// AssertKey checks that a source tap produces exactly one destination tap.
-func AssertKey(t *testing.T, window uintptr, source, destination uint16) {
+func assertKey(t *testing.T, window uintptr, source, destination uint16) {
 	t.Helper()
 	want := keyTap(destination)
 	if got := sendKey(t, window, source); !slices.Equal(got, want) {
@@ -193,8 +186,7 @@ func AssertKey(t *testing.T, window uintptr, source, destination uint16) {
 	}
 }
 
-// AssertKeyAfterFocus allows the previous mapping while the foreground event is pending.
-func AssertKeyAfterFocus(t *testing.T, window uintptr, source, destination, previous uint16) {
+func assertKeyAfterFocus(t *testing.T, window uintptr, source, destination, previous uint16) {
 	t.Helper()
 	want := keyTap(destination)
 	old := keyTap(previous)

@@ -101,7 +101,7 @@ func splitDefinition(definition string) ([]definitionToken, error) {
 			escaped = true
 		case character == '}':
 			return fail("unexpected }", i, i+1)
-		case unicode.IsSpace(character) || character == ',' || character == '|':
+		case unicode.IsSpace(character) || character == '|':
 			if token.Len() != 0 {
 				emit(i)
 			}

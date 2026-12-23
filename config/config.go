@@ -50,8 +50,7 @@ type Window struct {
 	Title string
 }
 
-// NewConfig constructs a Config, initializing an empty Layers map if layers is nil.
-func NewConfig(defaultLayer string, global Layer, layers map[string]Layer) Config {
+func newConfig(defaultLayer string, global Layer, layers map[string]Layer) Config {
 	if layers == nil {
 		layers = make(map[string]Layer)
 	}
@@ -81,8 +80,7 @@ type TapBinding struct {
 // Taps associates multi-tap sequences with their target bindings in one stage.
 type Taps []TapBinding
 
-// NewTapBinding constructs a TapBinding, defaulting non-positive timeouts to DefaultTapTimeout.
-func NewTapBinding(sequence []keys.Chord, target Binding, timeout time.Duration) TapBinding {
+func newTapBinding(sequence []keys.Chord, target Binding, timeout time.Duration) TapBinding {
 	if timeout <= 0 {
 		timeout = DefaultTapTimeout
 	}
@@ -103,8 +101,7 @@ type TapDanceBinding struct {
 // TapDances associates tap-dance sequences with their per-tap target bindings in one stage.
 type TapDances []TapDanceBinding
 
-// NewTapDanceBinding constructs a TapDanceBinding, defaulting non-positive timeouts to DefaultTapTimeout.
-func NewTapDanceBinding(sequence []keys.Chord, targets []Binding, timeout time.Duration) TapDanceBinding {
+func newTapDanceBinding(sequence []keys.Chord, targets []Binding, timeout time.Duration) TapDanceBinding {
 	if timeout <= 0 {
 		timeout = DefaultTapTimeout
 	}
@@ -125,8 +122,7 @@ type Layer struct {
 	TapDances          TapDances
 }
 
-// NewLayer constructs a Layer from actions, definition bindings, remaps, taps, and optional tap-dances.
-func NewLayer(actions Actions, definition Bindings, remaps Remaps, taps Taps, tapDances ...TapDances) Layer {
+func newLayer(actions Actions, definition Bindings, remaps Remaps, taps Taps, tapDances ...TapDances) Layer {
 	var dances TapDances
 	if len(tapDances) > 0 {
 		dances = tapDances[0]
@@ -178,23 +174,19 @@ type Binding struct {
 	Action      Action
 }
 
-// NewKeyBinding constructs a remap binding targeting a single key.
-func NewKeyBinding(destination keys.Key) Binding {
+func newKeyBinding(destination keys.Key) Binding {
 	return NewChordBinding(keys.NewChord(destination))
 }
 
-// NewChordBinding constructs a remap binding targeting a chord.
-func NewChordBinding(destination keys.Chord) Binding {
+func newChordBinding(destination keys.Chord) Binding {
 	return Binding{Kind: RemapKey, Destination: destination}
 }
 
-// NewActionBinding constructs a binding referencing a named action.
-func NewActionBinding(actionName string) Binding {
+func newActionBinding(actionName string) Binding {
 	return Binding{Kind: ActionReference, ActionName: actionName}
 }
 
-// NewInlineActionBinding constructs a binding containing an inline action.
-func NewInlineActionBinding(action Action) Binding {
+func newInlineActionBinding(action Action) Binding {
 	return Binding{Kind: InlineAction, Action: action}
 }
 
@@ -207,58 +199,47 @@ type Action struct {
 	Actions []Action
 }
 
-// NewNoopAction constructs a noop action.
-func NewNoopAction() Action {
+func newNoopAction() Action {
 	return Action{Kind: NoopAction}
 }
 
-// NewExitAction constructs an action that requests application shutdown.
-func NewExitAction() Action {
+func newExitAction() Action {
 	return Action{Kind: ExitAction}
 }
 
-// NewPauseAction constructs an action that suspends remapping.
-func NewPauseAction() Action {
+func newPauseAction() Action {
 	return Action{Kind: PauseAction}
 }
 
-// NewResumeAction constructs an action that resumes remapping.
-func NewResumeAction() Action {
+func newResumeAction() Action {
 	return Action{Kind: ResumeAction}
 }
 
-// NewPassthroughAction constructs a passthrough action.
-func NewPassthroughAction() Action {
+func newPassthroughAction() Action {
 	return Action{Kind: PassthroughAction}
 }
 
-// NewDelayAction constructs a delay action.
-func NewDelayAction(delay time.Duration) Action {
+func newDelayAction(delay time.Duration) Action {
 	return Action{Kind: DelayAction, Delay: delay}
 }
 
-// NewKeysAction constructs a keys hold action.
-func NewKeysAction(target ...keys.Chord) Action {
+func newKeysAction(target ...keys.Chord) Action {
 	return Action{Kind: KeysAction, Keys: target}
 }
 
-// NewSendKeysAction constructs a send-keys tap sequence action.
-func NewSendKeysAction(target ...keys.Chord) Action {
+func newSendKeysAction(target ...keys.Chord) Action {
 	return Action{Kind: SendKeysAction, Keys: target}
 }
 
-// NewLayerSwitchAction constructs a layer-switch action.
-func NewLayerSwitchAction(layer string) Action {
+func newLayerSwitchAction(layer string) Action {
 	return Action{Kind: LayerSwitchAction, Layer: layer}
 }
 
-// NewLayerToggleAction constructs a layer-toggle action.
-func NewLayerToggleAction(layer string) Action {
+func newLayerToggleAction(layer string) Action {
 	return Action{Kind: LayerToggleAction, Layer: layer}
 }
 
-// NewMultiAction constructs a multi-step action.
-func NewMultiAction(actions ...Action) Action {
+func newMultiAction(actions ...Action) Action {
 	return Action{Kind: MultiAction, Actions: actions}
 }
 
@@ -268,8 +249,7 @@ type Actions map[string]Action
 // ActionScope contains the definitions visible from one configuration table.
 type ActionScope struct{ Local, Global Actions }
 
-// NewActionScope constructs an ActionScope from local and global actions.
-func NewActionScope(local, global Actions) ActionScope {
+func newActionScope(local, global Actions) ActionScope {
 	return ActionScope{Local: local, Global: global}
 }
 

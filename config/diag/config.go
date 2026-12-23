@@ -29,8 +29,7 @@ var modifierTokens = [...]struct {
 	{keys.ModRightWin, "RW"},
 }
 
-// FormatConfig formats cfg into a deterministic, lossless text representation.
-func FormatConfig(cfg config.Config) string {
+func formatConfig(cfg config.Config) string {
 	if cfg.DefaultLayer == "" && isEmptyLayer(cfg.Global) && len(cfg.Layers) == 0 && len(cfg.Apps) == 0 {
 		return "(empty)"
 	}

@@ -24,4 +24,5 @@ func Example_test() {
 func Example_loadConfig() {
 	env.LoadConfig(t, "example.toml").
 		Test("a b c", "a b c")
+	// Output:
 }

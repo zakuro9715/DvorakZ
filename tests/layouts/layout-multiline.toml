@@ -2,7 +2,7 @@
 [src]
 def = """
   # Source row
-  a |	b,
+  a |	b
 
   c
 """
@@ -10,7 +10,7 @@ def = """
 [layer]
 def = """
   # Destination row
-  {,} | x,
+  , | x
 
   y
 """

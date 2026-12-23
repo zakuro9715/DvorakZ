@@ -16,8 +16,7 @@ import (
 
 const otherWindowEnv = "DVORAKZ_E2E_OTHER_WINDOW"
 
-// CopyExecutable copies the test executable under a distinct name.
-func CopyExecutable(t *testing.T, executable string) string {
+func copyExecutable(t *testing.T, executable string) string {
 	t.Helper()
 	other := filepath.Join(t.TempDir(), "other-window.exe")
 	binary, err := os.ReadFile(executable)
@@ -30,8 +29,7 @@ func CopyExecutable(t *testing.T, executable string) string {
 	return other
 }
 
-// NewOtherWindow waits for the parent to grant foreground access and creates a window.
-func NewOtherWindow(t *testing.T) uintptr {
+func newOtherWindow(t *testing.T) uintptr {
 	t.Helper()
 	if os.Getenv(otherWindowEnv) != "1" {
 		t.Skip("run by the parent window test")
@@ -41,13 +39,12 @@ func NewOtherWindow(t *testing.T) uintptr {
 		t.Fatal(err)
 	}
 	restore := saveForeground(t)
-	window := NewWindow(t)
+	window := newReceiver(t)
 	t.Cleanup(restore)
 	return window
 }
 
-// RunOtherWindow runs a window test in a separate executable.
-func RunOtherWindow(t *testing.T, executable, testName string) {
+func runOtherWindow(t *testing.T, executable, testName string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()

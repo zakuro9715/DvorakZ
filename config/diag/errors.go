@@ -22,8 +22,7 @@ type SyntaxError struct {
 	message string
 }
 
-// NewSyntaxError creates a syntax error with its original decoder error.
-func NewSyntaxError(at Location, cause error, message string) *SyntaxError {
+func newSyntaxError(at Location, cause error, message string) *SyntaxError {
 	return &SyntaxError{at: at, cause: cause, message: message}
 }
 
@@ -43,8 +42,7 @@ type FieldError struct {
 	message string
 }
 
-// NewFieldError creates a validation error for one setting.
-func NewFieldError(at Location, field, message string) *FieldError {
+func newFieldError(at Location, field, message string) *FieldError {
 	return &FieldError{at: at, field: field, message: message}
 }
 
@@ -62,8 +60,7 @@ type ValidationError struct {
 	issues []error
 }
 
-// NewValidationError groups a copy of the supplied issues in their existing order.
-func NewValidationError(issues []error) *ValidationError {
+func newValidationError(issues []error) *ValidationError {
 	return &ValidationError{issues: slices.Clone(issues)}
 }
 

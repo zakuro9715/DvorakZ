@@ -99,6 +99,12 @@ flowchart TD
 - `PassthroughAction` records a placeholder step (`passthroughKey: true`) so `materializePlan` clones `steps` only when substituting `res.current` at resolution time.
 - Invalid targets (missing action references, unknown kinds, empty keys/multi actions, non-positive delays, missing layer targets, or duplicate `passthrough` in a `MultiAction`) compile to passthrough.
 
+Definition destinations and remap chords resolve US shifted symbols to a base key and
+`ModShift` using the symbol table in [/keys/keys.go](/keys/keys.go). The compiler handles these chords
+like uppercase letter destinations, using the existing terminal hold plan.
+The definition tokenizer and placeholder checks apply before symbol
+resolution, so `{_}` reaches the resolver while `_` passes through.
+
 ### Active Logical Modifiers and Shift Keys
 
 `SimulatedKeyboard.activeModifiers()` returns the bitwise OR of `outputState.activeModifiers()` (`physicalMods | syntheticHeld`) and physical modifiers consumed by passive holds (`p.isPassiveHold()`, i.e. `!p.passthrough && !p.released && !hasKeyOutput(p.steps)` such as `noop`, `layer-switch`, `layer-toggle`, or standalone `delay`).

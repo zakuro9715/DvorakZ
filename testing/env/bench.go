@@ -80,9 +80,7 @@ func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, steps []inpu
 	}
 }
 
-// BenchConfig benchmarks parsing and validating TOML configuration bytes.
-// Path is used for diagnostics and resolving relative includes.
-func BenchConfig(b *testing.B, path string, data []byte) {
+func benchConfig(b *testing.B, path string, data []byte) {
 	b.Helper()
 	b.ReportAllocs()
 	for b.Loop() {

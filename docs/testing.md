@@ -2,6 +2,12 @@
 
 ## Strategy
 
+### Exported functions
+
+Write tests for each Go package's exported functions in `api_test.go`.
+Declare the file as an external test package, such as `package keys_test` for `keys`,
+and import the package under test. See [/docs/packages.md](/docs/packages.md) for the package API layout.
+
 ### Coverage
 
 - Aim for at least 90%+ overall Go statement coverage.
