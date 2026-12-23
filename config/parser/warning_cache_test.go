@@ -3,6 +3,7 @@ package parser
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
@@ -59,4 +60,28 @@ func TestWarningCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("include no longer used", true, badKey)
+}
+
+func TestWarningCacheWithIncludeCycle(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const source = "'include:env:X=1' = 'child.toml'\n[global.remaps]\na = 'b'\n"
+	root := writeIncludeFixture(t, dir, "config.toml", source)
+	writeIncludeFixture(t, dir, "child.toml", "include = 'nested.toml'\n")
+	for _, target := range []string{"config.toml", "child.toml"} {
+		writeIncludeFixture(t, dir, "nested.toml", "include = '"+target+"'\n")
+		var cache WarningCache
+		var warnings error
+		_, err := LoadFile(root, lookupEnvOption(nil), WithWarningCache(&cache), WithWarnings(func(found error) { warnings = found }))
+		if err != nil || !strings.Contains(diag.FormatError(warnings, false), "include cycle") {
+			t.Fatalf("%s: LoadFile() = %v, warnings = %v, want a cycle warning", target, err, warnings)
+		}
+		if !cache.fresh(root, []byte(source)) {
+			t.Errorf("%s: cache is stale although no file changed", target)
+		}
+		writeIncludeFixture(t, dir, "nested.toml", "[global.remaps]\nc = 'd'\n")
+		if cache.fresh(root, []byte(source)) {
+			t.Errorf("%s: cache is fresh although the cycle was removed", target)
+		}
+	}
 }

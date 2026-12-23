@@ -121,9 +121,9 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if err := doc.checkWindowsPath(field, path); err != nil {
 		return document{}, err
 	}
-	traversal.files[path] = nil
 	canonical, err := canonicalPath(path)
 	if err != nil {
+		traversal.files[path] = nil
 		traversal.unreadable = true
 		if errors.Is(err, os.ErrNotExist) {
 			return document{}, doc.includeError(field, "include %q does not exist", name)
@@ -133,6 +133,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if traversal.active[canonical] {
 		return document{}, doc.includeError(field, "include cycle through %q", path)
 	}
+	traversal.files[path] = nil
 	if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
 		traversal.unreadable = true
 		return document{}, err
