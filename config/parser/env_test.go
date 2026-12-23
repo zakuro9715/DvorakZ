@@ -927,3 +927,16 @@ func TestFindAncestorPosSkipsQuotedDots(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvSyntaxErrorOfSharedIncludeIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := writeIncludeFixture(t, dir, "config.toml", "include = ['left.toml', 'right.toml']\n")
+	writeIncludeFixture(t, dir, "left.toml", "include = 'shared.toml'\n")
+	writeIncludeFixture(t, dir, "right.toml", "include = 'shared.toml'\n")
+	writeIncludeFixture(t, dir, "shared.toml", "[global.remaps]\n'a:env:' = 'b'\n'c:env:' = 'd'\n")
+	_, err := LoadFile(root, lookupEnvOption(nil))
+	if issues := diag.Issues(err); len(issues) != 2 {
+		t.Fatalf("issues = %v, want one per malformed key", issues)
+	}
+}

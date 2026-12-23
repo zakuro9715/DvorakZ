@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -236,7 +237,12 @@ func (doc document) includeError(field, format string, args ...any) error {
 func (doc *document) merge(other document) {
 	mergeTables(doc.raw, other.raw, "", doc.positions)
 	maps.Copy(doc.positions, other.positions)
-	doc.issues = append(doc.issues, other.issues...)
+	for _, issue := range other.issues {
+		// A file included more than once is decoded once, so its issues are identical.
+		if !slices.Contains(doc.issues, issue) {
+			doc.issues = append(doc.issues, issue)
+		}
+	}
 }
 
 func mergeTables(target, incoming map[string]any, parent string, positions sourcePositions) {
