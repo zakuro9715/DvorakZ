@@ -2,6 +2,7 @@ package parser
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -61,9 +62,11 @@ func entryScope(rawPath string) string {
 	if dot := lastUnquotedDot(rawPath); dot >= 0 {
 		table, entry = rawPath[:dot], rawPath[dot+1:]
 	}
+	if strings.HasPrefix(entry, `"`) {
+		entry, _ = strconv.Unquote(entry)
+	}
 	_, conds, _ := strings.Cut(entry, envSuffixMarker)
-	// Only some names need quotes in a path.
-	return table + envSuffixMarker + strings.TrimSuffix(conds, `"`)
+	return table + envSuffixMarker + conds
 }
 
 func shiftIdentity(field string) (any, bool) {
