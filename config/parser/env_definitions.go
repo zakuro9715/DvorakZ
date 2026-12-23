@@ -24,7 +24,8 @@ type envDefinition struct {
 	contents bool
 }
 
-// validateDefinitions validates the unconditional settings, then each conditional definition,
+// validateDefinitions reports malformed conditions, then validates the unconditional settings
+// and each conditional definition
 // without the other definitions that could override them.
 func (f envFile) validateDefinitions(issues *envIssues, includedWhen envState) {
 	when := includedWhen.String()
@@ -34,6 +35,8 @@ func (f envFile) validateDefinitions(issues *envIssues, includedWhen envState) {
 		}
 		when = "no env condition matches"
 	}
+	syntax := validator{issues: f.issues}
+	issues.add(syntax.issueErrors(), when)
 	issues.add(f.validateDefinition(envDefinition{value: f.raw, contents: true}), when)
 	for _, def := range f.definitions {
 		if satisfiable(def.conds) {

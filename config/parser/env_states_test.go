@@ -215,7 +215,7 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	root := writeIncludeFixture(t, dir, "config.toml", "'include:env:X=1' = ['child.toml', 'missing.toml']\n[global.remaps]\n'a:env:X=1' = 'badroot'\n'b:env:X=1' = '@inMissingFile'\n")
-	writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\nc = 'badchild'\n'd:env:Y=1' = 'badnested'\n")
+	writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\nc = 'badchild'\n'd:env:Y=1' = 'badnested'\n'e:env:' = 'f'\n")
 	var warnings error
 	if _, err := LoadFile(root, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
 		t.Fatalf("LoadFile() error = %v", err)
@@ -228,6 +228,7 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 		`unsupported remap destination key "badroot" (when X=1)`,
 		`unsupported remap destination key "badchild" (when X=1)`,
 		`unsupported remap destination key "badnested" (when Y=1)`,
+		`invalid env condition in key "e:env:": missing variable name (when X=1)`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
