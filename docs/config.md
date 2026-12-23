@@ -781,7 +781,7 @@ a = "c"
 
 Unset variables are treated as empty. To require several conditions, nest the tables or chain the suffixes, as in `"a:env:A=1:env:B!=2"`.
 
-When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry.
+When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry. This applies within one file. Included files are then [merged](#include) as usual.
 
 Problems that would occur with other values of the variables are printed as warnings. Run `dvorakz --print-config` to see the resolved configuration.
 
