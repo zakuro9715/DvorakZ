@@ -1,6 +1,0 @@
-include = 'base.conf'
-
-# Expected:
-# global:
-#   remaps:
-#     a -> b

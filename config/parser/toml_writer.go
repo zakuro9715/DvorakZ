@@ -3,12 +3,17 @@ package parser
 import (
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/pelletier/go-toml/v2"
 )
 
 func (doc document) writeTOML(w io.Writer, defaultLayer string) error {
-	raw := doc.tomlTable()
+	raw, err := doc.tomlTable()
+	if err != nil {
+		return fmt.Errorf("write resolved config: %w", err)
+	}
 	if defaultLayer != "" {
 		raw[metaSection] = map[string]any{"default": defaultLayer}
 	}
@@ -18,35 +23,54 @@ func (doc document) writeTOML(w io.Writer, defaultLayer string) error {
 	return nil
 }
 
-func (doc document) tomlTable() map[string]any {
-	table := make(map[string]any, len(doc.layers)+3)
-	for name, entry := range doc.layers {
-		table[name] = entry.value.tomlValue()
+func (doc document) tomlTable() (map[string]any, error) {
+	table, err := tomlEntries(doc.layers)
+	if err != nil {
+		return nil, err
 	}
+	sections := make(map[string]*entryNode)
 	for name, entry := range map[string]*entryNode{metaSection: doc.meta, srcSection: doc.src, globalSection: doc.global} {
 		if entry != nil {
-			table[name] = entry.value.tomlValue()
+			sections[name] = entry
 		}
 	}
-	return table
+	converted, err := tomlEntries(sections)
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(table, converted)
+	return table, nil
+}
+
+func tomlEntries(entries map[string]*entryNode) (map[string]any, error) {
+	table := make(map[string]any, len(entries))
+	for _, key := range slices.Sorted(maps.Keys(entries)) {
+		value, err := entries[key].value.tomlValue()
+		if err != nil {
+			return nil, err
+		}
+		table[key] = value
+	}
+	return table, nil
 }
 
 // tomlValue converts a validated TOML node, which contains only strings, arrays, and tables.
-func (n *valueNode) tomlValue() any {
+// It rejects DVK nodes because some DVK syntax, such as "send-keys C-a", has no TOML equivalent.
+func (n *valueNode) tomlValue() (any, error) {
+	if !n.fromTOML {
+		return nil, fmt.Errorf("settings from DVK file %q cannot be written as TOML", n.span.source.path)
+	}
 	switch n.kind {
 	case valueArray:
 		items := make([]any, len(n.items))
 		for i, item := range n.items {
-			items[i] = item.tomlValue()
+			// Arrays are never merged, so every item is also a TOML node.
+			items[i], _ = item.tomlValue()
 		}
-		return items
+		return items, nil
 	case valueTable:
-		table := make(map[string]any, len(n.entries))
-		for key, entry := range n.entries {
-			table[key] = entry.value.tomlValue()
-		}
-		return table
+		return tomlEntries(n.entries)
 	case valueScalar, valueDefBlock, valueCall, valueOther:
 	}
-	return n.scalar
+	return n.scalar, nil
 }

@@ -101,6 +101,7 @@ dvorak {
 ## Print the resolved configuration
 
 Run `dvorakz --print-config` with a TOML configuration to print the merged TOML.
+Configurations that include DVK files are not supported.
 
 Terminal output uses syntax highlighting. Pipes and redirects receive plain
 TOML. Set `NO_COLOR=1` to disable highlighting in a terminal. Highlighting is
@@ -131,7 +132,8 @@ include {
 
 Declare `include` at the top level. Relative paths are resolved from the
 directory of the file that declares them. Absolute paths and nested includes
-are supported. DVK files can include either format. TOML files include TOML files.
+are supported. DVK and TOML files can include either format. Files with a
+`.toml` extension are read as TOML, and all other files as DVK.
 
 Files are merged in the listed order, followed by the file that declares
 `include`. Tables merge recursively. When values conflict, the later value

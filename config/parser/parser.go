@@ -61,8 +61,7 @@ func loadConfig(path string) (document, config.Config, error) {
 }
 
 func parseConfig(path string, data []byte, format Format) (document, config.Config, error) {
-	traversal := &includeTraversal{active: make(map[string]bool), tomlOnly: format == FormatTOML}
-	doc, err := loadDocument(path, data, format, traversal)
+	doc, err := loadDocument(path, data, format, &includeTraversal{active: make(map[string]bool)})
 	if err != nil {
 		return document{}, config.Config{}, err
 	}

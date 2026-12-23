@@ -19,8 +19,6 @@ const maxIncludeReads = 256
 type includeTraversal struct {
 	active map[string]bool
 	reads  int
-	// tomlOnly is set for TOML roots, whose includes are TOML regardless of extension.
-	tomlOnly bool
 }
 
 func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (document, error) {
@@ -124,11 +122,7 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal
 	}
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
-	format := formatForPath(target)
-	if traversal.tomlOnly {
-		format = FormatTOML
-	}
-	return loadDocument(target, data, format, traversal)
+	return loadDocument(target, data, formatForPath(target), traversal)
 }
 
 func canonicalPath(path string) (string, error) {
@@ -242,6 +236,8 @@ func mergeEntry(target, incoming *entryNode) {
 		return
 	}
 	target.keySpan = incoming.keySpan
+	target.keyQuoted = incoming.keyQuoted
+	target.keyTokens = incoming.keyTokens
 	target.value = cloneValue(incoming.value)
 }
 

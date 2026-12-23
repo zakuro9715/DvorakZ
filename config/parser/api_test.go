@@ -2,6 +2,7 @@ package parser_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -223,6 +224,22 @@ func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T
 	formatted := diag.FormatConfig(loaded)
 	assert.Contains(t, formatted, "C:\n        1 -> a")
 	assert.Contains(t, formatted, "2 -> d")
+}
+
+func TestWriteResolvedFileRejectsDVKInclude(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := writeIncludeFixture(t, dir, "config.toml", "include = 'base.dvk'\n[global.remaps]\nc = 'd'\n")
+	for _, source := range []string{
+		"global { remaps { a: (send-keys C-b) } }\n",
+		"layer global { remaps { a: b } }\n",
+	} {
+		base := writeIncludeFixture(t, dir, "base.dvk", source)
+		var output strings.Builder
+		err := parser.WriteResolvedFile(&output, path)
+		require.ErrorContains(t, err, fmt.Sprintf("settings from DVK file %q cannot be written as TOML", base))
+		assert.Empty(t, output.String())
+	}
 }
 
 func TestWriteResolvedFileInvalidConfig(t *testing.T) {
