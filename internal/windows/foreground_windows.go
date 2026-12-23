@@ -64,8 +64,9 @@ type foregroundWatcher struct {
 // must call retry when it receives wmForegroundRetry.
 func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer) (*foregroundWatcher, error) {
 	w := &foregroundWatcher{simulated: simulated, timer: timer, debugOutput: debugOutput}
-	callback := func(_, _, window, _, _, _, _ uintptr) uintptr {
-		w.focus(window)
+	callback := func(_, _, _, _, _, _, _ uintptr) uintptr {
+		// The event may be older than the window that a key press already synchronized.
+		w.syncWindow()
 		return 0
 	}
 	w.onTitle = syscall.NewCallback(func(_, _, window, object, child, _, _ uintptr) uintptr {

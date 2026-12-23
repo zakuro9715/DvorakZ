@@ -112,6 +112,7 @@ func TestWatchForeground(t *testing.T) {
 		window uintptr
 		want   string
 	}{{0, "base"}, {unknownWindow, "base"}, {ownWindow, "own"}} {
+		currentWindow = tc.window
 		_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, tc.window, 0, 0, 0, 0)
 		if got := simulated.State().ActiveLayer; got != tc.want {
 			t.Errorf("layer for window %d = %q, want %q", tc.window, got, tc.want)
@@ -136,6 +137,43 @@ func TestWatchForeground(t *testing.T) {
 	watcher.stop()
 	if len(hooks) != 0 {
 		t.Errorf("hooks left after stop: %v", hooks)
+	}
+}
+
+func TestForegroundKeepsManualLayer(t *testing.T) {
+	stubNoForeground(t)
+	stubWindowProcess(t)
+	var callback uintptr
+	stubProcedure(t, &procSetWinEventHook, func(first, _, _, address, _, _, _ uintptr) uintptr {
+		if first == eventSystemForeground {
+			callback = address
+		}
+		return foregroundHookID
+	})
+	currentWindow := uintptr(unknownWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
+
+	cfg := applicationConfig(t)
+	cfg.Layers["manual"] = config.Layer{}
+	a := keys.Key{ScanCode: keys.A}
+	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, new(bytes.Buffer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+
+	currentWindow = ownWindow
+	watcher.syncWindow()
+	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for _, window := range []uintptr{unknownWindow, ownWindow} {
+		_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, window, 0, 0, 0, 0)
+		if got := simulated.State().ActiveLayer; got != "manual" {
+			t.Errorf("layer after late event for window %d = %q, want manual", window, got)
+		}
 	}
 }
 
