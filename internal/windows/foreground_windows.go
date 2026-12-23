@@ -75,7 +75,8 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 	w.onTitle = syscall.NewCallback(func(_, _, window, object, child, _, _ uintptr) uintptr {
 		// Zero object and child IDs denote the window itself.
 		if window == w.window && int32(object) == 0 && int32(child) == 0 {
-			w.update()
+			// The window may have closed or lost the focus since the event was queued.
+			w.syncWindow()
 		}
 		return 0
 	})

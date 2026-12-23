@@ -466,6 +466,46 @@ func TestWatchForegroundLogsTitleHookFailure(t *testing.T) {
 }
 
 // This test uses real title events from a hidden window of the test process.
+func TestTitleEventIgnoresClosedWindow(t *testing.T) {
+	stubNoForeground(t)
+	stubWindowProcess(t)
+	currentWindow := uintptr(ownWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
+	var onTitle uintptr
+	stubProcedure(t, &procSetWinEventHook, func(first, _, _, address, _, _, _ uintptr) uintptr {
+		if first == eventObjectNameChange {
+			onTitle = address
+		}
+		return titleHookID
+	})
+	cfg := applicationConfig(t)
+	cfg.Layers["manual"] = config.Layer{}
+	a := keys.Key{ScanCode: keys.A}
+	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// The window closes before its last title event arrives.
+	currentWindow = 0
+	stubProcedure(t, &procGetWindowThreadProcessID, func(_ uintptr, _ *uint32) uintptr { return 0 })
+	stubProcedure(t, &procGetClassNameW, func(_ uintptr, _ *uint16, _ uintptr) uintptr { return 0 })
+	_, _, _ = syscall.SyscallN(onTitle, titleHookID, eventObjectNameChange, ownWindow, 0, 0, 0, 0)
+
+	stubWindowProcess(t)
+	currentWindow = ownWindow
+	watcher.focus(ownWindow)
+	if got := simulated.State().ActiveLayer; got != "manual" {
+		t.Errorf("layer after the window closed = %q, want manual", got)
+	}
+}
+
 func TestSyncWindowReadsTitleBeforeEvent(t *testing.T) {
 	stubNoForeground(t)
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
