@@ -130,6 +130,8 @@ type inactiveBranch struct {
 	value       any
 	positions   sourcePositions
 	source      *configSource
+	actionPath  string
+	actionName  string
 }
 
 type envResolver struct {
@@ -142,6 +144,8 @@ type envResolver struct {
 	priorities     map[string]envPriority
 	inactive       []inactiveBranch
 	issues         []*diag.FieldError
+	actionPath     string
+	actionName     string
 }
 
 func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) document {
@@ -215,15 +219,85 @@ func (r *envResolver) applyActiveEntry(value any, rawPath string, targetPath []s
 		r.resolveTable(subTable, rawPath, targetPath, condCount)
 		return
 	}
-	resolvedVal := value
-	resolvedPos := extractPositions(r.positions, rawPath, "")
-	if isMap {
-		resolvedVal, resolvedPos = r.resolveNestedValueTable(subTable, rawPath, targetPath, condCount)
-	}
+	resolvedVal, resolvedPos := r.resolveValue(value, rawPath, targetPath, condCount)
 	r.assignLeaf(targetPath, rawPath, resolvedVal, resolvedPos, envPriority{
 		condCount: condCount,
 		offset:    positionOffset(r.positions, rawPath),
 	})
+}
+
+func (r *envResolver) resolveValue(value any, rawPath string, targetPath []string, condCount int) (any, sourcePositions) {
+	if subTable, ok := value.(map[string]any); ok {
+		return r.resolveNestedValueTable(subTable, rawPath, targetPath, condCount)
+	}
+	if items, ok := value.([]any); ok {
+		return r.resolveArray(items, rawPath, targetPath, joinPathSlice(targetPath), condCount)
+	}
+	return value, extractPositions(r.positions, rawPath, "")
+}
+
+func (r *envResolver) resolveArray(items []any, rawPrefix string, targetPath []string, baseActionPath string, condCount int) ([]any, sourcePositions) {
+	out := make([]any, len(items))
+	outPos := make(sourcePositions)
+	if pos, ok := r.positions[rawPrefix]; ok {
+		outPos[""] = pos
+	}
+	for i, elem := range items {
+		elemRaw := indexPath(rawPrefix, i)
+		elemRel := indexPath("", i)
+		elemActionPath := indexPath(baseActionPath, i)
+		if pos, ok := r.positions[elemRaw]; ok {
+			outPos[elemRel] = pos
+		}
+		switch v := elem.(type) {
+		case map[string]any:
+			resolvedMap, elemPos := r.resolveArrayElemTable(v, elemRaw, targetPath, elemActionPath, condCount)
+			out[i] = resolvedMap
+			copyRemappedPositions(outPos, elemPos, "", elemRel)
+			if pos, ok := r.positions[elemRaw]; ok {
+				outPos[elemRel] = pos
+			}
+		case []any:
+			resolvedArr, subPos := r.resolveArray(v, elemRaw, targetPath, elemActionPath, condCount)
+			out[i] = resolvedArr
+			copyRemappedPositions(outPos, subPos, "", elemRel)
+			if pos, ok := r.positions[elemRaw]; ok {
+				outPos[elemRel] = pos
+			}
+		default:
+			out[i] = elem
+			copyRemappedPositions(outPos, r.positions, elemRaw, elemRel)
+		}
+	}
+	return out, outPos
+}
+
+func arrayActionName(targetPath []string, elemActionPath string) string {
+	if len(targetPath) >= 3 {
+		return targetPath[2]
+	}
+	return elemActionPath
+}
+
+func (r *envResolver) resolveArrayElemTable(table map[string]any, rawPrefix string, targetPath []string, actionPath string, condCount int) (map[string]any, sourcePositions) {
+	sub := envResolver{
+		lookup:         r.lookup,
+		positions:      r.positions,
+		explicitTables: r.explicitTables,
+		source:         r.source,
+		outRaw:         make(map[string]any),
+		outPos:         make(sourcePositions),
+		priorities:     make(map[string]envPriority),
+		actionPath:     actionPath,
+		actionName:     arrayActionName(targetPath, actionPath),
+	}
+	if pos, ok := r.positions[rawPrefix]; ok {
+		sub.outPos[""] = pos
+	}
+	sub.resolveNestedMap(table, rawPrefix, nil, targetPath, condCount)
+	r.issues = append(r.issues, sub.issues...)
+	r.inactive = append(r.inactive, sub.inactive...)
+	return sub.outRaw, sub.outPos
 }
 
 func (r *envResolver) canMergeTableAt(targetPath []string, condCount int, rawPath string) bool {
@@ -338,7 +412,7 @@ func (r *envResolver) resolveNestedMap(table map[string]any, rawPrefix string, r
 			}
 			fullLogical := append(slices.Clone(baseLogicalPath), relPath...)
 			if !matchAllEnv(conds, r.lookup) {
-				r.collectInactiveTable(subTable, rawPath, fullLogical)
+				r.collectNestedInactiveTable(subTable, rawPath, fullLogical, relPath)
 				continue
 			}
 			r.resolveNestedMap(subTable, rawPath, relPath, baseLogicalPath, condCount+len(conds))
@@ -347,11 +421,65 @@ func (r *envResolver) resolveNestedMap(table map[string]any, rawPrefix string, r
 		nextRel := appendPath(relPath, baseKey)
 		fullLogical := append(slices.Clone(baseLogicalPath), nextRel...)
 		if len(conds) > 0 && !matchAllEnv(conds, r.lookup) {
-			r.collectInactiveValue(value, rawPath, fullLogical)
+			r.collectNestedInactiveValue(value, rawPath, fullLogical, nextRel)
 			continue
 		}
 		r.applyNestedEntry(value, rawPath, nextRel, baseLogicalPath, condCount+len(conds))
 	}
+}
+
+func joinRelActionPath(base string, rel []string) string {
+	if len(rel) == 0 {
+		return base
+	}
+	return joinPath(base, joinPathSlice(rel))
+}
+
+func (r *envResolver) collectNestedInactiveTable(subTable map[string]any, rawPath string, fullLogical, relPath []string) {
+	if r.actionPath == "" {
+		r.collectInactiveTable(subTable, rawPath, fullLogical)
+		return
+	}
+	prefix := joinRelActionPath(r.actionPath, relPath)
+	if branch, ok := r.unwrapInactiveTableAt(subTable, rawPath, fullLogical, prefix, false); ok {
+		branch.actionPath = r.actionPath
+		branch.actionName = r.actionName
+		r.inactive = append(r.inactive, branch)
+	}
+}
+
+func (r *envResolver) collectNestedInactiveValue(value any, rawPath string, fullLogical, relPath []string) {
+	if r.actionPath == "" {
+		r.collectInactiveValue(value, rawPath, fullLogical)
+		return
+	}
+	prefix := joinRelActionPath(r.actionPath, relPath)
+	if subTable, ok := value.(map[string]any); ok {
+		if branch, ok := r.unwrapInactiveTableAt(subTable, rawPath, fullLogical, prefix, r.explicitTables[rawPath]); ok {
+			branch.value = wrapPathMap(relPath, branch.value)
+			branch.actionPath = r.actionPath
+			branch.actionName = r.actionName
+			r.inactive = append(r.inactive, branch)
+		}
+		return
+	}
+	r.pushInactiveAction(fullLogical, relPath, value, extractPositions(r.positions, rawPath, ""))
+}
+
+func (r *envResolver) pushInactiveAction(logicalPath, relPath []string, value any, valPos sourcePositions) {
+	prefix := joinRelActionPath(r.actionPath, relPath)
+	pos := extractPositions(valPos, "", prefix)
+	if basePos, ok := valPos[""]; ok {
+		pos[prefix] = basePos
+	}
+	r.inactive = append(r.inactive, inactiveBranch{
+		logicalPath: slices.Clone(logicalPath[:len(logicalPath)-len(relPath)]),
+		value:       wrapPathMap(relPath, value),
+		positions:   pos,
+		source:      r.source,
+		actionPath:  r.actionPath,
+		actionName:  r.actionName,
+	})
 }
 
 func (r *envResolver) applyNestedEntry(value any, rawPath string, relPath, baseLogicalPath []string, condCount int) {
@@ -366,27 +494,55 @@ func (r *envResolver) applyNestedEntry(value any, rawPath string, relPath, baseL
 		r.resolveNestedMap(subTable, rawPath, relPath, baseLogicalPath, condCount)
 		return
 	}
-	incoming := envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
-	valPos := extractPositions(r.positions, rawPath, "")
 	fullLogical := append(slices.Clone(baseLogicalPath), relPath...)
+	resolvedVal := value
+	valPos := extractPositions(r.positions, rawPath, "")
+	if items, ok := value.([]any); ok {
+		resolvedVal, valPos = r.resolveArray(items, rawPath, fullLogical, joinPathSlice(fullLogical), condCount)
+	}
+	incoming := envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
 	if existing, exists := lookupRawPath(r.outRaw, relPath); exists {
 		current := r.priorities[relKey]
 		if !incoming.beats(current) {
-			r.pushInactive(fullLogical, value, valPos)
+			if r.actionPath != "" {
+				r.pushInactiveAction(fullLogical, relPath, resolvedVal, valPos)
+				return
+			}
+			r.pushInactive(fullLogical, resolvedVal, valPos)
 			return
 		}
-		oldPos := extractPositions(r.outPos, relKey, joinPathSlice(fullLogical))
-		r.inactive = append(r.inactive, inactiveBranch{
-			logicalPath: fullLogical,
-			value:       existing,
-			positions:   oldPos,
-			source:      r.source,
-		})
+		r.demoteNestedExisting(fullLogical, relPath, relKey, existing)
 	}
 	parent := ensureParentMap(r.outRaw, relPath[:len(relPath)-1])
-	parent[relPath[len(relPath)-1]] = value
+	parent[relPath[len(relPath)-1]] = resolvedVal
 	copyRemappedPositions(r.outPos, valPos, "", relKey)
+	if basePos, ok := valPos[""]; ok {
+		r.outPos[relKey] = basePos
+	}
 	r.priorities[relKey] = incoming
+}
+
+func (r *envResolver) demoteNestedExisting(fullLogical, relPath []string, relKey string, existing any) {
+	if r.actionPath != "" {
+		prefix := joinPath(r.actionPath, relKey)
+		oldPos := extractPositions(r.outPos, relKey, prefix)
+		r.inactive = append(r.inactive, inactiveBranch{
+			logicalPath: slices.Clone(fullLogical[:len(fullLogical)-len(relPath)]),
+			value:       wrapPathMap(relPath, existing),
+			positions:   oldPos,
+			source:      r.source,
+			actionPath:  r.actionPath,
+			actionName:  r.actionName,
+		})
+		return
+	}
+	oldPos := extractPositions(r.outPos, relKey, joinPathSlice(fullLogical))
+	r.inactive = append(r.inactive, inactiveBranch{
+		logicalPath: fullLogical,
+		value:       existing,
+		positions:   oldPos,
+		source:      r.source,
+	})
 }
 
 func (r *envResolver) assignLeaf(targetPath []string, rawPath string, value any, valPos sourcePositions, incoming envPriority) {
@@ -437,17 +593,16 @@ func (r *envResolver) pushInactive(logicalPath []string, value any, valPos sourc
 
 func (r *envResolver) collectInactiveTable(table map[string]any, rawPrefix string, logicalPath []string) {
 	preserveEmpty := len(logicalPath) > 0 && r.explicitTables[rawPrefix]
-	if branch, ok := r.unwrapInactiveTable(table, rawPrefix, logicalPath, preserveEmpty); ok {
+	if branch, ok := r.unwrapInactiveTableAt(table, rawPrefix, logicalPath, joinPathSlice(logicalPath), preserveEmpty); ok {
 		r.inactive = append(r.inactive, branch)
 	}
 }
 
-func (r *envResolver) unwrapInactiveTable(table map[string]any, rawPrefix string, logicalPath []string, preserveEmpty bool) (inactiveBranch, bool) {
+func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix string, logicalPath []string, posPrefix string, preserveEmpty bool) (inactiveBranch, bool) {
 	clean := make(map[string]any)
 	cleanPos := make(sourcePositions)
-	targetKey := joinPathSlice(logicalPath)
-	if pos, ok := r.positions[rawPrefix]; ok && targetKey != "" {
-		cleanPos[targetKey] = pos
+	if pos, ok := r.positions[rawPrefix]; ok && posPrefix != "" {
+		cleanPos[posPrefix] = pos
 	}
 	for _, key := range slices.Sorted(maps.Keys(table)) {
 		rawPath := joinPath(rawPrefix, key)
@@ -463,23 +618,37 @@ func (r *envResolver) unwrapInactiveTable(table map[string]any, rawPrefix string
 				r.reportValueError(rawPath, fmt.Sprintf("env condition %q must be a TOML table", key))
 				continue
 			}
+			if posPrefix != joinPathSlice(logicalPath) {
+				if sub, ok := r.unwrapInactiveTableAt(subTable, rawPath, logicalPath, posPrefix, false); ok {
+					sub.actionPath = posPrefix
+					sub.actionName = arrayActionName(logicalPath, posPrefix)
+					r.inactive = append(r.inactive, sub)
+				}
+				continue
+			}
 			r.collectInactiveTable(subTable, rawPath, logicalPath)
 			continue
 		}
 		childPath := appendPath(logicalPath, baseKey)
+		childPosPrefix := joinPath(posPrefix, baseKey)
 		if _, exists := clean[baseKey]; exists {
-			r.collectInactiveValue(value, rawPath, childPath)
+			r.collectDuplicateInactiveValue(value, rawPath, logicalPath, childPath, posPrefix, childPosPrefix, baseKey)
 			continue
 		}
-		if subTable, ok := value.(map[string]any); ok {
-			if subClean, ok := r.unwrapInactiveTable(subTable, rawPath, childPath, r.explicitTables[rawPath]); ok {
+		switch v := value.(type) {
+		case map[string]any:
+			if subClean, ok := r.unwrapInactiveTableAt(v, rawPath, childPath, childPosPrefix, r.explicitTables[rawPath]); ok {
 				clean[baseKey] = subClean.value
 				maps.Copy(cleanPos, subClean.positions)
 			}
-			continue
+		case []any:
+			cleanArr, arrPos := r.unwrapInactiveArray(v, rawPath, childPath, childPosPrefix)
+			clean[baseKey] = cleanArr
+			maps.Copy(cleanPos, arrPos)
+		default:
+			clean[baseKey] = value
+			copyRemappedPositions(cleanPos, r.positions, rawPath, childPosPrefix)
 		}
-		clean[baseKey] = value
-		copyRemappedPositions(cleanPos, r.positions, rawPath, joinPathSlice(childPath))
 	}
 	if len(clean) == 0 && !preserveEmpty {
 		return inactiveBranch{}, false
@@ -492,18 +661,85 @@ func (r *envResolver) unwrapInactiveTable(table map[string]any, rawPrefix string
 	}, true
 }
 
-func (r *envResolver) collectInactiveValue(value any, rawPath string, logicalPath []string) {
-	if subTable, ok := value.(map[string]any); ok {
-		r.collectInactiveTable(subTable, rawPath, logicalPath)
+func (r *envResolver) collectDuplicateInactiveValue(value any, rawPath string, logicalPath, childPath []string, posPrefix, childPosPrefix, baseKey string) {
+	if posPrefix != joinPathSlice(logicalPath) {
+		cleanVal := value
+		valPos := extractPositions(r.positions, rawPath, childPosPrefix)
+		if subTable, ok := value.(map[string]any); ok {
+			sub, ok := r.unwrapInactiveTableAt(subTable, rawPath, childPath, childPosPrefix, len(subTable) == 0)
+			if !ok {
+				return
+			}
+			cleanVal = sub.value
+			valPos = sub.positions
+		}
+		r.inactive = append(r.inactive, inactiveBranch{
+			logicalPath: slices.Clone(logicalPath),
+			value:       map[string]any{baseKey: cleanVal},
+			positions:   valPos,
+			source:      r.source,
+			actionPath:  posPrefix,
+			actionName:  arrayActionName(logicalPath, posPrefix),
+		})
 		return
 	}
+	r.collectInactiveValue(value, rawPath, childPath)
+}
+
+func (r *envResolver) unwrapInactiveArray(items []any, rawPrefix string, logicalPath []string, posPrefix string) ([]any, sourcePositions) {
+	clean := make([]any, len(items))
+	cleanPos := make(sourcePositions)
+	if pos, ok := r.positions[rawPrefix]; ok {
+		cleanPos[posPrefix] = pos
+	}
+	for i, elem := range items {
+		elemRaw := indexPath(rawPrefix, i)
+		elemPosPrefix := indexPath(posPrefix, i)
+		if pos, ok := r.positions[elemRaw]; ok {
+			cleanPos[elemPosPrefix] = pos
+		}
+		switch v := elem.(type) {
+		case map[string]any:
+			subClean, ok := r.unwrapInactiveTableAt(v, elemRaw, logicalPath, elemPosPrefix, len(v) == 0)
+			if ok {
+				clean[i] = subClean.value
+				maps.Copy(cleanPos, subClean.positions)
+			} else {
+				clean[i] = "noop"
+			}
+		case []any:
+			subArr, subPos := r.unwrapInactiveArray(v, elemRaw, logicalPath, elemPosPrefix)
+			clean[i] = subArr
+			maps.Copy(cleanPos, subPos)
+		default:
+			clean[i] = elem
+			copyRemappedPositions(cleanPos, r.positions, elemRaw, elemPosPrefix)
+		}
+	}
+	return clean, cleanPos
+}
+
+func (r *envResolver) collectInactiveValue(value any, rawPath string, logicalPath []string) {
 	targetKey := joinPathSlice(logicalPath)
-	r.inactive = append(r.inactive, inactiveBranch{
-		logicalPath: slices.Clone(logicalPath),
-		value:       value,
-		positions:   extractPositions(r.positions, rawPath, targetKey),
-		source:      r.source,
-	})
+	switch v := value.(type) {
+	case map[string]any:
+		r.collectInactiveTable(v, rawPath, logicalPath)
+	case []any:
+		cleanArr, arrPos := r.unwrapInactiveArray(v, rawPath, logicalPath, targetKey)
+		r.inactive = append(r.inactive, inactiveBranch{
+			logicalPath: slices.Clone(logicalPath),
+			value:       cleanArr,
+			positions:   arrPos,
+			source:      r.source,
+		})
+	default:
+		r.inactive = append(r.inactive, inactiveBranch{
+			logicalPath: slices.Clone(logicalPath),
+			value:       value,
+			positions:   extractPositions(r.positions, rawPath, targetKey),
+			source:      r.source,
+		})
+	}
 }
 
 func (r *envResolver) reportKeyError(path, message string) {
@@ -638,6 +874,9 @@ func (c *symbolCollector) inspectSection(name string, val any) {
 }
 
 func (c *symbolCollector) inspectBranch(branch inactiveBranch) {
+	if branch.actionPath != "" {
+		return
+	}
 	switch len(branch.logicalPath) {
 	case 0:
 		if root, ok := branch.value.(map[string]any); ok {
@@ -706,6 +945,11 @@ func (p *validator) validateInactive(branch inactiveBranch, activeGlobal config.
 		p.referenceCost = savedCost
 	}()
 
+	if branch.actionPath != "" {
+		p.validateInactiveArrayAction(branch, activeGlobal)
+		return
+	}
+
 	switch len(branch.logicalPath) {
 	case 0:
 		p.validateInactiveRoot(branch.value, activeGlobal)
@@ -717,6 +961,28 @@ func (p *validator) validateInactive(branch inactiveBranch, activeGlobal config.
 		p.validateInactiveSubEntry(branch.logicalPath[0], branch.logicalPath[1], branch.logicalPath[2], branch.value, activeGlobal)
 	default:
 		p.validateInactiveDeep(branch.logicalPath, branch.value, activeGlobal)
+	}
+}
+
+func (p *validator) validateInactiveArrayAction(branch inactiveBranch, activeGlobal config.Actions) {
+	if len(branch.logicalPath) < 2 {
+		return
+	}
+	section, field := branch.logicalPath[0], branch.logicalPath[1]
+	if section == metaSection || section == srcSection || section == includeField {
+		return
+	}
+	if !slices.Contains(layerFields, field) && !isShiftingDefinitionField(field) {
+		return
+	}
+	p.currentSection = section
+	var globalForLayer config.Actions
+	if section != globalSection {
+		globalForLayer = activeGlobal
+	}
+	p.scope = config.NewActionScope(nil, globalForLayer)
+	if table, ok := branch.value.(map[string]any); ok {
+		p.parseActionTable(table, branch.actionPath, branch.actionName)
 	}
 }
 

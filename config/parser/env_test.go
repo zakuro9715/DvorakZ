@@ -350,3 +350,63 @@ x = "y"
 		t.Fatalf("unexpected issues: %#v", r.issues)
 	}
 }
+
+func TestEnvArrayEdgeCases(t *testing.T) {
+	t.Parallel()
+	const validSrc = `
+[meta]
+default = "base"
+
+[src]
+def = "1"
+
+[global.actions]
+g_act = { send-keys = "a" }
+
+[base]
+def = [[{ "send-keys:env:ON=1" = "a" }, "@g_act"]]
+
+[base.actions]
+b_act = [{ "send-keys" = "a", "send-keys:env:OTHER=1" = "b" }, "@g_act"]
+
+["env:OTHER=1".global]
+def = [[{ "send-keys:env:X=1" = "a" }]]
+`
+	if _, err := Parse([]byte(validSrc), lookupEnvOption(map[string]string{"ON": "1"})); err != nil {
+		t.Fatalf("Parse(validSrc) error = %v", err)
+	}
+
+	const errSrc = `
+[meta]
+default = "base"
+bad_arr = [{ "k:env:OTHER=1" = "v" }]
+
+[base]
+bad_field = [{ "k:env:OTHER=1" = "v" }]
+
+[global.actions]
+nested_sub = [{ "send-keys" = "a", "sub:env:OTHER=1" = { k = "v" } }]
+
+["env:OTHER=1".global.actions]
+dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" = { k = "w" } } }]
+`
+	_, err := Parse([]byte(errSrc), lookupEnvOption(nil))
+	if err == nil {
+		t.Fatal("expected validation errors")
+	}
+	text := diag.FormatError(err, false)
+	for _, want := range []string{
+		`unsupported [meta] field "bad_arr"`,
+		`unsupported [base] field "bad_field"`,
+		`unsupported action in "nested_sub"`,
+		`unsupported action in "dup_sub"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+
+	// Length-1 logicalPath array element with inactive branch.
+	var v validator
+	v.validateInactiveArrayAction(inactiveBranch{logicalPath: []string{"include"}, actionPath: "include[0]", actionName: "include[0]"}, nil)
+}
