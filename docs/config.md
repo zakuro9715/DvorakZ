@@ -160,7 +160,9 @@ See [/config/ext/ext.go](/config/ext/ext.go) for the full list.
 
 Files are merged in the listed order, followed by the file that declares
 `include`. Tables merge recursively. When values conflict, the later value
-wins. Arrays and DVK definition blocks are replaced as a whole.
+wins. Arrays and DVK definition blocks are replaced as a whole. Different
+spellings of the same key, such as `comma` and `{,}`, are the same entry in
+`remaps`, `taps`, and `tap-dance`.
 
 Includes must refer to regular files. Each configuration load can read up to
 256 includes, counting repeated references. Configuration diagnostics can show

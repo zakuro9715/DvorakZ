@@ -18,13 +18,14 @@ const (
 	includeSection = "include"
 	defField       = "def"
 	actionsField   = "actions"
+	remapsField    = "remaps"
 	tapsField      = "taps"
 	layerKeyword   = "layer"
 
 	tomlBindingTypes = "string, table, or array"
 )
 
-var layerFields = []string{defField, actionsField, "remaps", tapsField, tapDanceLabel}
+var layerFields = []string{defField, actionsField, remapsField, tapsField, tapDanceLabel}
 
 func (v *validator) resolve(doc document) config.Config {
 	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil, nil, nil), nil)
@@ -129,7 +130,7 @@ func (v *validator) parseLayer(table map[string]*entryNode, path string, globalA
 		}
 		definition = v.layerDefinition(defNode, path+".def")
 	}
-	remaps := v.remaps(table["remaps"], path+".remaps")
+	remaps := v.remaps(table[remapsField], path+".remaps")
 	taps, tapPrefixes := v.taps(table[tapsField], path+".taps")
 	tapDances := v.tapDances(table["tap-dance"], path+".tap-dance", tapPrefixes)
 	layer := config.NewLayer(actions, definition, remaps, taps, tapDances)
@@ -343,25 +344,7 @@ func (v *validator) remaps(entry *entryNode, path string) config.Remaps {
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		item := table[name]
 		itemPath := joinPath(path, name)
-		var srcTok defToken
-		var ok bool
-		switch {
-		case item.value.fromTOML:
-			var keyName string
-			var err error
-			if keyName, err = unescapeRemapKey(name); err != nil {
-				v.addError(itemPath, item.keySpan, err.Error())
-				continue
-			}
-			srcTok = defToken{value: keyName, escaped: keyName != name, span: item.keySpan}
-		case item.keyQuoted:
-			srcTok = defToken{value: name, span: item.keySpan}
-		default:
-			if srcTok, ok = v.literalToken(name, item.keySpan, itemPath); !ok {
-				continue
-			}
-		}
-		chord, ok := v.parseChordToken(srcTok, itemPath, "remap source", true)
+		chord, ok := v.remapSource(item, itemPath)
 		if !ok {
 			continue
 		}
@@ -375,6 +358,25 @@ func (v *validator) remaps(entry *entryNode, path string) config.Remaps {
 		}
 	}
 	return bindings
+}
+
+func (v *validator) remapSource(item *entryNode, path string) (keys.Chord, bool) {
+	tok := defToken{value: item.key, span: item.keySpan}
+	switch {
+	case item.value.fromTOML:
+		name, err := unescapeRemapKey(item.key)
+		if err != nil {
+			v.addError(path, item.keySpan, err.Error())
+			return keys.Chord{}, false
+		}
+		tok.value, tok.escaped = name, name != item.key
+	case !item.keyQuoted:
+		var ok bool
+		if tok, ok = v.literalToken(item.key, item.keySpan, path); !ok {
+			return keys.Chord{}, false
+		}
+	}
+	return v.parseChordToken(tok, path, "remap source", true)
 }
 
 func (v *validator) parseCompositeAction(node *valueNode, path, name string) (config.Binding, bool, bool) {

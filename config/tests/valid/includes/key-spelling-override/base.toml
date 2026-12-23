@@ -1,0 +1,5 @@
+[main.remaps]
+'{' = 'x'
+'C-,' = 'x'
+[main.taps]
+'{,} b' = { to = 'y' }

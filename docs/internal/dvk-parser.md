@@ -36,7 +36,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
 3. **Includes & TOML Loading (`include.go`, `toml_loader.go`, `definition.go`)**:
    - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`, except extensions listed in `[/config/ext/ext.go](/config/ext/ext.go)`, which are errors for both root and included files), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
    - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's `,`/`|`/` ` definition string splitting in `splitTOMLDefString`.
-   - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `dropOverriddenShifts` first removes shifting definitions whose condition is redefined under another spelling.
+   - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `alignLayerKeys` first removes shifting definitions whose condition is redefined under another spelling, and renames `remaps`, `taps`, and `tap-dance` keys to the overriding spelling.
 
 4. **Validation & Resolution (`validate.go`, `actions.go`, `taps.go`)**:
    - Resolves `src`, `global`, layers, and `meta.default`.

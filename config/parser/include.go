@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
@@ -186,11 +187,11 @@ func includeValidationError(sp span, message string) error {
 func mergeDocument(target *document, incoming document) {
 	mergeOptionalEntry(&target.meta, incoming.meta)
 	mergeOptionalEntry(&target.src, incoming.src)
-	dropOverriddenShifts(target.global, incoming.global)
+	alignLayerKeys(target.global, incoming.global)
 	mergeOptionalEntry(&target.global, incoming.global)
 	for name, layer := range incoming.layers {
 		if existing, ok := target.layers[name]; ok {
-			dropOverriddenShifts(existing, layer)
+			alignLayerKeys(existing, layer)
 			mergeEntry(existing, layer)
 		} else {
 			target.layers[name] = cloneEntry(layer)
@@ -198,12 +199,60 @@ func mergeDocument(target *document, incoming document) {
 	}
 }
 
-// dropOverriddenShifts removes shifting definitions from target that incoming redefines
-// under another spelling, such as "def:ctrl" in TOML and "def-ctrl".
-func dropOverriddenShifts(target, incoming *entryNode) {
+// alignLayerKeys makes entries that incoming overrides under another spelling mergeable by name.
+func alignLayerKeys(target, incoming *entryNode) {
 	if target == nil || incoming == nil {
 		return
 	}
+	dropOverriddenShifts(target, incoming)
+	for _, section := range []string{remapsField, tapsField, tapDanceLabel} {
+		alignKeySpellings(section, target.value.entries[section], incoming.value.entries[section])
+	}
+}
+
+// alignKeySpellings renames target entries to the spelling that incoming uses for the same keys,
+// such as "comma" and "{,}".
+func alignKeySpellings(section string, target, incoming *entryNode) {
+	if target == nil || incoming == nil {
+		return
+	}
+	overriding := make(map[string]*entryNode, len(incoming.value.entries))
+	for _, entry := range incoming.value.entries {
+		if id, ok := keyIdentity(section, entry); ok {
+			overriding[id] = entry
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(target.value.entries)) {
+		entry := target.value.entries[name]
+		id, ok := keyIdentity(section, entry)
+		override := overriding[id]
+		if !ok || override == nil || target.value.entries[override.key] != nil {
+			continue
+		}
+		delete(target.value.entries, name)
+		// The key is read according to the format of its value.
+		value := *entry.value
+		value.fromTOML = override.value.fromTOML
+		renamed := *override
+		renamed.value = &value
+		target.value.entries[override.key] = &renamed
+	}
+}
+
+// keyIdentity returns a value shared by all spellings of the same keys. Invalid keys are reported by validation.
+func keyIdentity(section string, entry *entryNode) (string, bool) {
+	v := validator{rootSource: entry.keySpan.source}
+	if section == remapsField {
+		chord, ok := v.remapSource(entry, "")
+		return tapSequenceKey([]keys.Chord{chord}), ok
+	}
+	sequence, ok := v.parseChordSequence(entry, "", "", 1)
+	return tapSequenceKey(sequence), ok
+}
+
+// dropOverriddenShifts removes shifting definitions from target that incoming redefines
+// under another spelling, such as "def:ctrl" in TOML and "def-ctrl".
+func dropOverriddenShifts(target, incoming *entryNode) {
 	overridden := make(map[keys.Chord]bool)
 	for field := range incoming.value.entries {
 		if cond, ok := shiftCondition(field); ok {
