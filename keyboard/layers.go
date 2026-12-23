@@ -12,8 +12,9 @@ type toggledLayer struct {
 }
 
 type startingApp struct {
-	layer string
-	seq   uint64
+	layer  string
+	seq    uint64
+	manual bool // Whether a layer-switch overrode layer.
 }
 
 type layerStack struct {
@@ -68,15 +69,23 @@ func (s *layerStack) startApp(layer string) {
 	s.starting = &startingApp{layer: layer, seq: s.seq}
 }
 
+// continueStarted applies layer switches pressed since startApp to the selected application.
+func (s *layerStack) continueStarted(starting startingApp) {
+	s.appSeq = min(s.appSeq, starting.seq)
+	if starting.manual {
+		s.app = ""
+	}
+}
+
 // switchTo changes the base layer. It overrides an application layer only if that
 // layer was already selected at seq, when the key was pressed.
 func (s *layerStack) switchTo(layer string, seq uint64) {
 	s.base = layer
-	if seq >= s.appSeq {
+	switch {
+	case s.starting != nil && seq >= s.starting.seq:
+		s.starting = &startingApp{seq: s.starting.seq, manual: true}
+	case seq >= s.appSeq:
 		s.app = ""
-	}
-	if s.starting != nil && seq >= s.starting.seq {
-		s.starting = &startingApp{seq: s.starting.seq}
 	}
 }
 

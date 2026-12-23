@@ -165,7 +165,7 @@ func (app *compiledApp) matches(window config.Window) bool {
 // matchApp returns the most specific entry that matches window, or nil.
 // An empty window means that no window has the focus and matches no entry.
 func (c compiledConfig) matchApp(window config.Window) *compiledApp {
-	if window == (config.Window{}) {
+	if window.Exe == "" && window.Class == "" && window.Title == "" {
 		return nil
 	}
 	for i := range c.apps {

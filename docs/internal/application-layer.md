@@ -77,5 +77,8 @@ reloads keep a manual switch.
 A pending window does not change `app`. Instead, `layerStack.starting` hides it and
 holds the layer of the entry that matches without the executable, if any. When the
 window is identified, `starting` is removed and the entry is compared with that of
-the last identified window, as if the focus had moved there directly. Layer switches
-and reloads in the meantime therefore apply to `app` as usual.
+the last identified window, as if the focus had moved there directly. Reloads and
+layer switches pressed before the focus change therefore apply to `app` as usual.
+A switch pressed in the pending window is recorded in `starting` and applied to `app`
+only if `config.Window.Handle` shows that the same window was identified, or if the
+next window matches the same entry.

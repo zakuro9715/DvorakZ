@@ -24,9 +24,10 @@ type sourceToken struct {
 }
 
 const (
-	exitToken   = "exit"
-	focusPrefix = "focus:"
-	pendingExe  = "?"
+	exitToken     = "exit"
+	focusPrefix   = "focus:"
+	startedPrefix = "started:"
+	pendingExe    = "?"
 )
 
 var modifierNames = map[string]string{
@@ -52,6 +53,7 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
 	var steps []inputStep
+	var handle uintptr
 	for token := range strings.FieldsSeq(stripComments(text)) {
 		if wait, isDuration, ok := parseDurationToken(token); isDuration {
 			if !ok {
@@ -60,7 +62,14 @@ func parseInputSteps(t testingT, text string) []inputStep {
 			steps = append(steps, inputStep{wait: wait})
 			continue
 		}
-		if target, ok := strings.CutPrefix(token, focusPrefix); ok {
+		target, isFocus := strings.CutPrefix(token, focusPrefix)
+		started, isStarted := strings.CutPrefix(token, startedPrefix)
+		if isFocus || isStarted {
+			if isFocus {
+				handle++
+			} else {
+				target = started
+			}
 			exe, rest, _ := strings.Cut(target, "|")
 			class, title, _ := strings.Cut(rest, "|")
 			focus := config.Window{Exe: exe, Class: class, Title: title}
@@ -70,6 +79,7 @@ func parseInputSteps(t testingT, text string) []inputStep {
 			if focus == (config.Window{}) {
 				t.Fatalf("invalid focus %q", token)
 			}
+			focus.Handle = handle
 			steps = append(steps, inputStep{focus: focus, token: token})
 			continue
 		}

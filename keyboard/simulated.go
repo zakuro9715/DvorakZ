@@ -81,8 +81,10 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	previous, settled := k.focused, k.settled
 	k.focused = window
 	app := k.config.matchApp(window)
+	samePrevious := app == k.config.matchApp(previous)
+	continued := previous.Pending && (window.Handle == previous.Handle || app != nil && samePrevious)
 	if window.Pending {
-		if previous.Pending && app == k.config.matchApp(previous) {
+		if continued && samePrevious {
 			return nil
 		}
 		return k.changeApp(now, func(s *layerStack) { s.startApp(app.layerName()) })
@@ -93,9 +95,13 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 		return nil
 	}
 	return k.changeApp(now, func(s *layerStack) {
+		starting := s.starting
 		s.starting = nil
 		if !sameEntry {
 			s.selectApp(app.layerName())
+		}
+		if continued {
+			s.continueStarted(*starting)
 		}
 	})
 }

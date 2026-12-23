@@ -45,6 +45,8 @@ type Condition struct {
 
 // Window describes the focused window. Exe is the full executable path. Unknown fields are empty.
 type Window struct {
+	Handle uintptr // Tells windows apart.
+
 	Exe   string
 	Class string
 	Title string
