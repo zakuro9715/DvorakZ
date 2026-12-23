@@ -1,0 +1,43 @@
+[base]
+
+[[app]]
+exe = "a.exe"
+exclude = { exe = "b.exe" }
+layer = "base"
+
+[[app]]
+exe = "b.exe"
+exclude = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+layer = "base"
+
+[[app]]
+exe = "d.exe"
+layer = "base"
+
+[[app]]
+exe = "D.exe"
+exclude = [{ title = "Draft" }]
+layer = "base"
+
+# Expected:
+# [invalid-exclude.toml:5, 11]: app[0].exclude must be an array of tables
+#    5 | exclude = { exe = "b.exe" }
+#      |           ^^^^^^^^^^^^^^^^^
+# [invalid-exclude.toml:10, 12]: [app[1].exclude[0]] must be a TOML table
+#   10 | exclude = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |            ^^^^^^^
+# [invalid-exclude.toml:10, 21]: app[1].exclude[1] requires exe, class, or title
+#   10 | exclude = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                     ^^
+# [invalid-exclude.toml:10, 34]: app[1].exclude[2].exe must be a file name or an absolute path, got "bin/c.exe"
+#   10 | exclude = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                                  ^^^^^^^^^
+# [invalid-exclude.toml:10, 59]: app[1].exclude[3].title is not a valid regular expression: error parsing regexp: missing closing ): `(`
+#   10 | exclude = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                                                           ^
+# [invalid-exclude.toml:10, 80]: unsupported [app[1].exclude[4]] field "layer"
+#   10 | exclude = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
+#      |                                                                                ^^^^^
+# [invalid-exclude.toml:17, 3]: duplicate application condition
+#   17 | [[app]]
+#      |   ^^^

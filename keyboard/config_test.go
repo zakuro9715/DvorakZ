@@ -624,6 +624,11 @@ func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	cfg.Apps = []config.App{
 		{Exe: config.Condition{Pattern: "firefox.exe"}, Layer: "missing"},
 		{Layer: "other"},
+		{
+			Exe:     config.Condition{Pattern: "firefox.exe"},
+			Exclude: []config.Conditions{{}},
+			Layer:   "other",
+		},
 		{Title: config.Condition{Pattern: "(", Regex: true}, Layer: "other"},
 	}
 	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))

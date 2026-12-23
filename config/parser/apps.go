@@ -19,27 +19,62 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 		return nil
 	}
 	var apps []config.App
-	seen := make(map[config.App]bool)
+	seen := make(map[config.Conditions]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
-		table := p.table(entry, path, false, "exe", "class", "title", "layer", "regex", "ignore-case")
+		table := p.table(entry, path, false, "exe", "class", "title", "layer", "regex", "ignore-case", "exclude")
 		if table == nil {
 			continue
 		}
-		app, ok := p.appConditions(table, path, seen)
+		conditions, ok := p.appConditions(table, path)
+		exclude, excludeOK := p.appExclude(table["exclude"], path+".exclude")
 		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
-		if ok && layerOK {
-			app.Layer = layer
-			apps = append(apps, app)
+		if !ok {
+			continue
+		}
+		key := conditionsKey(conditions)
+		if seen[key] {
+			p.reportf(path, "duplicate application condition")
+			continue
+		}
+		// A later entry with the same conditions can still match the excluded windows.
+		seen[key] = excludeOK && len(exclude) == 0
+		if excludeOK && layerOK {
+			apps = append(apps, config.App{Conditions: conditions, Exclude: exclude, Layer: layer})
 		}
 	}
 	return apps
 }
 
-func (p *validator) appConditions(table map[string]any, path string, seen map[config.App]bool) (config.App, bool) {
+func (p *validator) appExclude(value any, path string) ([]config.Conditions, bool) {
+	if value == nil {
+		return nil, true
+	}
+	entries, ok := value.([]any)
+	if !ok {
+		p.reportValuef(path, "%s must be an array of tables", path)
+		return nil, false
+	}
+	var exclude []config.Conditions
+	valid := true
+	for i, entry := range entries {
+		entryPath := indexPath(path, i)
+		table := p.table(entry, entryPath, false, "exe", "class", "title", "regex", "ignore-case")
+		if table == nil {
+			valid = false
+			continue
+		}
+		conditions, ok := p.appConditions(table, entryPath)
+		valid = valid && ok
+		exclude = append(exclude, conditions)
+	}
+	return exclude, valid
+}
+
+func (p *validator) appConditions(table map[string]any, path string) (config.Conditions, bool) {
 	if table["exe"] == nil && table["class"] == nil && table["title"] == nil {
 		p.reportf(path, "%s requires exe, class, or title", path)
-		return config.App{}, false
+		return config.Conditions{}, false
 	}
 	exe, exeOK := p.appCondition(table, path, "exe", config.Condition{IgnoreCase: true})
 	class, classOK := p.appCondition(table, path, "class", config.Condition{IgnoreCase: true})
@@ -51,19 +86,9 @@ func (p *validator) appConditions(table map[string]any, path string, seen map[co
 	regexOK := p.appFlag(table["regex"], path+".regex")
 	ignoreCaseOK := p.appFlag(table["ignore-case"], path+".ignore-case")
 	if !exeOK || !classOK || !titleOK || !regexOK || !ignoreCaseOK {
-		return config.App{}, false
+		return config.Conditions{}, false
 	}
-	app := config.App{Exe: exe, Class: class, Title: title}
-	key := config.App{Exe: conditionKey(exe), Class: conditionKey(class), Title: conditionKey(title)}
-	if !exe.Regex {
-		key.Exe.Pattern = strings.ReplaceAll(key.Exe.Pattern, "/", `\`)
-	}
-	if seen[key] {
-		p.reportf(path, "duplicate application condition")
-		return config.App{}, false
-	}
-	seen[key] = true
-	return app, true
+	return config.Conditions{Exe: exe, Class: class, Title: title}, true
 }
 
 // appCondition reads one condition. The flags of the entry override those of defaults.
@@ -102,7 +127,19 @@ func (p *validator) appFlag(value any, path string) bool {
 	return true
 }
 
-// conditionKey returns the form used to find duplicates. Lowercasing a regular
+// conditionsKey returns the form used to find duplicates.
+func conditionsKey(conditions config.Conditions) config.Conditions {
+	if !conditions.Exe.Regex {
+		conditions.Exe.Pattern = strings.ReplaceAll(conditions.Exe.Pattern, "/", `\`)
+	}
+	return config.Conditions{
+		Exe:   conditionKey(conditions.Exe),
+		Class: conditionKey(conditions.Class),
+		Title: conditionKey(conditions.Title),
+	}
+}
+
+// conditionKey normalizes the letter case of a condition that ignores it. Lowercasing a regular
 // expression could change its meaning, so those are compared as written.
 func conditionKey(condition config.Condition) config.Condition {
 	if condition.IgnoreCase && !condition.Regex {

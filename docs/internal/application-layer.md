@@ -35,7 +35,8 @@ compiles every condition to a regular expression, quoting and anchoring those wi
 `regex = false`, and sorts the entries by the number of conditions, then by title,
 exe, and class. Exact conditions precede regular expressions for exe and class, and
 a full path precedes a file name. Equal entries keep their configuration order. The
-parser resolves the default flags of each condition. The layer of the entry is stored in
+parser resolves the default flags of each condition. An entry whose `exclude`
+matches is skipped, so the search continues with less specific entries. The layer of the entry is stored in
 `layerStack.app`, which overrides `layerStack.base`:
 
 | Event | `app` | `base` |

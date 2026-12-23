@@ -20,10 +20,11 @@ l = "pgdn"
 exe = "msedge.exe"
 layer = "edge"
 
-# Match every Chromium-based application, such as Chrome and VS Code.
+# Match every Chromium-based application, such as Chrome and Slack, except VS Code.
 # `dvorakz --debug` prints the class and title of each focused window.
 [[app]]
 class = "Chrome_WidgetWin_1"
+exclude = [{ exe = "Code.exe" }]
 layer = "chromium"
 
 # Match the title with a regular expression. Set `regex = false` to match plain text.
@@ -33,12 +34,14 @@ title = '\bgithub\b'
 ignore-case = true
 layer = "github"
 
-# `h` and `l` become arrow keys in Edge, and Home and End in other Chromium-based applications.
+# `h` and `l` become arrow keys in Edge, and Home and End in other Chromium-based applications
+# except VS Code.
 # On GitHub, they become Page Up and Page Down in any browser.
 # Input:
 # h l
 # focus:msedge.exe|Chrome_WidgetWin_1 h l
 # focus:chrome.exe|Chrome_WidgetWin_1 h l
+# focus:Code.exe|Chrome_WidgetWin_1 h l
 # focus:msedge.exe|Chrome_WidgetWin_1|DvorakZ-GitHub h l
 # focus:notepad.exe|Notepad h l
 
@@ -46,5 +49,6 @@ layer = "github"
 # h l
 # left right
 # home end
+# h l
 # pgup pgdn
 # h l

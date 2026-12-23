@@ -9,27 +9,55 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 )
 
+type windowMatcher struct {
+	exe, class, title *regexp.Regexp
+}
+
 type compiledApp struct {
 	config.App
 
-	exe, class, title *regexp.Regexp
+	include windowMatcher
+	exclude []windowMatcher
 }
 
 // compileApps sorts entries from the most to the least specific and skips invalid ones.
 func compileApps(apps []config.App, layers map[string]config.Layer) []compiledApp {
 	compiled := make([]compiledApp, 0, len(apps))
 	for _, app := range apps {
-		exe, exeErr := compileCondition(app.Exe, exeExpression)
-		class, classErr := compileCondition(app.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
-		title, titleErr := compileCondition(app.Title, regexp.QuoteMeta)
-		_, ok := layers[app.Layer]
-		if !ok || exeErr != nil || classErr != nil || titleErr != nil || conditionCount(app) == 0 {
+		if _, ok := layers[app.Layer]; !ok {
 			continue
 		}
-		compiled = append(compiled, compiledApp{App: app, exe: exe, class: class, title: title})
+		if entry, ok := compileApp(app); ok {
+			compiled = append(compiled, entry)
+		}
 	}
-	slices.SortStableFunc(compiled, func(a, b compiledApp) int { return compareApps(a.App, b.App) })
+	slices.SortStableFunc(compiled, func(a, b compiledApp) int { return compareConditions(a.Conditions, b.Conditions) })
 	return compiled
+}
+
+func compileApp(app config.App) (compiledApp, bool) {
+	include, ok := compileConditions(app.Conditions)
+	if !ok {
+		return compiledApp{}, false
+	}
+	compiled := compiledApp{App: app, include: include}
+	for _, conditions := range app.Exclude {
+		exclude, ok := compileConditions(conditions)
+		if !ok {
+			return compiledApp{}, false
+		}
+		compiled.exclude = append(compiled.exclude, exclude)
+	}
+	return compiled, true
+}
+
+// compileConditions reports false if there is no condition or a pattern is invalid.
+func compileConditions(conditions config.Conditions) (windowMatcher, bool) {
+	exe, exeErr := compileCondition(conditions.Exe, exeExpression)
+	class, classErr := compileCondition(conditions.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
+	title, titleErr := compileCondition(conditions.Title, regexp.QuoteMeta)
+	ok := exeErr == nil && classErr == nil && titleErr == nil && conditionCount(conditions) > 0
+	return windowMatcher{exe: exe, class: class, title: title}, ok
 }
 
 // compileCondition converts a condition to a regular expression, using literal unless
@@ -60,7 +88,7 @@ func normalizeExe(exe string) string {
 	return strings.ReplaceAll(exe, "/", `\`)
 }
 
-func compareApps(a, b config.App) int {
+func compareConditions(a, b config.Conditions) int {
 	// More conditions first, then title, exe, and class, each from the most specific form.
 	return cmp.Or(
 		cmp.Compare(conditionCount(b), conditionCount(a)),
@@ -70,9 +98,9 @@ func compareApps(a, b config.App) int {
 	)
 }
 
-func conditionCount(app config.App) int {
+func conditionCount(conditions config.Conditions) int {
 	count := 0
-	for _, condition := range [...]config.Condition{app.Exe, app.Class, app.Title} {
+	for _, condition := range [...]config.Condition{conditions.Exe, conditions.Class, conditions.Title} {
 		if condition.Pattern != "" {
 			count++
 		}
@@ -115,11 +143,19 @@ func matchCondition(condition *regexp.Regexp, value string) bool {
 	return condition == nil || condition.MatchString(value)
 }
 
+func (m windowMatcher) matches(window config.Window) bool {
+	return matchCondition(m.exe, window.Exe) && matchCondition(m.class, window.Class) && matchCondition(m.title, window.Title)
+}
+
+func (app *compiledApp) matches(window config.Window) bool {
+	return app.include.matches(window) &&
+		!slices.ContainsFunc(app.exclude, func(m windowMatcher) bool { return m.matches(window) })
+}
+
 // matchApp returns the most specific entry that matches window, or nil.
 func (c compiledConfig) matchApp(window config.Window) *compiledApp {
 	for i := range c.apps {
-		app := &c.apps[i]
-		if matchCondition(app.exe, window.Exe) && matchCondition(app.class, window.Class) && matchCondition(app.title, window.Title) {
+		if app := &c.apps[i]; app.matches(window) {
 			return app
 		}
 	}

@@ -771,6 +771,7 @@ layer = "github"
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
 - `regex`: Whether `exe`, `class`, and `title` are [regular expressions](#regular-expressions).
 - `ignore-case`: Whether `exe`, `class`, and `title` ignore case.
+- `exclude`: Array of conditions for windows to [exclude](#exclusions).
 
 `regex` and `ignore-case` apply to all conditions of the entry. Without them, each condition uses its own default:
 
@@ -798,6 +799,25 @@ Avoid full paths for these apps because the path contains the version number and
 The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
 
 See also [/examples/application-layer.toml](/examples/application-layer.toml).
+
+#### Exclusions
+
+`exclude` lists windows that the entry does not match.
+
+```toml
+[[app]]
+class = "Chrome_WidgetWin_1"
+exclude = [
+    { exe = "Code.exe" },
+    { exe = "slack.exe", title = "^Huddle" },
+]
+layer = "chromium"
+```
+
+- Each item takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to its exclusions.
+- A window is excluded if it matches all conditions of any item.
+- An excluded window can still match other entries. If none match, the previous base layer is used.
+- Exclusions do not affect which entry takes precedence.
 
 #### Regular expressions
 

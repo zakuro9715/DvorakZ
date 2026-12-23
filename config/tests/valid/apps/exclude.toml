@@ -1,0 +1,36 @@
+[only]
+
+[[app]]
+class = "Chrome_WidgetWin_1"
+exclude = [
+    { exe = "Code.exe" },
+    { exe = "slack.exe", title = "^huddle", ignore-case = true },
+]
+layer = "only"
+
+[[app]]
+class = "Chrome_WidgetWin_1"
+layer = "only"
+
+[[app]]
+title = "GitHub"
+layer = "only"
+
+[[app.exclude]]
+title = "C++ (draft)"
+regex = false
+
+[[app]]
+exe = "msedge.exe"
+exclude = []
+layer = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   class[ignore-case](Chrome_WidgetWin_1) exclude(exe[ignore-case](Code.exe)) exclude(exe[ignore-case](slack.exe) title[regex,ignore-case](^huddle)) -> only
+#   class[ignore-case](Chrome_WidgetWin_1) -> only
+#   title[regex](GitHub) exclude(title(C++ (draft))) -> only
+#   exe[ignore-case](msedge.exe) -> only

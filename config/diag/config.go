@@ -65,7 +65,12 @@ func FormatConfig(cfg config.Config) string {
 		b.WriteString("apps:\n")
 		for _, app := range cfg.Apps {
 			b.WriteString("  ")
-			b.WriteString(formatAppConditions(app))
+			b.WriteString(formatConditions(app.Conditions))
+			for _, exclude := range app.Exclude {
+				b.WriteString(" exclude(")
+				b.WriteString(formatConditions(exclude))
+				b.WriteByte(')')
+			}
 			b.WriteString(" -> ")
 			b.WriteString(app.Layer)
 			b.WriteByte('\n')
@@ -74,12 +79,12 @@ func FormatConfig(cfg config.Config) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func formatAppConditions(app config.App) string {
+func formatConditions(conditions config.Conditions) string {
 	var parts []string
 	for _, field := range [...]struct {
 		name      string
 		condition config.Condition
-	}{{"exe", app.Exe}, {"class", app.Class}, {"title", app.Title}} {
+	}{{"exe", conditions.Exe}, {"class", conditions.Class}, {"title", conditions.Title}} {
 		if field.condition.Pattern == "" {
 			continue
 		}
