@@ -413,6 +413,34 @@ func TestWatchForegroundLogsTitleHookFailure(t *testing.T) {
 }
 
 // This test uses real title events from a hidden window of the test process.
+func TestWatchForegroundFollowsConsoleTitle(t *testing.T) {
+	stubNoForeground(t)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
+	stubWindowProcess(t)
+	stubProcedure(t, &procGetClassNameW, func(_ uintptr, buffer *uint16, size uintptr) uintptr {
+		class, err := syscall.UTF16FromString("ConsoleWindowClass")
+		if err != nil {
+			t.Error(err)
+		}
+		return uintptr(copy(unsafe.Slice(buffer, size), class) - 1)
+	})
+	// Windows rejects the thread that it reports for console windows.
+	stubProcedure(t, &procSetWinEventHook, func(first, _, _, _, process, thread, _ uintptr) uintptr {
+		if first == eventObjectNameChange && (process != 0 || thread != 0) {
+			return 0
+		}
+		return titleHookID
+	})
+	watcher, err := watchForeground(keyboard.NewSimulatedKeyboard(config.Config{}, nil), &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+	if watcher.titleHook == 0 {
+		t.Error("title hook is not installed for a console window")
+	}
+}
+
 func TestWatchForegroundFollowsTitle(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

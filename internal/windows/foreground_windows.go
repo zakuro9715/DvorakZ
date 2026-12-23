@@ -27,6 +27,7 @@ const (
 	foregroundRetryInterval = 100 * time.Millisecond
 	maxForegroundRetries    = 50
 
+	consoleWindowClass = "ConsoleWindowClass"
 	maxClassNameLength = 256
 	maxTitleLength     = 1024
 )
@@ -108,6 +109,10 @@ func (w *foregroundWatcher) watchTitle() {
 	thread, _, _ := syscall.SyscallN(procGetWindowThreadProcessID.Addr(), w.window, uintptr(unsafe.Pointer(&processID)))
 	if thread == 0 {
 		return
+	}
+	// Windows reports the process attached to a console instead of the owner of its window.
+	if class, _ := windowClass(w.window); class == consoleWindowClass {
+		processID, thread = 0, 0
 	}
 	hook, _, err := syscall.SyscallN(procSetWinEventHook.Addr(), eventObjectNameChange, eventObjectNameChange,
 		0, w.onTitle, uintptr(processID), thread, wineventOutOfContext)
