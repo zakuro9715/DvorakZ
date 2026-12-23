@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
@@ -506,5 +507,55 @@ func TestPositionHelpersCoverage(t *testing.T) {
 	}
 	if _, _, err := collectSourcePositions([]byte("[broken"), &configSource{path: "broken.toml", data: []byte("[broken")}); err == nil {
 		t.Fatal("collectSourcePositions() error = nil, want non-nil")
+	}
+}
+
+func TestEnvNestedActionTableOverride(t *testing.T) {
+	t.Parallel()
+	const suffixCfg = `
+[global.taps."a b"]
+to = { keys = "c" }
+"to:env:X=1" = { send-keys = "d" }
+`
+	const tableCfg = `
+[global.taps."a b"]
+to = { keys = "c" }
+[global.taps."a b"."env:X=1"]
+to = { send-keys = "d" }
+`
+	for _, cfgText := range []string{suffixCfg, tableCfg} {
+		cfg, err := Parse([]byte(cfgText), lookupEnvOption(nil))
+		if err != nil {
+			t.Fatalf("Parse(unset) error = %v", err)
+		}
+		if len(cfg.Global.Taps) != 1 || cfg.Global.Taps[0].Target.Action.Kind != config.KeysAction {
+			t.Fatalf("unexpected taps for unset X: %#v", cfg.Global.Taps)
+		}
+		cfg, err = Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
+		if err != nil {
+			t.Fatalf("Parse(X=1) error = %v", err)
+		}
+		if len(cfg.Global.Taps) != 1 || cfg.Global.Taps[0].Target.Action.Kind != config.SendKeysAction {
+			t.Fatalf("unexpected taps for X=1: %#v", cfg.Global.Taps)
+		}
+	}
+
+	const shadowedInvalid = `
+[global.taps."a b"]
+to = { keys = "bad" }
+"to:env:X=1" = { send-keys = "d" }
+`
+	_, err := Parse([]byte(shadowedInvalid), lookupEnvOption(map[string]string{"X": "1"}))
+	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported key "bad"`) {
+		t.Fatalf("unexpected shadowed error: %v", err)
+	}
+
+	const activeArrayNestedMap = `
+[global.actions]
+bad = [{ sub = { k = "v" } }]
+`
+	_, err = Parse([]byte(activeArrayNestedMap), lookupEnvOption(nil))
+	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported action in "bad"`) {
+		t.Fatalf("unexpected array nested map error: %v", err)
 	}
 }

@@ -47,7 +47,7 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 ### Depth Rules (`applyEntry`)
 
 - **Logical depths 0–2** (root, sections/layers, and `remaps` / `actions` / `taps` / `tap-dance` tables): tables merge recursively. Implicit parent tables whose conditional children all fail to match are pruned, while explicitly declared tables tracked via `explicitTables` are preserved when active.
-- **Logical depth 3+** (individual action tables, tap/tap-dance option tables): values replace earlier values as a whole rather than merging keys across overrides, while still resolving any `env:` conditions inside a single depth-3 table via `resolveSubTable`.
+- **Logical depth 3+** (individual action tables, tap/tap-dance option tables): values replace earlier values as a whole rather than merging keys across overrides, while still resolving any `env:` conditions within each table via `resolveSubTable`.
 
 ---
 

@@ -224,17 +224,7 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 }
 
 func (r *envResolver) applyMapEntry(subTable map[string]any, rawPath string, relPath []string, condCount int) bool {
-	if len(r.baseLogical) > 0 {
-		if r.explicitTables[rawPath] {
-			ensureParentMap(r.outRaw, relPath)
-		}
-		if pos, ok := r.positions[rawPath]; ok {
-			r.outPos[joinPathSlice(relPath)] = pos
-		}
-		r.resolveMap(subTable, rawPath, relPath, condCount)
-		return true
-	}
-	if len(relPath) > 2 {
+	if len(r.baseLogical) > 0 || len(relPath) > 2 {
 		return false
 	}
 	if !r.canMergeTableAt(relPath, condCount, rawPath) {
@@ -250,7 +240,12 @@ func (r *envResolver) applyMapEntry(subTable map[string]any, rawPath string, rel
 
 func (r *envResolver) resolveValue(value any, rawPath string, relPath []string, condCount int) (any, sourcePositions) {
 	if subTable, ok := value.(map[string]any); ok {
-		return r.resolveSubTable(subTable, rawPath, relPath, "", condCount)
+		full := r.fullLogical(relPath)
+		subActionPath := ""
+		if r.actionPath != "" {
+			subActionPath = joinRelActionPath(r.actionPath, relPath)
+		}
+		return r.resolveSubTable(subTable, rawPath, full, subActionPath, condCount)
 	}
 	if items, ok := value.([]any); ok {
 		full := r.fullLogical(relPath)
