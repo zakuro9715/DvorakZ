@@ -12,7 +12,8 @@ the focus, which happens briefly during activation, the last window is kept.
 
 The window is resolved to the executable path of its process. If this fails,
 the error is written to the debug log and the application is treated as
-unknown, which matches no `exe` condition. The window class is read from the
+unknown, which matches no `exe` condition of an entry but every one in `not`, so
+that an excluded application never gets the layer. The window class is read from the
 focused top-level window and logged with the path when debug output is enabled.
 
 UWP applications are shown in a frame window owned by `ApplicationFrameHost.exe`.

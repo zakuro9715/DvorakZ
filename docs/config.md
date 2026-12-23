@@ -844,6 +844,7 @@ layer = "typing"
 - Each table takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to `not`.
 - With an array, the entry matches only windows that match none of the tables. A table matches when all of its conditions match.
 - A window rejected by `not` can still match other entries. If none match, the previous base layer is used.
+- If Windows does not let DvorakZ identify the executable, as with some protected games, `exe` conditions in `not` are assumed to match.
 - `not` does not affect which entry takes precedence. An entry with only `not` comes after all entries with `exe`, `class`, or `title`.
 
 See also [/examples/application-layer-not.toml](/examples/application-layer-not.toml).

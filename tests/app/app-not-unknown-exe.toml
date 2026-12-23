@@ -1,0 +1,33 @@
+[meta]
+default = "base"
+
+[[app]]
+not = [{ exe = "game.exe" }, { exe = "slack.exe", title = "^Huddle" }]
+layer = "typing"
+
+[[app]]
+class = "Dialog"
+not = { exe = "slack.exe", title = "^Huddle" }
+layer = "dialog"
+
+[base.remaps]
+a = "1"
+
+[typing.remaps]
+a = "2"
+
+[dialog.remaps]
+a = "3"
+
+# The executable of a protected process is unknown and may be the one in `not`.
+# Input:
+# focus:notepad.exe a
+# focus:|GameWindow a
+# focus:|Dialog|General a
+# focus:|Dialog|Huddle a
+
+# Output:
+# 2
+# 1
+# 3
+# 1

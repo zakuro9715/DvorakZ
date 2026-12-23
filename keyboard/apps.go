@@ -146,9 +146,17 @@ func (m windowMatcher) matches(window config.Window) bool {
 	return matchCondition(m.exe, window.Exe) && matchCondition(m.class, window.Class) && matchCondition(m.title, window.Title)
 }
 
+// mayMatch treats an unknown executable as a match for any exe condition.
+func (m windowMatcher) mayMatch(window config.Window) bool {
+	if window.Exe == "" {
+		m.exe = nil
+	}
+	return m.matches(window)
+}
+
 func (app *compiledApp) matches(window config.Window) bool {
 	return app.include.matches(window) &&
-		!slices.ContainsFunc(app.not, func(m windowMatcher) bool { return m.matches(window) })
+		!slices.ContainsFunc(app.not, func(m windowMatcher) bool { return m.mayMatch(window) })
 }
 
 // matchApp returns the most specific entry that matches window, or nil.

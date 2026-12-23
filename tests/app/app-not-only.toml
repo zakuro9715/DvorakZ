@@ -24,7 +24,7 @@ a = "3"
 # a
 # focus:notepad.exe a
 # focus:game.exe a
-# focus:|Dialog a
+# focus:mail.exe|Dialog a
 # focus:shell.exe|Console a
 # focus:edge.exe a
 
