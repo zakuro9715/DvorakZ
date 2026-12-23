@@ -659,3 +659,59 @@ gb = "x"
 		}
 	}
 }
+
+func TestEnvInactiveConditionalActionFieldSymbol(t *testing.T) {
+	t.Parallel()
+	const cfgText = `
+[meta]
+default = "base"
+"default:env:X=1" = "extra"
+
+[base]
+
+[global.actions]
+"act:env:X=1" = { "keys:env:X=1" = "a" }
+
+[global.remaps]
+"a:env:X=1" = "@act"
+
+[base.actions]
+"local_act:env:X=1" = { "keys:env:X=1" = "b" }
+
+[base.remaps]
+"b:env:X=1" = "@local_act"
+
+[extra.actions]
+"extra_act:env:X=1" = { "keys:env:X=1" = "c" }
+
+[extra.remaps]
+"c:env:X=1" = "@extra_act"
+`
+	if _, err := Parse([]byte(cfgText), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(unset) error = %v", err)
+	}
+	cfg, err := Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(X=1) error = %v", err)
+	}
+	if cfg.DefaultLayer != "extra" {
+		t.Fatalf("DefaultLayer = %q, want %q", cfg.DefaultLayer, "extra")
+	}
+	chordA := keys.NewChord(keys.Key{ScanCode: keys.A})
+	chordB := keys.NewChord(keys.Key{ScanCode: keys.B})
+	chordC := keys.NewChord(keys.Key{ScanCode: keys.C})
+	wantA := config.NewKeysAction(chordA)
+	wantB := config.NewKeysAction(chordB)
+	wantC := config.NewKeysAction(chordC)
+	if !reflect.DeepEqual(cfg.Global.Actions["act"], wantA) || len(cfg.Global.Remaps) != 1 || cfg.Global.Remaps[chordA].ActionName != "act" {
+		t.Fatalf("unexpected global actions/remaps: %#v %#v", cfg.Global.Actions, cfg.Global.Remaps)
+	}
+	baseLayer := cfg.Layers["base"]
+	if !reflect.DeepEqual(baseLayer.Actions["local_act"], wantB) || len(baseLayer.Remaps) != 1 || baseLayer.Remaps[chordB].ActionName != "local_act" {
+		t.Fatalf("unexpected base actions/remaps: %#v %#v", baseLayer.Actions, baseLayer.Remaps)
+	}
+	extraLayer := cfg.Layers["extra"]
+	if !reflect.DeepEqual(extraLayer.Actions["extra_act"], wantC) || len(extraLayer.Remaps) != 1 || extraLayer.Remaps[chordC].ActionName != "extra_act" {
+		t.Fatalf("unexpected extra actions/remaps: %#v %#v", extraLayer.Actions, extraLayer.Remaps)
+	}
+}

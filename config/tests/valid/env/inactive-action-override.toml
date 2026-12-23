@@ -4,9 +4,11 @@ default = "base"
 [global.actions]
 act = "_"
 "act:env:X=1" = "a"
+"cond_field:env:X=1" = { "keys:env:X=1" = "a" }
 
 [global.remaps]
 "g:env:X=1" = ["@act", "_"]
+"q:env:X=1" = "@cond_field"
 
 [base.actions]
 "combo:env:X=1" = ["@act", "_"]

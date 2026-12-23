@@ -108,13 +108,17 @@ func (c *symbolCollector) inspectBranch(branch *inactiveBranch) {
 				c.addActionTable(sec, actions, branch)
 			}
 		}
-	case 3:
+	default:
 		sec, field, actionName := branch.logicalPath[0], branch.logicalPath[1], branch.logicalPath[2]
 		if !isReservedSection(sec) {
 			c.layers[sec] = true
 		}
 		if field == actionsField && sec != metaSection && sec != srcSection {
-			c.addActionName(sec, actionName, branch.value, branch)
+			if len(branch.logicalPath) == 3 {
+				c.addActionName(sec, actionName, branch.value, branch)
+			} else {
+				c.addActionName(sec, actionName, nil, nil)
+			}
 		}
 	}
 }
