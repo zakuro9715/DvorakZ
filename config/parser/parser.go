@@ -107,8 +107,13 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 		}
 		return newSortedValidationError(issues)
 	}}
-	if cfg.check != nil && !cfg.check.sameInput(check) {
-		*cfg.check = check
+	if cfg.check != nil {
+		if path != "" {
+			check.canonicalRoot, _ = canonicalPath(path)
+		}
+		if !cfg.check.sameInput(check) {
+			*cfg.check = check
+		}
 	}
 	if cfg.warn != nil {
 		if warnings := check.next(); warnings != nil {

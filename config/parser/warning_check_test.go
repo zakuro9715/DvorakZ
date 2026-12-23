@@ -1,6 +1,9 @@
 package parser
 
 import (
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -68,5 +71,87 @@ func TestWarningCheckKeepsReusedBuffer(t *testing.T) {
 	parse()
 	if warnings := check.Next()(); warnings != nil {
 		t.Fatalf("stale warnings after the buffer changed: %v", warnings)
+	}
+}
+
+func TestWarningCheckInvalidatesRetargetedRoot(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const data = "'include:env:X=1' = 'sub/child.toml'\n"
+	first := writeIncludeFixture(t, dir, "a.toml", data)
+	second := writeIncludeFixture(t, dir, "b.toml", data)
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := func(target, name string) {
+		t.Helper()
+		if err := os.Symlink(target, name); err != nil {
+			if runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+			t.Fatal(err)
+		}
+	}
+	link(second, filepath.Join(sub, "child.toml"))
+	root := filepath.Join(dir, "config.toml")
+	link(first, root)
+
+	var check WarningCheck
+	load := func() {
+		t.Helper()
+		if _, err := LoadFile(root, lookupEnvOption(nil), WithWarningCheck(&check)); err != nil {
+			t.Fatalf("LoadFile() error = %v", err)
+		}
+	}
+	load()
+	if next := check.Next(); next == nil || next() != nil {
+		t.Fatal("expected initial check without warnings")
+	}
+
+	if err := os.Remove(root); err != nil {
+		t.Fatal(err)
+	}
+	link(second, root)
+	load()
+	next := check.Next()
+	if next == nil {
+		t.Fatal("retargeted root did not schedule a new check")
+	}
+	warnings := next()
+	if warnings == nil || !strings.Contains(diag.FormatError(warnings, false), "include cycle") {
+		t.Fatalf("expected a cycle warning, got %v", warnings)
+	}
+
+	load()
+	if check.Next() != nil {
+		t.Fatal("unchanged root scheduled a new check")
+	}
+}
+
+func TestWarningCheckTracksUnresolvedRoot(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "config.toml")
+	const data = "[global.remaps]\na = 'b'\n"
+	var check WarningCheck
+	parse := func() {
+		t.Helper()
+		if _, err := ParseFile(root, []byte(data), WithWarningCheck(&check)); err != nil {
+			t.Fatalf("ParseFile() error = %v", err)
+		}
+	}
+	parse()
+	if check.Next() == nil {
+		t.Fatal("expected a check for the unresolved root")
+	}
+	parse()
+	if check.Next() != nil {
+		t.Fatal("unchanged unresolved root scheduled a new check")
+	}
+	writeIncludeFixture(t, dir, "config.toml", data)
+	parse()
+	if check.Next() == nil {
+		t.Fatal("newly resolved root did not schedule a check")
 	}
 }

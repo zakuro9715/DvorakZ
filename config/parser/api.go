@@ -25,9 +25,10 @@ func WithWarnings(fn func(error)) Option {
 // loading. The zero value is ready to use. It must not be shared between different
 // environments or used concurrently.
 type WarningCheck struct {
-	path  string
-	files map[string]envFile
-	next  func() error
+	path          string
+	canonicalRoot string
+	files         map[string]envFile
+	next          func() error
 }
 
 // Next returns a check of the last valid configuration, or nil if there is nothing new to
