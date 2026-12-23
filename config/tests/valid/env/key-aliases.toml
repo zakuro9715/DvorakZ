@@ -23,6 +23,11 @@ esc = "a"
 "m m:env:X=1" = ["c", "d"]
 "n n n" = ["a", "b", "c"]
 "n:env:X=1" = { to = ["d", "e", "f"] }
+# The number of targets may differ.
+"enter" = ["a", "b"]
+"return:env:X=1" = ["c", "d", "e"]
+"o o" = ["a", "b"]
+"o:env:X=1" = ["c", "d", "e"]
 
 # Env:
 # X=1
@@ -41,3 +46,5 @@ esc = "a"
 #     [tab, tab] (200ms) -> [c, d]
 #     [m, m] (200ms) -> [c, d]
 #     [n, n, n] (200ms) -> [d, e, f]
+#     [o, o, o] (200ms) -> [c, d, e]
+#     [enter, enter, enter] (200ms) -> [c, d, e]

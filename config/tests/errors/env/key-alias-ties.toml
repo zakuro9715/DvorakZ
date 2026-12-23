@@ -9,6 +9,8 @@ escape = "b"
 [global.tap-dance]
 d = ["a", "b"]
 "d d" = ["c", "e"]
+"p p q" = ["a", "b", "c"]
+"p q:env:X=1" = ["a", "b"]
 
 # Env:
 # X=1
@@ -30,3 +32,6 @@ d = ["a", "b"]
 # [key-alias-ties.toml:11, 1]: duplicate tap-dance sequence "d d"
 #   11 | "d d" = ["c", "e"]
 #      | ^^^^^
+# [key-alias-ties.toml:13, 1]: tap-dance sequence "p q" conflicts with tap-dance sequence "p p q"
+#   13 | "p q:env:X=1" = ["a", "b"]
+#      | ^^^^^^^^^^^^^

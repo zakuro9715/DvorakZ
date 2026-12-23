@@ -18,7 +18,7 @@ func (r *envResolver) dropOverriddenAliases(source *configSource) {
 			continue
 		}
 		r.dropOverridden(table, []string{section}, shiftIdentity)
-		for field, identify := range map[string]func(string, any) (any, bool){
+		for field, identify := range map[string]func(string) (any, bool){
 			"remaps":      scratch.remapIdentity,
 			"taps":        scratch.sequenceIdentity,
 			tapDanceLabel: scratch.tapDanceIdentity,
@@ -31,10 +31,10 @@ func (r *envResolver) dropOverriddenAliases(source *configSource) {
 }
 
 // dropOverridden groups the names in table by identity, which must be comparable.
-func (r *envResolver) dropOverridden(table map[string]any, path []string, identify func(string, any) (any, bool)) {
+func (r *envResolver) dropOverridden(table map[string]any, path []string, identify func(string) (any, bool)) {
 	spellings := make(map[any][]string, len(table))
-	for name, value := range table {
-		if identity, ok := identify(name, value); ok {
+	for name := range table {
+		if identity, ok := identify(name); ok {
 			spellings[identity] = append(spellings[identity], name)
 		}
 	}
@@ -59,7 +59,7 @@ func (r *envResolver) condCount(path []string, name string) int {
 	return r.priorities[joinPathSlice(appendPath(path, name))].condCount
 }
 
-func shiftIdentity(field string, _ any) (any, bool) {
+func shiftIdentity(field string) (any, bool) {
 	if !isShiftingDefinitionField(field) {
 		return nil, false
 	}
@@ -67,23 +67,21 @@ func shiftIdentity(field string, _ any) (any, bool) {
 	return cond, err == nil
 }
 
-func (p *validator) remapIdentity(name string, _ any) (any, bool) {
+func (p *validator) remapIdentity(name string) (any, bool) {
 	return p.remapSource(name, "")
 }
 
-func (p *validator) sequenceIdentity(name string, _ any) (any, bool) {
+func (p *validator) sequenceIdentity(name string) (any, bool) {
 	seq, ok := p.parseChordSequence(name, "", "", 1)
 	return tapSequenceKey(seq), ok
 }
 
-// tapDanceIdentity treats a single key as repeated once per target, like the validator.
-func (p *validator) tapDanceIdentity(name string, value any) (any, bool) {
+// tapDanceIdentity ignores how often a single key is repeated: "a", "a a", and "a a a" all
+// start a tap-dance on the same key, so only one of them can be used.
+func (p *validator) tapDanceIdentity(name string) (any, bool) {
 	seq, ok := p.parseChordSequence(name, "", "", 1)
-	if options, isTable := value.(map[string]any); isTable {
-		value = options[tapOptionTo]
-	}
-	if targets, isArray := value.([]any); isArray && len(seq) == 1 {
-		seq = slices.Repeat(seq, len(targets))
+	if ok && !slices.ContainsFunc(seq, func(chord keys.Chord) bool { return chord != seq[0] }) {
+		seq = seq[:1]
 	}
 	return tapSequenceKey(seq), ok
 }
