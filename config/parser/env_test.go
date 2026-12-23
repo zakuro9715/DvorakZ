@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -95,8 +96,13 @@ other_inactive_act = "@extra_act"
 ["env:OTHER=1".extra]
 remaps = { x = "@extra_act", y = ["@other_inactive_act", "10ms"] }
 `
-	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(nil)); err != nil {
-		t.Fatalf("Parse() error = %v", err)
+	var warnings error
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if _, err := ParseFile(path, []byte(src), lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("ParseFile() error = %v", err)
+	}
+	if warnings != nil {
+		t.Fatalf("unexpected warnings: %v", warnings)
 	}
 }
 

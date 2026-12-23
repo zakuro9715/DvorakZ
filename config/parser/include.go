@@ -122,10 +122,7 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 		return document{}, diag.NewValidationError(p.issueErrors())
 	}
 	if len(entries) > 0 && path == "" {
-		if err := traversal.unreadableInclude(local.includeError("include", "include requires a configuration file path")); !errors.Is(err, errSkipInclude) {
-			return document{}, err
-		}
-		entries = nil
+		return document{}, local.includeError("include", "include requires a configuration file path")
 	}
 	// ParseFile can receive bytes for a root path that does not exist on disk.
 	if len(traversal.active) == 0 && len(entries) > 0 {

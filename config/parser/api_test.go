@@ -15,6 +15,24 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
+func TestParseWarnsWhenConditionalIncludeHasNoPath(t *testing.T) {
+	t.Parallel()
+	const source = "'include:env:X=1' = 'child.toml'\n"
+	var warnings error
+	_, err := parser.Parse([]byte(source),
+		parser.WithLookupEnv(func(string) (string, bool) { return "", false }),
+		parser.WithWarnings(func(found error) { warnings = found }),
+	)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	issues := diag.Issues(warnings)
+	const want = "include requires a configuration file path (when X=1)"
+	if len(issues) != 1 || issues[0].Error() != want {
+		t.Fatalf("warnings = %v, want %q", issues, want)
+	}
+}
+
 func TestLoadFileAndParseFileResolveRelativeIncludes(t *testing.T) {
 	t.Parallel()
 
