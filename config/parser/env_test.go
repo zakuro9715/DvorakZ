@@ -878,3 +878,18 @@ taps = 2
 		t.Fatalf("remaps = %#v, taps = %#v, want one of each", cfg.Global.Remaps, cfg.Global.Taps)
 	}
 }
+
+func TestFindAncestorPosSkipsQuotedDots(t *testing.T) {
+	t.Parallel()
+	want := sourcePosition{key: span{offset: 7}}
+	r := envResolver{positions: sourcePositions{"global": want}}
+	for path, levels := range map[string]int{
+		`global."env:X=a.b"`:          1,
+		`global."env:X=a\".b"`:        1,
+		`global."env:X=a.b".remaps.k`: 3,
+	} {
+		if got, ok := r.findAncestorPos(path, levels); !ok || got != want {
+			t.Errorf("findAncestorPos(%s, %d) = %v, %v, want the position of global", path, levels, got, ok)
+		}
+	}
+}
