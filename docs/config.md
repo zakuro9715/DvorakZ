@@ -751,8 +751,8 @@ use a space-separated string in TOML or parentheses in DVK.
 
 Use a TOML array or a DVK parenthesized sequence to run multiple actions in
 order. Each step can be an action call, an in-scope reference, or a shorthand.
-In DVK, separate steps with commas or newlines. Use a trailing comma for a
-single-step sequence such as `(@ab,)`. Nested DVK sequences are invalid.
+In DVK, separate steps with commas; newlines are plain whitespace. A single
+step such as `(@ab)` needs no comma. Nested DVK sequences are invalid.
 
 
 ```toml

@@ -425,7 +425,7 @@ func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
 	return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
 }
 
-// parseParenthesized parses "(action args)", "(k1 k2)", or a multi-action "(step1, step2)".
+// parseParenthesized parses "(step)" or a multi-action "(step1, step2)". Newlines are plain whitespace.
 func (p *dvkParser) parseParenthesized(openOffset int) (*valueNode, error) {
 	var items []*valueNode
 	sawComma := false
@@ -443,7 +443,10 @@ func (p *dvkParser) parseParenthesized(openOffset int) (*valueNode, error) {
 				return &valueNode{kind: valueCall, span: sp}, nil
 			}
 			if len(items) == 1 && !sawComma && items[0].kind == valueScalar {
-				return &valueNode{kind: valueCall, span: sp, cmdTokens: items[0].cmdTokens}, nil
+				call := *items[0]
+				call.kind = valueCall
+				call.span = sp
+				return &call, nil
 			}
 			return &valueNode{kind: valueArray, span: sp, items: items}, nil
 		}
@@ -494,15 +497,12 @@ func (p *dvkParser) parseParenStep() (*valueNode, error) {
 }
 
 func isParenStepBoundary(ch byte) bool {
-	return ch == '\n' || ch == '#' || ch == ',' || ch == ')'
+	return ch == ',' || ch == ')'
 }
 
 func (p *dvkParser) consumeParenSeparator() (bool, error) {
-	if err := p.skipHSpaceAndComments(); err != nil {
+	if err := p.skipTrivia(); err != nil {
 		return false, err
-	}
-	if !p.eof() && p.src[p.pos] == '#' {
-		p.skipLineComment()
 	}
 	if p.eof() || p.src[p.pos] == ')' {
 		return false, nil
@@ -511,11 +511,7 @@ func (p *dvkParser) consumeParenSeparator() (bool, error) {
 		p.pos++
 		return true, nil
 	}
-	if p.src[p.pos] == '\n' {
-		p.pos++
-		return false, nil
-	}
-	return false, p.syntaxError(p.pos, 1, `expected ",", newline, or ")"`)
+	return false, p.syntaxError(p.pos, 1, `expected "," or ")"`)
 }
 
 func (p *dvkParser) parseLayerDefDelimited(tokLen int, msg string, parse func(int) (*valueNode, error)) (*valueNode, error) {
@@ -922,12 +918,16 @@ func (p *dvkParser) readUnquotedValue() (*valueNode, error) {
 	}, nil
 }
 
-func (p *dvkParser) readCommandTokens(stop func(byte) bool, rejectOpenParen bool) ([]commandToken, span, error) {
+func (p *dvkParser) readCommandTokens(stop func(byte) bool, inParen bool) ([]commandToken, span, error) {
 	var tokens []commandToken
 	var tokBuf strings.Builder
 	var firstContent span
 	tokStart := -1
 	prevSpace := true
+	skipBlank := p.skipHSpaceAndComments
+	if inParen {
+		skipBlank = p.skipTrivia
+	}
 	flush := func() {
 		if tokBuf.Len() > 0 {
 			tokens = append(tokens, commandToken{value: tokBuf.String(), span: p.span(tokStart, p.pos-tokStart)})
@@ -939,22 +939,15 @@ func (p *dvkParser) readCommandTokens(stop func(byte) bool, rejectOpenParen bool
 		if stop(ch) {
 			break
 		}
-		if rejectOpenParen && ch == '(' {
-			flush()
-			return nil, span{}, p.syntaxError(p.pos, 1, `unexpected "("`)
+		if inParen && ch == '(' {
+			return nil, span{}, p.syntaxError(p.pos, 1, `unexpected "("; separate steps with ","`)
 		}
-		if strings.HasPrefix(p.src[p.pos:], "{#") {
+		if strings.IndexByte(" \t\r\n#", ch) >= 0 || strings.HasPrefix(p.src[p.pos:], "{#") {
 			flush()
-			if err := p.skipBlockComment(); err != nil {
+			if err := skipBlank(); err != nil {
 				return nil, span{}, err
 			}
 			prevSpace = true
-			continue
-		}
-		if ch == ' ' || ch == '\t' || ch == '\r' {
-			flush()
-			prevSpace = true
-			p.pos++
 			continue
 		}
 		if prevSpace && ch == '"' {

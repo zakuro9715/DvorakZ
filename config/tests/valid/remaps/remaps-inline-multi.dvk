@@ -11,8 +11,8 @@ global {
     1: noop
     2: (ctrl c)
     3: (
-      send-keys a
-      10ms
+      send-keys a,
+      10ms,
       @shared
     )
     4: (keys x y, layer-switch nav)

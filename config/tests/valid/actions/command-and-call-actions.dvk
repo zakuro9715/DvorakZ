@@ -24,8 +24,8 @@ global {
     a-call-toggle: (layer-toggle "layer#name")
     a-call-noop: (noop)
     a-block: (
-      send-keys a
-      50ms
+      send-keys a,
+      50ms,
       @a-switch
     )
     a-array: (@a-block, pause, resume, exit)

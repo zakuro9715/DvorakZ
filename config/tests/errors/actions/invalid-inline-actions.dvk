@@ -54,7 +54,7 @@ mismatch {
 # [invalid-inline-actions.dvk:9, 5]: action "base.def[0]" must specify an action
 #    9 |     ()
 #      |     ^^
-# [invalid-inline-actions.dvk:10, 6]: unsupported action "unknown" in "base.def[1]"
+# [invalid-inline-actions.dvk:10, 6]: unsupported key "unknown"
 #   10 |     (unknown)
 #      |      ^^^^^^^
 # [invalid-inline-actions.dvk:11, 5]: action "base.def[2]" must specify an action
@@ -93,7 +93,7 @@ mismatch {
 # [invalid-inline-actions.dvk:35, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
 #   35 |     b { noop: a }
 #      |       ^^^^^^^^^^^
-# [invalid-inline-actions.dvk:36, 9]: unsupported action "unknown" in "c"
+# [invalid-inline-actions.dvk:36, 9]: unsupported key "unknown"
 #   36 |     c: (unknown)
 #      |         ^^^^^^^
 # [invalid-inline-actions.dvk:37, 8]: action "d" must specify an action
@@ -120,6 +120,6 @@ mismatch {
 # [invalid-inline-actions.dvk:50, 7]: source and layer definitions have different lengths: 8 and 1
 #   50 |   def { (unknown) }
 #      |       ^^^^^^^^^^^^^
-# [invalid-inline-actions.dvk:50, 10]: unsupported action "unknown" in "mismatch.def[0]"
+# [invalid-inline-actions.dvk:50, 10]: unsupported key "unknown"
 #   50 |   def { (unknown) }
 #      |          ^^^^^^^

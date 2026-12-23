@@ -120,6 +120,9 @@ func (v *validator) parseActionStep(node *valueNode, path, name string) (rawActi
 		act, ok := v.parseActionTableNode(node, path, name)
 		return rawActionStep{action: act}, ok, true
 	case valueCall:
+		if step, ok := singleTokenStep(node); ok {
+			return v.parseActionStep(step, path, name)
+		}
 		act, ok := v.parseCallAction(node, path, name)
 		return rawActionStep{action: act}, ok, true
 	case valueScalar:
@@ -148,6 +151,16 @@ func (v *validator) parseActionTableNode(node *valueNode, path, name string) (co
 	return v.parseActionTable(node, path, name)
 }
 
+// singleTokenStep unwraps "(x)" into the step x.
+func singleTokenStep(node *valueNode) (*valueNode, bool) {
+	if len(node.cmdTokens) != 1 {
+		return nil, false
+	}
+	step := *node
+	step.kind = valueScalar
+	return &step, true
+}
+
 func (v *validator) parseCallAction(node *valueNode, path, name string) (config.Action, bool) {
 	if len(node.cmdTokens) == 0 {
 		v.addError(path, node.span, fmt.Sprintf("action %q must specify an action", name))
@@ -155,11 +168,7 @@ func (v *validator) parseCallAction(node *valueNode, path, name string) (config.
 	}
 	act, matched, ok := v.parseCommandTokens(node.cmdTokens, node.span, path)
 	if !matched {
-		if len(node.cmdTokens) >= 2 {
-			return v.parseCommandKeys(keysActionName, node.cmdTokens, node.span, path)
-		}
-		v.addError(path, node.cmdTokens[0].span, fmt.Sprintf("unsupported action %q in %q", node.cmdTokens[0].value, name))
-		return config.Action{}, false
+		return v.parseCommandKeys(keysActionName, node.cmdTokens, node.span, path)
 	}
 	return act, ok
 }

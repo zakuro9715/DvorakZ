@@ -8,7 +8,7 @@ global {
     C-x C-s { to: send-keys s, timeout: 500ms }
     c c: (send-keys d)
     d d: (
-      send-keys e
+      send-keys e,
       10ms
     )
   }

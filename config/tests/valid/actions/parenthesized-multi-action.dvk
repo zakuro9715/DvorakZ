@@ -3,7 +3,7 @@ global {
     act: (send-keys a, 10ms)
     multiline: (
       # comment
-      (ctrl c)
+      (ctrl c), # comment
       _
     )
   }

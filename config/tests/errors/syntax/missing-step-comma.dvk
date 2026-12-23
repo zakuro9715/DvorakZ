@@ -1,0 +1,13 @@
+global {
+  remaps {
+    a: (
+      _
+      (ctrl c)
+    )
+  }
+}
+
+# Expected:
+# [missing-step-comma.dvk:5, 7]: unexpected "("; separate steps with ","
+#    5 |       (ctrl c)
+#      |       ^

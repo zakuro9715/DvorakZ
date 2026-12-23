@@ -4,7 +4,7 @@ main {
   def { ( a, b ) ( (send-keys ] x), 25ms, _ ) ( a, ) (a, b) (a,) }
   def-1 {
     ( # comment a, b
-      (ctrl c) {# c, #}
+      (ctrl c) {# c, #} ,
       _,
     ) ( "]", a ) ( {]}, a ) [ ] }
   def-2 { [ m , . ] }

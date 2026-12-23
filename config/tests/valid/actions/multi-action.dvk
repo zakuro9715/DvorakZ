@@ -13,7 +13,7 @@ global {
     leaf: send-keys c
     shared: send-keys x
     array-multi: (
-      send-keys ctrl c
+      send-keys ctrl c,
       layer-switch alt
     )
   }

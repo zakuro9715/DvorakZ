@@ -66,7 +66,7 @@ base {
 # [action-errors.dvk:17, 15]: multi-action can contain only one passthrough step
 #   17 |     two-pass: (_, passthrough)
 #      |               ^^^^^^^^^^^^^^^^
-# [action-errors.dvk:18, 16]: unsupported action "unknown" in "bad-call"
+# [action-errors.dvk:18, 16]: unsupported key "unknown"
 #   18 |     bad-call: (unknown)
 #      |                ^^^^^^^
 # [action-errors.dvk:19, 17]: action "empty-call" must specify an action

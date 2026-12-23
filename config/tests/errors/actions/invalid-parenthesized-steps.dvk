@@ -1,0 +1,27 @@
+global {
+  actions {
+    missing-comma: (
+      send-keys a
+      10ms
+    )
+  }
+  remaps {
+    a: (@missing)
+    b: (Q-a)
+    c: ("ctrl c")
+  }
+}
+
+# Expected:
+# [invalid-parenthesized-steps.dvk:5, 7]: unsupported send-keys key "10ms"
+#    5 |       10ms
+#      |       ^^^^
+# [invalid-parenthesized-steps.dvk:9, 9]: undefined action "missing"
+#    9 |     a: (@missing)
+#      |         ^^^^^^^^
+# [invalid-parenthesized-steps.dvk:10, 9]: unsupported key "Q-a"
+#   10 |     b: (Q-a)
+#      |         ^^^
+# [invalid-parenthesized-steps.dvk:11, 10]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+#   11 |     c: ("ctrl c")
+#      |          ^^^^^^

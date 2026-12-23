@@ -355,6 +355,9 @@ func (v *validator) parseCompositeAction(node *valueNode, path, name string) (co
 		act, ok := v.parseActionTableNode(node, path, name)
 		return config.NewInlineActionBinding(act), ok, true
 	case valueCall:
+		if step, ok := singleTokenStep(node); ok {
+			return v.parseSingleStepBinding(step, path, name)
+		}
 		act, ok := v.parseCallAction(node, path, name)
 		return config.NewInlineActionBinding(act), ok, true
 	case valueArray:
@@ -363,6 +366,18 @@ func (v *validator) parseCompositeAction(node *valueNode, path, name string) (co
 	case valueScalar, valueDefBlock, valueOther:
 	}
 	return config.Binding{}, false, false
+}
+
+func (v *validator) parseSingleStepBinding(node *valueNode, path, name string) (config.Binding, bool, bool) {
+	step, ok, matched := v.parseActionStep(node, path, name)
+	if !ok || step.ref == "" {
+		return config.NewInlineActionBinding(step.action), ok, matched
+	}
+	if _, found := v.scope.Lookup(step.ref); !found {
+		v.addError(path, step.refSpan, fmt.Sprintf("undefined action %q", step.ref))
+		return config.Binding{}, false, true
+	}
+	return config.NewActionBinding(step.ref), true, true
 }
 
 func (v *validator) parseTargetBinding(node *valueNode, path, name, errPrefix string) (config.Binding, bool) {

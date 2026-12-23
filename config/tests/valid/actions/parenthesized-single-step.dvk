@@ -1,0 +1,51 @@
+src { 1 2 3 4 5 6 }
+
+global {
+  actions {
+    act: (a)
+    chord: (C-c)
+    ref: (@act)
+    wait: (50ms)
+    quoted: (",")
+    nested: ((@act), (x))
+    multiline: (
+      ctrl # held first
+      c
+    )
+  }
+  remaps {
+    a: (x)
+    b: (@act)
+    c: (ctrl
+        c)
+  }
+}
+
+base {
+  def { (x) (C-c) (@act) (50ms) (_) ({pause}) }
+}
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     act: keys(a)
+#     chord: keys(C-c)
+#     multiline: keys(ctrl, c)
+#     nested: multi(keys(a), keys(x))
+#     quoted: keys(,)
+#     ref: keys(a)
+#     wait: delay(50ms)
+#   remaps:
+#     a -> inline(keys(x))
+#     b -> @act
+#     c -> inline(keys(ctrl, c))
+# layers:
+#   base:
+#     def:
+#       1 -> inline(keys(x))
+#       2 -> inline(keys(C-c))
+#       3 -> @act
+#       4 -> inline(delay(50ms))
+#       5 -> inline(passthrough)
+#       6 -> inline(keys(pause))

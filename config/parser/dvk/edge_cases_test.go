@@ -585,7 +585,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"src { # line\n a {# c #} b }\n",
 		"src { {'} {,} }\n",
 		"src { 1 2 }\nl1 { def-ctrl { a | (_) } }\nl2 { def-a { b _ } }\nl3 { def { {[} {# c #} {]} } }\nl4 { def { [{# c #} ] } }\nl5 { def { [|] } }\nl6 { def { [# c\n ] } }\nmeta { default: l1 }\n",
-		"global {\n  actions {\n    a: (noop)\n    b: (\"@a\"\n      (send-keys y)\n    )\n    c: (send-keys \"a\"\n      10ms\n    )\n    d: (send-keys x,\n      pause)\n    e: (send-keys x # c\n      pause)\n    f: (send-keys x{# c #} # line\n    )\n    g: (send-keys {# c #} a)\n    h: (\"b\"\n      10ms\n    )\n    i: (send-keys x # line\n      10ms)\n    j: (a,)\n    k: ((ctrl c), 25ms, _)\n  }\n  remaps {\n    a: [\n    b: ]\n    c: ([, ])\n  }\n  taps {\n    a b { to: c, }\n  }\n}\n",
+		"global {\n  actions {\n    a: (noop)\n    b: (\"@a\",\n      (send-keys y)\n    )\n    c: (send-keys \"a\",\n      10ms\n    )\n    d: (send-keys x,\n      pause)\n    e: (send-keys x # c\n      , pause)\n    f: (send-keys x{# c #} # line\n    )\n    g: (send-keys {# c #} a)\n    h: (\"b\",\n      10ms\n    )\n    i: (send-keys x # line\n      y)\n    j: (a,)\n    k: ((ctrl c), 25ms, _)\n  }\n  remaps {\n    a: [\n    b: ]\n    c: ([, ])\n  }\n  taps {\n    a b { to: c, }\n  }\n}\n",
 		"global {\n  actions {\n    a: noop\n  }\n  remaps {\n    a: (@a, 10ms)\n  }\n}\n",
 		"global { remaps { a: ] } }\n",
 		"global {\n  tap-dance {\n    a: x{# c #} | \"y\" (ctrl c) (send-keys z, 10ms)\n    b { to: 1 2 }\n  }\n}\n",

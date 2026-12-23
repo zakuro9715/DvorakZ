@@ -5,6 +5,6 @@ global {
 }
 
 # Expected:
-# [unclosed-parenthesized-multi-action.dvk:3, 16]: expected ",", newline, or ")"
+# [unclosed-parenthesized-multi-action.dvk:3, 16]: expected "," or ")"
 #    3 |     a: ((x, y) z)
 #      |                ^

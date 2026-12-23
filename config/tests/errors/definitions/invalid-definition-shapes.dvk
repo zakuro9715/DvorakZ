@@ -25,7 +25,7 @@ mixed {
 # [invalid-definition-shapes.dvk:14, 7]: source and layer definitions have different lengths: 2 and 1
 #   14 |   def { (unknown) }
 #      |       ^^^^^^^^^^^^^
-# [invalid-definition-shapes.dvk:14, 10]: unsupported action "unknown" in "tbl.def[0]"
+# [invalid-definition-shapes.dvk:14, 10]: unsupported key "unknown"
 #   14 |   def { (unknown) }
 #      |          ^^^^^^^
 # [invalid-definition-shapes.dvk:18, 11]: action "mixed.def[1]" must specify an action
