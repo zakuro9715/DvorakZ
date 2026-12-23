@@ -879,6 +879,40 @@ taps = 2
 	}
 }
 
+func TestEnvTableCompetesByStrongestDefinition(t *testing.T) {
+	t.Parallel()
+	const scalar = "[\"env:X=1\".global]\nremaps = 1\n"
+	for name, tt := range map[string]struct {
+		src   string
+		valid bool
+	}{
+		"nested headers":     {scalar + "[global.remaps.\"env:X=1\".\"env:Y=1\"]\na = 'b'\n", true},
+		"suffixes":           {scalar + "[global.remaps]\n'a:env:X=1:env:Y=1' = 'b'\n", true},
+		"table first":        {"[\"env:X=1\".global]\n'remaps:env:Y!=2' = 1\n[\"env:X!=2\".global.remaps]\n'a:env:X=1:env:Y=1' = 'b'\n", true},
+		"fewer conditions":   {scalar + "[global.remaps]\na = 'b'\n", false},
+		"unmatched override": {scalar + "[global.remaps]\n'a:env:X=1:env:Z=1' = 'b'\n", false},
+		"unmatched body":     {scalar + "[global.remaps]\n'a:env:X=1:env:Y=1' = { 'keys:env:Z=1' = 'b' }\n", false},
+		"unmatched header":   {scalar + "[global.remaps.\"env:X=1\".\"env:Y=1\".\"env:Z=1\"]\na = 'b'\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := Parse([]byte(tt.src), lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
+			if !tt.valid {
+				if err == nil || !strings.Contains(err.Error(), "[global].remaps must be a TOML table") {
+					t.Fatalf("Parse() error = %v, want the scalar to win", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			if len(cfg.Global.Remaps) != 1 {
+				t.Fatalf("remaps = %#v, want one", cfg.Global.Remaps)
+			}
+		})
+	}
+}
+
 func TestFindAncestorPosSkipsQuotedDots(t *testing.T) {
 	t.Parallel()
 	want := sourcePosition{key: span{offset: 7}}

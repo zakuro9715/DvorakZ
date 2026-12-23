@@ -177,10 +177,13 @@ func (r *envResolver) resolveMap(table map[string]any, rawPrefix string, relPath
 func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, condCount int) {
 	priority := envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
 	if subTable, ok := value.(map[string]any); ok && !r.nested && len(relPath) <= 2 {
+		// A table competes with other values by its strongest definition.
+		if strongest := r.strongestDefinition(subTable, rawPath, len(relPath), condCount); strongest.beats(priority) {
+			priority = strongest
+		}
 		if !r.canMergeTableAt(relPath, priority) {
 			return
 		}
-		// A merged table competes with other values by its strongest definition.
 		if key := joinPathSlice(relPath); priority.beats(r.priorities[key]) {
 			r.priorities[key] = priority
 		}
@@ -197,6 +200,35 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		return
 	}
 	r.assignLeaf(relPath, rawPath, resolvedVal, valPos, priority)
+}
+
+// strongestDefinition returns the highest priority among the matching definitions in a table
+// that is merged at the given depth.
+func (r *envResolver) strongestDefinition(table map[string]any, rawPath string, depth, condCount int) envPriority {
+	var strongest envPriority
+	if r.explicitTables[rawPath] {
+		strongest = envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
+	}
+	for key, value := range table {
+		_, isTableCond, conds, errMsg := parseEnvKey(key)
+		if errMsg != "" || !matchAllEnv(conds, r.lookup) {
+			continue
+		}
+		entryPath, entryDepth, entryConds := joinPath(rawPath, key), depth, condCount+len(conds)
+		if !isTableCond {
+			entryDepth++
+		}
+		var priority envPriority
+		if subTable, ok := value.(map[string]any); ok && entryDepth <= 2 {
+			priority = r.strongestDefinition(subTable, entryPath, entryDepth, entryConds)
+		} else if resolved, _ := r.resolveValue(value, entryPath, entryConds); !onlyUnmatched(value, resolved) {
+			priority = envPriority{condCount: entryConds, offset: positionOffset(r.positions, entryPath)}
+		}
+		if priority.beats(strongest) {
+			strongest = priority
+		}
+	}
+	return strongest
 }
 
 // onlyUnmatched reports whether every setting in a table was dropped by its conditions,
