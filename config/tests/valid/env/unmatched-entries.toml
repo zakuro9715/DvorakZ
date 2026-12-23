@@ -1,0 +1,22 @@
+# Entries are ignored when none of their conditions match.
+[global.taps."a b"."env:X=1"]
+to = "c"
+
+[global.tap-dance.d]
+"to:env:X=1" = ["e", "f"]
+
+[global.remaps.g."env:X=1"]
+send-keys = "h"
+
+# An ignored override does not replace the entry it would override.
+[global.actions]
+act = { keys = "a" }
+"act:env:ON=1" = { "keys:env:X=1" = "b" }
+
+# Env:
+# ON=1
+
+# Expected:
+# global:
+#   actions:
+#     act: keys(a)

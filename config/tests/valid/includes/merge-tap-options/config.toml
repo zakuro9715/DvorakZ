@@ -1,0 +1,14 @@
+include = "base.toml"
+
+[global.taps]
+"a b" = { timeout = "300ms" }
+
+[global.tap-dance]
+"c d" = { timeout = "400ms" }
+
+# Expected:
+# global:
+#   taps:
+#     [a, b] (300ms) -> x
+#   tap-dance:
+#     [c, d] (400ms) -> [y, z]

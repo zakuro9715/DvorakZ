@@ -1,0 +1,31 @@
+[global.remaps]
+esc = "a"
+escape = "b"
+"bad{key:env:X=1" = "a"
+"badkey:env:X=1" = "a"
+
+[global.tap-dance]
+d = ["a", "b"]
+"d d" = ["c", "e"]
+"p p q" = ["a", "b", "c"]
+"p q:env:X=1" = ["a", "b"]
+
+# Env:
+# X=1
+
+# Expected:
+# [key-alias-ties.toml:3, 1]: duplicate remap source key "escape"
+#    3 | escape = "b"
+#      | ^^^^^^
+# [key-alias-ties.toml:4, 1]: "bad{key" must be enclosed by one pair of braces
+#    4 | "bad{key:env:X=1" = "a"
+#      | ^^^^^^^^^^^^^^^^^
+# [key-alias-ties.toml:5, 1]: unsupported remap source key "badkey"
+#    5 | "badkey:env:X=1" = "a"
+#      | ^^^^^^^^^^^^^^^^
+# [key-alias-ties.toml:9, 1]: duplicate tap-dance sequence "d d"
+#    9 | "d d" = ["c", "e"]
+#      | ^^^^^
+# [key-alias-ties.toml:11, 1]: tap-dance sequence "p q" conflicts with tap-dance sequence "p p q"
+#   11 | "p q:env:X=1" = ["a", "b"]
+#      | ^^^^^^^^^^^^^

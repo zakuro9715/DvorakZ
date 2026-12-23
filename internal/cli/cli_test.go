@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := loadConfig(configPath, "config.toml")
+	_, err := loadConfig(configPath, "config.toml", &warningReporter{output: io.Discard})
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -36,6 +37,149 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
    2 | unknown = true
      | ^^^^^^^`
 	assertErrorOutput(t, FormatError(err, false), want)
+}
+
+func TestConfigWarningsDoNotStopLoading(t *testing.T) {
+	t.Setenv("DVORAKZ_TEST_UNSET", "")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	write := func(destination string) {
+		t.Helper()
+		content := "[global.remaps]\na = 'b'\n'a:env:DVORAKZ_TEST_UNSET=1' = '" + destination + "'\n"
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const warning = `dvorakz: warning: problems in other environments:
+[config.toml:3, 33]: unsupported remap destination key "badkey" (when DVORAKZ_TEST_UNSET=1)
+   3 | 'a:env:DVORAKZ_TEST_UNSET=1' = 'badkey'
+     |                                 ^^^^^^
+`
+	var output strings.Builder
+	warnings := &warningReporter{output: &output}
+	load := func(want string) {
+		t.Helper()
+		output.Reset()
+		cfg, err := loadConfig(path, "config.toml", warnings)
+		if err != nil || len(cfg.Global.Remaps) != 1 {
+			t.Fatalf("loadConfig() = %v, %v, want one remap", cfg, err)
+		}
+		if warnings.startCheck(); warnings.results != nil {
+			warnings.finishCheck(diag.WithDisplayPath(<-warnings.results, path, "config.toml"))
+		}
+		assertErrorOutput(t, output.String(), want)
+	}
+	write("badkey")
+	load(warning)
+	load("")
+	write("c")
+	load("")
+	write("badkey")
+	load(warning)
+
+	output.Reset()
+	var printed strings.Builder
+	command := newCommand(nil)
+	command.Writer, command.ErrWriter = &printed, &output
+	if err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(printed.String(), "a = 'b'") || strings.Contains(printed.String(), "warning") {
+		t.Errorf("unexpected stdout: %q", printed.String())
+	}
+	assertErrorOutput(t, output.String(), strings.Replace(warning, "[config.toml:", "["+path+":", 1))
+
+	var combined strings.Builder
+	command = newCommand(nil)
+	command.Writer, command.ErrWriter = &combined, &combined
+	if err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--print-config"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := combined.String(); !strings.HasPrefix(got, printed.String()) || !strings.HasSuffix(got, output.String()) {
+		t.Errorf("the configuration must be printed before the warnings: %q", got)
+	}
+}
+
+func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
+	t.Setenv("DVORAKZ_TEST_UNSET", "")
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		write := func(destination, inactive string) {
+			t.Helper()
+			content := fmt.Sprintf("[global.remaps]\na = '%s'\n'a:env:DVORAKZ_TEST_UNSET=1' = '%s'\n", destination, inactive)
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var output strings.Builder
+		warnings := &warningReporter{output: &output}
+		write("b", "bad1")
+		initial, err := loadConfig(path, "", warnings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ticks := make(chan time.Time)
+		updates := make(chan config.Config)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			watchConfig(ctx, path, "", initial, updates, ticks, nil, warnings)
+		}()
+		defer func() { cancel(); <-done }()
+		expect := func(step, want string) {
+			t.Helper()
+			synctest.Wait()
+			if got := output.String(); (want == "" && got != "") || !strings.Contains(got, want) {
+				t.Errorf("%s: output = %q, want %q", step, got, want)
+			}
+			output.Reset()
+		}
+		expect("start", `"bad1"`)
+		write("c", "bad2")
+		ticks <- time.Now()
+		expect("before the update is applied", "")
+		<-updates
+		expect("after the update is applied", `"bad2"`)
+		write("c", "bad3")
+		ticks <- time.Now()
+		expect("only an inactive setting changed", `"bad3"`)
+	})
+}
+
+func TestWatchConfigDoesNotWaitForSlowCheck(t *testing.T) {
+	t.Setenv("DVORAKZ_TEST_UNSET", "")
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(path, []byte("[global.remaps]\na = 'b'\n'a:env:DVORAKZ_TEST_UNSET=1' = 'badkey'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, finish := range []bool{true, false} {
+			var output strings.Builder
+			slow := make(chan error, 1)
+			warnings := &warningReporter{output: &output, results: slow}
+			ticks := make(chan time.Time)
+			updates := make(chan config.Config)
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				watchConfig(ctx, path, "", config.Config{}, updates, ticks, nil, warnings)
+			}()
+			ticks <- time.Now()
+			<-updates
+			want := ""
+			if finish {
+				slow <- errors.New("outdated warning")
+				want = `"badkey"`
+			}
+			synctest.Wait()
+			cancel()
+			<-done
+			if got := output.String(); !strings.Contains(got, want) || strings.Contains(got, "outdated") || (want == "" && got != "") {
+				t.Errorf("finish = %v: output = %q, want %q", finish, got, want)
+			}
+		}
+	})
 }
 
 func TestFormatReloadErrorPrefixesEachLine(t *testing.T) {
@@ -73,7 +217,7 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		if err := os.WriteFile(included, []byte("[global.remaps]\na='a'"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		initial, err := loadConfig(path, "")
+		initial, err := loadConfig(path, "", &warningReporter{output: io.Discard})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +225,10 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		updates := make(chan config.Config, 2)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { defer close(done); watchConfig(ctx, path, "", initial, updates, ticks, nil) }()
+		go func() {
+			defer close(done)
+			watchConfig(ctx, path, "", initial, updates, ticks, nil, &warningReporter{output: io.Discard})
+		}()
 		defer func() { cancel(); <-done }()
 		stamp := time.Now().Add(-time.Hour)
 		write := func(destination string) {
@@ -141,7 +288,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadConfig(path, "config.toml")
+	_, err := loadConfig(path, "config.toml", &warningReporter{output: io.Discard})
 	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)

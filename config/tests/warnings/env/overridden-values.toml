@@ -1,0 +1,27 @@
+[global.remaps]
+a = "badbase"
+"a:env:MODE=on" = "b"
+
+[global.actions]
+act = { send-keys = "badaction" }
+[global."env:MODE=on".actions]
+act = { send-keys = "x" }
+
+[global.taps."a b"]
+to = "c"
+timeout = "bad-timeout"
+"timeout:env:MODE=on" = "200ms"
+
+# Env:
+# MODE=on
+
+# Expected:
+# [overridden-values.toml:2, 6]: unsupported remap destination key "badbase" (when MODE is empty)
+#    2 | a = "badbase"
+#      |      ^^^^^^^
+# [overridden-values.toml:6, 22]: unsupported send-keys key "badaction" (when MODE is empty)
+#    6 | act = { send-keys = "badaction" }
+#      |                      ^^^^^^^^^
+# [overridden-values.toml:12, 12]: invalid tap timeout duration "bad-timeout" (when MODE is empty)
+#   12 | timeout = "bad-timeout"
+#      |            ^^^^^^^^^^^

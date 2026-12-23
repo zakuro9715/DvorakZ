@@ -1,0 +1,21 @@
+# Conditions inside an entry do not count when it competes with another definition.
+[global.actions.act]
+keys = "a"
+"keys:env:A=1:env:B=2" = "b"
+
+[global.actions."act:env:A=1"]
+keys = "c"
+
+[global.actions.only-inner]
+keys = "a"
+"keys:env:A=1:env:B=2" = "b"
+
+# Env:
+# A=1
+# B=2
+
+# Expected:
+# global:
+#   actions:
+#     act: keys(c)
+#     only-inner: keys(b)

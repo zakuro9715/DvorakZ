@@ -102,6 +102,7 @@ func TestConfig(t *testing.T) {
 }
 ```
 
+- Optionally place `# Env:` before `# Input:` with `# KEY=VALUE` lines to set environment variables for the fixture (omitting `# Env:` runs with an empty environment).
 - After `# Input:`, write the input events in the DSL.
 - After `# Output:`, write the expected events in the DSL, including events that pass through unchanged.
 - Prefix each DSL line with `# `. A section with no events can be left empty.
@@ -135,6 +136,8 @@ The fixture runner is provided by [/testing/configtest](/testing/configtest), wh
 Add a `.toml` file under the relevant category in [/config/tests/valid](/config/tests/valid).
 Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml` as the entry point.
 
+Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to supply environment variables for the fixture (omitting `# Env:` runs with an empty environment).
+
 Place the expected formatted `config.Config` output after `# Expected:`, with each line prefixed by `# `.
 
 ```toml
@@ -158,6 +161,8 @@ a = "b"
 
 Add a `.toml` file under the relevant category in [/config/tests/errors](/config/tests/errors).
 Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml` as the entry point.
+
+Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to supply environment variables for the fixture.
 
 Place the exact CLI output after `# Expected:`, with each line prefixed by `# `.
 Preserve the output's indentation.
@@ -184,3 +189,8 @@ open coverage/index.html
 ```sh
 task test.e2e
 ```
+
+### Config Warning Tests
+
+Configurations that are valid in the current environment but have problems in others belong under [/config/tests/warnings](/config/tests/warnings).
+They use the same format as error tests, with the environment that causes the problem at the end of each message.

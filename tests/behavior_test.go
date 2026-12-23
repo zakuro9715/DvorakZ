@@ -16,6 +16,7 @@ var fixtureDirectories = []string{
 	"control",
 	"definitions",
 	"delay",
+	"env",
 	"include",
 	"key-output",
 	"layers",

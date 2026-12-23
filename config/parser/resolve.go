@@ -91,7 +91,7 @@ func (p *validator) shiftedDefinitions(table map[string]any, path string) config
 			}
 			continue
 		}
-		if seen[cond] {
+		if !p.standalone && seen[cond] {
 			p.reportf(entry, "duplicate shifting definition key %q", field)
 			continue
 		}
@@ -147,7 +147,7 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer, hasA
 	}
 	if value == nil {
 		if len(layers) > 1 {
-			p.reportf(defaultField, "default is required when multiple layers are defined")
+			p.reportRequiredf(defaultField, "default is required when multiple layers are defined")
 			return ""
 		}
 		if len(layers) == 1 && hasApps {
@@ -164,7 +164,7 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer, hasA
 		p.reportContentf(defaultField, "default must be a non-empty string layer name")
 		return ""
 	}
-	if _, exists := layers[name]; !exists {
+	if _, exists := layers[name]; !exists && !p.standalone {
 		p.reportContentf(defaultField, "default references undefined layer %q", name)
 		return ""
 	}
@@ -199,7 +199,7 @@ func (p *validator) sectionTable(value any, path, section string) map[string]any
 
 func (p *validator) parseSource(raw map[string]any) []keys.Key {
 	if raw[srcSection] == nil {
-		p.reportf(srcSection, "layer definition requires [src]")
+		p.reportRequiredf(srcSection, "layer definition requires [src]")
 		return nil
 	}
 	table := p.table(raw[srcSection], srcSection, false, defField)
@@ -277,7 +277,7 @@ func (p *validator) layerDefinition(value any, path string) config.Bindings {
 
 func (p *validator) checkDefinitionLength(path string, count int) bool {
 	aligned := p.source != nil && len(p.source) == count
-	if p.source != nil && !aligned {
+	if p.source != nil && !aligned && !p.standalone {
 		p.reportValuef(path, "source and layer definitions have different lengths: %d and %d", len(p.source), count)
 	}
 	return aligned
@@ -310,6 +310,15 @@ func unescapeRemapKey(name string) (string, error) {
 	return unescapeKeyName(name)
 }
 
+func (p *validator) remapSource(name, entry string) (keys.Chord, bool) {
+	keyName, err := unescapeRemapKey(name)
+	if err != nil {
+		p.reportf(entry, "%v", err)
+		return keys.Chord{}, false
+	}
+	return p.parseChordToken(definitionToken{value: keyName, escaped: keyName != name}, entry, "remap source", true, false)
+}
+
 func (p *validator) remaps(value any, path string) config.Remaps {
 	bindings := make(config.Remaps)
 	table := p.sectionTable(value, path, "remaps")
@@ -320,16 +329,11 @@ func (p *validator) remaps(value any, path string) config.Remaps {
 	seen := make(map[keys.Chord]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
-		keyName, err := unescapeRemapKey(name)
-		if err != nil {
-			p.reportf(entry, "%v", err)
-			continue
-		}
-		chord, ok := p.parseChordToken(definitionToken{value: keyName, escaped: keyName != name}, entry, "remap source", true, false)
+		chord, ok := p.remapSource(name, entry)
 		if !ok {
 			continue
 		}
-		if seen[chord] {
+		if !p.standalone && seen[chord] {
 			p.reportf(entry, "duplicate remap source key %q", name)
 			continue
 		}
@@ -377,7 +381,7 @@ func (p *validator) parseTokenBinding(token definitionToken, path, context strin
 		return config.NewChordBinding(chord), ok
 	}
 	if name, reference := strings.CutPrefix(token.value, "@"); reference && token.value != "@" {
-		if _, ok := p.scope.Lookup(name); !ok || name == "" {
+		if _, ok := p.scope.Lookup(name); name == "" || (!ok && !p.standalone) {
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
 		}

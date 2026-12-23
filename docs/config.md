@@ -860,6 +860,35 @@ layer = "draft"
 
 Use `^` and `$` to match the whole value, and TOML literal strings (`'...'`) to avoid escaping backslashes.
 
+## Environment conditional configuration
+
+Add `"env:<condition>"` as a table segment, or append `:env:<condition>` to a key, to apply settings only when an environment variable matches:
+
+```toml
+[src]
+def = '1 2 3'
+"def:env:LAYOUT=alt" = '4 5 6'
+
+[global.remaps]
+a = "b"
+[global.remaps."env:LAYOUT=alt"]
+a = "c"
+```
+
+| Condition | Matches when |
+| --- | --- |
+| `env:VAR` | `VAR` is not empty |
+| `env:VAR=value` | `VAR` is `value` |
+| `env:VAR!=value` | `VAR` is not `value` |
+
+Unset variables are treated as empty. To require several conditions, nest the tables or chain the suffixes, as in `"a:env:A=1:env:B!=2"`.
+
+When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry. This applies within one file. Included files are then [merged](#include) as usual.
+
+Problems that would occur with other values of the variables are printed as warnings. Run `dvorakz --print-config` to see the resolved configuration.
+
+See also [/examples/env-conditional.toml](/examples/env-conditional.toml) and [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
+
 ## Tips
 
 ### One-shot layer

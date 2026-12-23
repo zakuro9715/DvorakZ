@@ -1,0 +1,17 @@
+[global.actions]
+active_bad = [{ "send-keys:env:MODE=on" = "bad_active" }]
+syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
+
+# Env:
+# MODE=on
+
+# Expected:
+# [array-element-errors.toml:2, 44]: unsupported send-keys key "bad_active"
+#    2 | active_bad = [{ "send-keys:env:MODE=on" = "bad_active" }]
+#      |                                            ^^^^^^^^^^
+# [array-element-errors.toml:3, 36]: invalid env condition in key "env:": missing variable name
+#    3 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
+#      |                                    ^^^^^^
+# [array-element-errors.toml:3, 61]: env condition "env:BAD" must be a TOML table
+#    3 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
+#      |                                                             ^^^

@@ -1,0 +1,94 @@
+default = "base"
+
+[src]
+def = "1 2"
+["env:OTHER=1".src]
+def = "1 badsrc"
+
+[base]
+def = "a b"
+
+["env:OTHER=1".extra]
+unknown_meta = 1
+
+["env:OTHER=1".global]
+unknown_global = true
+def = "a baddef"
+"def:badshift" = "a b"
+
+["env:OTHER=1".global.actions]
+bad_act = { send-keys = "badkey" }
+dup_pass = ["_", "_"]
+
+["env:OTHER=1".global.remaps]
+A = "b"
+"S-a" = "c"
+
+["env:OTHER=1".global.taps."x y"]
+timeout = "not-a-duration"
+
+# Overridden values are checked in the states where they apply.
+
+
+[global.taps."p q"]
+to = "r"
+"timeout:env:OTHER=1" = "bad-duration"
+[global.taps."p q"."env:LATER=1"]
+timeout = "bad-table-duration"
+
+[global.actions]
+self_ref = "a"
+"self_ref:env:OTHER=1" = "@self_ref"
+
+["env:OTHER=1".global.taps."u v"]
+timeout = "500ms"
+"timeout:env:X=1" = "600ms"
+
+["env:OTHER=1".global.tap-dance.t]
+timeout = "500ms"
+"timeout:env:X=1" = "600ms"
+
+["env:OTHER=1".global.actions.partial]
+keys = "a"
+"keys:env:X=1" = "badkey"
+
+# Expected:
+# [unmatched-conditions.toml:6, 10]: unsupported source layer key "badsrc" (when OTHER=1)
+#    6 | def = "1 badsrc"
+#      |          ^^^^^^
+# [unmatched-conditions.toml:12, 1]: unsupported [extra] field "unknown_meta" (when OTHER=1)
+#   12 | unknown_meta = 1
+#      | ^^^^^^^^^^^^
+# [unmatched-conditions.toml:15, 1]: unsupported [global] field "unknown_global" (when OTHER=1)
+#   15 | unknown_global = true
+#      | ^^^^^^^^^^^^^^
+# [unmatched-conditions.toml:16, 10]: unsupported layer key "baddef" (when OTHER=1)
+#   16 | def = "a baddef"
+#      |          ^^^^^^
+# [unmatched-conditions.toml:17, 1]: unsupported shifting definition key "def:badshift" (when OTHER=1)
+#   17 | "def:badshift" = "a b"
+#      | ^^^^^^^^^^^^^^
+# [unmatched-conditions.toml:20, 26]: unsupported send-keys key "badkey" (when OTHER=1)
+#   20 | bad_act = { send-keys = "badkey" }
+#      |                          ^^^^^^
+# [unmatched-conditions.toml:21, 12]: multi-action can contain only one passthrough step (when OTHER=1)
+#   21 | dup_pass = ["_", "_"]
+#      |            ^^^^^^^^^^
+# [unmatched-conditions.toml:25, 1]: duplicate remap source key "S-a" (when OTHER=1)
+#   25 | "S-a" = "c"
+#      | ^^^^^
+# [unmatched-conditions.toml:28, 12]: invalid tap timeout duration "not-a-duration" (when OTHER=1)
+#   28 | timeout = "not-a-duration"
+#      |            ^^^^^^^^^^^^^^
+# [unmatched-conditions.toml:35, 26]: invalid tap timeout duration "bad-duration" (when OTHER=1)
+#   35 | "timeout:env:OTHER=1" = "bad-duration"
+#      |                          ^^^^^^^^^^^^
+# [unmatched-conditions.toml:37, 12]: invalid tap timeout duration "bad-table-duration" (when LATER=1)
+#   37 | timeout = "bad-table-duration"
+#      |            ^^^^^^^^^^^^^^^^^^
+# [unmatched-conditions.toml:41, 27]: circular action reference "self_ref" (when OTHER=1)
+#   41 | "self_ref:env:OTHER=1" = "@self_ref"
+#      |                           ^^^^^^^^^
+# [unmatched-conditions.toml:53, 19]: unsupported key "badkey" (when OTHER=1 and X=1)
+#   53 | "keys:env:X=1" = "badkey"
+#      |                   ^^^^^^

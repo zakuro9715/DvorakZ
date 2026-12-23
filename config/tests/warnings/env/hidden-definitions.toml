@@ -1,0 +1,50 @@
+# Mistakes are found even if other settings override them in every tested environment.
+["env:X=1".global]
+remaps = 1
+
+["env:X=1"."env:Y=1".global.remaps]
+a = "b"
+
+[global.remaps]
+c = "badkey"
+"c:env:Y=1" = "d"
+"c:env:Z" = "e"
+"f:env:X=1" = "worsekey"
+"f:env:X=1:env:Y!=2" = "g"
+"m:env:Z" = "otherkey"
+"m:env:Z:env:Y!=2" = "n"
+"m:env:Z:env:W!=2" = "n"
+
+[global.taps."h i"]
+to = "j"
+"timeout:env:X=1" = "soon"
+"timeout:env:X=1:env:Y!=2" = "1s"
+"tiemout:env:Z:env:X=1" = "1s"
+
+# A condition that can never match is ignored.
+[global.actions]
+"never:env:X=1:env:X=2" = "badkey"
+
+# Env:
+# Y=1
+# Z=1
+
+# Expected:
+# [hidden-definitions.toml:3, 10]: [global].remaps must be a TOML table (when X=1)
+#    3 | remaps = 1
+#      |          ^
+# [hidden-definitions.toml:9, 6]: unsupported remap destination key "badkey" (when not overridden)
+#    9 | c = "badkey"
+#      |      ^^^^^^
+# [hidden-definitions.toml:12, 16]: unsupported remap destination key "worsekey" (when X=1)
+#   12 | "f:env:X=1" = "worsekey"
+#      |                ^^^^^^^^
+# [hidden-definitions.toml:14, 14]: unsupported remap destination key "otherkey" (when Z is set)
+#   14 | "m:env:Z" = "otherkey"
+#      |              ^^^^^^^^
+# [hidden-definitions.toml:20, 22]: invalid tap timeout duration "soon" (when X=1)
+#   20 | "timeout:env:X=1" = "soon"
+#      |                      ^^^^
+# [hidden-definitions.toml:22, 1]: unsupported tap option "tiemout" (when X=1)
+#   22 | "tiemout:env:Z:env:X=1" = "1s"
+#      | ^^^^^^^^^^^^^^^^^^^^^^^

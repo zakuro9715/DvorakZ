@@ -68,15 +68,28 @@ func TestParseFixture(t *testing.T) {
 			text: "# Input:\n# Output:\n",
 			want: "\n",
 		},
+		{
+			name: "parses env section",
+			text: "[global.remaps.\"env:MODE=1\"]\na = 'b'\n\n# Env:\n\n# MODE=1\n\n# Input:\n# a\n\n# Output:\n# b\n",
+			want: "[global.remaps.\"env:MODE=1\"]\na = 'b'\n\na\n\nb\n\n",
+		},
+		{
+			name: "parses env section with blank lines",
+			text: "[global]\n# Env:\n   \n# MODE=1\n# Input:\n# a\n# Output:\n# a\n",
+			want: "[global]\na\na\n\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config, input, output, err := parseFixture(tt.text)
+			config, envVars, input, output, err := parseFixture(tt.text)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if got := config + input + output; got != tt.want {
 				t.Errorf("parseFixture() = %q, want %q", got, tt.want)
+			}
+			if tt.name == "parses env section" && envVars["MODE"] != "1" {
+				t.Errorf("envVars = %#v", envVars)
 			}
 		})
 	}
@@ -99,10 +112,30 @@ func TestParseFixtureRejectsInvalidLayout(t *testing.T) {
 			name: "unexpected marker",
 			text: "# Output:\n# Input:\n",
 		},
+		{
+			name: "duplicate input marker",
+			text: "# Input:\n# Input:\n# Output:\n",
+		},
+		{
+			name: "unexpected env marker",
+			text: "# Input:\n# Env:\n# Output:\n",
+		},
+		{
+			name: "duplicate env marker",
+			text: "# Env:\n# A=1\n# Env:\n# Input:\n# Output:\n",
+		},
+		{
+			name: "uncommented env line",
+			text: "# Env:\nA=1\n# Input:\n# Output:\n",
+		},
+		{
+			name: "invalid env line format",
+			text: "# Env:\n# A\n# Input:\n# Output:\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, _, _, err := parseFixture(tt.text); err == nil {
+			if _, _, _, _, err := parseFixture(tt.text); err == nil {
 				t.Fatal("parseFixture accepted invalid fixture")
 			}
 		})
@@ -111,7 +144,7 @@ func TestParseFixtureRejectsInvalidLayout(t *testing.T) {
 
 func TestRunMutationRetriesMatchingOutput(t *testing.T) {
 	attempts := 0
-	runMutation(t, "sample.toml", "[global]\nremaps = { b = \"a\" }", func() (string, string) {
+	runMutation(t, "sample.toml", "[global]\nremaps = { b = \"a\" }", nil, func() (string, string) {
 		attempts++
 		if attempts == 1 {
 			return "b", "a"
@@ -124,7 +157,7 @@ func TestRunMutationRetriesMatchingOutput(t *testing.T) {
 func TestRunMutationRejectsMatchingOutput(t *testing.T) {
 	const child = "DVORAKZ_TEST_MATCHING_MUTATION"
 	if os.Getenv(child) == "1" {
-		runMutation(t, "sample.toml", "[global]\nremaps = { b = \"a\" }", func() (string, string) {
+		runMutation(t, "sample.toml", "[global]\nremaps = { b = \"a\" }", nil, func() (string, string) {
 			return "b", "a"
 		})
 		return
@@ -147,7 +180,7 @@ remaps = { a = 2 }
      |                ^`
 
 	require.PanicsWithValue(t, want, func() {
-		runFixture(env.New(fatalRecorder{t}).DisableColor(), "invalid.toml", config, "a", "b")
+		runFixture(env.New(fatalRecorder{t}).DisableColor(), "invalid.toml", config, nil, "a", "b")
 	})
 }
 

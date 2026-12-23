@@ -1,0 +1,55 @@
+# Definitions that depend on each other are not reported when checked separately.
+"default:env:X=1" = "base"
+"default:env:X!=1" = "extra"
+
+[src]
+def = "1 2"
+"def:env:X=1" = "1 2 3"
+
+[base]
+def = "a b"
+"def:env:X=1" = "a b c"
+
+[extra]
+
+[global.actions]
+one = "@two"
+two = "a"
+"two:env:X=1" = "@three"
+three = "_"
+"three:env:X=1" = "b"
+"both:env:X=1" = ["@three", "_"]
+"go:env:X=1" = { layer-switch = "extra" }
+"inline:env:X=1" = [{ "keys:env:X=1" = "a" }, "@one"]
+
+[global.remaps]
+"d:env:X=1" = "@one"
+"e:env:X=1" = ["@one", "_"]
+
+[global.taps]
+"f g" = { to = "h", "timeout:env:X=1" = "1s" }
+
+[global.tap-dance]
+esc = ["a", "b"]
+"escape:env:X=1" = ["a", "b", "c"]
+
+# Expected:
+# default: extra
+# global:
+#   actions:
+#     one: keys(a)
+#     three: passthrough
+#     two: keys(a)
+#   taps:
+#     [f, g] (200ms) -> h
+#   tap-dance:
+#     [esc, esc] (200ms) -> [a, b]
+# layers:
+#   base:
+#     def:
+#       1 -> a
+#       2 -> b
+#   extra:
+#     def:
+#       1 -> 1
+#       2 -> 2

@@ -27,13 +27,18 @@ type sourcePosition struct {
 type sourcePositions map[string]sourcePosition
 
 type positionIndexer struct {
-	parser    unstable.Parser
-	source    *configSource
-	positions sourcePositions
+	parser         unstable.Parser
+	source         *configSource
+	positions      sourcePositions
+	explicitTables map[string]bool
 }
 
-func collectSourcePositions(data []byte, source *configSource) (sourcePositions, error) {
-	ix := positionIndexer{source: source, positions: make(sourcePositions)}
+func collectSourcePositions(data []byte, source *configSource) (sourcePositions, map[string]bool, error) {
+	ix := positionIndexer{
+		source:         source,
+		positions:      make(sourcePositions),
+		explicitTables: make(map[string]bool),
+	}
 	ix.parser.Reset(data)
 	tablePath := ""
 	arrayCounts := make(map[string]int)
@@ -50,9 +55,9 @@ func collectSourcePositions(data []byte, source *configSource) (sourcePositions,
 		}
 	}
 	if err := ix.parser.Error(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return ix.positions, nil
+	return ix.positions, ix.explicitTables, nil
 }
 
 func (ix *positionIndexer) recordTablePositions(expression *unstable.Node, arrayCounts map[string]int) string {
@@ -73,6 +78,9 @@ func (ix *positionIndexer) recordTablePositions(expression *unstable.Node, array
 		} else if count := arrayCounts[tablePath]; count > 0 {
 			tablePath = indexPath(tablePath, count-1)
 		}
+	}
+	if tablePath != "" {
+		ix.explicitTables[tablePath] = true
 	}
 	return tablePath
 }
@@ -121,6 +129,7 @@ func (ix *positionIndexer) recordValuePositions(node *unstable.Node, path string
 		return skipContainerTrivia(data, end) + 1
 	}
 	if node.Kind == unstable.InlineTable {
+		ix.explicitTables[path] = true
 		end := start + 1
 		for child := node.Child(); child != nil; child = child.Next() {
 			if key := child.Key(); key.Next() {
@@ -241,6 +250,40 @@ func (p *validator) reportContentf(path, format string, args ...any) {
 		return
 	}
 	p.reportValuef(path, format, args...)
+}
+
+// reportRequiredf reports a missing setting. Other environments may never occur in
+// practice, so settings missing only there are ignored.
+func (p *validator) reportRequiredf(path, format string, args ...any) {
+	if !p.otherEnv {
+		p.reportValuef(path, format, args...)
+	}
+}
+
+func joinPathSlice(parts []string) string {
+	path := ""
+	for _, part := range parts {
+		path = joinPath(path, part)
+	}
+	return path
+}
+
+func positionOffset(positions sourcePositions, path string) int {
+	if pos := positions[path]; pos.key.source != nil {
+		return pos.key.offset
+	}
+	return 0
+}
+
+// addPositions copies src, whose keys are relative to prefix, into dst.
+func addPositions(dst, src sourcePositions, prefix string) {
+	for key, pos := range src {
+		if key == "" || key[0] == '[' {
+			dst[prefix+key] = pos
+		} else {
+			dst[prefix+"."+key] = pos
+		}
+	}
 }
 
 func (p *validator) addFieldError(path string, sp span, message string) {
