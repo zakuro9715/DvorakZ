@@ -143,6 +143,9 @@ func matchCondition(condition *regexp.Regexp, value string) bool {
 }
 
 func (m windowMatcher) matches(window config.Window) bool {
+	if m.exe != nil && window.Exe == "" {
+		return false
+	}
 	return matchCondition(m.exe, window.Exe) && matchCondition(m.class, window.Class) && matchCondition(m.title, window.Title)
 }
 
