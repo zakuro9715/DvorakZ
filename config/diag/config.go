@@ -65,12 +65,11 @@ func FormatConfig(cfg config.Config) string {
 		b.WriteString("apps:\n")
 		for _, app := range cfg.Apps {
 			b.WriteString("  ")
-			b.WriteString(formatConditions(app.Conditions))
+			parts := formatConditions(app.Conditions)
 			for _, exclude := range app.Exclude {
-				b.WriteString(" exclude(")
-				b.WriteString(formatConditions(exclude))
-				b.WriteByte(')')
+				parts = append(parts, "exclude("+strings.Join(formatConditions(exclude), " ")+")")
 			}
+			b.WriteString(strings.Join(parts, " "))
 			b.WriteString(" -> ")
 			b.WriteString(app.Layer)
 			b.WriteByte('\n')
@@ -79,7 +78,7 @@ func FormatConfig(cfg config.Config) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func formatConditions(conditions config.Conditions) string {
+func formatConditions(conditions config.Conditions) []string {
 	var parts []string
 	for _, field := range [...]struct {
 		name      string
@@ -101,7 +100,7 @@ func formatConditions(conditions config.Conditions) string {
 		}
 		parts = append(parts, name+"("+field.condition.Pattern+")")
 	}
-	return strings.Join(parts, " ")
+	return parts
 }
 
 func isEmptyLayer(layer config.Layer) bool {

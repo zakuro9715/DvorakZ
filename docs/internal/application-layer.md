@@ -36,7 +36,9 @@ compiles every condition to a regular expression, quoting and anchoring those wi
 exe, and class. Exact conditions precede regular expressions for exe and class, and
 a full path precedes a file name. Equal entries keep their configuration order. The
 parser resolves the default flags of each condition. An entry whose `exclude`
-matches is skipped, so the search continues with less specific entries. The layer of the entry is stored in
+matches is skipped, so the search continues with less specific entries.
+An entry with only `exclude` has no conditions, so it sorts last and matches any
+window that is not excluded. When no window has the focus, no entry matches. The layer of the entry is stored in
 `layerStack.app`, which overrides `layerStack.base`:
 
 | Event | `app` | `base` |
@@ -46,9 +48,9 @@ matches is skipped, so the search continues with less specific entries. The laye
 | `layer-switch` | cleared | selected layer |
 
 Clearing `app` restores the previous base layer without saving it separately.
-Toggled layers stay above both. Focus and title changes within one
-executable have no effect while the same entry matches, so a manual switch
-survives opening a dialog.
+Toggled layers stay above both. Focus and title changes have no
+effect while the same entry matches, so a manual switch survives moving between
+the windows and applications of one entry.
 
 If the active layer changes, buffered layer taps are flushed as with other
 layer changes. Focus is also tracked while remapping is paused.

@@ -29,6 +29,10 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 		conditions, ok := p.appConditions(table, path)
 		exclude, excludeOK := p.appExclude(table["exclude"], path+".exclude")
 		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
+		if !hasCondition(table) && excludeOK && len(exclude) == 0 {
+			p.reportf(path, "%s requires exe, class, title, or exclude", path)
+			continue
+		}
 		if !ok {
 			continue
 		}
@@ -64,6 +68,9 @@ func (p *validator) appExclude(value any, path string) ([]config.Conditions, boo
 			valid = false
 			continue
 		}
+		if !hasCondition(table) {
+			p.reportf(entryPath, "%s requires exe, class, or title", entryPath)
+		}
 		conditions, ok := p.appConditions(table, entryPath)
 		valid = valid && ok
 		exclude = append(exclude, conditions)
@@ -71,11 +78,11 @@ func (p *validator) appExclude(value any, path string) ([]config.Conditions, boo
 	return exclude, valid
 }
 
+func hasCondition(table map[string]any) bool {
+	return table["exe"] != nil || table["class"] != nil || table["title"] != nil
+}
+
 func (p *validator) appConditions(table map[string]any, path string) (config.Conditions, bool) {
-	if table["exe"] == nil && table["class"] == nil && table["title"] == nil {
-		p.reportf(path, "%s requires exe, class, or title", path)
-		return config.Conditions{}, false
-	}
 	exe, exeOK := p.appCondition(table, path, "exe", config.Condition{IgnoreCase: true})
 	class, classOK := p.appCondition(table, path, "class", config.Condition{IgnoreCase: true})
 	title, titleOK := p.appCondition(table, path, "title", config.Condition{Regex: true})

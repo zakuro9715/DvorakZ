@@ -6,10 +6,10 @@ app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "bas
 # [invalid-app-entries.toml:1, 8]: [app[0]] must be a TOML table
 #    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |        ^^^^^^^^^^^^^
-# [invalid-app-entries.toml:1, 23]: app[1] requires exe, class, or title
+# [invalid-app-entries.toml:1, 23]: app[1].layer must be a non-empty string layer name
 #    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                       ^^
-# [invalid-app-entries.toml:1, 23]: app[1].layer must be a non-empty string layer name
+# [invalid-app-entries.toml:1, 23]: app[1] requires exe, class, title, or exclude
 #    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                       ^^
 # [invalid-app-entries.toml:1, 35]: app[2].exe must be a non-empty string

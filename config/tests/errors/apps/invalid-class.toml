@@ -27,7 +27,7 @@ layer = "base"
 # [invalid-class.toml:9, 9]: app[1].class must be a non-empty string
 #    9 | class = 1
 #      |         ^
-# [invalid-class.toml:12, 3]: app[2] requires exe, class, or title
+# [invalid-class.toml:12, 3]: app[2] requires exe, class, title, or exclude
 #   12 | [[app]]
 #      |   ^^^
 # [invalid-class.toml:19, 3]: duplicate application condition

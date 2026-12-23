@@ -1,0 +1,43 @@
+[meta]
+default = "base"
+
+[[app]]
+exclude = [{ exe = "game.exe" }]
+layer = "typing"
+
+[[app]]
+class = "Browser"
+layer = "browser"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+
+[base]
+
+[typing.remaps]
+a = "1"
+
+[browser.remaps]
+a = "2"
+
+[other.remaps]
+a = "3"
+
+# A manual switch lasts across applications until another entry matches or none does.
+# Input:
+# focus:notepad.exe a
+# 0 focus:mail.exe a
+# focus:edge.exe|Browser a
+# 0 focus:chrome.exe|Browser a
+# focus:notepad.exe a
+# 0 focus:game.exe a
+# focus:notepad.exe a
+
+# Output:
+# 1
+# 3
+# 2
+# 3
+# 1
+# 3
+# 1

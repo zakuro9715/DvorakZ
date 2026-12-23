@@ -1,0 +1,12 @@
+[only]
+
+[[app]]
+exclude = [{ exe = "game.exe" }, { class = "ConsoleWindowClass" }]
+layer = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   exclude(exe[ignore-case](game.exe)) exclude(class[ignore-case](ConsoleWindowClass)) -> only

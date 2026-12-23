@@ -781,7 +781,7 @@ layer = "github"
 | `class`   | `false`         | `true`    | Whole class name           | Any part of the class name |
 | `title`   | `true`          | `false`   | Any part of the title      | Any part of the title |
 
-Specify at least one of `exe`, `class`, and `title`. An entry matches only when all of its conditions match.
+Specify at least one of `exe`, `class`, `title`, and `exclude`. An entry matches only when all of its conditions match.
 If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. For `exe`, a full path takes precedence over a file name, and a file name over a regular expression. For `class`, a name takes precedence over a regular expression. If entries are still equal, the first one is used.
 
 The layer follows title changes while the window keeps the focus, such as switching browser tabs.
@@ -790,7 +790,7 @@ Run `dvorakz --debug` to print the `exe`, `class`, and `title` of the focused wi
 
 Leaving the application restores the previous base layer.
 A [`layer-switch`](#layer-switch) in the application takes effect immediately, and the selected layer remains the base layer after leaving it.
-Focusing a configured application again selects its `layer`. Moving between windows of the same executable does not, unless a different entry matches.
+The `layer` of an entry is selected again when the focus returns from a window that the entry does not match. Moving between windows or applications that match the same entry keeps the manually selected layer.
 
 `app` is a reserved name and cannot be used as a layer name.
 
@@ -818,6 +818,18 @@ layer = "chromium"
 - A window is excluded if it matches all conditions of any item.
 - An excluded window can still match other entries. If none match, the previous base layer is used.
 - Exclusions do not affect which entry takes precedence.
+
+Omit `exe`, `class`, and `title` to use the layer in every window except the excluded ones:
+
+```toml
+[[app]]
+exclude = [{ exe = "game.exe" }, { exe = "mstsc.exe" }]
+layer = "typing"
+```
+
+Any matching entry with `exe`, `class`, or `title` takes precedence over such an entry.
+
+See also [/examples/application-layer-exclude.toml](/examples/application-layer-exclude.toml).
 
 #### Regular expressions
 

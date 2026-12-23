@@ -3,7 +3,6 @@ package keyboard
 import (
 	"errors"
 	"maps"
-	"strings"
 	"sync"
 	"time"
 
@@ -71,7 +70,7 @@ func (k *SimulatedKeyboard) SetPaused(paused bool) {
 
 // SetApplication selects the base layer configured for the focused window.
 // Call it again when the title changes.
-// Changes within one executable have no effect while the same entry matches.
+// It has no effect while the same entry matches, so a manual layer-switch is kept.
 func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) error {
 	window.Exe = normalizeExe(window.Exe)
 	k.mu.Lock()
@@ -82,7 +81,7 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	previous := k.focused
 	k.focused = window
 	app := k.config.matchApp(window)
-	if strings.EqualFold(window.Exe, previous.Exe) && app == k.config.matchApp(previous) {
+	if app == k.config.matchApp(previous) {
 		return nil
 	}
 	prevLayer := k.activeLayerName()

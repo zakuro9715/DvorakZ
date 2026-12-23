@@ -37,13 +37,13 @@ func compileApps(apps []config.App, layers map[string]config.Layer) []compiledAp
 
 func compileApp(app config.App) (compiledApp, bool) {
 	include, ok := compileConditions(app.Conditions)
-	if !ok {
+	if !ok || conditionCount(app.Conditions)+len(app.Exclude) == 0 {
 		return compiledApp{}, false
 	}
 	compiled := compiledApp{App: app, include: include}
 	for _, conditions := range app.Exclude {
 		exclude, ok := compileConditions(conditions)
-		if !ok {
+		if !ok || conditionCount(conditions) == 0 {
 			return compiledApp{}, false
 		}
 		compiled.exclude = append(compiled.exclude, exclude)
@@ -51,13 +51,12 @@ func compileApp(app config.App) (compiledApp, bool) {
 	return compiled, true
 }
 
-// compileConditions reports false if there is no condition or a pattern is invalid.
+// compileConditions reports false if a pattern is invalid.
 func compileConditions(conditions config.Conditions) (windowMatcher, bool) {
 	exe, exeErr := compileCondition(conditions.Exe, exeExpression)
 	class, classErr := compileCondition(conditions.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
 	title, titleErr := compileCondition(conditions.Title, regexp.QuoteMeta)
-	ok := exeErr == nil && classErr == nil && titleErr == nil && conditionCount(conditions) > 0
-	return windowMatcher{exe: exe, class: class, title: title}, ok
+	return windowMatcher{exe: exe, class: class, title: title}, exeErr == nil && classErr == nil && titleErr == nil
 }
 
 // compileCondition converts a condition to a regular expression, using literal unless
@@ -153,7 +152,11 @@ func (app *compiledApp) matches(window config.Window) bool {
 }
 
 // matchApp returns the most specific entry that matches window, or nil.
+// An empty window means that no window has the focus and matches no entry.
 func (c compiledConfig) matchApp(window config.Window) *compiledApp {
+	if window == (config.Window{}) {
+		return nil
+	}
 	for i := range c.apps {
 		if app := &c.apps[i]; app.matches(window) {
 			return app

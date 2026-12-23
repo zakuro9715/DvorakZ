@@ -19,6 +19,10 @@ exe = "D.exe"
 exclude = [{ title = "Draft" }]
 layer = "base"
 
+[[app]]
+exclude = []
+layer = "base"
+
 # Expected:
 # [invalid-exclude.toml:5, 11]: app[0].exclude must be an array of tables
 #    5 | exclude = { exe = "b.exe" }
@@ -40,4 +44,7 @@ layer = "base"
 #      |                                                                                ^^^^^
 # [invalid-exclude.toml:17, 3]: duplicate application condition
 #   17 | [[app]]
+#      |   ^^^
+# [invalid-exclude.toml:22, 3]: app[4] requires exe, class, title, or exclude
+#   22 | [[app]]
 #      |   ^^^
