@@ -60,8 +60,8 @@ Toggled layers stay above both. Focus and title changes have no
 effect while the same entry matches, so a manual switch survives moving between
 the windows and applications of one entry.
 
-If the active layer changes, buffered layer taps are flushed as with other
-layer changes. Focus is also tracked while remapping is paused.
+If the active layer changes, all buffered taps are flushed first, so keys pressed
+before the focus change are resolved in the previous layer. Focus is also tracked while remapping is paused.
 
 `ReplaceConfig` updates `app` only when the layer configured for the focused
 application changes or the manually selected layer no longer exists, so unrelated

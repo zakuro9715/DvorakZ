@@ -1,0 +1,28 @@
+[meta]
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[global.taps]
+"g g" = "x"
+"q q" = "x"
+
+[base.remaps]
+g = "1"
+q = "exit"
+
+[firefox.remaps]
+g = "2"
+q = "3"
+
+# A buffered global tap completes in the layer of the previous application.
+# Input:
+# g focus:firefox.exe g 1s
+# focus:notepad.exe q focus:firefox.exe
+
+# Output:
+# 1
+# 2
+# exit

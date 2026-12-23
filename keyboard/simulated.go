@@ -83,9 +83,15 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if app == k.config.matchApp(previous) {
 		return nil
 	}
-	prevLayer := k.activeLayerName()
+	var err error
+	next := k.layers
+	next.selectApp(app.layerName())
+	if next.active(k.config.defaultLayer) != k.activeLayerName() {
+		// Keys pressed before the focus change belong to the previous layer.
+		err = k.flushAllTapTrackers(now)
+	}
 	k.layers.selectApp(app.layerName())
-	return k.flushLayerTapAfterChange(prevLayer, now)
+	return err
 }
 
 func (k *SimulatedKeyboard) setPausedLocked(paused bool) {
