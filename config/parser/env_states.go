@@ -12,40 +12,72 @@ import (
 // envConditionSets lists the AND-ed conditions guarding each conditional key, by file path.
 type envConditionSets map[string][][]envCondition
 
-type envKeyScanner struct {
-	validator
-	sets [][]envCondition
+func conditionSets(files map[string]envFile) envConditionSets {
+	sets := make(envConditionSets, len(files))
+	for path, file := range files {
+		for _, def := range file.definitions {
+			sets[path] = append(sets[path], def.conds)
+		}
+	}
+	return sets
 }
 
-func (s *envKeyScanner) scanTable(table map[string]any, prefix string, parent []envCondition) {
+type envKeyScanner struct {
+	validator
+	definitions []envDefinition
+}
+
+// envScope describes the keys enclosing a value.
+type envScope struct {
+	conds   []envCondition
+	keys    []string
+	relPath []string
+	// entry is the enclosing entry, which is replaced as a whole when overridden.
+	entry *envDefinition
+}
+
+func (s *envKeyScanner) scanTable(table map[string]any, prefix string, scope envScope) {
 	for _, key := range slices.Sorted(maps.Keys(table)) {
 		path := joinPath(prefix, key)
 		value := table[key]
-		_, isTableCond, conds, errMsg := parseEnvKey(key)
+		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
 		if errMsg != "" {
 			s.reportf(path, "%s", errMsg)
 			continue
 		}
-		if _, isTable := value.(map[string]any); isTableCond && !isTable {
+		_, isTable := value.(map[string]any)
+		if isTableCond && !isTable {
 			s.reportValuef(path, "env condition %q must be a TOML table", key)
 			continue
 		}
-		set := parent
-		if len(conds) > 0 {
-			set = slices.Concat(parent, conds)
-			s.sets = append(s.sets, set)
+		inner := scope
+		if inner.entry == nil && !isTableCond {
+			inner.relPath = appendPath(scope.relPath, baseKey)
+			if !isTable || len(inner.relPath) > 2 {
+				inner.entry = &envDefinition{value: value, rawPath: path, relPath: inner.relPath}
+			}
 		}
-		s.scanValue(value, path, set)
+		if len(conds) > 0 {
+			inner.conds = slices.Concat(scope.conds, conds)
+			inner.keys = appendPath(scope.keys, path)
+			def := envDefinition{value: value, rawPath: path, relPath: inner.relPath, contents: isTableCond}
+			if inner.entry != nil {
+				def = *inner.entry
+			}
+			def.conds, def.keys = inner.conds, inner.keys
+			s.definitions = append(s.definitions, def)
+		}
+		s.scanValue(value, path, inner)
 	}
 }
 
-func (s *envKeyScanner) scanValue(value any, path string, parent []envCondition) {
+func (s *envKeyScanner) scanValue(value any, path string, scope envScope) {
 	switch v := value.(type) {
 	case map[string]any:
-		s.scanTable(v, path, parent)
+		s.scanTable(v, path, scope)
 	case []any:
 		for i, elem := range v {
-			s.scanValue(elem, indexPath(path, i), parent)
+			s.scanValue(elem, indexPath(path, i), scope)
 		}
 	}
 }
@@ -168,7 +200,7 @@ func satisfyingState(set []envCondition, values map[string][]string) (envState, 
 // envProbe pairs a state with the files whose conditions are explored from it.
 type envProbe struct {
 	state envState
-	files envConditionSets
+	files map[string]envFile
 }
 
 type issueKey struct {
@@ -176,19 +208,35 @@ type issueKey struct {
 	message string
 }
 
-// validateEnvStates validates the configuration as it resolves in other environments.
-// Each issue is reported once, naming the first state that causes it.
+type envIssues struct {
+	reported map[issueKey]bool
+	issues   []error
+}
+
+// add reports each issue once, naming the first condition that causes it.
+func (e *envIssues) add(issues []error, when string) {
+	for _, issue := range issues {
+		key := issueKey{at: issueLocation(issue), message: issue.Error()}
+		if !e.reported[key] {
+			e.reported[key] = true
+			e.issues = append(e.issues, diag.NewFieldError(key.at, "", fmt.Sprintf("%s (when %s)", key.message, when)))
+		}
+	}
+}
+
+// validateEnvStates validates the configuration as it resolves in other environments,
+// then each definition on its own to find mistakes hidden by overrides in all of them.
 // Included files are recorded in seenIncludes.
-func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool), seenIncludes includeSnapshot) []error {
+func validateEnvStates(path string, data []byte, files map[string]envFile, current func(string) (string, bool), seenIncludes includeSnapshot) []error {
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.key(): true}
-	reported := make(map[issueKey]bool)
-	var issues []error
+	issues := envIssues{reported: make(map[issueKey]bool)}
+	states := make(map[string]envState)
 	probes := []envProbe{{files: files}}
 	for len(probes) > 0 {
 		probe := probes[0]
 		probes = probes[1:]
-		for _, change := range envStates(probe.files, probe.state.lookup(current)) {
+		for _, change := range envStates(conditionSets(probe.files), probe.state.lookup(current)) {
 			state := make(envState)
 			maps.Copy(state, probe.state)
 			maps.Copy(state, change)
@@ -198,38 +246,38 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 			}
 			seen[key] = true
 			found, stateIssues := validateEnvState(path, data, state.lookup(current), seenIncludes)
-			for _, issue := range stateIssues {
-				key := issueKey{at: issueLocation(issue), message: issue.Error()}
-				if !reported[key] {
-					reported[key] = true
-					issues = append(issues, diag.NewFieldError(key.at, "", fmt.Sprintf("%s (when %s)", key.message, state)))
-				}
-			}
+			issues.add(stateIssues, state.String())
 			// Files included only in this state have conditions that must be explored from it.
-			maps.DeleteFunc(found, func(file string, _ [][]envCondition) bool {
+			maps.DeleteFunc(found, func(file string, _ envFile) bool {
 				_, exists := known[file]
 				return exists
 			})
+			for file := range found {
+				states[file] = state
+			}
 			if len(found) > 0 {
 				maps.Copy(known, found)
 				probes = append(probes, envProbe{state: state, files: found})
 			}
 		}
 	}
-	return issues
+	for _, file := range slices.Sorted(maps.Keys(known)) {
+		known[file].validateDefinitions(&issues, states[file])
+	}
+	return issues.issues
 }
 
-func validateEnvState(path string, data []byte, lookup func(string) (string, bool), seenIncludes includeSnapshot) (envConditionSets, []error) {
+func validateEnvState(path string, data []byte, lookup func(string) (string, bool), seenIncludes includeSnapshot) (map[string]envFile, []error) {
 	traversal := newIncludeTraversal(seenIncludes)
 	doc, err := loadDocument(path, data, traversal, lookup)
 	if err != nil {
 		// The file may exist only on machines where the condition matches.
 		if traversal.unreadable {
-			return traversal.envConditions, nil
+			return traversal.envFiles, nil
 		}
-		return traversal.envConditions, diag.Issues(err)
+		return traversal.envFiles, diag.Issues(err)
 	}
 	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues, otherEnv: true}
 	p.resolve(doc.raw)
-	return traversal.envConditions, p.issueErrors()
+	return traversal.envFiles, p.issueErrors()
 }

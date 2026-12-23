@@ -251,6 +251,9 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		raw := rawActions[name]
 		visiting[name] = true
 		flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+			if p.standalone {
+				return nil, true
+			}
 			if _, inLocal := rawActions[step.ref]; inLocal {
 				if visiting[step.ref] {
 					p.reportContentf(step.refPath, "circular action reference %q", step.ref)
@@ -349,6 +352,9 @@ func (p *validator) validateMultiPassthrough(steps []config.Action, path string)
 func (p *validator) resolveInlineMultiAction(entries []any, path, name string) (config.Action, bool) {
 	raw := p.parseMultiAction(entries, path, name)
 	flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+		if p.standalone {
+			return nil, true
+		}
 		target, ok := p.scope.Lookup(step.ref)
 		if !ok {
 			p.reportContentf(step.refPath, "undefined action %q", step.ref)
@@ -433,7 +439,7 @@ func (p *validator) parseLayerTarget(args []actionArg, path, actionName string) 
 		p.reportContentf(argPath, "%s must specify a layer name", actionName)
 		return "", false
 	}
-	if !p.layers[name] {
+	if !p.standalone && !p.layers[name] {
 		p.reportContentf(argPath, "%s references undefined layer %q", actionName, name)
 		return "", false
 	}

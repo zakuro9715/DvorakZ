@@ -13,7 +13,7 @@ flowchart TD
     Env --> Include["include expansion & mergeTables"]
     Include --> Validate["validator.resolve"]
     Validate --> Errors["Errors"]
-    Validate -->|"Valid, and WithWarnings is set"| States["validateEnvStates\n(repeat for other environment states)"]
+    Validate -->|"Valid, and WithWarnings is set"| States["validateEnvStates\n(other environment states, then each definition)"]
     States --> Warnings["Warnings"]
 ```
 
@@ -39,7 +39,9 @@ Trying every combination would grow exponentially, so it only tries:
 1. The current environment with one variable changed, once per distinguishable value.
 2. One state for each set of AND-ed conditions.
 
-Some interactions between unrelated conditions are therefore missed. Conditions in a file that is included only in one of these states are explored from that state.
+Conditions in a file that is included only in one of these states are explored from that state.
+
+Some settings are overridden in every state tried. [/config/parser/env_definitions.go](/config/parser/env_definitions.go) therefore also validates each conditional definition on its own, and all unconditional settings together. This always finds mistakes such as wrong types, invalid keys, and unsupported options, even in a state whose include cannot be read. The validator's `standalone` flag ignores problems that depend on other definitions: references, conflicting keys, and definition lengths. Those are only found in the states above, so some interactions between unrelated conditions are missed.
 
 The problems found are passed to `WithWarnings` and never make loading fail. Missing required settings and unreadable includes are ignored, because the state may never occur in practice.
 

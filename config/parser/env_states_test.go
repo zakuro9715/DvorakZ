@@ -210,3 +210,30 @@ func TestEnvStateKeepsConditionsOfFilesWithUnreadableIncludes(t *testing.T) {
 		t.Fatalf("unexpected warnings:\n%s", text)
 	}
 }
+
+func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := writeIncludeFixture(t, dir, "config.toml", "'include:env:X=1' = ['child.toml', 'missing.toml']\n[global.remaps]\n'a:env:X=1' = 'badroot'\n'b:env:X=1' = '@inMissingFile'\n")
+	writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\nc = 'badchild'\n'd:env:Y=1' = 'badnested'\n")
+	var warnings error
+	if _, err := LoadFile(root, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("LoadFile() error = %v", err)
+	}
+	if warnings == nil {
+		t.Fatal("expected warnings")
+	}
+	text := diag.FormatError(warnings, false)
+	for _, want := range []string{
+		`unsupported remap destination key "badroot" (when X=1)`,
+		`unsupported remap destination key "badchild" (when X=1)`,
+		`unsupported remap destination key "badnested" (when Y=1)`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "inMissingFile") {
+		t.Errorf("reported an action that the missing file may define:\n%s", text)
+	}
+}

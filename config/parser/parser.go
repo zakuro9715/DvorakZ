@@ -108,7 +108,7 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 			cache = &WarningCache{}
 		}
 		if !cache.fresh(path, data) {
-			issues := validateEnvStates(path, data, traversal.envConditions, cfg.lookupEnv, seen)
+			issues := validateEnvStates(path, data, traversal.envFiles, cfg.lookupEnv, seen)
 			*cache = WarningCache{path: path, data: bytes.Clone(data), includes: seen, issues: issues}
 		}
 		if len(cache.issues) != 0 {
@@ -156,4 +156,7 @@ type validator struct {
 	scope         config.ActionScope
 	// otherEnv is set when validating a state other than the current environment.
 	otherEnv bool
+	// standalone is set when validating a definition without the rest of the configuration.
+	// Problems that depend on other definitions are then ignored.
+	standalone bool
 }

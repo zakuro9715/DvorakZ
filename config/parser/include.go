@@ -21,12 +21,12 @@ type includeTraversal struct {
 	reads      int
 	unreadable bool
 	seen       includeSnapshot
-	// envConditions is kept outside the document so that it survives include errors.
-	envConditions envConditionSets
+	// envFiles is kept outside the document so that it survives include errors.
+	envFiles map[string]envFile
 }
 
 func newIncludeTraversal(seen includeSnapshot) *includeTraversal {
-	return &includeTraversal{active: make(map[string]bool), seen: seen, envConditions: make(envConditionSets)}
+	return &includeTraversal{active: make(map[string]bool), seen: seen, envFiles: make(map[string]envFile)}
 }
 
 type configSource struct {
@@ -52,8 +52,8 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 	if err != nil {
 		return document{}, fmt.Errorf("index config %q: %w", path, err)
 	}
-	local, conditions := resolveEnvDocument(document{raw: raw, positions: positions, source: source}, explicitTables, lookup)
-	traversal.envConditions[path] = conditions
+	local, file := resolveEnvDocument(document{raw: raw, positions: positions, source: source}, explicitTables, lookup)
+	traversal.envFiles[path] = file
 	value, exists := local.raw["include"]
 	if _, layer := value.(map[string]any); !exists || layer {
 		return local, nil

@@ -33,7 +33,7 @@ func (p *validator) taps(value any, path string) (config.Taps, map[keys.Chord]st
 			continue
 		}
 		key := tapSequenceKey(seq)
-		if seen[key] {
+		if !p.standalone && seen[key] {
 			p.reportf(entry, "duplicate tap sequence %q", name)
 			continue
 		}
@@ -70,6 +70,9 @@ func (p *validator) tapDances(value any, path string, tapPrefixes map[keys.Chord
 		}
 		seq, ok := p.expandTapDanceSequence(rawSeq, len(targets), targetsPath)
 		if !ok {
+			continue
+		}
+		if p.standalone {
 			continue
 		}
 		if tapName, conflict := tapPrefixes[seq[0]]; conflict {

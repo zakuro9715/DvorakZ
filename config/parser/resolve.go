@@ -85,7 +85,7 @@ func (p *validator) shiftedDefinitions(table map[string]any, path string) config
 			}
 			continue
 		}
-		if seen[cond] {
+		if !p.standalone && seen[cond] {
 			p.reportf(entry, "duplicate shifting definition key %q", field)
 			continue
 		}
@@ -159,7 +159,7 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 		p.reportContentf("meta.default", "[meta].default must be a non-empty string layer name")
 		return ""
 	}
-	if _, exists := layers[name]; !exists {
+	if _, exists := layers[name]; !exists && !p.standalone {
 		p.reportContentf("meta.default", "[meta].default references undefined layer %q", name)
 		return ""
 	}
@@ -272,7 +272,7 @@ func (p *validator) layerDefinition(value any, path string) config.Bindings {
 
 func (p *validator) checkDefinitionLength(path string, count int) bool {
 	aligned := p.source != nil && len(p.source) == count
-	if p.source != nil && !aligned {
+	if p.source != nil && !aligned && !p.standalone {
 		p.reportValuef(path, "source and layer definitions have different lengths: %d and %d", len(p.source), count)
 	}
 	return aligned
@@ -328,7 +328,7 @@ func (p *validator) remaps(value any, path string) config.Remaps {
 		if !ok {
 			continue
 		}
-		if seen[chord] {
+		if !p.standalone && seen[chord] {
 			p.reportf(entry, "duplicate remap source key %q", name)
 			continue
 		}
@@ -376,7 +376,7 @@ func (p *validator) parseTokenBinding(token definitionToken, path, context strin
 		return config.NewChordBinding(chord), ok
 	}
 	if name, reference := strings.CutPrefix(token.value, "@"); reference && token.value != "@" {
-		if _, ok := p.scope.Lookup(name); !ok || name == "" {
+		if _, ok := p.scope.Lookup(name); name == "" || (!ok && !p.standalone) {
 			p.reportContentf(path, "undefined action %q", name)
 			return config.Binding{}, false
 		}

@@ -46,6 +46,16 @@ func matchAllEnv(conds []envCondition, lookup func(string) (string, bool)) bool 
 	return true
 }
 
+func (c envCondition) String() string {
+	if c.op == envOpEqual {
+		return c.name + "=" + c.value
+	}
+	if c.op == envOpNotEqual {
+		return c.name + "!=" + c.value
+	}
+	return c.name + " is set"
+}
+
 func parseEnvKey(key string) (baseKey string, isTableCond bool, conds []envCondition, errMsg string) {
 	if rest, ok := strings.CutPrefix(key, envPrefix); ok {
 		conds, errMsg = parseEnvConditions(key, rest)
@@ -122,7 +132,8 @@ func (p envPriority) beats(other envPriority) bool {
 // envResolver resolves one table. Tables nested below the depth-2 sections use their own
 // resolver because their values replace each other as a whole.
 type envResolver struct {
-	lookup         func(string) (string, bool)
+	// matches reports whether the conditions of the key at rawPath are met.
+	matches        func(rawPath string, conds []envCondition) bool
 	positions      sourcePositions
 	explicitTables map[string]bool
 	outRaw         map[string]any
@@ -131,19 +142,14 @@ type envResolver struct {
 	nested         bool
 }
 
-func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) (document, [][]envCondition) {
+func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) (document, envFile) {
 	scanner := envKeyScanner{positions: doc.positions, rootSource: doc.source}
-	scanner.scanTable(doc.raw, "", nil)
-	resolver := envResolver{
-		lookup:         lookup,
-		positions:      doc.positions,
-		explicitTables: explicitTables,
-		outRaw:         make(map[string]any),
-		outPos:         make(sourcePositions),
-		priorities:     make(map[string]envPriority),
-	}
+	scanner.scanTable(doc.raw, "", envScope{})
+	resolver := newEnvResolver(doc.positions, explicitTables, func(_ string, conds []envCondition) bool {
+		return matchAllEnv(conds, lookup)
+	})
 	resolver.resolveMap(doc.raw, "", nil, 0)
-	if len(scanner.sets) > 0 {
+	if len(scanner.definitions) > 0 {
 		resolver.dropOverriddenAliases(doc.source)
 	}
 	return document{
@@ -151,16 +157,27 @@ func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup fun
 		positions: resolver.outPos,
 		source:    doc.source,
 		issues:    scanner.issues,
-	}, scanner.sets
+	}, envFile{document: doc, explicitTables: explicitTables, definitions: scanner.definitions}
+}
+
+func newEnvResolver(positions sourcePositions, explicitTables map[string]bool, matches func(string, []envCondition) bool) envResolver {
+	return envResolver{
+		matches:        matches,
+		positions:      positions,
+		explicitTables: explicitTables,
+		outRaw:         make(map[string]any),
+		outPos:         make(sourcePositions),
+		priorities:     make(map[string]envPriority),
+	}
 }
 
 func (r *envResolver) resolveMap(table map[string]any, rawPrefix string, relPath []string, condCount int) {
 	for _, key := range slices.Sorted(maps.Keys(table)) {
 		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
-		if errMsg != "" || !matchAllEnv(conds, r.lookup) {
+		rawPath := joinPath(rawPrefix, key)
+		if errMsg != "" || !r.matches(rawPath, conds) {
 			continue
 		}
-		rawPath := joinPath(rawPrefix, key)
 		if !isTableCond {
 			r.applyEntry(table[key], rawPath, appendPath(relPath, baseKey), condCount+len(conds))
 			continue
@@ -211,10 +228,10 @@ func (r *envResolver) strongestDefinition(table map[string]any, rawPath string, 
 	}
 	for key, value := range table {
 		_, isTableCond, conds, errMsg := parseEnvKey(key)
-		if errMsg != "" || !matchAllEnv(conds, r.lookup) {
+		entryPath, entryDepth, entryConds := joinPath(rawPath, key), depth, condCount+len(conds)
+		if errMsg != "" || !r.matches(entryPath, conds) {
 			continue
 		}
-		entryPath, entryDepth, entryConds := joinPath(rawPath, key), depth, condCount+len(conds)
 		if !isTableCond {
 			entryDepth++
 		}
@@ -265,15 +282,8 @@ func (r *envResolver) resolveArray(items []any, rawPrefix string, condCount int)
 }
 
 func (r *envResolver) resolveSubTable(table map[string]any, rawPrefix string, condCount int) (map[string]any, sourcePositions) {
-	sub := envResolver{
-		lookup:         r.lookup,
-		positions:      r.positions,
-		explicitTables: r.explicitTables,
-		outRaw:         make(map[string]any),
-		outPos:         make(sourcePositions),
-		priorities:     make(map[string]envPriority),
-		nested:         true,
-	}
+	sub := newEnvResolver(r.positions, r.explicitTables, r.matches)
+	sub.nested = true
 	if pos, ok := r.positions[rawPrefix]; ok {
 		sub.outPos[""] = pos
 	}
