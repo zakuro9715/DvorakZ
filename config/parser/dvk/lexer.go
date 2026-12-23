@@ -143,60 +143,12 @@ func (p *dvkParser) parseTopLevelItem(doc *document) error {
 	if p.eof() {
 		return p.syntaxError(p.pos, 1, `expected "{"`)
 	}
-	if p.src[p.pos] == ':' && !isLayer && !quoted && name == includeSection {
-		return p.parseTopLevelInclude(doc, nameSpan)
-	}
 	if p.src[p.pos] != '{' {
 		return p.syntaxError(p.pos, 1, `expected "{"`)
 	}
 	openOffset := p.pos
 	p.pos++
 	return p.parseTopLevelSection(doc, name, quoted, nameSpan, isLayer, openOffset)
-}
-
-func (p *dvkParser) parseTopLevelInclude(doc *document, nameSpan span) error {
-	if doc.include != nil {
-		return p.syntaxError(nameSpan.offset, nameSpan.length, `duplicate "include" declaration`)
-	}
-	p.pos++ // skip ':'
-	if err := p.skipHSpaceAndComments(); err != nil {
-		return err
-	}
-	val, err := p.parseIncludeValue()
-	if err != nil {
-		return err
-	}
-	if err := p.expectTopLevelLineEnd(); err != nil {
-		return err
-	}
-	doc.include = &entryNode{key: includeSection, keySpan: nameSpan, value: val}
-	return nil
-}
-
-func (p *dvkParser) parseIncludeValue() (*valueNode, error) {
-	if !p.eof() && p.src[p.pos] == '[' {
-		openOffset := p.pos
-		p.pos++
-		return p.parseArray(openOffset)
-	}
-	return p.parseValue(false)
-}
-
-func (p *dvkParser) expectTopLevelLineEnd() error {
-	if err := p.skipHSpaceAndComments(); err != nil {
-		return err
-	}
-	if !p.eof() && p.src[p.pos] == '#' {
-		p.skipLineComment()
-	}
-	if p.eof() {
-		return nil
-	}
-	if p.src[p.pos] == '\n' {
-		p.pos++
-		return nil
-	}
-	return p.syntaxError(p.pos, 1, "expected newline after include")
 }
 
 func (p *dvkParser) parseTopLevelSection(doc *document, name string, quoted bool, nameSpan span, isLayer bool, openOffset int) error {
@@ -212,10 +164,66 @@ func (p *dvkParser) parseTopLevelSection(doc *document, name string, quoted bool
 		case globalSection:
 			return p.setUniqueSection(&doc.global, globalSection, nameSpan, openOffset, true)
 		case includeSection:
-			return p.setUniqueSection(&doc.include, includeSection, nameSpan, openOffset, false)
+			return p.setUniqueIncludeSection(&doc.include, nameSpan, openOffset)
 		}
 	}
 	return p.addLayerSection(doc, name, nameSpan, openOffset)
+}
+
+func (p *dvkParser) setUniqueIncludeSection(target **entryNode, nameSpan span, openOffset int) error {
+	if *target != nil {
+		return p.syntaxError(nameSpan.offset, nameSpan.length, `duplicate "include" section`)
+	}
+	val, err := p.parseIncludeBlock(openOffset)
+	if err != nil {
+		return err
+	}
+	*target = &entryNode{key: includeSection, keySpan: nameSpan, value: val}
+	return nil
+}
+
+func (p *dvkParser) parseIncludeBlock(openOffset int) (*valueNode, error) {
+	var items []*valueNode
+	for {
+		if err := p.skipTrivia(); err != nil {
+			return nil, err
+		}
+		if p.eof() {
+			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
+		}
+		if p.src[p.pos] == '}' {
+			p.pos++
+			return &valueNode{kind: valueArray, span: p.span(openOffset, p.pos-openOffset), items: items}, nil
+		}
+		item, err := p.parseIncludeItem()
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+		if err := p.consumeBlockSeparator(); err != nil {
+			return nil, err
+		}
+	}
+}
+
+func (p *dvkParser) parseIncludeItem() (*valueNode, error) {
+	if p.src[p.pos] == '"' {
+		return p.parseQuotedValue()
+	}
+	start := p.pos
+	for !p.eof() {
+		ch := p.src[p.pos]
+		if ch == '\n' || ch == '#' || ch == '}' || ch == ',' || strings.HasPrefix(p.src[p.pos:], "{#") {
+			break
+		}
+		p.pos++
+	}
+	raw := strings.TrimRight(p.src[start:p.pos], " \t\r")
+	if raw == "" {
+		return nil, p.syntaxError(start, 1, "expected include path")
+	}
+	sp := p.span(start, len(raw))
+	return &valueNode{kind: valueScalar, span: sp, content: sp, scalar: raw}, nil
 }
 
 func (p *dvkParser) setUniqueSection(target **entryNode, name string, nameSpan span, openOffset int, layer bool) error {
@@ -350,7 +358,7 @@ func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*valueNode, erro
 	if err := p.skipHSpaceAndComments(); err != nil {
 		return nil, err
 	}
-	return p.parseValue(false)
+	return p.parseValue()
 }
 
 func (p *dvkParser) parseLayerDefField(sep byte) (*valueNode, error) {
@@ -667,13 +675,13 @@ func (p *dvkParser) parseTapDanceOptionsBlock(openOffset int) (*valueNode, error
 			if field == tapOptionTo {
 				return p.parseTargetListValue()
 			}
-			return p.parseValue(false)
+			return p.parseValue()
 		},
 		func(_ string, childOffset int) (*valueNode, error) { return p.parseChildTable(childOffset) },
 	)
 }
 
-// parseTargetListValue always returns a list, so a sole "[a, b]" is one multi-action target.
+// parseTargetListValue always returns a list, so a sole "(a, b)" is one multi-action target.
 func (p *dvkParser) parseTargetListValue() (*valueNode, error) {
 	var items []*valueNode
 	for {
@@ -747,7 +755,7 @@ func (p *dvkParser) parseValueTable(openOffset int, missingSep string) (*valueNo
 	return p.parseTableEntriesWith(
 		openOffset,
 		missingSep,
-		func(string) (*valueNode, error) { return p.parseValue(false) },
+		func(string) (*valueNode, error) { return p.parseValue() },
 		func(_ string, childOffset int) (*valueNode, error) { return p.parseChildTable(childOffset) },
 	)
 }
@@ -851,13 +859,13 @@ func (p *dvkParser) readKey() (string, span, error) {
 	return key, p.span(start, len(key)), nil
 }
 
-func (p *dvkParser) parseValue(inArray bool) (*valueNode, error) {
+func (p *dvkParser) parseValue() (*valueNode, error) {
 	if p.eof() {
 		return nil, p.syntaxError(p.pos, 1, "expected value")
 	}
 	switch p.src[p.pos] {
 	case '"':
-		return p.parseQuotedValue(inArray)
+		return p.parseQuotedValue()
 	case '(':
 		openOffset := p.pos
 		p.pos++
@@ -866,11 +874,11 @@ func (p *dvkParser) parseValue(inArray bool) (*valueNode, error) {
 		if p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
 			return nil, p.syntaxError(p.pos, 1, `unexpected "{"`)
 		}
-		return p.readUnquotedValue(inArray)
+		return p.readUnquotedValue()
 	}
 }
 
-func (p *dvkParser) parseQuotedValue(inArray bool) (*valueNode, error) {
+func (p *dvkParser) parseQuotedValue() (*valueNode, error) {
 	val, sp, content, err := p.readQuotedString()
 	if err != nil {
 		return nil, err
@@ -878,7 +886,7 @@ func (p *dvkParser) parseQuotedValue(inArray bool) (*valueNode, error) {
 	if err := p.skipHSpaceAndComments(); err != nil {
 		return nil, err
 	}
-	if !p.eof() && !isValueBoundary(p.src[p.pos], inArray) {
+	if !p.eof() && !isValueBoundary(p.src[p.pos]) {
 		return nil, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
 	}
 	return &valueNode{
@@ -890,53 +898,12 @@ func (p *dvkParser) parseQuotedValue(inArray bool) (*valueNode, error) {
 	}, nil
 }
 
-func isValueBoundary(ch byte, inArray bool) bool {
-	return ch == '\n' || ch == '#' || ch == '}' || ch == ',' || (inArray && ch == ']')
+func isValueBoundary(ch byte) bool {
+	return ch == '\n' || ch == '#' || ch == '}' || ch == ','
 }
 
-func (p *dvkParser) parseArray(openOffset int) (*valueNode, error) {
-	var items []*valueNode
-	for {
-		if err := p.skipTrivia(); err != nil {
-			return nil, err
-		}
-		if p.eof() {
-			return nil, p.syntaxError(openOffset, 1, `unclosed "["`)
-		}
-		if p.src[p.pos] == ']' {
-			p.pos++
-			return &valueNode{kind: valueArray, span: p.span(openOffset, p.pos-openOffset), items: items}, nil
-		}
-		item, err := p.parseValue(true)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-		if err := p.consumeArraySeparator(); err != nil {
-			return nil, err
-		}
-	}
-}
-
-func (p *dvkParser) consumeArraySeparator() error {
-	if err := p.skipHSpaceAndComments(); err != nil {
-		return err
-	}
-	if !p.eof() && p.src[p.pos] == '#' {
-		p.skipLineComment()
-	}
-	if p.eof() || p.src[p.pos] == ']' {
-		return nil
-	}
-	if p.src[p.pos] == ',' || p.src[p.pos] == '\n' {
-		p.pos++
-		return nil
-	}
-	return p.syntaxError(p.pos, 1, `expected ",", newline, or "]"`)
-}
-
-func (p *dvkParser) readUnquotedValue(inArray bool) (*valueNode, error) {
-	tokens, _, err := p.readCommandTokens(func(ch byte) bool { return isValueBoundary(ch, inArray) }, false)
+func (p *dvkParser) readUnquotedValue() (*valueNode, error) {
+	tokens, _, err := p.readCommandTokens(isValueBoundary, false)
 	if err != nil {
 		return nil, err
 	}

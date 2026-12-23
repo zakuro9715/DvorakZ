@@ -1,4 +1,4 @@
-include: [base.dvk, override.dvk]
+include { base.dvk, override.dvk }
 
 global {
   remaps {

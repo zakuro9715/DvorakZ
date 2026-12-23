@@ -15,7 +15,7 @@ Since TOML is a general-purpose format, in some cases, `toml` file is not suitab
 ```
 # Line comment
 {# Block comment {# nested #} #}
-include: base.dvk
+include { base.dvk }
 
 src {
   # Definition blocks separate tokens by whitespace or `|` (`,` is a literal key).
@@ -174,9 +174,12 @@ include = [
 ]
 ```
 ```
-include: base.dvk
+include { base.dvk }
 # or
-include: [base1.dvk, base2.dvk]
+include {
+    base1.dvk
+    base2.dvk
+}
 ```
 
 Declare `include` at the top level. Relative paths are resolved from the
@@ -222,7 +225,7 @@ base {
 
 ```
 # config.dvk
-include: [base1.dvk, base2.dvk]
+include { base1.dvk, base2.dvk }
 base {
     remaps {
         x: y

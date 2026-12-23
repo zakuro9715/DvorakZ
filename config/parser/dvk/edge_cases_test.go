@@ -24,7 +24,7 @@ func TestIncludeEdgeCases(t *testing.T) {
 		sub := filepath.Join(dir, "subdir")
 		require.NoError(t, os.Mkdir(sub, 0o755))
 		root := filepath.Join(dir, "config.dvk")
-		require.NoError(t, os.WriteFile(root, []byte("include: subdir\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { subdir }\n"), 0o600))
 		_, err := LoadFile(root)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "must be a regular file")
@@ -32,13 +32,21 @@ func TestIncludeEdgeCases(t *testing.T) {
 		// Path traversing through a regular file triggers non-ErrNotExist resolve error.
 		filePath := filepath.Join(dir, "file.dvk")
 		require.NoError(t, os.WriteFile(filePath, []byte("global {}\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: file.dvk/child.dvk\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { file.dvk/child.dvk }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "resolve include")
 
+		// Unquoted path preserves consecutive spaces.
+		spacedPath := filepath.Join(dir, "my  file.dvk")
+		require.NoError(t, os.WriteFile(spacedPath, []byte("global { remaps { a: b } }\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { my  file.dvk }\n"), 0o600))
+		cfg, err := LoadFile(root)
+		require.NoError(t, err)
+		assert.Contains(t, diag.FormatConfig(cfg), "a -> b")
+
 		// readRegularIncludeFile error branches.
-		sp := span{source: &configSource{path: root, data: []byte("include: x")}, offset: 0, length: 1}
+		sp := span{source: &configSource{path: root, data: []byte("include { x }")}, offset: 0, length: 1}
 		_, err = readRegularIncludeFile("missing", filepath.Join(dir, "does-not-exist"), sp, io.ReadAll)
 		require.Error(t, err)
 		_, err = readRegularIncludeFile("dir", sub, sp, io.ReadAll)
@@ -56,11 +64,11 @@ func TestIncludeEdgeCases(t *testing.T) {
 		leaf := filepath.Join(dir, "leaf.dvk")
 		require.NoError(t, os.WriteFile(leaf, []byte("global {}\n"), 0o600))
 		var b strings.Builder
-		b.WriteString("include: [\n")
+		b.WriteString("include {\n")
 		for range maxIncludeReads + 1 {
 			b.WriteString("  leaf.dvk\n")
 		}
-		b.WriteString("]\n")
+		b.WriteString("}\n")
 		root := filepath.Join(dir, "config.dvk")
 		require.NoError(t, os.WriteFile(root, []byte(b.String()), 0o600))
 		_, err := LoadFile(root)
@@ -70,7 +78,7 @@ func TestIncludeEdgeCases(t *testing.T) {
 
 	t.Run("windows namespace path check", func(t *testing.T) {
 		t.Parallel()
-		sp := span{source: &configSource{path: "a.dvk", data: []byte("include: x")}, offset: 0, length: 1}
+		sp := span{source: &configSource{path: "a.dvk", data: []byte("include { x }")}, offset: 0, length: 1}
 		trav := &includeTraversal{active: make(map[string]bool)}
 		_, err := resolveAndLoadIncludeWithOS("windows", "dir/root.dvk", `\\?\C:\foo.dvk`, sp, trav, io.ReadAll)
 		require.Error(t, err)
@@ -98,7 +106,7 @@ func TestIncludeEdgeCases(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "a.toml"), []byte("[src]\ndef = ['1', '2']\n[l1]\ndef = ['a', 'b']\n"), 0o600))
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "b.toml"), []byte("[src]\ndef = '3 4'\n[l1]\ndef = 'c d'\n"), 0o600))
 		root := filepath.Join(dir, "config.dvk")
-		require.NoError(t, os.WriteFile(root, []byte("include: [a.toml, b.toml]\nsrc { 5 6 }\nl1 { def { x y } }\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { a.toml, b.toml }\nsrc { 5 6 }\nl1 { def { x y } }\n"), 0o600))
 		cfg, err := LoadFile(root)
 		require.NoError(t, err)
 		assert.Contains(t, diag.FormatConfig(cfg), "5 -> x")
@@ -113,7 +121,7 @@ func TestTOMLIncludeEdgeCases(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "bad.toml"), []byte("[global\n"), 0o600))
 		root := filepath.Join(dir, "config.dvk")
-		require.NoError(t, os.WriteFile(root, []byte("include: bad.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { bad.toml }\n"), 0o600))
 		_, err := LoadFile(root)
 		require.Error(t, err)
 		var syntaxErr *diag.SyntaxError
@@ -126,8 +134,18 @@ func TestTOMLIncludeEdgeCases(t *testing.T) {
 		root := filepath.Join(dir, "config.dvk")
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "inc_arr.toml"), []byte("include = ['a', 1]\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: inc_arr.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { inc_arr.toml }\n"), 0o600))
 		_, err := LoadFile(root)
+		require.Error(t, err)
+
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "inc_empty.toml"), []byte("include = \"\"\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { inc_empty.toml }\n"), 0o600))
+		_, err = LoadFile(root)
+		require.Error(t, err)
+
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "inc_num.toml"), []byte("include = 123\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { inc_num.toml }\n"), 0o600))
+		_, err = LoadFile(root)
 		require.Error(t, err)
 
 		tomlSrc := `
@@ -162,7 +180,7 @@ a = 1
 def = [1]
 `
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "types.toml"), []byte(tomlSrc), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: types.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { types.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 		assert.Equal(t, `"struct {}"`, tomlTypeName(struct{}{}))
@@ -170,17 +188,17 @@ def = [1]
 
 		// TOML src.def non-string array element & non-array/string src.def
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "src_arr.toml"), []byte("[src]\ndef = [1]\n[l1]\ndef = ['a']\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: src_arr.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { src_arr.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "src_num.toml"), []byte("[src]\ndef = 1\n[l1]\ndef = ['a']\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: src_num.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { src_num.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "layer_def_num.toml"), []byte("[src]\ndef = ['1']\n[l1]\ndef = 1\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: layer_def_num.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { layer_def_num.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 	})
@@ -190,7 +208,7 @@ def = [1]
 		dir := t.TempDir()
 		tomlPath := filepath.Join(dir, "dance.toml")
 		root := filepath.Join(dir, "config.dvk")
-		require.NoError(t, os.WriteFile(root, []byte("include: dance.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { dance.toml }\n"), 0o600))
 
 		require.NoError(t, os.WriteFile(tomlPath, []byte("[global.tap-dance]\na = ['x', 'y']\nb = { to = ['x', ['y', 'z']] }\n"), 0o600))
 		cfg, err := LoadFile(root)
@@ -249,14 +267,14 @@ def = ["{a", "{_}"]
 `
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "defs.toml"), []byte(tomlSrc), 0o600))
 		root := filepath.Join(dir, "config.dvk")
-		require.NoError(t, os.WriteFile(root, []byte("include: defs.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { defs.toml }\n"), 0o600))
 		_, err := LoadFile(root)
 		require.Error(t, err)
 
 		// Valid TOML escapes, multiline text, and {,} escape in def string
 		validToml := "[meta]\ndefault = 'l1'\n[src]\ndef = ['1', '2', '3', '4', '5', '6', '7', '8']\n[l1]\ndef = \"\"\"\r\n\\x61 \\u0062 \\U00000063 \\\\ \\\r\n  d\n{,} _ e\"\"\"\n[l2]\ndef = ['_', 'a', 'b', 'c', 'd', 'e', 'f', 'g']\n"
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "valid_esc.toml"), []byte(validToml), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: valid_esc.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { valid_esc.toml }\n"), 0o600))
 		cfg, err := LoadFile(root)
 		require.NoError(t, err)
 		assert.Contains(t, diag.FormatConfig(cfg), "1 -> a")
@@ -271,14 +289,14 @@ def = ["{a", "{_}"]
 		require.NotEmpty(t, v.issues)
 		invalidCRLF := "[src]\ndef = ['1', '2']\n[l1]\ndef = \"\"\"a\r\n{bad\"\"\"\n"
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "bad_crlf.toml"), []byte(invalidCRLF), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: bad_crlf.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { bad_crlf.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 
 		// Valid TOML CRLF definition triggers sliceTOMLDefSpan length mismatch fallback on tokens.
 		validCRLF := "[src]\ndef = ['1', '2']\n[l1]\ndef = \"\"\"a\r\nb\"\"\"\n"
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "valid_crlf.toml"), []byte(validCRLF), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: valid_crlf.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { valid_crlf.toml }\n"), 0o600))
 		cfg, err = LoadFile(root)
 		require.NoError(t, err)
 		assert.Contains(t, diag.FormatConfig(cfg), "1 -> a")
@@ -290,22 +308,22 @@ def = ["{a", "{_}"]
 		root := filepath.Join(dir, "config.dvk")
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "nosrcdef.toml"), []byte("[src]\n[l1]\ndef = ['a']\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: nosrcdef.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { nosrcdef.toml }\n"), 0o600))
 		_, err := LoadFile(root)
 		require.Error(t, err)
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "arrsrc.toml"), []byte("[src]\ndef = []\n[l1]\ndef = ['a']\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: arrsrc.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { arrsrc.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "badsrc.toml"), []byte("src = 1\n[l1]\ndef = ['a']\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: badsrc.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { badsrc.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "badmeta.toml"), []byte("meta = 1\nl1 = 2\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: badmeta.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { badmeta.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 	})
@@ -336,7 +354,7 @@ a8 = { layer-toggle = ['base'] }
 a9 = 'ctrl c'
 `
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "actions.toml"), []byte(validTOML), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: actions.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { actions.toml }\n"), 0o600))
 		cfg, err := LoadFile(root)
 		require.NoError(t, err)
 		assert.Contains(t, diag.FormatConfig(cfg), "a3: send-keys(a, b)")
@@ -364,7 +382,7 @@ e15 = { unknown = [] }
 e16 = []
 `
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "bad_actions.toml"), []byte(invalidTOML), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include: bad_actions.toml\n"), 0o600))
+		require.NoError(t, os.WriteFile(root, []byte("include { bad_actions.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
 	})
@@ -374,20 +392,18 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 	t.Parallel()
 
 	invalidSyntax := []string{
-		"include: a.dvk\ninclude: b.dvk\n",
-		"include: [a.dvk] extra\n",
-		"include: [a.dvk] {# bad",
-		"include: [a.dvk\n",
-		"include: [a.dvk",
-		"include: [,]\n",
-		"include: [{# unclosed",
-		"include: [a.dvk {# unclosed",
-		"include: [a.dvk\n  {# unclosed",
-		"include: [\"a\" \"b\"]\n",
-		"include: [\"a\" {# unclosed",
-		"include: [\"unterminated",
-		"include: [(a) extra]\n",
-		"include: [(a) {# unclosed",
+		"include: base.dvk\n",
+		"include: [base.dvk]\n",
+		"include {}\ninclude {}\n",
+		"include { a.dvk\n",
+		"include { , }\n",
+		"include { {# unclosed",
+		"include { a.dvk {# unclosed",
+		"include { \"a\" \"b\" }\n",
+		"include { \"a\" {# unclosed",
+		"include { \"unterminated",
+		"include { \"a.dvk\" extra }\n",
+		"include { a.dvk {# c #} b.dvk }\n",
 		"include: {# bad",
 		"include:\n",
 		"meta {} \nmeta {}\n",
@@ -563,9 +579,9 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 
 	// Valid edge-case syntax: EOF include, block comments in def, escapes \n \t \r
 	validConfigs := []string{
-		"include: \"base.dvk\"",
-		"include: [\"base.dvk\"] # comment\n",
-		"include: [\"base.dvk\" # comment\n]\n",
+		"include { \"base.dvk\" }",
+		"include { \"base.dvk\" } # comment\n",
+		"include {\n  \"base.dvk\" # comment\n  base.dvk {# c #}\n}\n",
 		"src { # line\n a {# c #} b }\n",
 		"src { {'} {,} }\n",
 		"src { 1 2 }\nl1 { def-ctrl { a | (_) } }\nl2 { def-a { b _ } }\nl3 { def { {[} {# c #} {]} } }\nl4 { def { [{# c #} ] } }\nl5 { def { [|] } }\nl6 { def { [# c\n ] } }\nmeta { default: l1 }\n",

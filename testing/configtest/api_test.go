@@ -19,7 +19,7 @@ func TestRunners(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "valid", "includes", "merge", "child.toml"), "[global.remaps]\na = 'b'\n")
 	writeFile(t, filepath.Join(dir, "valid", "includes", "merge", "config.toml"), "include = 'child.toml'\n\n# Expected:\n# global:\n#   remaps:\n#     a -> b\n")
 	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "child.dvk"), "global { remaps { a: b } }\n")
-	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "config.dvk"), "include: child.dvk\n\n# Expected:\n# global:\n#   remaps:\n#     a -> b\n")
+	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "config.dvk"), "include { child.dvk }\n\n# Expected:\n# global:\n#   remaps:\n#     a -> b\n")
 	if err := configtest.RunValid(t, filepath.Join(dir, "valid")); err != nil {
 		t.Errorf("RunValid() error = %v", err)
 	}
@@ -31,7 +31,7 @@ func TestRunners(t *testing.T) {
 	writeFile(t, incErrCfg, fmt.Sprintf("include = 'child.toml'\n\n# Expected:\n# [%s:2, 5]: unexpected character U+005D ']' at start of value\n#    2 | a = ]\n#      |     ^\n", filepath.ToSlash(incErrChild)))
 	incErrDVKChild := writeFile(t, filepath.Join(dir, "errors", "includes", "dvksyntax", "child.dvk"), "global { remaps { a: \"unterminated } }\n")
 	incErrDVKCfg := filepath.Join(dir, "errors", "includes", "dvksyntax", "config.dvk")
-	writeFile(t, incErrDVKCfg, fmt.Sprintf("include: child.dvk\n\n# Expected:\n# [%s:1, 22]: unterminated string\n#    1 | global { remaps { a: \"unterminated } }\n#      |                      ^\n", filepath.ToSlash(incErrDVKChild)))
+	writeFile(t, incErrDVKCfg, fmt.Sprintf("include { child.dvk }\n\n# Expected:\n# [%s:1, 22]: unterminated string\n#    1 | global { remaps { a: \"unterminated } }\n#      |                      ^\n", filepath.ToSlash(incErrDVKChild)))
 	if err := configtest.RunErrors(t, filepath.Join(dir, "errors")); err != nil {
 		t.Errorf("RunErrors() error = %v", err)
 	}

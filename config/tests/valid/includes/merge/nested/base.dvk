@@ -1,4 +1,4 @@
-include: ../source.dvk
+include { ../source.dvk }
 
 base {
   def { 1 2 3 4 }

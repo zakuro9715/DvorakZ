@@ -1,4 +1,4 @@
-include: child.dvk
+include { child.dvk }
 
 # Expected:
 # [errors/includes/syntax/child.dvk:3, 8]: unterminated string

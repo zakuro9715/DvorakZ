@@ -1,6 +1,6 @@
-include: a.dvk
+include { a.dvk }
 
 # Expected:
-# [errors/includes/cycle-include/a.dvk:1, 10]: include cycle through "errors/includes/cycle-include/config.dvk"
-#    1 | include: config.dvk
-#      |          ^^^^^^^^^^
+# [errors/includes/cycle-include/a.dvk:1, 11]: include cycle through "errors/includes/cycle-include/config.dvk"
+#    1 | include { config.dvk }
+#      |           ^^^^^^^^^^

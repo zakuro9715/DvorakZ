@@ -1,4 +1,4 @@
-include: child.dvk
+include { child.dvk }
 
 global {
   remaps {

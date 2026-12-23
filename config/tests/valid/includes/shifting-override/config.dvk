@@ -1,4 +1,4 @@
-include: base.toml
+include { base.toml }
 
 global {
   def-ctrl { b }

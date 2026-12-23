@@ -1,4 +1,4 @@
-include: [nested/base.dvk, override.dvk]
+include { nested/base.dvk, override.dvk }
 
 base {
   remaps {

@@ -1,4 +1,4 @@
-include: bad.toml
+include { bad.toml }
 
 # Expected:
 # [errors/includes/toml-validation-error/bad.toml:2, 10]: unclosed {

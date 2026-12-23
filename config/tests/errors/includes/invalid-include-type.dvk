@@ -1,6 +1,6 @@
-include { a: b }
+include: base.dvk
 
 # Expected:
-# [invalid-include-type.dvk:1, 9]: include must be a string or an array of strings
-#    1 | include { a: b }
-#      |         ^^^^^^^^
+# [invalid-include-type.dvk:1, 8]: expected "{"
+#    1 | include: base.dvk
+#      |        ^

@@ -10,7 +10,7 @@ Concise template-based reference for `.dvk` configuration files. For conceptual 
 
 key: unquoted-token          # Quotes are optional for bare identifiers
 cmd: send-keys "a" b         # Double-quoted argument after whitespace
-chord: C-"                   # Only leading '"' starts a quoted string; mid-token quotes stay literal
+chord: C-'                   # Quote inside an unquoted token stays literal (with `"` too)
 escaped: {pause}             # `{x}` is always the key `x` (see Escaped Keys)
 literal-quote: '             # `'` is always a literal key/character (no single-quoted strings)
 
@@ -27,7 +27,7 @@ Only double-quoted strings (`"..."`) are quoted strings in `.dvk`; `'` is always
 src { ' {,} [ ] }
 
 remaps {
-  [: ]                       # `[` and `]` are literal everywhere outside `include`
+  [: ]                       # `[` and `]` are always literal everywhere
   a: {pause}                 # Pause key (`a: pause` is the pause action)
   b: send-keys {,} x         # Arguments, also inside `(...)`
   c: ({,}, x)                # Multi-action steps
@@ -47,16 +47,16 @@ tap-dance { d: {,} ' }       # Targets
 | `]` | `]` | `]` or `C-]` | `]` or `C-]` |
 | `'` | `'` | `'` or `C-'` | `'` or `C-'` |
 
-Outside `src` and `def`, `,` is always a separator (for table entries, `include: [...]` arrays, `(...)` multi-actions, and `tap-dance` targets). Write the comma key as `comma`, `","`, or `{,}`, and chords as `C-comma` or `"C-,"`.
+Outside `src` and `def`, `,` is always a separator (for `include` blocks, table entries, `(...)` multi-actions, and `tap-dance` targets). Write the comma key as `comma`, `","`, or `{,}`, and chords as `C-comma` or `"C-,"`.
 
-Inside `(...)`, `[`, `]`, and `'` are literal (`(send-keys [ ] ')`), while `,` separates steps (`({,}` or `","` for the comma key).
+Inside `(...)`, `[`, `]`, and `'` are literal (`(send-keys [ ] ')`), while `,` separates steps (`{,}` or `","` for the comma key).
 
 Quoted forms such as `"["` and `","` also work on both sides.
 
 ## Top-Level Layout
 
 ```dvk
-include: base.dvk            # Optional, at most once per file (must end line)
+include { base.dvk }         # Optional, at most once per file (comma or newline separated)
 
 meta {
   default: main              # Optional when 0 or 1 layer is defined; required when >= 2
@@ -82,7 +82,7 @@ layer {}                     # Defines a layer literally named "layer"
 
 Blocks open with `name { ... }` (`name: { ... }` is a syntax error) and contain settings, or keys for `src` and `def`; scalar and `(...)` values use `key: value`.
 
-Multi-actions use `(...)` everywhere, with steps separated by `,` or newlines (trailing comma optional). Single-step multi-actions require a trailing comma (`(step,)`), or a nested call (`((ctrl c))`). Multi-actions cannot be nested. `[...]` arrays are only used for `include: [...]`.
+Multi-actions use `(...)` everywhere, with steps separated by `,` or newlines (trailing comma optional). Single-step multi-actions require a trailing comma (`(step,)`), or a nested call (`((ctrl c))`). Multi-actions cannot be nested. `[` and `]` are literal characters everywhere in `.dvk`.
 
 ```dvk
 # Key-value tables (newlines or `,` separate entries; `[` is literal in keys)
@@ -232,8 +232,12 @@ tap-dance {
 ## Includes
 
 ```dvk
-include: common.dvk
-include: [base.dvk, overrides.toml]
+include { common.dvk }
+include { base.dvk, overrides.toml }
+include {
+  base.dvk
+  overrides.toml
+}
 ```
 
 - Relative paths resolve from the declaring file's directory (max 256 file reads; circular includes rejected).

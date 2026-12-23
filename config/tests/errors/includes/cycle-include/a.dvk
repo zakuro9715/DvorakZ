@@ -1,1 +1,1 @@
-include: config.dvk
+include { config.dvk }
