@@ -1,0 +1,21 @@
+[only]
+
+# Matching distinguishes these names even when case is ignored.
+[[app]]
+exe = "İ.exe"
+layer = "only"
+
+[[app]]
+exe = "i.exe"
+layer = "only"
+
+[meta]
+default = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   exe[ignore-case](İ.exe) -> only
+#   exe[ignore-case](i.exe) -> only

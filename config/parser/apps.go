@@ -3,6 +3,7 @@ package parser
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config"
 )
@@ -159,9 +160,17 @@ func conditionsKey(conditions config.Conditions) config.Conditions {
 // expression could change its meaning, so those are compared as written.
 func conditionKey(condition config.Condition) config.Condition {
 	if condition.IgnoreCase && !condition.Regex {
-		condition.Pattern = strings.ToLower(condition.Pattern)
+		condition.Pattern = strings.Map(foldRune, condition.Pattern)
 	}
 	return condition
+}
+
+// foldRune returns the smallest rune that a case-insensitive regular expression treats as r.
+func foldRune(r rune) rune {
+	for next := unicode.SimpleFold(r); next > r; next = unicode.SimpleFold(r) {
+		r = next
+	}
+	return unicode.SimpleFold(r)
 }
 
 func (p *validator) appLayer(value any, path string, layers map[string]config.Layer) (string, bool) {
