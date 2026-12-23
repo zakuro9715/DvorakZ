@@ -96,6 +96,18 @@ a 0x0B:down 0x0B:up
 		Expect("b c:down c:up")
 }
 
+func TestEnvironmentEnvOverrides(t *testing.T) {
+	const cfg = `
+[global.remaps]
+a = "b"
+[global.remaps."env:MODE=dvorak"]
+a = "c"
+`
+	env.New(t).Env("MODE", "dvorak").Config(cfg).Test("a", "c")
+	env.New(t).EnvMap(map[string]string{"MODE": "qwerty"}).Config(cfg).Test("a", "b")
+	env.New(t).EnvMap(nil).Config(cfg).Test("a", "b")
+}
+
 func runBench(t *testing.T, fn func(*testing.B)) bool {
 	t.Helper()
 	var failed bool
