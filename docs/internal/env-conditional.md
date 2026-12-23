@@ -29,7 +29,7 @@ When several definitions of a setting match, `envPriority` picks the one with mo
 - A layer exists when the conditions up to its name match, even if everything in it is inactive.
 - An entry or `[src]` left empty because none of its conditions match is dropped. Array elements are kept, since dropping one would shift the others.
 
-[/config/parser/env_aliases.go](/config/parser/env_aliases.go) then handles different spellings of the same key, such as `esc` and `escape`. The same priority applies, except that unconditional duplicates are left for the validator to report.
+[/config/parser/env_aliases.go](/config/parser/env_aliases.go) then handles different spellings of the same key, such as `esc` and `escape`. The same priority applies, except that entries in the same table with the same conditions are left for the validator to report as duplicates. TOML rejects them if they are spelled the same.
 
 ## Validating Other Environments
 

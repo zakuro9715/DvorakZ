@@ -973,3 +973,42 @@ func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
 		t.Fatalf("Parse(blank key) error = %v, want a missing key", err)
 	}
 }
+
+func TestEnvAliasDuplicates(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		src       string
+		duplicate bool
+	}{
+		"same table":          {"['env:X=1'.global.remaps]\nesc = 'a'\nescape = 'b'\n", true},
+		"same suffix":         {"[global.remaps]\n'esc:env:X=1' = 'a'\n'escape:env:X=1' = 'b'\n", true},
+		"quoted path":         {"[global.remaps]\n'.:env:X=1' = 'a'\n'period:env:X=1' = 'b'\n", true},
+		"different conds":     {"[global.remaps]\n'esc:env:X=1' = 'a'\n'escape:env:Y=1' = 'b'\n", false},
+		"table and suffix":    {"['env:X=1'.global.remaps]\nesc = 'a'\n[global.remaps]\n'escape:env:X=1' = 'b'\n", false},
+		"both overridden":     {"['env:X=1'.global.remaps]\nesc = 'a'\nescape = 'a'\n'esc:env:Y=1' = 'b'\n", false},
+		"overridden by third": {"[global.remaps]\nesc = 'a'\nescape = 'a'\n'esc:env:X=1' = 'b'\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := Parse([]byte(tt.src), lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
+			if tt.duplicate {
+				if err == nil || !strings.Contains(err.Error(), "duplicate remap source key") {
+					t.Fatalf("Parse() error = %v, want a duplicate key", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Parse() error = %v", err)
+			}
+			b, _ := keys.LookupChord("b")
+			for _, binding := range cfg.Global.Remaps {
+				if binding.Destination != b {
+					t.Errorf("destination = %v, want b", binding.Destination)
+				}
+			}
+			if len(cfg.Global.Remaps) != 1 {
+				t.Errorf("remaps = %v, want one", cfg.Global.Remaps)
+			}
+		})
+	}
+}

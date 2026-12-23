@@ -2,13 +2,14 @@ package parser
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 // dropOverriddenAliases lets a conditional entry override one that spells the same key
-// differently, such as "escape" and "esc". Unconditional entries are kept, so the validator
-// still reports them as duplicates.
+// differently, such as "escape" and "esc". Entries in the same table with the same conditions
+// are kept, so the validator reports them as duplicates, as TOML does for equal spellings.
 func (r *envResolver) dropOverriddenAliases(source *configSource) {
 	// Invalid keys are reported later by the main validator.
 	scratch := validator{rootSource: source}
@@ -39,22 +40,30 @@ func (r *envResolver) dropOverridden(table map[string]any, path []string, identi
 		}
 	}
 	for _, names := range spellings {
-		var best envPriority
-		for _, name := range names {
-			if priority := r.priorities[joinPathSlice(appendPath(path, name))]; priority.beats(best) {
-				best = priority
+		best := joinPathSlice(appendPath(path, names[0]))
+		for _, name := range names[1:] {
+			if key := joinPathSlice(appendPath(path, name)); r.priorities[key].beats(r.priorities[best]) {
+				best = key
 			}
-		}
-		if best.condCount == 0 {
-			continue
 		}
 		for _, name := range names {
 			entry := appendPath(path, name)
-			if key := joinPathSlice(entry); r.priorities[key] != best {
+			if key := joinPathSlice(entry); entryScope(r.rawPaths[key]) != entryScope(r.rawPaths[best]) {
 				r.removeExisting(entry, key)
 			}
 		}
 	}
+}
+
+// entryScope returns the raw path without the entry's own name, leaving its table and conditions.
+func entryScope(rawPath string) string {
+	table, entry := "", rawPath
+	if dot := lastUnquotedDot(rawPath); dot >= 0 {
+		table, entry = rawPath[:dot], rawPath[dot+1:]
+	}
+	_, conds, _ := strings.Cut(entry, envSuffixMarker)
+	// Only some names need quotes in a path.
+	return table + envSuffixMarker + strings.TrimSuffix(conds, `"`)
 }
 
 func shiftIdentity(field string) (any, bool) {

@@ -140,6 +140,7 @@ type envResolver struct {
 	outRaw         map[string]any
 	outPos         sourcePositions
 	priorities     map[string]envPriority
+	rawPaths       map[string]string
 	nested         bool
 }
 
@@ -163,6 +164,7 @@ func newEnvResolver(positions sourcePositions, explicitTables map[string]bool, m
 		outRaw:         make(map[string]any),
 		outPos:         make(sourcePositions),
 		priorities:     make(map[string]envPriority),
+		rawPaths:       make(map[string]string),
 	}
 }
 
@@ -381,6 +383,7 @@ func (r *envResolver) assignLeaf(relPath []string, rawPath string, value any, va
 		r.fillAncestorPositions(relPath, rawPath)
 	}
 	r.priorities[relKey] = incoming
+	r.rawPaths[relKey] = rawPath
 }
 
 func (r *envResolver) removeExisting(relPath []string, relKey string) {

@@ -75,6 +75,9 @@ keys = "a"
 # [unmatched-conditions.toml:22, 12]: multi-action can contain only one passthrough step (when OTHER=1)
 #   22 | dup_pass = ["_", "_"]
 #      |            ^^^^^^^^^^
+# [unmatched-conditions.toml:26, 1]: duplicate remap source key "S-a" (when OTHER=1)
+#   26 | "S-a" = "c"
+#      | ^^^^^
 # [unmatched-conditions.toml:29, 12]: invalid tap timeout duration "not-a-duration" (when OTHER=1)
 #   29 | timeout = "not-a-duration"
 #      |            ^^^^^^^^^^^^^^
