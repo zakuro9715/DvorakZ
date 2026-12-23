@@ -389,10 +389,11 @@ func lastUnquotedDot(path string) int {
 }
 
 func joinRelActionPath(base string, rel []string) string {
-	if len(rel) == 0 {
-		return base
+	path := base
+	for _, seg := range rel {
+		path = joinPath(path, seg)
 	}
-	return joinPath(base, joinPathSlice(rel))
+	return path
 }
 
 func (r *envResolver) collectInactiveSubTable(subTable map[string]any, rawPath string, relPath []string) {

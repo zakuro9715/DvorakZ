@@ -510,6 +510,12 @@ func TestPositionHelpersCoverage(t *testing.T) {
 	if _, _, err := collectSourcePositions([]byte("[broken"), &configSource{path: "broken.toml", data: []byte("[broken")}); err == nil {
 		t.Fatal("collectSourcePositions() error = nil, want non-nil")
 	}
+	if got := joinRelActionPath("a[0]", []string{"x.y", "z"}); got != `a[0]."x.y".z` {
+		t.Fatalf("joinRelActionPath(dotted) = %q, want %q", got, `a[0]."x.y".z`)
+	}
+	if got := joinRelActionPath("a[0]", nil); got != "a[0]" {
+		t.Fatalf("joinRelActionPath(empty) = %q, want %q", got, "a[0]")
+	}
 }
 
 func TestEnvNestedActionTableOverride(t *testing.T) {
