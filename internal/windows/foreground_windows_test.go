@@ -410,8 +410,13 @@ func TestForegroundRetryStops(t *testing.T) {
 	attached = false
 	watcher.focus(frameWindow)
 	for range maxForegroundRetries {
-		if watcher.retryTimer == nil {
+		timer := watcher.retryTimer
+		if timer == nil {
 			t.Fatal("retry stopped before the limit")
+		}
+		watcher.syncWindow()
+		if watcher.retryTimer != timer {
+			t.Fatal("key event rescheduled a pending retry")
 		}
 		watcher.retry()
 	}

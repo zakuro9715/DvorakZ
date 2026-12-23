@@ -96,9 +96,7 @@ func (w *foregroundWatcher) syncWindow() {
 	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
 	switch {
 	case window == 0:
-		if w.retryTimer == nil {
-			w.scheduleRetry()
-		}
+		w.scheduleRetry()
 	case window != w.window:
 		w.focus(window)
 	case w.hosted || windowTitle(window) != w.title:
@@ -107,6 +105,7 @@ func (w *foregroundWatcher) syncWindow() {
 }
 
 func (w *foregroundWatcher) focus(window uintptr) {
+	w.stopRetry()
 	w.window = window
 	w.retries = maxForegroundRetries
 	w.watchTitle()
@@ -150,7 +149,6 @@ func (w *foregroundWatcher) retry() {
 }
 
 func (w *foregroundWatcher) update() {
-	w.stopRetry()
 	path, hosted, err := applicationPath(w.window)
 	w.hosted = hosted
 	if err != nil {
@@ -169,14 +167,16 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())
-	if !hosted {
+	if hosted {
+		w.scheduleRetry()
+	} else {
 		w.retries = 0
+		w.stopRetry()
 	}
-	w.scheduleRetry()
 }
 
 func (w *foregroundWatcher) scheduleRetry() {
-	if w.retries > 0 {
+	if w.retries > 0 && w.retryTimer == nil {
 		threadID := w.timer.threadID
 		w.retryTimer = time.AfterFunc(foregroundRetryInterval, func() {
 			_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmForegroundRetry, 0, 0)

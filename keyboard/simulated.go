@@ -96,22 +96,27 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	}
 	left := k.layers.starting
 	err := k.changeApp(now, change)
-	if left != nil && !continued {
-		k.expireLayerSwitches(left.seq)
+	if left != nil {
+		switch {
+		case !continued:
+			k.expireLayerSwitches(left.seq, k.layers.seq)
+		case !window.Pending && left.layerSeq > left.seq:
+			k.expireLayerSwitches(left.seq, left.layerSeq-1)
+		}
 	}
 	return err
 }
 
-// expireLayerSwitches makes unfinished layer switches pressed since seq change only the base layer.
-func (k *SimulatedKeyboard) expireLayerSwitches(seq uint64) {
+// expireLayerSwitches makes unfinished layer switches pressed in the given sequence range change only the base layer.
+func (k *SimulatedKeyboard) expireLayerSwitches(first, last uint64) {
 	for p := range k.inFlight {
-		if p.layerSeq >= seq {
+		if p.layerSeq >= first && p.layerSeq <= last {
 			p.layerSeq = 0
 		}
 	}
 	for _, t := range k.taps {
 		for _, entry := range t.entries {
-			if entry.layerSeq >= seq {
+			if entry.layerSeq >= first && entry.layerSeq <= last {
 				entry.layerSeq = 0
 			}
 		}

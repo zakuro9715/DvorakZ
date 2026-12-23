@@ -37,7 +37,14 @@ a = "5"
 # focus:note.exe focus:?|Frame 0 started:?|Frame|Ready focus:note.exe 100ms a
 # focus:note.exe focus:?|Frame started:?|Frame|Ready 0 a 100ms a
 
+# focus:mail.exe focus:note.exe focus:?|Frame 0 started:?|Frame|Ready started:note.exe 100ms a
+# focus:mail.exe focus:note.exe 0 focus:?|Frame started:?|Frame|Ready started:note.exe 100ms a
+# focus:mail.exe focus:note.exe focus:?|Frame started:?|Frame|Ready 0 started:note.exe 100ms a
+
 # Output:
 # 3 4 4 2
 # 2
 # 4 5
+# 2
+# 5
+# 5
