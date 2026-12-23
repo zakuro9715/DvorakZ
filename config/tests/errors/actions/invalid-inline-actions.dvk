@@ -43,7 +43,7 @@ global {
 }
 
 chord {
-  def { C-a a b c d e f g }
+  def { C-C-a a b c d e f g }
 }
 
 mismatch {
@@ -114,9 +114,9 @@ mismatch {
 # [invalid-inline-actions.dvk:41, 8]: multi-action can contain only one passthrough step
 #   41 |     h: (_, passthrough)
 #      |        ^^^^^^^^^^^^^^^^
-# [invalid-inline-actions.dvk:46, 9]: unsupported layer key "C-a"
-#   46 |   def { C-a a b c d e f g }
-#      |         ^^^
+# [invalid-inline-actions.dvk:46, 9]: duplicate modifier in layer key "C-C-a"
+#   46 |   def { C-C-a a b c d e f g }
+#      |         ^^^^^
 # [invalid-inline-actions.dvk:50, 7]: source and layer definitions have different lengths: 8 and 1
 #   50 |   def { (unknown) }
 #      |       ^^^^^^^^^^^^^

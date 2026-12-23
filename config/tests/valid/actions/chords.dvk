@@ -1,0 +1,41 @@
+src { 1 2 3 4 5 }
+
+global {
+  actions {
+    copy: C-c
+    save: send-keys C-x C-s
+    held: keys C-S-a b
+    steps: (C-c, 10ms, send-keys RC-A "C-," C-')
+    shorthand: (C-x C-s)
+    symbol: %
+  }
+}
+
+base {
+  def { C-c ctrl+shift+a (send-keys C-x C-s) (C-c, C-v) - }
+  def-ctrl { M-% _ C-, C-- _ }
+}
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     copy: keys(C-c)
+#     held: keys(C-S-a, b)
+#     save: send-keys(C-x, C-s)
+#     shorthand: keys(C-x, C-s)
+#     steps: multi(keys(C-c), delay(10ms), send-keys(RC-S-a, C-,, C-quote))
+#     symbol: keys(S-5)
+# layers:
+#   base:
+#     def:
+#       1 -> C-c
+#       2 -> C-S-a
+#       3 -> inline(send-keys(C-x, C-s))
+#       4 -> inline(multi(keys(C-c), keys(C-v)))
+#       5 -> -
+#     shifted-def:
+#       C:
+#         1 -> S-M-5
+#         3 -> C-,
+#         4 -> C--

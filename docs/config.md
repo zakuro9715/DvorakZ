@@ -281,7 +281,7 @@ blocks in DVK. A configuration with no layers uses only the global section.
 ### def
 
 A `def` maps the keys listed in `src`, with one entry per source key. Each
-entry can be a target key, a `_` placeholder, an `@action-name` reference, or
+entry can be a target key, a modifier chord such as `C-c` (DVK only), a `_` placeholder, an `@action-name` reference, or
 an [inline action](#inline-actions). TOML accepts a string or an array. DVK
 uses a `def { ... }` block with entries separated by whitespace or `|`.
 
@@ -875,12 +875,14 @@ hyper = { keys = ['ctrl', 'shift', 'alt'] }
 ```dvk
 global {
     actions {
-        copy: (ctrl c)
+        copy: C-c
         abc: keys a b c
         hyper: keys ctrl shift alt
     }
 }
 ```
+
+DVK also accepts modifier chords such as `C-c` in `keys` and `send-keys`.
 
 See also [/examples/keys.toml](/examples/keys.toml).
 
@@ -901,6 +903,7 @@ global {
         send-abc1: send-keys a b c
         send-abc2: send-keys a b c
         modifier: send-keys ctrl c
+        save: send-keys C-x C-s
     }
 }
 ```

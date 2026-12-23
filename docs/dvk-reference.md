@@ -119,6 +119,7 @@ src {
     noop passthrough 50ms    # Single-token inline shorthands (`passthrough` or `(_)` short-circuits)
     ((ctrl c), 25ms, _)      # Inline multi-action (`_` inside it means passthrough)
     ( a , b )                # Spaces and newlines are allowed inside
+    C-c                      # Modifier chord
     (ctrl c)                 # Parenthesized multi-key `keys` shorthand (single line)
     (send-keys x y)          # Inline action call (single line; trailing spaces allowed)
     [ ]                      # Two keys; `[ m , . ]` is five keys
@@ -134,7 +135,7 @@ src {
 - Every layer `def` and shifting `def` must match `src` in length. Omitting `def` on a layer inherits all keys from `src` unchanged.
 - `[` and `]` are literal keys in `def`; use `(step1, step2)` for inline multi-actions.
 - `(action args)` calls an inline action, `(k1 k2 ...)` is the `keys` shorthand, and `{key}` escapes a key.
-- Chords such as `C-c` are not accepted in `def`; use `(ctrl c)`.
+- `src` lists physical keys, so chords are not accepted there.
 
 ## Actions
 
@@ -145,7 +146,7 @@ actions {
   c2: passthrough            # Alias: _
   c3: pause                  # Also: resume, exit
   c4: keys ctrl c
-  c5: send-keys a b c
+  c5: send-keys C-x C-s      # Keys or chords
   c6: delay 100ms            # Go duration > 0 (ns, us/µs, ms, s, m, h)
   c7: layer-switch nav
   c8: layer-toggle sym
@@ -162,7 +163,7 @@ actions {
   s1: @c1
   s2: 50ms                   # delay 50ms
   s3: (ctrl c)               # keys ctrl c (2+ keys must use parentheses)
-  s4: a                      # keys a (single key allowed in `actions` and multi-actions)
+  s4: C-c                    # keys C-c (single key or chord allowed in `actions` and multi-actions)
 
   # Multi-action (commas or newlines between steps; trailing comma optional)
   m1: (@s3, 10ms, (layer-switch nav))
@@ -176,7 +177,7 @@ actions {
 
 - Inside `(...)`, a single line without `,` and without nested `(...)` parses as a single call or `keys` shorthand: a leading known command name runs that action command; 2+ tokens starting with a non-command resolve as `keys(...)` (e.g. `(ctrl c)`, `(' a)`); 1 unknown token is an error.
 - Multiple steps separated by `,` or newlines, a single step with a trailing `,` (e.g. `(a,)`), or a nested call (e.g. `((ctrl c), 10ms)`) parse as a multi-action. Nested multi-actions (`((a, b), c)`) are rejected.
-- `keys`, `send-keys`, and multi-action steps take key names, not chords: write `(ctrl c)`, not `C-c`. Chords work in `remaps`, `taps`, and `tap-dance`.
+- Chords such as `C-c` work wherever a key is sent: `def`, `keys`, `send-keys`, multi-action steps, `remaps`, `taps`, and `tap-dance`.
 - Unparenthesized multi-key `ctrl c` strings and action tables (`name { send-keys: ... }`) are rejected in `.dvk` (only `.toml` includes may use them).
 - `@name` resolves statically: `global` searches `global.actions`; a layer searches its own `actions` first, then `global.actions`.
 - Multi-actions allow at most one `passthrough`/`_`, expand at most 4,096 steps per action, and share a 65,536 step/key expansion limit per configuration.

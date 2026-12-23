@@ -6,7 +6,7 @@ base {
   def { a }
   def-ctrl-ctrl { a b c }
   def-invalid { a b c }
-  def-ctrl { a C-b c }
+  def-ctrl { a C-C-b c }
 }
 
 empty-block {
@@ -32,9 +32,9 @@ meta {
 # [definition-errors.dvk:8, 3]: unsupported shifting definition key "def-invalid"
 #    8 |   def-invalid { a b c }
 #      |   ^^^^^^^^^^^
-# [definition-errors.dvk:9, 16]: unsupported layer key "C-b"
-#    9 |   def-ctrl { a C-b c }
-#      |                ^^^
+# [definition-errors.dvk:9, 16]: duplicate modifier in layer key "C-C-b"
+#    9 |   def-ctrl { a C-C-b c }
+#      |                ^^^^^
 # [definition-errors.dvk:13, 7]: empty-block.def must contain at least one key
 #   13 |   def {}
 #      |       ^^

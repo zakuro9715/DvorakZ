@@ -222,24 +222,21 @@ func (v *validator) parseCommandKeys(cmd string, args []commandToken, fullSpan s
 		v.addError(path, fullSpan, cmd+" must contain at least one key")
 		return config.Action{}, false
 	}
-	label := keyWord
+	context := ""
 	if cmd == sendKeysActionName {
-		label = "send-keys key"
+		context = sendKeysActionName
 	}
 	resolved := make([]keys.Chord, len(args))
 	for i, arg := range args {
-		keyName := arg.value
+		tok := defToken{value: arg.value, span: arg.span}
 		if !arg.quoted {
-			unescaped, err := unescapeKeyName(keyName)
-			if err != nil {
-				v.addError(path, arg.span, err.Error())
+			var ok bool
+			if tok, ok = v.literalToken(arg.value, arg.span, path); !ok {
 				return config.Action{}, false
 			}
-			keyName = unescaped
 		}
-		chord, ok := keys.LookupChord(keyName)
+		chord, ok := v.parseChordToken(tok, path, context, true)
 		if !ok {
-			v.addError(path, arg.span, fmt.Sprintf("unsupported %s %q", label, keyName))
 			return config.Action{}, false
 		}
 		resolved[i] = chord
@@ -266,7 +263,7 @@ func (v *validator) parseStringAction(value string, sp span, path string, allowS
 	if !allowSingleKey && len(fields) < 2 {
 		return config.Action{}, false, false
 	}
-	resolved, ok := v.parseActionKeys([]actionArg{{node: &valueNode{kind: valueScalar, span: sp, content: sp, fromTOML: allowMultiKey, scalar: value}, path: path}}, sp, path, keysActionName, keyWord)
+	resolved, ok := v.parseActionKeys([]actionArg{{node: &valueNode{kind: valueScalar, span: sp, content: sp, fromTOML: allowMultiKey, scalar: value}, path: path}}, sp, path, keysActionName, "")
 	if !ok {
 		return config.Action{}, true, false
 	}
@@ -316,11 +313,11 @@ func (v *validator) parseActionTable(node *valueNode, path, actionName string) (
 	}
 	switch kind {
 	case keysActionName, sendKeysActionName:
-		keyLabel := keyWord
+		context := ""
 		if kind == sendKeysActionName {
-			keyLabel = "send-keys key"
+			context = sendKeysActionName
 		}
-		resolved, ok := v.parseActionKeys(args, entry.value.span, kindPath, kind, keyLabel)
+		resolved, ok := v.parseActionKeys(args, entry.value.span, kindPath, kind, context)
 		if !ok {
 			return config.Action{}, false
 		}
@@ -497,7 +494,7 @@ func actionSteps(action config.Action) []config.Action {
 	return []config.Action{action}
 }
 
-func (v *validator) parseActionKeys(args []actionArg, containerSpan span, path, actionName, keyLabel string) ([]keys.Chord, bool) {
+func (v *validator) parseActionKeys(args []actionArg, containerSpan span, path, actionName, context string) ([]keys.Chord, bool) {
 	if len(args) == 0 {
 		v.addError(path, containerSpan, actionName+" must contain at least one key")
 		return nil, false
@@ -529,17 +526,16 @@ func (v *validator) parseActionKeys(args []actionArg, containerSpan span, path, 
 			errPath = paths[i]
 			errSpan = spans[i]
 		}
-		if !args[0].node.fromTOML {
-			unescaped, err := unescapeKeyName(name)
-			if err != nil {
-				v.addError(errPath, errSpan, err.Error())
+		fromTOML := args[0].node.fromTOML
+		tok := defToken{value: name, span: errSpan}
+		if !fromTOML {
+			var ok bool
+			if tok, ok = v.literalToken(name, errSpan, errPath); !ok {
 				return nil, false
 			}
-			name = unescaped
 		}
-		chord, ok := keys.LookupChord(name)
+		chord, ok := v.parseChordToken(tok, errPath, context, !fromTOML)
 		if !ok {
-			v.addError(errPath, errSpan, fmt.Sprintf("unsupported %s %q", keyLabel, name))
 			return nil, false
 		}
 		resolved[i] = chord

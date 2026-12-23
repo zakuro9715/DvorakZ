@@ -315,7 +315,7 @@ func (v *validator) defEntryBinding(item *valueNode, itemPath string) (config.Bi
 	if !ok || (!tok.escaped && tok.value == "_") {
 		return config.Binding{}, false
 	}
-	return v.parseTokenBinding(tok, itemPath, "layer", false, item.fromTOML)
+	return v.parseTokenBinding(tok, itemPath, "layer", !item.fromTOML, item.fromTOML)
 }
 
 func (v *validator) remaps(entry *entryNode, path string) config.Remaps {
@@ -409,10 +409,11 @@ func (v *validator) parseTokenBinding(tok defToken, path, context string, allowC
 }
 
 func (v *validator) parseChordToken(tok defToken, path, context string, allowChord bool) (keys.Chord, bool) {
+	label := strings.TrimSpace(context + " key")
 	if tok.escaped || !allowChord {
 		chord, ok := keys.LookupChord(tok.value)
 		if !ok {
-			v.addError(path, tok.span, fmt.Sprintf("unsupported %s key %q", context, tok.value))
+			v.addError(path, tok.span, fmt.Sprintf("unsupported %s %q", label, tok.value))
 			return keys.Chord{}, false
 		}
 		return chord, true
@@ -421,11 +422,11 @@ func (v *validator) parseChordToken(tok defToken, path, context string, allowCho
 	if err != nil {
 		switch {
 		case errors.Is(err, keys.ErrDuplicateModifier):
-			v.addError(path, tok.span, fmt.Sprintf("duplicate modifier in %s key %q", context, tok.value))
+			v.addError(path, tok.span, fmt.Sprintf("duplicate modifier in %s %q", label, tok.value))
 		case errors.Is(err, keys.ErrSelfModifyingChord):
-			v.addError(path, tok.span, fmt.Sprintf("%s key %q cannot modify itself", context, tok.value))
+			v.addError(path, tok.span, fmt.Sprintf("%s %q cannot modify itself", label, tok.value))
 		default:
-			v.addError(path, tok.span, fmt.Sprintf("unsupported %s key %q", context, tok.value))
+			v.addError(path, tok.span, fmt.Sprintf("unsupported %s %q", label, tok.value))
 		}
 		return keys.Chord{}, false
 	}
