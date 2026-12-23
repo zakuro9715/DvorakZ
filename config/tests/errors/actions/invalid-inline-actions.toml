@@ -1,4 +1,3 @@
-[meta]
 default = 'base'
 
 [src]
@@ -45,75 +44,75 @@ def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
 def = [{ unknown = [] }]
 
 # Expected:
-# [invalid-inline-actions.toml:9, 5]: action "base.def[0]" must contain exactly one action
-#    9 |     {},
+# [invalid-inline-actions.toml:8, 5]: action "base.def[0]" must contain exactly one action
+#    8 |     {},
 #      |     ^^
-# [invalid-inline-actions.toml:10, 7]: unsupported action in "base.def[1]"
-#   10 |     { unknown = [] },
+# [invalid-inline-actions.toml:9, 7]: unsupported action in "base.def[1]"
+#    9 |     { unknown = [] },
 #      |       ^^^^^^^
-# [invalid-inline-actions.toml:11, 5]: action "base.def[2]" must contain at least one action
-#   11 |     [],
+# [invalid-inline-actions.toml:10, 5]: action "base.def[2]" must contain at least one action
+#   10 |     [],
 #      |     ^^
-# [invalid-inline-actions.toml:12, 6]: undefined action "missing"
-#   12 |     ['@missing', '@local-pass'],
+# [invalid-inline-actions.toml:11, 6]: undefined action "missing"
+#   11 |     ['@missing', '@local-pass'],
 #      |      ^^^^^^^^^^
-# [invalid-inline-actions.toml:13, 5]: delay must be greater than 0
-#   13 |     '0ms',
+# [invalid-inline-actions.toml:12, 5]: delay must be greater than 0
+#   12 |     '0ms',
 #      |     ^^^^^
-# [invalid-inline-actions.toml:14, 5]: unsupported key "unknown"
-#   14 |     'ctrl unknown',
+# [invalid-inline-actions.toml:13, 5]: unsupported key "unknown"
+#   13 |     'ctrl unknown',
 #      |     ^^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:15, 5]: multi-action can contain only one passthrough step
-#   15 |     ['_', 'passthrough'],
+# [invalid-inline-actions.toml:14, 5]: multi-action can contain only one passthrough step
+#   14 |     ['_', 'passthrough'],
 #      |     ^^^^^^^^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:16, 5]: "{bad" must be enclosed by one pair of braces
-#   16 |     '{bad',
+# [invalid-inline-actions.toml:15, 5]: "{bad" must be enclosed by one pair of braces
+#   15 |     '{bad',
 #      |     ^^^^^^
-# [invalid-inline-actions.toml:20, 8]: delay must be greater than 0
-#   20 | def = '0ms a b c d e f g'
+# [invalid-inline-actions.toml:19, 8]: delay must be greater than 0
+#   19 | def = '0ms a b c d e f g'
 #      |        ^^^
-# [invalid-inline-actions.toml:26, 8]: undefined action "local-pass"
-#   26 | def = ['@local-pass', '_', '_', '_', '_', '_', '_', '_']
+# [invalid-inline-actions.toml:25, 8]: undefined action "local-pass"
+#   25 | def = ['@local-pass', '_', '_', '_', '_', '_', '_', '_']
 #      |        ^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:29, 5]: action "a" must contain exactly one action
-#   29 | a = {}
+# [invalid-inline-actions.toml:28, 5]: action "a" must contain exactly one action
+#   28 | a = {}
 #      |     ^^
-# [invalid-inline-actions.toml:30, 5]: action "b" must contain exactly one action
-#   30 | b = { noop = [], send-keys = 'a' }
+# [invalid-inline-actions.toml:29, 5]: action "b" must contain exactly one action
+#   29 | b = { noop = [], send-keys = 'a' }
 #      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:31, 7]: unsupported action in "c"
-#   31 | c = { unknown = [] }
+# [invalid-inline-actions.toml:30, 7]: unsupported action in "c"
+#   30 | c = { unknown = [] }
 #      |       ^^^^^^^
-# [invalid-inline-actions.toml:32, 5]: action "d" must contain at least one action
-#   32 | d = []
+# [invalid-inline-actions.toml:31, 5]: action "d" must contain at least one action
+#   31 | d = []
 #      |     ^^
-# [invalid-inline-actions.toml:33, 6]: action "e" element at position 0 must be a TOML table or string
-#   33 | e = [1, '@local-pass']
+# [invalid-inline-actions.toml:32, 6]: action "e" element at position 0 must be a TOML table or string
+#   32 | e = [1, '@local-pass']
 #      |      ^
-# [invalid-inline-actions.toml:33, 9]: undefined action "local-pass"
-#   33 | e = [1, '@local-pass']
+# [invalid-inline-actions.toml:32, 9]: undefined action "local-pass"
+#   32 | e = [1, '@local-pass']
 #      |         ^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:34, 6]: delay must be greater than 0
-#   34 | f = '0ms'
+# [invalid-inline-actions.toml:33, 6]: delay must be greater than 0
+#   33 | f = '0ms'
 #      |      ^^^
-# [invalid-inline-actions.toml:35, 6]: unsupported key "unknown"
-#   35 | g = 'ctrl unknown'
+# [invalid-inline-actions.toml:34, 6]: unsupported key "unknown"
+#   34 | g = 'ctrl unknown'
 #      |      ^^^^^^^^^^^^
-# [invalid-inline-actions.toml:36, 5]: multi-action can contain only one passthrough step
-#   36 | h = ['_', 'passthrough']
+# [invalid-inline-actions.toml:35, 5]: multi-action can contain only one passthrough step
+#   35 | h = ['_', 'passthrough']
 #      |     ^^^^^^^^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:39, 6]: undefined action "missing"
-#   39 | x = ['@missing']
+# [invalid-inline-actions.toml:38, 6]: undefined action "missing"
+#   38 | x = ['@missing']
 #      |      ^^^^^^^^^^
-# [invalid-inline-actions.toml:40, 23]: layer-switch references undefined layer "missing"
-#   40 | y = { layer-switch = 'missing' }
+# [invalid-inline-actions.toml:39, 23]: layer-switch references undefined layer "missing"
+#   39 | y = { layer-switch = 'missing' }
 #      |                       ^^^^^^^
-# [invalid-inline-actions.toml:43, 8]: unsupported layer key "C-a"
-#   43 | def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+# [invalid-inline-actions.toml:42, 8]: unsupported layer key "C-a"
+#   42 | def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
 #      |        ^^^^^
-# [invalid-inline-actions.toml:45, 7]: source and layer definitions have different lengths: 8 and 1
-#   45 | def = [{ unknown = [] }]
+# [invalid-inline-actions.toml:44, 7]: source and layer definitions have different lengths: 8 and 1
+#   44 | def = [{ unknown = [] }]
 #      |       ^^^^^^^^^^^^^^^^^^
-# [invalid-inline-actions.toml:45, 10]: unsupported action in "mismatch.def[0]"
-#   45 | def = [{ unknown = [] }]
+# [invalid-inline-actions.toml:44, 10]: unsupported action in "mismatch.def[0]"
+#   44 | def = [{ unknown = [] }]
 #      |          ^^^^^^^

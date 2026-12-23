@@ -1,4 +1,3 @@
-[meta]
 default = "my.layer"
 
 [src]
@@ -12,12 +11,12 @@ def-shift = "a badkey"
 def = "a badkey"
 
 # Expected:
-# [invalid-quoted-layer-definition.toml:8, 10]: unsupported layer key "badkey"
-#    8 | def = "a badkey"
+# [invalid-quoted-layer-definition.toml:7, 10]: unsupported layer key "badkey"
+#    7 | def = "a badkey"
 #      |          ^^^^^^
-# [invalid-quoted-layer-definition.toml:9, 16]: unsupported layer key "badkey"
-#    9 | def-shift = "a badkey"
+# [invalid-quoted-layer-definition.toml:8, 16]: unsupported layer key "badkey"
+#    8 | def-shift = "a badkey"
 #      |                ^^^^^^
-# [invalid-quoted-layer-definition.toml:12, 10]: unsupported layer key "badkey"
-#   12 | def = "a badkey"
+# [invalid-quoted-layer-definition.toml:11, 10]: unsupported layer key "badkey"
+#   11 | def = "a badkey"
 #      |          ^^^^^^

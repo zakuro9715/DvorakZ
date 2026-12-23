@@ -1,5 +1,4 @@
 # Basic shifting definitions: def-<key>, "def:<key>", non-modifier keys, string/array forms, global, and layers without base def.
-[meta]
 default = "main"
 
 [src]

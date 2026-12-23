@@ -11,8 +11,7 @@ export const PRESETS: Preset[] = [
     name: 'Dvorak + CapsLock as Ctrl',
     description:
       'Classic QWERTY-to-Dvorak layout remapping with CapsLock acting as Ctrl.',
-    toml: `[meta]
-default = "dvorak"
+    toml: `default = "dvorak"
 
 [global.remaps]
 caps = "ctrl"
@@ -41,8 +40,7 @@ _ _ _ _ _ _ _
     name: 'Layer Toggle & Switch',
     description:
       'Hold CapsLock (or right-click Caps on the virtual keyboard) to toggle the nav layer; tap F1/F2 to switch base layers.',
-    toml: `[meta]
-default = "base"
+    toml: `default = "base"
 
 [global.actions]
 toggle-nav = { layer-toggle = "nav" }
@@ -80,8 +78,7 @@ _ _ _ _
     name: 'Modifier Remaps & Suppression',
     description:
       'Demonstrates chord remapping and automatic modifier suppression (M-a -> C-a, C-h -> Backspace, C-j -> Enter).',
-    toml: `[meta]
-default = "base"
+    toml: `default = "base"
 
 [global.remaps]
 M-a = "C-a"
@@ -98,8 +95,7 @@ C-e = "end"
     name: 'Macros & Delay Actions',
     description:
       'Press F2 or F3 to run multi-step send-keys macros with asynchronous delay steps.',
-    toml: `[meta]
-default = "base"
+    toml: `default = "base"
 
 [global.actions]
 greet = [{ send-keys = "h i" }, "200ms", { send-keys = "spc d v o r a k z" }]
@@ -121,8 +117,7 @@ remaps = { a = "S-a", b = "S-b", c = "S-c" }
     name: 'Pause / Resume / Exit',
     description:
       'Tests control actions: F8 pauses remapping, F9 resumes, F10 exits the engine (use Reset to restart).',
-    toml: `[meta]
-default = "base"
+    toml: `default = "base"
 
 [global.remaps]
 a = "b"

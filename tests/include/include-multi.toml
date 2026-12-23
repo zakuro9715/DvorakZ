@@ -1,6 +1,6 @@
 include = [
   "support/src-def-123.toml",
-  "support/meta-default-main.toml",
+  "support/default-main.toml",
   "support/main-def-abc.toml",
   "support/global-actions.toml",
 ]

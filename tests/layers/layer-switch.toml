@@ -1,5 +1,4 @@
 # Switch across multiple layers using all syntax forms and a quoted layer name.
-[meta]
 default = "base"
 
 [global.actions]

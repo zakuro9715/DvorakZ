@@ -1,7 +1,6 @@
 # Verify inline actions in global and layer remaps: tables, multi-action arrays,
 # string shorthands, delays, passthrough, layer switches/toggles, @action scoping,
 # modifier-chord sources, and stage short-circuiting.
-[meta]
 default = "base"
 
 [src]

@@ -1,6 +1,5 @@
 # Repeating a held layer-switch key is consumed and does not re-trigger the switch
 # after another key switches to a different layer.
-[meta]
 default = "first"
 
 [global.actions]

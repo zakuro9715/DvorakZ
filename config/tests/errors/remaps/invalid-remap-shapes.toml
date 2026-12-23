@@ -1,4 +1,3 @@
-[meta]
 default = 'base'
 [src]
 def = 'a b'
@@ -9,9 +8,9 @@ remaps = false
 remaps = [true, {a = 'b'}]
 
 # Expected:
-# [invalid-remap-shapes.toml:7, 10]: [other].remaps must be a TOML table
-#    7 | remaps = false
+# [invalid-remap-shapes.toml:6, 10]: [other].remaps must be a TOML table
+#    6 | remaps = false
 #      |          ^^^^^
-# [invalid-remap-shapes.toml:9, 10]: [another].remaps must be a TOML table
-#    9 | remaps = [true, {a = 'b'}]
+# [invalid-remap-shapes.toml:8, 10]: [another].remaps must be a TOML table
+#    8 | remaps = [true, {a = 'b'}]
 #      |          ^^^^^^^^^^^^^^^^^

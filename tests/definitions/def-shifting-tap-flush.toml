@@ -1,5 +1,4 @@
 # Shifting def selection is rechecked after a short-circuit flushes a pending tap prefix that held the shift key.
-[meta]
 default = "base"
 
 [src]
