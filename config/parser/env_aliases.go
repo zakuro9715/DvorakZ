@@ -7,8 +7,8 @@ import (
 )
 
 // dropOverriddenAliases lets a conditional entry override one that spells the same key
-// differently, such as "escape" and "esc". Entries with equally many conditions are kept,
-// so the validator still reports them as duplicates.
+// differently, such as "escape" and "esc". Unconditional entries are kept, so the validator
+// still reports them as duplicates.
 func (r *envResolver) dropOverriddenAliases(source *configSource) {
 	// Invalid keys are reported later by the main validator.
 	scratch := validator{rootSource: source}
@@ -39,24 +39,22 @@ func (r *envResolver) dropOverridden(table map[string]any, path []string, identi
 		}
 	}
 	for _, names := range spellings {
-		if len(names) == 1 {
+		var best envPriority
+		for _, name := range names {
+			if priority := r.priorities[joinPathSlice(appendPath(path, name))]; priority.beats(best) {
+				best = priority
+			}
+		}
+		if best.condCount == 0 {
 			continue
 		}
-		most := 0
 		for _, name := range names {
-			most = max(most, r.condCount(path, name))
-		}
-		for _, name := range names {
-			if r.condCount(path, name) < most {
-				entry := appendPath(path, name)
-				r.removeExisting(entry, joinPathSlice(entry))
+			entry := appendPath(path, name)
+			if key := joinPathSlice(entry); r.priorities[key] != best {
+				r.removeExisting(entry, key)
 			}
 		}
 	}
-}
-
-func (r *envResolver) condCount(path []string, name string) int {
-	return r.priorities[joinPathSlice(appendPath(path, name))].condCount
 }
 
 func shiftIdentity(field string) (any, bool) {
