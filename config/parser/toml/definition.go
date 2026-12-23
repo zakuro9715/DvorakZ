@@ -252,7 +252,7 @@ func (p *validator) tokens(value any, path string) []definitionToken {
 		}
 		return tokens
 	case nil:
-		p.reportf(path, "[%s].def is required", strings.TrimSuffix(path, ".def"))
+		p.reportf(path, "%s is required", path)
 		return nil
 	default:
 		p.reportValuef(path, "%s must be a string or string array", path)

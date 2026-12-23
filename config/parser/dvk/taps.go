@@ -225,7 +225,7 @@ func (v *validator) parseTapDanceEntry(node *valueNode, entryPath, name string) 
 		return v.parseTapDanceOptions(node, entryPath, name)
 	case valueScalar, valueDefBlock, valueCall, valueOther:
 	}
-	v.addError(entryPath, node.span, "invalid tap-dance entry: expected target list or option block, got "+node.describeType())
+	v.addError(entryPath, node.span, fmt.Sprintf("invalid tap-dance entry: expected %s, got %s", node.syntaxTerm("array or table", "target list or option block"), node.describeType()))
 	return nil, 0, "", span{}, false
 }
 
@@ -241,7 +241,7 @@ func (v *validator) parseTapDanceOptions(node *valueNode, entryPath, name string
 			targets, ok = v.parseTapDanceTargets(toEntry.value, toPath, name)
 			valid = valid && ok
 		} else {
-			v.addError(toPath, toSpan, fmt.Sprintf("tap-dance %q must be a target list, got %s", tapOptionTo, toEntry.value.describeType()))
+			v.addError(toPath, toSpan, fmt.Sprintf("tap-dance %q must be %s, got %s", tapOptionTo, toEntry.value.syntaxTerm("an array", "a target list"), toEntry.value.describeType()))
 			valid = false
 		}
 	}

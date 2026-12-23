@@ -4,6 +4,6 @@ a = 'b'
 b = false
 
 # Expected:
-# [remap-array-table-error.toml:1, 10]: [global].remaps must be a TOML table
+# [remap-array-table-error.toml:1, 10]: global.remaps must be a table
 #    1 | [[global.remaps]]
 #      |          ^^^^^^

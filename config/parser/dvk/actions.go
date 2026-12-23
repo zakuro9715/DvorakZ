@@ -67,7 +67,7 @@ func (v *validator) parseActions(entry *entryNode, path string, global config.Ac
 		return make(config.Actions)
 	}
 	if entry.value.kind != valueTable {
-		v.addError(path, entry.value.span, path+" must be a block")
+		v.addError(path, entry.value.span, path+" must be a "+entry.value.syntaxTerm("table", "block"))
 		return make(config.Actions)
 	}
 	rawActions := make(map[string]rawAction, len(entry.value.entries))
@@ -84,7 +84,7 @@ func (v *validator) parseRawAction(node *valueNode, actionPath, name string) raw
 	}
 	step, ok, matched := v.parseActionStep(node, actionPath, name)
 	if !matched {
-		v.addError(actionPath, node.span, fmt.Sprintf("action %q must be an action or multi-action", name))
+		v.addError(actionPath, node.span, fmt.Sprintf("action %q must be %s", name, node.syntaxTerm("a "+tomlBindingTypes, "an action or multi-action")))
 		return rawAction{invalid: true}
 	}
 	if !ok {
@@ -104,7 +104,7 @@ func (v *validator) parseMultiAction(items []*valueNode, containerSpan span, act
 		elemPath := indexPath(actionPath, i)
 		step, ok, matched := v.parseActionStep(elem, elemPath, name)
 		if !matched {
-			v.addError(elemPath, elem.span, fmt.Sprintf("action %q element at position %d must be a single action", name, i))
+			v.addError(elemPath, elem.span, fmt.Sprintf("action %q element at position %d must be a %s", name, i, elem.syntaxTerm("string or table", "single action")))
 			invalid = true
 			continue
 		}

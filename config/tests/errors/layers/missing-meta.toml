@@ -5,6 +5,6 @@ a = 'b'
 a = 'c'
 
 # Expected:
-# [missing-meta.toml:1, 1]: [meta].default is required when multiple layers are defined
+# [missing-meta.toml:1, 1]: meta.default is required when multiple layers are defined
 #    1 | [base.remaps]
 #      | ^

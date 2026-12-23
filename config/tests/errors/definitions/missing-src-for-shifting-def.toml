@@ -2,6 +2,6 @@
 def-ctrl = "a b"
 
 # Expected:
-# [missing-src-for-shifting-def.toml:1, 1]: layer definition requires [src]
+# [missing-src-for-shifting-def.toml:1, 1]: layer definition requires src
 #    1 | [base]
 #      | ^

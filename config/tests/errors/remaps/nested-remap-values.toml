@@ -7,7 +7,7 @@ b = {key = ['}', {inner = ']'}]}
 # [nested-remap-values.toml:2, 7]: unsupported action in "a"
 #    2 | a = [{key = ']}'}, # ]}
 #      |       ^^^
-# [nested-remap-values.toml:3, 6]: action "a" element at position 1 must be a TOML table or string
+# [nested-remap-values.toml:3, 6]: action "a" element at position 1 must be a string or table
 #    3 |      ['[']]
 #      |      ^^^^^
 # [nested-remap-values.toml:4, 6]: unsupported action in "b"

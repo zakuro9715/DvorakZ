@@ -3,9 +3,9 @@ def = 'a'
 unknown = true
 
 # Expected:
-# [missing-required-settings.toml:1, 1]: layer definition requires [src]
+# [missing-required-settings.toml:1, 1]: layer definition requires src
 #    1 | [base]
 #      | ^
-# [missing-required-settings.toml:3, 1]: unsupported [base] field "unknown"
+# [missing-required-settings.toml:3, 1]: unsupported base field "unknown"
 #    3 | unknown = true
 #      | ^^^^^^^

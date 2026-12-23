@@ -18,10 +18,10 @@ a-indirect = ['@cycle-a']
 # [invalid-multi-actions.toml:2, 14]: action "empty-list" must contain at least one action
 #    2 | empty-list = []
 #      |              ^^
-# [invalid-multi-actions.toml:3, 13]: action "bad-elem" element at position 0 must be a TOML table or string
+# [invalid-multi-actions.toml:3, 13]: action "bad-elem" element at position 0 must be a string or table
 #    3 | bad-elem = [1, []]
 #      |             ^
-# [invalid-multi-actions.toml:3, 16]: action "bad-elem" element at position 1 must be a TOML table or string
+# [invalid-multi-actions.toml:3, 16]: action "bad-elem" element at position 1 must be a string or table
 #    3 | bad-elem = [1, []]
 #      |                ^^
 # [invalid-multi-actions.toml:4, 15]: action "bad-tables" must contain exactly one action
@@ -54,13 +54,13 @@ a-indirect = ['@cycle-a']
 # [invalid-multi-actions.toml:10, 47]: layer-switch references undefined layer "missing"
 #   10 | bad-sub = [{send-keys = []}, {layer-switch = 'missing'}]
 #      |                                               ^^^^^^^
-# [invalid-multi-actions.toml:11, 17]: action "bad-elements" element at position 0 must be a TOML table or string
+# [invalid-multi-actions.toml:11, 17]: action "bad-elements" element at position 0 must be a string or table
 #   11 | bad-elements = [1, true, []]
 #      |                 ^
-# [invalid-multi-actions.toml:11, 20]: action "bad-elements" element at position 1 must be a TOML table or string
+# [invalid-multi-actions.toml:11, 20]: action "bad-elements" element at position 1 must be a string or table
 #   11 | bad-elements = [1, true, []]
 #      |                    ^^^^
-# [invalid-multi-actions.toml:11, 26]: action "bad-elements" element at position 2 must be a TOML table or string
+# [invalid-multi-actions.toml:11, 26]: action "bad-elements" element at position 2 must be a string or table
 #   11 | bad-elements = [1, true, []]
 #      |                          ^^
 # [invalid-multi-actions.toml:12, 31]: send-keys must contain at least one key

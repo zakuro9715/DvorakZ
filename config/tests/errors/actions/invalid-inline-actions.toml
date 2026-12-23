@@ -87,7 +87,7 @@ def = [{ unknown = [] }]
 # [invalid-inline-actions.toml:32, 5]: action "d" must contain at least one action
 #   32 | d = []
 #      |     ^^
-# [invalid-inline-actions.toml:33, 6]: action "e" element at position 0 must be a TOML table or string
+# [invalid-inline-actions.toml:33, 6]: action "e" element at position 0 must be a string or table
 #   33 | e = [1, '@local-pass']
 #      |      ^
 # [invalid-inline-actions.toml:33, 9]: undefined action "local-pass"

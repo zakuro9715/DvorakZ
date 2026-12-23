@@ -9,9 +9,9 @@ remaps = false
 remaps = [true, {a = 'b'}]
 
 # Expected:
-# [invalid-remap-shapes.toml:7, 10]: [other].remaps must be a TOML table
+# [invalid-remap-shapes.toml:7, 10]: other.remaps must be a table
 #    7 | remaps = false
 #      |          ^^^^^
-# [invalid-remap-shapes.toml:9, 10]: [another].remaps must be a TOML table
+# [invalid-remap-shapes.toml:9, 10]: another.remaps must be a table
 #    9 | remaps = [true, {a = 'b'}]
 #      |          ^^^^^^^^^^^^^^^^^

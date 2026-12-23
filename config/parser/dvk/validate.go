@@ -17,6 +17,8 @@ const (
 	globalSection  = "global"
 	includeSection = "include"
 	defField       = "def"
+
+	tomlBindingTypes = "string, table, or array"
 )
 
 var layerFields = []string{defField, "actions", "remaps", "taps", "tap-dance"}
@@ -90,7 +92,7 @@ func (v *validator) layerTable(node *valueNode, path string, allowShiftingDef bo
 		if node != nil && node.span.valid() {
 			sp = node.span
 		}
-		v.addError(path, sp, path+" must be a block")
+		v.addError(path, sp, path+" must be a "+node.syntaxTerm("table", "block"))
 		return nil
 	}
 	for _, field := range slices.Sorted(maps.Keys(node.entries)) {
@@ -106,7 +108,7 @@ func (v *validator) sectionTable(entry *entryNode, path string) map[string]*entr
 		return nil
 	}
 	if entry.value.kind != valueTable {
-		v.addError(path, entry.value.span, path+" must be a block")
+		v.addError(path, entry.value.span, path+" must be a "+entry.value.syntaxTerm("table", "block"))
 		return nil
 	}
 	return entry.value.entries
@@ -218,7 +220,7 @@ func (v *validator) parseSource(srcEntry *entryNode) []keys.Key {
 		}
 		tokens = v.definitionTokens(defEntry.value, "src.def")
 	case valueScalar, valueArray, valueCall, valueOther:
-		v.addError(srcSection, srcEntry.value.span, "src must be a definition block")
+		v.addError(srcSection, srcEntry.value.span, "src must be a "+srcEntry.value.syntaxTerm("table", "definition block"))
 		return nil
 	}
 	if tokens == nil {
@@ -273,7 +275,7 @@ func (v *validator) layerDefinition(node *valueNode, path string) config.Binding
 		return bindings
 	}
 	if node.kind != valueDefBlock && node.kind != valueArray {
-		v.addError(path, node.span, path+" must be a definition block")
+		v.addError(path, node.span, path+" must be a "+node.syntaxTerm("string or array", "definition block"))
 		return nil
 	}
 	if len(node.items) == 0 {
@@ -302,7 +304,7 @@ func (v *validator) defEntryBinding(item *valueNode, itemPath string) (config.Bi
 		return binding, ok
 	}
 	if item.kind != valueScalar {
-		v.addError(itemPath, item.span, itemPath+" must be a key, action, or multi-action")
+		v.addError(itemPath, item.span, itemPath+" must be a "+item.syntaxTerm(tomlBindingTypes, "key, action, or multi-action"))
 		return config.Binding{}, false
 	}
 	if item.escaped {
@@ -408,7 +410,7 @@ func (v *validator) parseTargetBinding(node *valueNode, path, name, errPrefix st
 		return binding, ok
 	}
 	if node.kind != valueScalar {
-		v.addError(path, node.span, fmt.Sprintf("%s: expected key, action, or multi-action, got %s", errPrefix, node.describeType()))
+		v.addError(path, node.span, fmt.Sprintf("%s: expected %s, got %s", errPrefix, node.syntaxTerm(tomlBindingTypes, "key, action, or multi-action"), node.describeType()))
 		return config.Binding{}, false
 	}
 	if act, matched, ok := v.parseCommandAction(node, path); matched {

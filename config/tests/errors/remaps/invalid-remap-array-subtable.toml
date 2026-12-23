@@ -5,6 +5,6 @@ a = 'b'
 value = 'a'
 
 # Expected:
-# [invalid-remap-array-subtable.toml:1, 8]: [base].remaps must be a TOML table
+# [invalid-remap-array-subtable.toml:1, 8]: base.remaps must be a table
 #    1 | [[base.remaps]]
 #      |        ^^^^^^

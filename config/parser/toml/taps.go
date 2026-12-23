@@ -19,7 +19,7 @@ const (
 )
 
 func (p *validator) taps(value any, path string) (config.Taps, map[keys.Chord]string) {
-	table := p.sectionTable(value, path, "taps")
+	table := p.sectionTable(value, path)
 	if table == nil {
 		return nil, nil
 	}
@@ -51,7 +51,7 @@ func (p *validator) taps(value any, path string) (config.Taps, map[keys.Chord]st
 }
 
 func (p *validator) tapDances(value any, path string, tapPrefixes map[keys.Chord]string) config.TapDances {
-	table := p.sectionTable(value, path, tapDanceLabel)
+	table := p.sectionTable(value, path)
 	if table == nil {
 		return nil
 	}
@@ -165,7 +165,7 @@ func (p *validator) expandTapDanceSequence(rawSeq []keys.Chord, targetLen int, t
 		return slices.Repeat(rawSeq, targetLen), true
 	}
 	if len(rawSeq) != targetLen {
-		p.reportValuef(targetsPath, "tap-dance sequence and target array have different lengths: %d and %d", len(rawSeq), targetLen)
+		p.reportValuef(targetsPath, "tap-dance sequence and target list have different lengths: %d and %d", len(rawSeq), targetLen)
 		return nil, false
 	}
 	return rawSeq, true

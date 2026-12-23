@@ -139,7 +139,7 @@ hotkeys = []
 remaps = { a = 2 }
 `
 	const want = `
-[invalid.toml:2, 1]: unsupported [global] field "hotkeys"
+[invalid.toml:2, 1]: unsupported global field "hotkeys"
    2 | hotkeys = []
      | ^^^^^^^
 [invalid.toml:3, 16]: invalid remap destination: expected string, table, or array, got number

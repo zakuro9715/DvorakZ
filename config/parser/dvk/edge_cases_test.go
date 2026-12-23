@@ -218,8 +218,11 @@ def = [1]
 		assert.Contains(t, formatted, "[b, b] (200ms) -> [x, inline(multi(keys(y), keys(z)))]")
 
 		for value, message := range map[string]string{
-			"['x']": "tap-dance target array must contain at least 2 elements",
-			"'x'":   "invalid tap-dance entry: expected target list or option block, got string",
+			"['x']":                                 "tap-dance target array must contain at least 2 elements",
+			"'x'":                                   "invalid tap-dance entry: expected array or table, got string",
+			"{ to = 'x' }":                          `tap-dance "to" must be an array, got string`,
+			"{ to = ['x', 'y'], timeout = ['1s'] }": "tap-dance timeout must be a string, got array",
+			"{ to = ['x', 'y'], timeout = { a = 'b' } }": "tap-dance timeout must be a string, got table",
 		} {
 			require.NoError(t, os.WriteFile(tomlPath, []byte("[global.tap-dance]\na = "+value+"\n"), 0o600))
 			_, err = LoadFile(root)

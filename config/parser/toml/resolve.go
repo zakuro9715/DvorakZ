@@ -146,7 +146,7 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 	rawName, exists := meta["default"]
 	if !exists {
 		if len(layers) > 1 {
-			p.reportf("meta.default", "[meta].default is required when multiple layers are defined")
+			p.reportf("meta.default", "meta.default is required when multiple layers are defined")
 			return ""
 		}
 		for name := range layers {
@@ -156,11 +156,11 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 	}
 	name, _ := rawName.(string)
 	if name == "" {
-		p.reportContentf("meta.default", "[meta].default must be a non-empty string layer name")
+		p.reportContentf("meta.default", "meta.default must be a non-empty string layer name")
 		return ""
 	}
 	if _, exists := layers[name]; !exists {
-		p.reportContentf("meta.default", "[meta].default references undefined layer %q", name)
+		p.reportContentf("meta.default", "meta.default references undefined layer %q", name)
 		return ""
 	}
 	return name
@@ -169,24 +169,24 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer) stri
 func (p *validator) table(value any, path string, allowShiftingDef bool, fields ...string) map[string]any {
 	table, ok := value.(map[string]any)
 	if !ok {
-		p.reportValuef(path, "[%s] must be a TOML table", path)
+		p.reportValuef(path, "%s must be a table", path)
 		return nil
 	}
 	for _, field := range slices.Sorted(maps.Keys(table)) {
 		if !slices.Contains(fields, field) && (!allowShiftingDef || !isShiftingDefinitionField(field)) {
-			p.reportf(joinPath(path, field), "unsupported [%s] field %q", path, field)
+			p.reportf(joinPath(path, field), "unsupported %s field %q", path, field)
 		}
 	}
 	return table
 }
 
-func (p *validator) sectionTable(value any, path, section string) map[string]any {
+func (p *validator) sectionTable(value any, path string) map[string]any {
 	if value == nil {
 		return nil
 	}
 	table, ok := value.(map[string]any)
 	if !ok {
-		p.reportValuef(path, "[%s].%s must be a TOML table", strings.TrimSuffix(path, "."+section), section)
+		p.reportValuef(path, "%s must be a table", path)
 		return nil
 	}
 	return table
@@ -194,7 +194,7 @@ func (p *validator) sectionTable(value any, path, section string) map[string]any
 
 func (p *validator) parseSource(raw map[string]any) []keys.Key {
 	if raw[srcSection] == nil {
-		p.reportf(srcSection, "layer definition requires [src]")
+		p.reportf(srcSection, "layer definition requires src")
 		return nil
 	}
 	table := p.table(raw[srcSection], srcSection, false, defField)
@@ -307,7 +307,7 @@ func unescapeRemapKey(name string) (string, error) {
 
 func (p *validator) remaps(value any, path string) config.Remaps {
 	bindings := make(config.Remaps)
-	table := p.sectionTable(value, path, "remaps")
+	table := p.sectionTable(value, path)
 	if table == nil {
 		return bindings
 	}

@@ -2,6 +2,6 @@
 [base]
 
 # Expected:
-# [missing-source-def.toml:1, 2]: [src].def is required
+# [missing-source-def.toml:1, 2]: src.def is required
 #    1 | [src]
 #      |  ^^^

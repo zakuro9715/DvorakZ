@@ -3,7 +3,7 @@ notlayer = 123
 sw = { layer-switch = 'notlayer' }
 
 # Expected:
-# [invalid-switch-target-section.toml:1, 12]: [notlayer] must be a TOML table
+# [invalid-switch-target-section.toml:1, 12]: notlayer must be a table
 #    1 | notlayer = 123
 #      |            ^^^
 # [invalid-switch-target-section.toml:3, 24]: layer-switch references undefined layer "notlayer"

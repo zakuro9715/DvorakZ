@@ -7,6 +7,6 @@ a = 'b'
 a = 'c'
 
 # Expected:
-# [missing-default.toml:1, 2]: [meta].default is required when multiple layers are defined
+# [missing-default.toml:1, 2]: meta.default is required when multiple layers are defined
 #    1 | [meta]
 #      |  ^^^^

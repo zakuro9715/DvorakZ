@@ -32,7 +32,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 	if !ok || field.Location().Path != configPath {
 		t.Fatalf("field error = %#v, want actual path %q", field, configPath)
 	}
-	want := `[config.toml:2, 1]: unsupported [global] field "unknown"
+	want := `[config.toml:2, 1]: unsupported global field "unknown"
    2 | unknown = true
      | ^^^^^^^`
 	assertErrorOutput(t, FormatError(err, false), want)
@@ -57,7 +57,7 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 	}
 
 	want := fmt.Sprintf(`dvorakz: reload config %q:
-[%s:2, 1]: unsupported [global] field "unknown"
+[%s:2, 1]: unsupported global field "unknown"
    2 | unknown = true
      | ^^^^^^^`, configPath, configPath)
 	assertErrorOutput(t, formatReloadError(configPath, err, false), want)

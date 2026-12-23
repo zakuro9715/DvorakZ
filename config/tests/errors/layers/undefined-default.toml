@@ -5,6 +5,6 @@ def = 'a b'
 [base]
 
 # Expected:
-# [undefined-default.toml:2, 12]: [meta].default references undefined layer "missing"
+# [undefined-default.toml:2, 12]: meta.default references undefined layer "missing"
 #    2 | default = 'missing'
 #      |            ^^^^^^^

@@ -14,7 +14,7 @@ send-shorthand-unknown = {send-keys = 'unknown'}
 send-empty-string = {send-keys = ''}
 
 # Expected:
-# [invalid-actions.toml:2, 15]: action "not-a-table" must be a TOML table, array, or string
+# [invalid-actions.toml:2, 15]: action "not-a-table" must be a string, table, or array
 #    2 | not-a-table = 1
 #      |               ^
 # [invalid-actions.toml:3, 9]: action "empty" must contain exactly one action

@@ -108,20 +108,22 @@ func (n *valueNode) contentSpan() span {
 	return n.span
 }
 
+// syntaxTerm returns the term matching the format the node was written in.
+func (n *valueNode) syntaxTerm(toml, dvk string) string {
+	if n != nil && n.fromTOML {
+		return toml
+	}
+	return dvk
+}
+
 func (n *valueNode) describeType() string {
 	switch n.kind {
 	case valueScalar:
 		return "string"
 	case valueArray:
-		if n.fromTOML {
-			return "array"
-		}
-		return "list"
+		return n.syntaxTerm("array", "list")
 	case valueTable:
-		if n.fromTOML {
-			return "table"
-		}
-		return "block"
+		return n.syntaxTerm("table", "block")
 	case valueCall:
 		return "action"
 	case valueDefBlock, valueOther:

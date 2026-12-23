@@ -63,7 +63,7 @@ func (p *validator) parseActions(value any, path string, global config.Actions) 
 	}
 	table, ok := value.(map[string]any)
 	if !ok {
-		p.reportValuef(path, "%s must be a TOML table", path)
+		p.reportValuef(path, "%s must be a table", path)
 		return make(config.Actions)
 	}
 	rawActions := make(map[string]rawAction, len(table))
@@ -79,7 +79,7 @@ func (p *validator) parseRawAction(entry any, actionPath, name string) rawAction
 	}
 	step, ok, matched := p.parseActionStep(entry, actionPath, name)
 	if !matched {
-		p.reportValuef(actionPath, "action %q must be a TOML table, array, or string", name)
+		p.reportValuef(actionPath, "action %q must be a string, table, or array", name)
 		return rawAction{invalid: true}
 	}
 	if !ok {
@@ -99,7 +99,7 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string) raw
 		elemPath := indexPath(actionPath, index)
 		step, ok, matched := p.parseActionStep(elem, elemPath, name)
 		if !matched {
-			p.reportf(elemPath, "action %q element at position %d must be a TOML table or string", name, index)
+			p.reportf(elemPath, "action %q element at position %d must be a string or table", name, index)
 			invalid = true
 			continue
 		}

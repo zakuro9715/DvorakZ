@@ -5,6 +5,6 @@ def = 'a b'
 [base]
 
 # Expected:
-# [invalid-default.toml:2, 11]: [meta].default must be a non-empty string layer name
+# [invalid-default.toml:2, 11]: meta.default must be a non-empty string layer name
 #    2 | default = 123
 #      |           ^^^

@@ -175,7 +175,7 @@ func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
 	if !ok || len(validation.Unwrap()) != 2 {
 		t.Fatalf("Parse() = %v, want two validation errors", err)
 	}
-	want := `invalid configuration (2 issues): unsupported [global] field "hotkeys"`
+	want := `invalid configuration (2 issues): unsupported global field "hotkeys"`
 	if got := validation.Error(); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}

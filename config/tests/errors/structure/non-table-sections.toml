@@ -4,15 +4,15 @@ src = []
 base = "invalid"
 
 # Expected:
-# [non-table-sections.toml:1, 10]: [global] must be a TOML table
+# [non-table-sections.toml:1, 10]: global must be a table
 #    1 | global = 1
 #      |          ^
-# [non-table-sections.toml:2, 8]: [meta] must be a TOML table
+# [non-table-sections.toml:2, 8]: meta must be a table
 #    2 | meta = false
 #      |        ^^^^^
-# [non-table-sections.toml:3, 7]: [src] must be a TOML table
+# [non-table-sections.toml:3, 7]: src must be a table
 #    3 | src = []
 #      |       ^^
-# [non-table-sections.toml:4, 8]: [base] must be a TOML table
+# [non-table-sections.toml:4, 8]: base must be a table
 #    4 | base = "invalid"
 #      |        ^^^^^^^^^

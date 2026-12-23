@@ -91,7 +91,7 @@ func (v *validator) definitionTokens(node *valueNode, path string) []defToken {
 		return v.splitTOMLDefinition(node, path)
 	case valueTable, valueCall, valueOther:
 	}
-	v.addError(path, node.span, path+" must be a definition block")
+	v.addError(path, node.span, path+" must be a "+node.syntaxTerm("string or string array", "definition block"))
 	return nil
 }
 
