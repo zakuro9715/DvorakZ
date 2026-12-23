@@ -558,4 +558,13 @@ bad = [{ sub = { k = "v" } }]
 	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported action in "bad"`) {
 		t.Fatalf("unexpected array nested map error: %v", err)
 	}
+
+	const includeLayerInactiveArray = `
+[include.actions]
+a = [{ "send-keys" = "a", "send-keys:env:OTHER=1" = "badkey" }]
+`
+	_, err = Parse([]byte(includeLayerInactiveArray), lookupEnvOption(nil))
+	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported send-keys key "badkey"`) {
+		t.Fatalf("unexpected include layer inactive array error: %v", err)
+	}
 }

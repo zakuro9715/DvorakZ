@@ -165,7 +165,7 @@ func (p *validator) validateInactiveArrayAction(branch inactiveBranch) {
 		return
 	}
 	section, field := branch.logicalPath[0], branch.logicalPath[1]
-	if section == metaSection || section == srcSection || section == includeField {
+	if section == metaSection || section == srcSection {
 		return
 	}
 	if !slices.Contains(layerFields, field) && !isShiftingDefinitionField(field) {
