@@ -322,3 +322,27 @@ func TestDefinitionsInConditionalIncludes(t *testing.T) {
 		})
 	}
 }
+
+func TestIncludesAfterUnreadableOneAreValidated(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := writeIncludeFixture(t, dir, "config.toml", "include = 'common.toml'\n'include:env:X=1' = ['missing.toml', 'broken.toml', 'common.toml']\n'include:env:Y=1' = ['nested.toml', 'common.toml', 'syntax.toml']\n")
+	writeIncludeFixture(t, dir, "common.toml", "[global.remaps]\n'a:env:X=1' = 'badx'\n'b:env:Y=1' = 'bady'\n'c:env:X=1' = '@inMissingFile'\n")
+	writeIncludeFixture(t, dir, "broken.toml", "[global.remaps]\nd = 'badd'\n")
+	writeIncludeFixture(t, dir, "nested.toml", "include = 'missing.toml'\n")
+	writeIncludeFixture(t, dir, "syntax.toml", "a = ]\n")
+	var warnings error
+	if _, err := LoadFile(root, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("LoadFile() error = %v", err)
+	}
+	issues := diag.Issues(warnings)
+	want := []string{`"badd" (when X=1`, `"badx" (when X=1)`, `"bady" (when Y=1)`, `(when Y=1)`}
+	if len(issues) != len(want) {
+		t.Fatalf("warnings = %v, want %q", issues, want)
+	}
+	for i, issue := range issues {
+		if !strings.Contains(issue.Error(), want[i]) {
+			t.Errorf("warning %d = %q, want %q", i, issue, want[i])
+		}
+	}
+}

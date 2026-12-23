@@ -300,13 +300,15 @@ func validateEnvStates(path string, data []byte, files, decoded map[string]envFi
 
 func validateEnvState(path string, data []byte, lookup func(string) (string, bool), decoded map[string]envFile) (map[string]envFile, []error) {
 	traversal := newIncludeTraversal(decoded)
+	// The file may exist only on machines where the condition matches.
+	traversal.skipUnreadable = true
 	doc, err := loadDocument(path, data, traversal, lookup)
 	if err != nil {
-		// The file may exist only on machines where the condition matches.
-		if traversal.unreadable {
-			return traversal.envFiles, nil
-		}
 		return traversal.envFiles, diag.Issues(err)
+	}
+	if traversal.unreadable {
+		// The missing file could define or override anything.
+		return traversal.envFiles, nil
 	}
 	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues, otherEnv: true}
 	p.resolve(doc.raw)
