@@ -68,13 +68,18 @@ func report(out io.Writer) error {
 	var formatted strings.Builder
 	table := tabwriter.NewWriter(&formatted, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(table, "Package\tCode\tTest\tFixture")
+	var total lineCounts
 	for _, pkg := range entries {
 		counts, err := countLines(pkg, root, dirs)
 		if err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(table, "%s\t%d\t%d\t%d\n", pkg.ImportPath, counts.Lines, counts.TestLines, counts.FixtureLines)
+		total.Lines += counts.Lines
+		total.TestLines += counts.TestLines
+		total.FixtureLines += counts.FixtureLines
 	}
+	_, _ = fmt.Fprintf(table, "Total\t%d\t%d\t%d\n", total.Lines, total.TestLines, total.FixtureLines)
 	_ = table.Flush()
 	if _, err := io.WriteString(out, formatted.String()); err != nil {
 		return fmt.Errorf("write report: %w", err)
