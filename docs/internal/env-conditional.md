@@ -11,9 +11,9 @@ flowchart TD
     Decode["toml.Unmarshal + collectSourcePositions\n(records explicitTables)"] --> Env["resolveEnvDocument\n(/config/parser/env.go)"]
     Env -->|"Active tree + positions"| Include["include expansion & mergeTables\n(/config/parser/include.go)"]
     Env -->|"Inactive & shadowed branches"| Include
-    Include --> Symbols["collectKnownSymbols\n(allLayers, allActions, hasSkippedInclude)"]
+    Include --> Symbols["collectKnownSymbols\n(allLayers, allActions, hasSkippedInclude)\n(/config/parser/env_inactive.go)"]
     Symbols --> ActiveVal["validator.resolve\n(active configuration)"]
-    Symbols --> InactiveVal["validator.validateInactive\n(inactive & shadowed branches)"]
+    Symbols --> InactiveVal["validator.validateInactive\n(inactive & shadowed branches)\n(/config/parser/env_inactive.go)"]
     ActiveVal --> Sort["Sort issues by (Path, Line, Column)"]
     InactiveVal --> Sort
 ```
@@ -44,19 +44,19 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 1. Higher `condCount` (more nested or chained `env:` conditions) always beats lower `condCount`, regardless of file order.
 2. When `condCount` is equal, a larger byte `offset` in the source file wins (later declaration wins).
 
-### Depth Rules (`applyActiveEntry`)
+### Depth Rules (`applyEntry`)
 
 - **Logical depths 0–2** (root, sections/layers, and `remaps` / `actions` / `taps` / `tap-dance` tables): tables merge recursively. Implicit parent tables whose conditional children all fail to match are pruned, while explicitly declared tables tracked via `explicitTables` are preserved when active.
-- **Logical depth 3+** (individual action tables, tap/tap-dance option tables): values replace earlier values as a whole rather than merging keys across overrides, while still resolving any `env:` conditions inside a single depth-3 table via `resolveNestedValueTable`.
+- **Logical depth 3+** (individual action tables, tap/tap-dance option tables): values replace earlier values as a whole rather than merging keys across overrides, while still resolving any `env:` conditions inside a single depth-3 table via `resolveSubTable`.
 
 ---
 
-## Inactive Branch Validation
+## Inactive Branch Validation ([/config/parser/env_inactive.go](/config/parser/env_inactive.go))
 
 Every unmatched branch and every active-loser value shadowed by a higher-priority entry is preserved as an `inactiveBranch` with its own remapped `sourcePositions` and `*configSource`.
 
 1. `collectKnownSymbols` gathers `allLayers`, `allActions` per section, and `hasSkippedInclude` across both the active tree and all inactive branches.
-2. `validateInactive` dispatches by `len(logicalPath)` (root, section, section field, sub-entry, or deep entry) and reuses existing `validator` methods with `p.inactive = true`.
+2. `validateInactive` validates array element action entries via `validateInactiveArrayAction`, or wraps non-array branches by `logicalPath` into `validateInactiveRoot` and reuses existing `validator` methods with `p.inactive = true`.
 3. Definition length mismatches (`def` vs `[src].def`), missing required `[meta].default` / `[src].def`, missing `to` on partial depth-4 tap overrides (`p.partialTapOptions`), and file-existence checks for skipped `include` paths are bypassed, while syntax, key names, duplicates, action definitions, circular action references, and invalid `include` value types are still diagnosed with their original file locations.
 
 ---
