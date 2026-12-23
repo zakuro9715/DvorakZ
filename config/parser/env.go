@@ -483,7 +483,7 @@ func isTapEntryPath(logicalPath []string) bool {
 func (r *envResolver) collectInactiveTable(table map[string]any, rawPrefix string, logicalPath []string, partialTap bool) {
 	preserveEmpty := len(logicalPath) > 0 && r.explicitTables[rawPrefix]
 	if branch, ok := r.unwrapInactiveTableAt(table, rawPrefix, logicalPath, joinPathSlice(logicalPath), preserveEmpty); ok {
-		branch.partialTapOptions = partialTap
+		branch.partialTapOptions = branch.partialTapOptions || partialTap
 		r.inactive = append(r.inactive, branch)
 	}
 }
@@ -494,15 +494,17 @@ func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix stri
 	if pos, ok := r.positions[rawPrefix]; ok && posPrefix != "" {
 		cleanPos[posPrefix] = pos
 	}
+	hasCond := false
 	for _, key := range slices.Sorted(maps.Keys(table)) {
 		rawPath := joinPath(rawPrefix, key)
 		value := table[key]
-		baseKey, isTableCond, _, errMsg := parseEnvKey(key)
+		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
 		if errMsg != "" {
 			r.reportKeyError(rawPath, errMsg)
 			continue
 		}
 		if isTableCond {
+			hasCond = true
 			subTable, ok := value.(map[string]any)
 			if !ok {
 				r.reportValueError(rawPath, fmt.Sprintf("env condition %q must be a TOML table", key))
@@ -521,34 +523,53 @@ func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix stri
 		}
 		childPath := appendPath(logicalPath, baseKey)
 		childPosPrefix := joinPath(posPrefix, baseKey)
-		if _, exists := clean[baseKey]; exists {
+		if _, exists := clean[baseKey]; exists || len(conds) > 0 {
+			hasCond = hasCond || len(conds) > 0
 			r.collectDuplicateInactiveValue(value, rawPath, logicalPath, childPath, posPrefix, childPosPrefix, baseKey)
 			continue
 		}
-		switch v := value.(type) {
-		case map[string]any:
-			if subClean, ok := r.unwrapInactiveTableAt(v, rawPath, childPath, childPosPrefix, r.explicitTables[rawPath]); ok {
-				clean[baseKey] = subClean.value
-				maps.Copy(cleanPos, subClean.positions)
-			}
-		case []any:
-			cleanArr, arrPos := r.unwrapInactiveArray(v, rawPath, childPath, childPosPrefix)
-			clean[baseKey] = cleanArr
-			maps.Copy(cleanPos, arrPos)
-		default:
-			clean[baseKey] = value
-			copyRemappedPositions(cleanPos, r.positions, rawPath, childPosPrefix)
-		}
+		r.unwrapInactiveChild(clean, cleanPos, value, rawPath, childPath, childPosPrefix, baseKey)
 	}
-	if len(clean) == 0 && !preserveEmpty {
+	if len(clean) == 0 && (!preserveEmpty || len(table) > 0) {
 		return inactiveBranch{}, false
 	}
 	return inactiveBranch{
-		logicalPath: slices.Clone(logicalPath),
-		value:       clean,
-		positions:   cleanPos,
-		source:      r.source,
+		logicalPath:       slices.Clone(logicalPath),
+		value:             clean,
+		positions:         cleanPos,
+		source:            r.source,
+		partialTapOptions: isTapEntryPath(logicalPath) && hasCond,
 	}, true
+}
+
+func (r *envResolver) unwrapInactiveChild(
+	clean map[string]any,
+	cleanPos sourcePositions,
+	value any,
+	rawPath string,
+	childPath []string,
+	childPosPrefix, baseKey string,
+) {
+	switch v := value.(type) {
+	case map[string]any:
+		subClean, ok := r.unwrapInactiveTableAt(v, rawPath, childPath, childPosPrefix, r.explicitTables[rawPath])
+		if !ok {
+			return
+		}
+		if subClean.partialTapOptions {
+			r.inactive = append(r.inactive, subClean)
+			return
+		}
+		clean[baseKey] = subClean.value
+		maps.Copy(cleanPos, subClean.positions)
+	case []any:
+		cleanArr, arrPos := r.unwrapInactiveArray(v, rawPath, childPath, childPosPrefix)
+		clean[baseKey] = cleanArr
+		maps.Copy(cleanPos, arrPos)
+	default:
+		clean[baseKey] = value
+		copyRemappedPositions(cleanPos, r.positions, rawPath, childPosPrefix)
+	}
 }
 
 func (r *envResolver) collectDuplicateInactiveValue(value any, rawPath string, logicalPath, childPath []string, posPrefix, childPosPrefix, baseKey string) {

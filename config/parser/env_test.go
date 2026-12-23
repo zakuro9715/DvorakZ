@@ -568,3 +568,57 @@ a = [{ "send-keys" = "a", "send-keys:env:OTHER=1" = "badkey" }]
 		t.Fatalf("unexpected include layer inactive array error: %v", err)
 	}
 }
+
+func TestEnvInactiveMutuallyExclusiveActionKinds(t *testing.T) {
+	t.Parallel()
+	const validCfg = `
+["env:Y=1".global.actions.act]
+"keys:env:X=1" = "a"
+"send-keys:env:X!=1" = "b"
+
+["env:Y=1".global.actions]
+arr = [{ "keys:env:X=1" = "a", "send-keys:env:X!=1" = "b" }]
+
+["env:Y=1".global.taps."a b"]
+timeout = "500ms"
+"to:env:X=1" = "c"
+"to:env:X!=1" = "d"
+`
+	if _, err := Parse([]byte(validCfg), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(unset) error = %v", err)
+	}
+	cfg, err := Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1", "X": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(Y=1,X=1) error = %v", err)
+	}
+	if cfg.Global.Actions["act"].Kind != config.KeysAction {
+		t.Fatalf("act kind = %v, want KeysAction", cfg.Global.Actions["act"].Kind)
+	}
+	cfg, err = Parse([]byte(validCfg), lookupEnvOption(map[string]string{"Y": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(Y=1) error = %v", err)
+	}
+	if cfg.Global.Actions["act"].Kind != config.SendKeysAction {
+		t.Fatalf("act kind = %v, want SendKeysAction", cfg.Global.Actions["act"].Kind)
+	}
+
+	const unconditionalConflict = `
+["env:Y=1".global.actions.act]
+keys = "a"
+send-keys = "b"
+`
+	_, err = Parse([]byte(unconditionalConflict), lookupEnvOption(nil))
+	if err == nil || !strings.Contains(diag.FormatError(err, false), "must contain exactly one action") {
+		t.Fatalf("unexpected conflict error: %v", err)
+	}
+
+	const invalidConditionalKey = `
+["env:Y=1".global.actions.act]
+"keys:env:X=1" = "badkey"
+"send-keys:env:X!=1" = "b"
+`
+	_, err = Parse([]byte(invalidConditionalKey), lookupEnvOption(nil))
+	if err == nil || !strings.Contains(diag.FormatError(err, false), `unsupported key "badkey"`) {
+		t.Fatalf("unexpected invalid conditional error: %v", err)
+	}
+}

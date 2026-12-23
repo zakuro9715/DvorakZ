@@ -23,6 +23,10 @@ b = "@a"
 actions = { p = "_", "p:env:Y=1" = "x" }
 remaps = { m = ["@p", "_"] }
 
+["env:Y=1".global.actions.exclusive]
+"keys:env:X=1" = "a"
+"send-keys:env:X!=1" = "b"
+
 # Expected:
 # default: base
 # global:
