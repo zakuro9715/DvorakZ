@@ -26,6 +26,7 @@ type sourceToken struct {
 const (
 	exitToken   = "exit"
 	focusPrefix = "focus:"
+	pendingExe  = "?"
 )
 
 var modifierNames = map[string]string{
@@ -63,6 +64,9 @@ func parseInputSteps(t testingT, text string) []inputStep {
 			exe, rest, _ := strings.Cut(target, "|")
 			class, title, _ := strings.Cut(rest, "|")
 			focus := config.Window{Exe: exe, Class: class, Title: title}
+			if exe == pendingExe {
+				focus.Exe, focus.Pending = "", true
+			}
 			if focus == (config.Window{}) {
 				t.Fatalf("invalid focus %q", token)
 			}

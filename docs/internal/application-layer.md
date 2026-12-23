@@ -22,7 +22,8 @@ is used instead. The child can be attached after the focus event, for example
 while the application starts, so the lookup is repeated every 100 ms for up to
 five seconds. Each retry is posted to the hook thread, and a new focus event
 replaces pending retries. Until the child appears, the
-application is treated as unknown.
+application is treated as unknown and `config.Window.Pending` is set. A manual
+switch then survives if the application turns out to match the entry that was left.
 
 A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
 frequent, so the hook covers only the thread of the focused window and is

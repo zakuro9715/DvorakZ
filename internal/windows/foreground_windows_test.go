@@ -336,6 +336,35 @@ func TestRunRetriesUntilFramedApplicationIsAttached(t *testing.T) {
 	}
 }
 
+func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
+	stubNoForeground(t)
+	attached := true
+	stubFrameHost(t, &attached)
+	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
+	cfg := frameHostConfig()
+	cfg.Apps = []config.App{{Not: []config.Conditions{{Exe: config.Condition{Pattern: "game.exe"}}}, Layer: "other"}}
+	a := keys.Key{ScanCode: keys.A}
+	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "calculator"})}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+
+	watcher.focus(frameWindow)
+	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	attached = false
+	watcher.focus(frameWindow)
+	attached = true
+	watcher.retry()
+	if got := simulated.State().ActiveLayer; got != "calculator" {
+		t.Errorf("layer = %q, want the manual layer calculator", got)
+	}
+}
+
 func TestForegroundRetryStops(t *testing.T) {
 	stubNoForeground(t)
 	attached := false

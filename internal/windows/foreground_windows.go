@@ -157,7 +157,7 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "focused window: %s", focused)
 		w.logged = focused
 	}
-	if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: w.title}, time.Now()); err != nil {
+	if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: w.title, Pending: hosted}, time.Now()); err != nil {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())

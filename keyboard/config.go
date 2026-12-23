@@ -341,6 +341,7 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	// Keep a manual layer-switch unless its layer or the focused application's rule changed.
 	if layer := compiled.matchApp(k.focused).layerName(); layer != previous || k.layers.base != base {
 		k.layers.selectApp(layer)
+		k.settledManual = false
 	}
 	k.mu.Unlock()
 }

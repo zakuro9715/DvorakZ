@@ -17,6 +17,8 @@ type SimulatedKeyboard struct {
 	config        compiledConfig
 	layers        layerStack
 	focused       config.Window
+	settled       config.Window // Focused before the current pending window.
+	settledManual bool          // Whether a manual layer-switch was active in settled.
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -79,18 +81,25 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	}
 	previous := k.focused
 	k.focused = window
+	if window.Pending && !previous.Pending {
+		k.settled, k.settledManual = previous, k.layers.app == ""
+	}
 	app := k.config.matchApp(window)
 	if app == k.config.matchApp(previous) {
 		return nil
 	}
+	layer := app.layerName()
+	if previous.Pending && k.settledManual && app == k.config.matchApp(k.settled) {
+		layer = ""
+	}
 	var err error
 	next := k.layers
-	next.selectApp(app.layerName())
+	next.selectApp(layer)
 	if next.active(k.config.defaultLayer) != k.activeLayerName() {
 		// Keys pressed before the focus change belong to the previous layer.
 		err = k.flushAllTapTrackers(now)
 	}
-	k.layers.selectApp(app.layerName())
+	k.layers.selectApp(layer)
 	return err
 }
 

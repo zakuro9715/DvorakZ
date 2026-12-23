@@ -48,6 +48,8 @@ type Window struct {
 	Exe   string
 	Class string
 	Title string
+	// Pending reports that Exe is unknown only until the application has started.
+	Pending bool
 }
 
 func newConfig(defaultLayer string, global Layer, layers map[string]Layer) Config {
