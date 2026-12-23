@@ -29,6 +29,7 @@ func runCLI(ctx context.Context, args []string, runner Runner) error {
 }
 
 func newCommand(runner Runner) *urfavecli.Command {
+	var printing printFlag
 	return &urfavecli.Command{
 		Name:  "dvorakz",
 		Usage: "remap keyboard keys",
@@ -45,18 +46,19 @@ func newCommand(runner Runner) *urfavecli.Command {
 				Name:  "debug",
 				Usage: "write remapping diagnostics to standard error",
 			},
-			&urfavecli.BoolFlag{
+			&urfavecli.GenericFlag{
 				Name:  "print-config",
-				Usage: "print the resolved configuration and exit",
+				Usage: "print the resolved configuration and exit; use --print-config=dvk or --print-config=toml to convert it",
+				Value: &printing,
 			},
 		},
 		Action: func(ctx context.Context, command *urfavecli.Command) error {
-			return run(ctx, command, runner)
+			return run(ctx, command, runner, printing)
 		},
 	}
 }
 
-func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
+func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
 	configPath := command.String("config")
 	displayPath := ""
 	if configPath == "" {
@@ -71,8 +73,11 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 		return err
 	}
 	format := parser.Format(command.String("format"))
-	if command.Bool("print-config") {
-		return diag.WithDisplayPath(printConfig(command.Writer, configPath, format), configPath, displayPath)
+	if printing.enabled {
+		if command.Args().Present() {
+			return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", command.Args().First())
+		}
+		return diag.WithDisplayPath(printConfig(command.Writer, configPath, format, printing.format), configPath, displayPath)
 	}
 	load := func() (config.Config, error) { return loadConfig(configPath, displayPath, format) }
 	loaded, err := load()

@@ -37,15 +37,21 @@ func parseFile(path string, data []byte) (config.Config, error) {
 	return loaded, err
 }
 
-func writeResolvedFile(w io.Writer, path string, format Format) error {
-	doc, loaded, format, err := loadConfig(path, format)
+func writeResolvedFile(w io.Writer, path string, input, output Format) error {
+	doc, loaded, input, err := loadConfig(path, input)
 	if err != nil {
 		return err
 	}
-	if format == FormatTOML {
+	if output == FormatAuto {
+		output = input
+	}
+	if output == FormatTOML {
 		return doc.writeTOML(w, loaded.DefaultLayer)
 	}
-	return doc.writeDVK(w, loaded.DefaultLayer)
+	if output == FormatDVK {
+		return doc.writeDVK(w, loaded.DefaultLayer)
+	}
+	return fmt.Errorf("unsupported config format %q", output)
 }
 
 func formatForPath(path string) (Format, error) {
@@ -94,21 +100,25 @@ func parseConfig(path string, data []byte, format Format) (document, config.Conf
 func (v *validator) validate(doc document) (config.Config, error) {
 	loaded := v.resolve(doc)
 	if len(v.issues) != 0 {
-		slices.SortStableFunc(v.issues, func(a, b *diag.FieldError) int {
-			first, second := a.Location(), b.Location()
-			return cmp.Or(
-				cmp.Compare(first.Path, second.Path),
-				cmp.Compare(first.Line, second.Line),
-				cmp.Compare(first.Column, second.Column),
-			)
-		})
-		issues := make([]error, len(v.issues))
-		for i, issue := range v.issues {
-			issues[i] = issue
-		}
-		return config.Config{}, diag.NewValidationError(issues)
+		return config.Config{}, newValidationError(v.issues)
 	}
 	return loaded, nil
+}
+
+func newValidationError(fields []*diag.FieldError) error {
+	slices.SortStableFunc(fields, func(a, b *diag.FieldError) int {
+		first, second := a.Location(), b.Location()
+		return cmp.Or(
+			cmp.Compare(first.Path, second.Path),
+			cmp.Compare(first.Line, second.Line),
+			cmp.Compare(first.Column, second.Column),
+		)
+	})
+	issues := make([]error, len(fields))
+	for i, field := range fields {
+		issues[i] = field
+	}
+	return diag.NewValidationError(issues)
 }
 
 type validator struct {

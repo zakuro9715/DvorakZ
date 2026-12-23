@@ -226,20 +226,34 @@ func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T
 	assert.Contains(t, formatted, "2 -> d")
 }
 
-func TestWriteResolvedFileRejectsDVKInclude(t *testing.T) {
+func TestWriteResolvedTOMLRejectsUnsupportedSettings(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	path := writeIncludeFixture(t, dir, "config.toml", "include = 'base.dvk'\n[global.remaps]\nc = 'd'\n")
-	for _, source := range []string{
-		"global { remaps { a: (send-keys C-b) } }\n",
-		"layer global { remaps { a: b } }\n",
+	path := writeIncludeFixture(t, t.TempDir(), "config.dvk", `src { a b }
+base {
+  def { C-x (S-x) }
+  actions { a: C-b }
+  remaps { a: C-c, b: send-keys C-d }
+}
+layer global {}
+meta { default: base }
+`)
+	var output strings.Builder
+	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
+	assert.Empty(t, output.String())
+	formatted := strings.ReplaceAll(diag.FormatError(err, false), path, "config.dvk")
+	const chord = "is not supported in TOML definitions and actions"
+	for _, want := range []string{
+		`[config.dvk:3, 9]: cannot write as TOML: modifier chord "C-x" ` + chord,
+		`[config.dvk:3, 14]: cannot write as TOML: modifier chord "S-x" ` + chord,
+		`[config.dvk:4, 16]: cannot write as TOML: modifier chord "C-b" ` + chord,
+		`[config.dvk:5, 33]: cannot write as TOML: modifier chord "C-d" ` + chord,
+		`[config.dvk:7, 7]: cannot write as TOML: layer name "global" is reserved in TOML`,
 	} {
-		base := writeIncludeFixture(t, dir, "base.dvk", source)
-		var output strings.Builder
-		err := parser.WriteResolvedFile(&output, path)
-		require.ErrorContains(t, err, fmt.Sprintf("settings from DVK file %q cannot be written as TOML", base))
-		assert.Empty(t, output.String())
+		assert.Contains(t, formatted, want)
 	}
+	assert.NotContains(t, formatted, `"C-c"`)
+
+	require.ErrorContains(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, "yaml"), `unsupported config format "yaml"`)
 }
 
 func TestWriteResolvedFileInvalidConfig(t *testing.T) {
@@ -430,8 +444,8 @@ func TestWriteResolvedFileFormat(t *testing.T) {
 	}
 }
 
-// Every valid fixture must resolve to DVK that parses back to the same configuration.
-func TestWriteResolvedDVKRoundTrip(t *testing.T) {
+// Every valid fixture must resolve to DVK, and to TOML unless unsupported, that parses back to the same configuration.
+func TestWriteResolvedRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	for _, root := range []string{"../tests/valid", "../../tests", "../../examples"} {
@@ -454,6 +468,16 @@ func TestWriteResolvedDVKRoundTrip(t *testing.T) {
 				var out strings.Builder
 				require.NoError(t, parser.WriteResolvedFile(&out, main))
 				got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+				require.NoError(t, err, out.String())
+				assert.Equal(t, want, got, out.String())
+
+				out.Reset()
+				err = parser.WriteResolvedFileAs(&out, main, parser.FormatAuto, parser.FormatTOML)
+				if err != nil {
+					require.ErrorContains(t, err, "cannot write as TOML")
+					return
+				}
+				got, err = parser.Parse([]byte(out.String()), parser.FormatTOML)
 				require.NoError(t, err, out.String())
 				assert.Equal(t, want, got, out.String())
 			})

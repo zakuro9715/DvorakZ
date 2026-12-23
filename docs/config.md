@@ -112,9 +112,17 @@ Included files still use their own extensions.
 ## Print the resolved configuration
 
 Run `dvorakz --print-config` to print the configuration with its includes merged.
-The output uses the format of the root file. DVK output converts included TOML
-settings to DVK and omits comments. TOML output is not supported when settings
-from included DVK files remain.
+The output uses the format of the root file. To convert it, specify the output
+format with `=`:
+
+```powershell
+.\dvorakz.exe --config config.toml --print-config=dvk
+.\dvorakz.exe --config config.dvk --print-config=toml
+```
+
+Comments are omitted. Settings that TOML cannot express, such as modifier chords
+in `def` and `send-keys`, are errors for TOML output. `--format` selects only the
+format in which the root file is read.
 
 Terminal output uses syntax highlighting. Pipes and redirects receive plain
 text. Set `NO_COLOR=1` to disable highlighting in a terminal. Highlighting is

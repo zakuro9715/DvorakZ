@@ -45,10 +45,12 @@ func ParseFile(path string, data []byte) (config.Config, error) {
 
 // WriteResolvedFile writes the validated configuration with includes expanded, in the format of the file.
 func WriteResolvedFile(w io.Writer, path string) error {
-	return writeResolvedFile(w, path, FormatAuto)
+	return writeResolvedFile(w, path, FormatAuto, FormatAuto)
 }
 
-// WriteResolvedFileAs is like WriteResolvedFile, but parses and writes the file as format regardless of its extension.
-func WriteResolvedFileAs(w io.Writer, path string, format Format) error {
-	return writeResolvedFile(w, path, format)
+// WriteResolvedFileAs is like WriteResolvedFile, but parses the file as input and writes it as output.
+// FormatAuto selects input from the extension, and output from input.
+// Settings that cannot be expressed in TOML, such as modifier chords in actions, are errors for TOML output.
+func WriteResolvedFileAs(w io.Writer, path string, input, output Format) error {
+	return writeResolvedFile(w, path, input, output)
 }

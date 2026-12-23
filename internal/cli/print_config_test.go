@@ -69,7 +69,7 @@ default = 'base'
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := errors.Join(printConfig(file, path, parser.FormatAuto), file.Close()); err != nil {
+		if err := errors.Join(printConfig(file, path, parser.FormatAuto, parser.FormatAuto), file.Close()); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(file.Name())
@@ -81,7 +81,7 @@ default = 'base'
 		}
 	})
 	output.Reset()
-	if err := printHighlightedConfig(&output, path, parser.FormatAuto); err != nil {
+	if err := printHighlightedConfig(&output, path, parser.FormatAuto, parser.FormatAuto); err != nil {
 		t.Fatal(err)
 	}
 	colored := output.String()
@@ -101,7 +101,7 @@ func TestPrintHighlightedDVK(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output strings.Builder
-	if err := printHighlightedConfig(&output, path, parser.FormatAuto); err != nil {
+	if err := printHighlightedConfig(&output, path, parser.FormatAuto, parser.FormatAuto); err != nil {
 		t.Fatal(err)
 	}
 	colored := output.String()
@@ -142,6 +142,46 @@ func TestFormatFlag(t *testing.T) {
 	}
 }
 
+func TestPrintConfigFormat(t *testing.T) {
+	const (
+		dvk  = "global {\n  remaps {\n    a: b\n  }\n}\n"
+		toml = "[global]\n[global.remaps]\na = 'b'\n"
+	)
+	dir := t.TempDir()
+	for name, source := range map[string]string{"config.dvk": dvk, "config.toml": toml} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(name string, args ...string) (string, error) {
+		var output strings.Builder
+		command := newCommand(nil)
+		command.Writer = &output
+		err := command.Run(t.Context(), append([]string{"dvorakz", "--config", filepath.Join(dir, name)}, args...))
+		return output.String(), err
+	}
+	for _, test := range []struct{ name, flag, want string }{
+		{"config.dvk", "--print-config", dvk},
+		{"config.dvk", "--print-config=dvk", dvk},
+		{"config.dvk", "--print-config=toml", toml},
+		{"config.toml", "--print-config", toml},
+		{"config.toml", "--print-config=dvk", dvk},
+	} {
+		if got, err := run(test.name, test.flag); err != nil || got != test.want {
+			t.Errorf("%s %s = %q, %v, want %q", test.name, test.flag, got, err, test.want)
+		}
+	}
+	if _, err := run("config.dvk", "--print-config=yaml"); err == nil || !strings.Contains(err.Error(), "unsupported config format") {
+		t.Errorf("--print-config=yaml error = %v, want unsupported format", err)
+	}
+	if _, err := run("config.dvk", "--print-config", "toml"); err == nil || !strings.Contains(err.Error(), "--print-config=<format>") {
+		t.Errorf("--print-config toml error = %v, want usage hint", err)
+	}
+	if got := (&printFlag{format: parser.FormatDVK}); got.String() != "dvk" || got.Get() != *got {
+		t.Errorf("printFlag = %q, %v", got.String(), got.Get())
+	}
+}
+
 func TestPrintConfigInvalid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte("[global]\nunknown = true\n"), 0o600); err != nil {
@@ -166,7 +206,7 @@ func TestPrintHighlightedConfigInvalid(t *testing.T) {
 	}
 
 	var output strings.Builder
-	err := printHighlightedConfig(&output, path, parser.FormatAuto)
+	err := printHighlightedConfig(&output, path, parser.FormatAuto, parser.FormatAuto)
 	if _, ok := errors.AsType[*diag.ValidationError](err); !ok {
 		t.Fatalf("error = %v, want validation error", err)
 	}
@@ -188,7 +228,7 @@ func TestPrintHighlightedConfigWriteError(t *testing.T) {
 	if err := output.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := printHighlightedConfig(output, path, parser.FormatAuto); !errors.Is(err, os.ErrClosed) {
+	if err := printHighlightedConfig(output, path, parser.FormatAuto, parser.FormatAuto); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("error = %v, want %v", err, os.ErrClosed)
 	}
 }

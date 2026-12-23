@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -18,24 +19,50 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
-func printConfig(w io.Writer, path string, format parser.Format) error {
+// printFlag is the --print-config flag, whose format is optional.
+type printFlag struct {
+	enabled bool
+	format  parser.Format
+}
+
+// Set receives "true" when the flag has no value.
+func (f *printFlag) Set(value string) error {
+	format := parser.Format(value)
+	if value == "true" {
+		format = parser.FormatAuto
+	} else if format != parser.FormatDVK && format != parser.FormatTOML {
+		return fmt.Errorf("unsupported config format %q", value)
+	}
+	*f = printFlag{enabled: true, format: format}
+	return nil
+}
+
+func (f *printFlag) Get() any { return *f }
+
+func (f *printFlag) String() string { return string(f.format) }
+
+// IsBoolFlag makes the value optional.
+func (f *printFlag) IsBoolFlag() bool { return true }
+
+func printConfig(w io.Writer, path string, input, output parser.Format) error {
 	file, ok := w.(*os.File)
 	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return parser.WriteResolvedFileAs(w, path, format)
+		return parser.WriteResolvedFileAs(w, path, input, output)
 	}
 	fd := file.Fd()
 	if !isatty.IsTerminal(fd) && !isatty.IsCygwinTerminal(fd) {
-		return parser.WriteResolvedFileAs(w, path, format)
+		return parser.WriteResolvedFileAs(w, path, input, output)
 	}
-	return printHighlightedConfig(colorable.NewColorable(file), path, format)
+	return printHighlightedConfig(colorable.NewColorable(file), path, input, output)
 }
 
-func printHighlightedConfig(w io.Writer, path string, format parser.Format) error {
+func printHighlightedConfig(w io.Writer, path string, input, output parser.Format) error {
 	var plain bytes.Buffer
-	if err := parser.WriteResolvedFileAs(&plain, path, format); err != nil {
+	if err := parser.WriteResolvedFileAs(&plain, path, input, output); err != nil {
 		return err
 	}
 	syntax := dvkHighlight
+	format := cmp.Or(output, input)
 	if format == parser.FormatTOML || (format == parser.FormatAuto && ext.IsTOML(filepath.Ext(path))) {
 		syntax = tomlHighlight
 	}

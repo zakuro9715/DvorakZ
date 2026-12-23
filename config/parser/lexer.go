@@ -324,7 +324,7 @@ func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*valueNode, erro
 	}
 	if sep == '{' {
 		switch key {
-		case "actions", "remaps":
+		case actionsField, "remaps":
 			return p.parseBindingBlock(p.pos-1, missingSeparator, p.parseStepBlock)
 		case tapsField:
 			return p.parseTableEntriesWith(
