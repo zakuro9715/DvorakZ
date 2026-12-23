@@ -182,22 +182,20 @@ func (doc document) includeError(field, format string, args ...any) error {
 }
 
 func (doc *document) merge(other document) {
-	mergeTables(doc.raw, other.raw, "", 0, doc.positions)
+	mergeTables(doc.raw, other.raw, "", doc.positions)
 	maps.Copy(doc.positions, other.positions)
 	doc.inactive = append(doc.inactive, other.inactive...)
 	doc.issues = append(doc.issues, other.issues...)
 }
 
-func mergeTables(target, incoming map[string]any, parent string, depth int, positions sourcePositions) {
+func mergeTables(target, incoming map[string]any, parent string, positions sourcePositions) {
 	for key, value := range incoming {
 		path := joinPath(parent, key)
 		current, exists := target[key]
-		if depth < 2 {
-			if oldTable, ok := current.(map[string]any); ok {
-				if newTable, ok := value.(map[string]any); ok {
-					mergeTables(oldTable, newTable, path, depth+1, positions)
-					continue
-				}
+		if oldTable, ok := current.(map[string]any); ok {
+			if newTable, ok := value.(map[string]any); ok {
+				mergeTables(oldTable, newTable, path, positions)
+				continue
 			}
 		}
 		if exists {
