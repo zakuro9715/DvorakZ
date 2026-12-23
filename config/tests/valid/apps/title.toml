@@ -1,0 +1,29 @@
+[only]
+
+[[app]]
+title = '^Issue #\d+'
+layer = "only"
+
+[[app]]
+exe = "msedge.exe"
+class = "Chrome_WidgetWin_1"
+title = "GitHub"
+layer = "only"
+
+[[app]]
+title = "github"
+layer = "only"
+
+[[app]]
+title = "GitHub"
+layer = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   title(^Issue #\d+) -> only
+#   exe(msedge.exe) class(Chrome_WidgetWin_1) title(GitHub) -> only
+#   title(github) -> only
+#   title(GitHub) -> only

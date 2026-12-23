@@ -10,11 +10,13 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 const (
 	eventSystemForeground          = 0x0003
+	eventObjectNameChange          = 0x800C
 	wineventOutOfContext           = 0x0000
 	processQueryLimitedInformation = 0x1000
 
@@ -26,15 +28,18 @@ const (
 	maxForegroundRetries    = 50
 
 	maxClassNameLength = 256
+	maxTitleLength     = 1024
 )
 
 var (
-	procGetForegroundWindow        procedure = user32.NewProc("GetForegroundWindow")
-	procFindWindowExW              procedure = user32.NewProc("FindWindowExW")
-	procGetClassNameW              procedure = user32.NewProc("GetClassNameW")
-	procGetWindowThreadProcessID   procedure = user32.NewProc("GetWindowThreadProcessId")
-	procSetWinEventHook            procedure = user32.NewProc("SetWinEventHook")
-	procUnhookWinEvent             procedure = user32.NewProc("UnhookWinEvent")
+	procGetForegroundWindow      procedure = user32.NewProc("GetForegroundWindow")
+	procFindWindowExW            procedure = user32.NewProc("FindWindowExW")
+	procGetClassNameW            procedure = user32.NewProc("GetClassNameW")
+	procGetWindowThreadProcessID procedure = user32.NewProc("GetWindowThreadProcessId")
+	procSetWinEventHook          procedure = user32.NewProc("SetWinEventHook")
+	procUnhookWinEvent           procedure = user32.NewProc("UnhookWinEvent")
+	// InternalGetWindowText reads the title without waiting for the window to respond.
+	procInternalGetWindowText      procedure = user32.NewProc("InternalGetWindowText")
 	procQueryFullProcessImageNameW procedure = kernel32.NewProc("QueryFullProcessImageNameW")
 
 	coreWindowClass, _ = syscall.UTF16PtrFromString("Windows.UI.Core.CoreWindow")
@@ -46,13 +51,15 @@ type foregroundWatcher struct {
 	timer       *hookTimer
 	debugOutput io.Writer
 	hook        uintptr
+	titleHook   uintptr
+	onTitle     uintptr
 	window      uintptr
 	logged      string
 	retries     int
 	retryTimer  *time.Timer
 }
 
-// watchForeground reports the focused application now and on every focus change.
+// watchForeground reports the focused window now and whenever the focus or its title changes.
 // Windows delivers changes through the message loop of the calling thread, which
 // must call retry when it receives wmForegroundRetry.
 func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer) (*foregroundWatcher, error) {
@@ -61,6 +68,13 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 		w.focus(window)
 		return 0
 	}
+	w.onTitle = syscall.NewCallback(func(_, _, window, object, child, _, _ uintptr) uintptr {
+		// Zero object and child IDs denote the window itself.
+		if window == w.window && int32(object) == 0 && int32(child) == 0 {
+			w.update()
+		}
+		return 0
+	})
 	hook, _, err := syscall.SyscallN(procSetWinEventHook.Addr(), eventSystemForeground, eventSystemForeground,
 		0, syscall.NewCallback(callback), 0, 0, wineventOutOfContext)
 	if hook == 0 {
@@ -75,7 +89,34 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 func (w *foregroundWatcher) focus(window uintptr) {
 	w.window = window
 	w.retries = maxForegroundRetries
+	w.watchTitle()
 	w.update()
+}
+
+// watchTitle limits title events to the thread of the focused window because they are frequent.
+func (w *foregroundWatcher) watchTitle() {
+	w.unwatchTitle()
+	if w.window == 0 {
+		return
+	}
+	var processID uint32
+	thread, _, _ := syscall.SyscallN(procGetWindowThreadProcessID.Addr(), w.window, uintptr(unsafe.Pointer(&processID)))
+	if thread == 0 {
+		return
+	}
+	hook, _, err := syscall.SyscallN(procSetWinEventHook.Addr(), eventObjectNameChange, eventObjectNameChange,
+		0, w.onTitle, uintptr(processID), thread, wineventOutOfContext)
+	if hook == 0 {
+		debugf(w.debugOutput, "install title event hook: %v", err)
+	}
+	w.titleHook = hook
+}
+
+func (w *foregroundWatcher) unwatchTitle() {
+	if w.titleHook != 0 {
+		_, _, _ = syscall.SyscallN(procUnhookWinEvent.Addr(), w.titleHook)
+		w.titleHook = 0
+	}
 }
 
 func (w *foregroundWatcher) retry() {
@@ -95,11 +136,12 @@ func (w *foregroundWatcher) update() {
 	if err != nil {
 		debugf(w.debugOutput, "identify focused window: %v", err)
 	}
-	if focused := fmt.Sprintf("exe=%q class=%q", path, class); focused != w.logged {
+	title := windowTitle(w.window)
+	if focused := fmt.Sprintf("exe=%q class=%q title=%q", path, class, title); focused != w.logged {
 		debugf(w.debugOutput, "focused window: %s", focused)
 		w.logged = focused
 	}
-	if err := w.simulated.SetApplication(path, class, time.Now()); err != nil {
+	if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: title}, time.Now()); err != nil {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())
@@ -123,7 +165,18 @@ func (w *foregroundWatcher) stopRetry() {
 
 func (w *foregroundWatcher) stop() {
 	w.stopRetry()
+	w.unwatchTitle()
 	_, _, _ = syscall.SyscallN(procUnhookWinEvent.Addr(), w.hook)
+}
+
+// windowTitle returns the title of window, or an empty title when it has none.
+func windowTitle(window uintptr) string {
+	if window == 0 {
+		return ""
+	}
+	var title [maxTitleLength + 1]uint16
+	length, _, _ := syscall.SyscallN(procInternalGetWindowText.Addr(), window, uintptr(unsafe.Pointer(&title[0])), uintptr(len(title)))
+	return syscall.UTF16ToString(title[:length])
 }
 
 // windowClass returns the class name of window, or an empty name when no window has the focus.

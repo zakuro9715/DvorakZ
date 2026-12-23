@@ -601,7 +601,7 @@ layer = "firefox"
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			k := keyboard.NewSimulatedKeyboard(parseConfig(t, tc.initial), new(recordingOutput))
-			if err := k.SetApplication(`C:\Apps\Firefox.exe`, "", time.Time{}); err != nil {
+			if err := k.SetApplication(config.Window{Exe: `C:\Apps\Firefox.exe`}, time.Time{}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.manual {
@@ -617,13 +617,13 @@ layer = "firefox"
 	}
 }
 
-func TestApplicationLayerIgnoresUndefinedLayer(t *testing.T) {
+func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	t.Parallel()
 
-	cfg := parseConfig(t, "[base]")
-	cfg.Apps = []config.App{{Exe: "firefox.exe", Layer: "missing"}, {Layer: "base"}}
+	cfg := parseConfig(t, "meta = { default = 'base' }\n[base]\n[other]\n")
+	cfg.Apps = []config.App{{Exe: "firefox.exe", Layer: "missing"}, {Layer: "base"}, {Title: "(", Layer: "other"}}
 	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	if err := k.SetApplication("firefox.exe", "", time.Time{}); err != nil {
+	if err := k.SetApplication(config.Window{Exe: "firefox.exe"}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := k.State().ActiveLayer; got != "base" {
@@ -644,7 +644,7 @@ exe = "firefox.exe"
 layer = "firefox"
 `), new(recordingOutput))
 	k.RequestExit()
-	if err := k.SetApplication("firefox.exe", "", time.Time{}); err != nil {
+	if err := k.SetApplication(config.Window{Exe: "firefox.exe"}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := k.State().ActiveLayer; got != "base" {

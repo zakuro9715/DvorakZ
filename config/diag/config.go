@@ -82,6 +82,9 @@ func formatAppCondition(app config.App) string {
 	if app.Class != "" {
 		conditions = append(conditions, "class("+app.Class+")")
 	}
+	if app.Title != "" {
+		conditions = append(conditions, "title("+app.Title+")")
+	}
 	return strings.Join(conditions, " ")
 }
 

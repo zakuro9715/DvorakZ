@@ -11,7 +11,7 @@
 - `NextDeadline() (time.Time, bool)` — returns the earliest scheduled delay or multi-tap timeout deadline, or `false` when nothing is pending or exit has been requested.
 - `Tick(now time.Time) error` — executes all pending delayed steps and multi-tap timeouts due at or before `now` in `(deadline, sequence)` order.
 - `ReplaceConfig(cfg config.Config)` — cancels active tap trackers, compiles and atomically installs a new `config.Config` snapshot, and prunes removed layers.
-- `SetApplication(exe, class string, now time.Time) error` — selects the base layer configured for the focused window (see [/docs/internal/application-layer.md](/docs/internal/application-layer.md)).
+- `SetApplication(window config.Window, now time.Time) error` — selects the base layer configured for the focused window (see [/docs/internal/application-layer.md](/docs/internal/application-layer.md)).
 - `ReleaseAll() error` — cancels pending delayed steps and tap trackers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
 - `State() State` — returns a read-only snapshot (`DefaultLayer`, `BaseLayer`, `ActiveLayer`, `ToggledLayers`, `Layers`, `Paused`, `Exited`, `ActiveModifiers`) of the engine's current runtime state.
 - `Preview(key keys.Key) BindingPreview` — resolves what pressing `key` would do under the current layer, active modifiers, and pause/exit state without mutating state.
@@ -32,13 +32,14 @@ Core public types defined in [/keyboard/event.go](/keyboard/event.go) and [/keyb
 
 ## Code Organization and Pipeline
 
-The [/keyboard](/keyboard) package separates concerns across nine implementation files:
+The [/keyboard](/keyboard) package separates concerns across ten implementation files:
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
 | [/keyboard/event.go](/keyboard/event.go) | Public Event Types | `EventKind`, `Event`, `Output`, `Disposition`. |
 | [/keyboard/state.go](/keyboard/state.go) | Read-Only State & Preview | `State()`, `Preview()`, and snapshot types. |
 | [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, pre-compiled `compiledPlan`/`compiledBinding` steps, sorted remap/shift indexes, and `hasTaps` flag. |
+| [/keyboard/apps.go](/keyboard/apps.go) | Application Matching | `compileApps` and `matchApp` selecting the most specific `app` entry for a window. |
 | [/keyboard/layers.go](/keyboard/layers.go) | Layer Stack | `layerStack` and `toggledLayer` managing base/toggled layer priority and pruning on reload. |
 | [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, `resolveLayer`, `materializePlan`, `pausedAction`, and `computeSuppressMods`. |
 | [/keyboard/tap_trie.go](/keyboard/tap_trie.go) | Multi-Tap Trie | `compileTaps`, `tapNode` prefix trie, exact chord edge matching, and modifier transparency checks. |
@@ -54,7 +55,7 @@ See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tap
 `SimulatedKeyboard` guards all mutable fields with `mu` (`sync.Mutex`):
 
 - `config` (`compiledConfig`): Pre-compiled immutable snapshot of the active configuration, including `hasTaps`.
-- `focused` (`config.Window`): Normalized executable path and class of the focused window.
+- `focused` (`config.Window`): Normalized executable path, class, and title of the focused window.
 - `layers` (`layerStack`): Base layer name, application layer override, and stack of `{trigger keys.Key, layer string}` toggled entries ordered by priority.
 - `pressed` (`map[keys.Key]*keyPress`): Active physical presses mapped by trigger key.
 - `inFlight` (`map[*keyPress]keys.Key`): Presses with a pending delay step (`p.pending == true`), including already-released presses finishing on `Tick`.

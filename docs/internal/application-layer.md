@@ -19,14 +19,23 @@ while the application starts, so the lookup is repeated every 100 ms for up to
 five seconds. Each retry is posted to the hook thread, and a new focus event
 replaces pending retries. Until the child appears, the host's path is used.
 
-The hook is always installed because a config reload can add `app` entries.
+A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
+frequent, so the hook covers only the thread of the focused window and is
+replaced on every focus change. If it cannot be installed, the title is still
+read on focus changes. `InternalGetWindowText` reads the title without sending
+a message, so an unresponsive window cannot block the hook thread. Titles are
+limited to 1,024 UTF-16 code units.
+
+The focus hook is always installed because a config reload can add `app` entries.
 
 ## Layer selection
 
-`SimulatedKeyboard.SetApplication` normalizes the path and class, then looks up
-these conditions in order: path and class, file name and class, path, file name,
-class. The layer of the first match is stored in `layerStack.app`, which overrides
-`layerStack.base`:
+`SimulatedKeyboard.SetApplication` normalizes the path and class, then uses
+the first matching entry. `compileApps` ([/keyboard/apps.go](/keyboard/apps.go))
+compiles the title patterns and sorts the entries by the number of conditions,
+then by title, exe, and class, with a full path before a file name. Equal entries
+keep their configuration order. The layer of the entry is stored in
+`layerStack.app`, which overrides `layerStack.base`:
 
 | Event | `app` | `base` |
 | --- | --- | --- |
@@ -35,9 +44,9 @@ class. The layer of the first match is stored in `layerStack.app`, which overrid
 | `layer-switch` | cleared | selected layer |
 
 Clearing `app` restores the previous base layer without saving it separately.
-Toggled layers stay above both. Focus changes within one executable
-have no effect while the same condition matches, so a manual switch survives
-opening a dialog.
+Toggled layers stay above both. Focus and title changes within one
+executable have no effect while the same entry matches, so a manual switch
+survives opening a dialog.
 
 If the active layer changes, buffered layer taps are flushed as with other
 layer changes. Focus is also tracked while remapping is paused.

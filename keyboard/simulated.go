@@ -69,10 +69,10 @@ func (k *SimulatedKeyboard) SetPaused(paused bool) {
 }
 
 // SetApplication selects the base layer configured for the focused window.
-// Exe is the executable path and class is the window class. Either is empty if unknown.
-// Moving between windows of one executable has no effect while the same condition matches.
-func (k *SimulatedKeyboard) SetApplication(exe, class string, now time.Time) error {
-	window := config.NewWindow(exe, class)
+// Exe is the full executable path. Unknown fields are empty. Call it again when the title changes.
+// Changes within one executable have no effect while the same entry matches.
+func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) error {
+	window = window.Normalize()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if k.exiting() {

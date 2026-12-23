@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 
 const (
 	foregroundHookID = 43
+	titleHookID      = 44
 	ownWindow        = 51
 	unknownWindow    = 52
 	frameWindow      = 53
@@ -69,16 +71,28 @@ func applicationConfig(t *testing.T) config.Config {
 }
 
 func TestWatchForeground(t *testing.T) {
-	var callback, unhooked uintptr
+	var callback uintptr
+	hooks := make(map[uintptr]bool)
 	stubProcedure(t, &procSetWinEventHook, func(first, last, module, address, process, thread, flags uintptr) uintptr {
+		if first == eventObjectNameChange {
+			if last != first || module != 0 || address == 0 || process != uintptr(os.Getpid()) || thread != threadID || flags != wineventOutOfContext {
+				t.Error("unexpected title hook registration arguments")
+			}
+			hooks[titleHookID] = true
+			return titleHookID
+		}
 		if first != eventSystemForeground || last != eventSystemForeground || module != 0 || process != 0 || thread != 0 || flags != wineventOutOfContext {
 			t.Error("unexpected foreground hook registration arguments")
 		}
 		callback = address
+		hooks[foregroundHookID] = true
 		return foregroundHookID
 	})
 	stubProcedure(t, &procUnhookWinEvent, func(hook uintptr) uintptr {
-		unhooked = hook
+		if !hooks[hook] {
+			t.Errorf("unhooked inactive hook %d", hook)
+		}
+		delete(hooks, hook)
 		return 1
 	})
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
@@ -96,7 +110,7 @@ func TestWatchForeground(t *testing.T) {
 	for _, tc := range []struct {
 		window uintptr
 		want   string
-	}{{0, "base"}, {ownWindow, "own"}, {unknownWindow, "base"}} {
+	}{{0, "base"}, {unknownWindow, "base"}, {ownWindow, "own"}} {
 		_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, tc.window, 0, 0, 0, 0)
 		if got := simulated.State().ActiveLayer; got != tc.want {
 			t.Errorf("layer for window %d = %q, want %q", tc.window, got, tc.want)
@@ -108,8 +122,8 @@ func TestWatchForeground(t *testing.T) {
 		}
 	}
 	watcher.stop()
-	if unhooked != foregroundHookID {
-		t.Errorf("unhooked %d, want %d", unhooked, foregroundHookID)
+	if len(hooks) != 0 {
+		t.Errorf("hooks left after stop: %v", hooks)
 	}
 }
 
@@ -315,5 +329,75 @@ func TestWatchForegroundMatchesWindowClass(t *testing.T) {
 	defer watcher.stop()
 	if got := simulated.State().ActiveLayer; got != "class" {
 		t.Errorf("layer = %q, want class", got)
+	}
+}
+
+func TestWatchForegroundLogsTitleHookFailure(t *testing.T) {
+	stubNoForeground(t)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
+	stubProcedure(t, &procSetWinEventHook, func(event, _, _, _, _, _, _ uintptr) uintptr {
+		if event == eventObjectNameChange {
+			return 0
+		}
+		return foregroundHookID
+	})
+	stubWindowProcess(t)
+	var log bytes.Buffer
+	simulated := keyboard.NewSimulatedKeyboard(applicationConfig(t), new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+	if got := simulated.State().ActiveLayer; got != "own" || !strings.Contains(log.String(), "install title event hook") {
+		t.Errorf("layer = %q, want own; log:\n%s", got, log.String())
+	}
+}
+
+// This test uses real title events from a hidden window of the test process.
+func TestWatchForegroundFollowsTitle(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	text := func(value string) uintptr {
+		encoded, err := syscall.UTF16PtrFromString(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return uintptr(unsafe.Pointer(encoded))
+	}
+	// "#32770" is the dialog class. Unlike STATIC and EDIT, it raises title events.
+	window, _, err := user32.NewProc("CreateWindowExW").Call(0, text("#32770"), text("Inbox"), 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	if window == 0 {
+		t.Fatalf("create window: %v", err)
+	}
+	defer func() { _, _, _ = user32.NewProc("DestroyWindow").Call(window) }()
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return window })
+
+	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "issues": {}})
+	cfg.Apps = []config.App{{Title: `^Issue #\d+`, Layer: "issues"}}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, watchErr := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if watchErr != nil {
+		t.Fatal(watchErr)
+	}
+	defer watcher.stop()
+
+	if got := simulated.State().ActiveLayer; got != "base" {
+		t.Errorf("initial layer = %q, want base", got)
+	}
+	for _, tc := range []struct{ title, want string }{{"Issue #12", "issues"}, {"Inbox", "base"}} {
+		if ok, _, err := user32.NewProc("SetWindowTextW").Call(window, text(tc.title)); ok == 0 {
+			t.Fatalf("set title: %v", err)
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for simulated.State().ActiveLayer != tc.want && time.Now().Before(deadline) {
+			var msg message
+			const removeMessage = 1
+			_, _, _ = syscall.SyscallN(procPeekMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0, removeMessage)
+			time.Sleep(time.Millisecond)
+		}
+		if got := simulated.State().ActiveLayer; got != tc.want {
+			t.Errorf("layer for title %q = %q, want %q", tc.title, got, tc.want)
+		}
 	}
 }

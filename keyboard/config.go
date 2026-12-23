@@ -3,7 +3,6 @@ package keyboard
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -46,35 +45,7 @@ type compiledConfig struct {
 	layers       map[string]compiledLayer
 	shiftKeys    map[keys.Key]struct{}
 	hasTaps      bool
-	apps         map[config.Window]string
-}
-
-// matchApp returns the most specific condition that matches window and its layer.
-func (c compiledConfig) matchApp(window config.Window) (config.Window, string) {
-	name := window.Exe[strings.LastIndexByte(window.Exe, '\\')+1:]
-	for _, condition := range [...]config.Window{
-		window,
-		{Exe: name, Class: window.Class},
-		{Exe: window.Exe},
-		{Exe: name},
-		{Class: window.Class},
-	} {
-		if layer, ok := c.apps[condition]; ok {
-			return condition, layer
-		}
-	}
-	return config.Window{}, ""
-}
-
-func compileApps(apps []config.App, layers map[string]config.Layer) map[config.Window]string {
-	compiled := make(map[config.Window]string, len(apps))
-	for _, app := range apps {
-		condition := config.NewWindow(app.Exe, app.Class)
-		if _, ok := layers[app.Layer]; ok && condition != (config.Window{}) {
-			compiled[condition] = app.Layer
-		}
-	}
-	return compiled
+	apps         []compiledApp
 }
 
 func compareModifiers(a, b keys.Modifiers) int {

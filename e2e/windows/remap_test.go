@@ -53,6 +53,7 @@ func TestWindowsApplicationLayer(t *testing.T) {
 		{"file name", "exe", filepath.Base(path)},
 		{"full path", "exe", path},
 		{"window class", "class", "EDIT"},
+		{"window title", "title", `DvorakZ\s`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			window := env.NewWindow(t)

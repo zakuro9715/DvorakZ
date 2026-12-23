@@ -11,25 +11,39 @@ l = "right"
 h = "home"
 l = "end"
 
+[github.remaps]
+h = "pgup"
+l = "pgdn"
+
 # Takes precedence over the Chromium entry below because `exe` is preferred to `class`.
 [[app]]
 exe = "msedge.exe"
 layer = "edge"
 
 # Match every Chromium-based application, such as Chrome and VS Code.
+# `dvorakz --debug` prints the class and title of each focused window.
 [[app]]
 class = "Chrome_WidgetWin_1"
 layer = "chromium"
 
+# Match the title with a regular expression, here ignoring case.
+# Takes precedence over the entries above because `title` is preferred to `exe` and `class`.
+[[app]]
+title = '(?i)\bgithub\b'
+layer = "github"
+
 # `h` and `l` become arrow keys in Edge, and Home and End in other Chromium-based applications.
+# On GitHub, they become Page Up and Page Down in any browser.
 # Input:
 # h l
 # focus:msedge.exe|Chrome_WidgetWin_1 h l
 # focus:chrome.exe|Chrome_WidgetWin_1 h l
+# focus:msedge.exe|Chrome_WidgetWin_1|DvorakZ-GitHub h l
 # focus:notepad.exe|Notepad h l
 
 # Output:
 # h l
 # left right
 # home end
+# pgup pgdn
 # h l

@@ -757,16 +757,24 @@ layer = "code"
 [[app]]
 class = "Chrome_WidgetWin_1" # Chromium-based applications
 layer = "chromium"
+
+[[app]]
+exe = "msedge.exe"
+title = '(?i)\bgithub\b'
+layer = "github"
 ```
 
 - `exe`: Executable file name or absolute path. Case and the direction of slashes are ignored.
 - `class`: Class name of the focused top-level window. Case is ignored.
+- `title`: [Regular expression](https://pkg.go.dev/regexp/syntax) that matches any part of the title of the focused top-level window. Case is significant unless the pattern starts with `(?i)`. Use `^` and `$` to match the whole title, and literal strings (`'...'`) to avoid escaping backslashes.
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
 
-Specify `exe`, `class`, or both. An entry with both matches only when both match.
-If several entries match, those with both `exe` and `class` come first, then `exe`, then `class`. A full path takes precedence over a file name.
+Specify at least one of `exe`, `class`, and `title`. An entry matches only when all of its conditions match.
+If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. A full path takes precedence over a file name. If entries are still equal, the first one is used.
 
-Run `dvorakz --debug` to print the `exe` and `class` of each window that gets the focus.
+The layer follows title changes while the window keeps the focus, such as switching browser tabs.
+
+Run `dvorakz --debug` to print the `exe`, `class`, and `title` of the focused window.
 
 Leaving the application restores the previous base layer.
 A [`layer-switch`](#layer-switch) in the application takes effect immediately, and the selected layer remains the base layer after leaving it.

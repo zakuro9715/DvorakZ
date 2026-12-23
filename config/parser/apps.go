@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
@@ -19,41 +20,47 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 	seen := make(map[config.Window]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
-		table := p.table(entry, path, false, "exe", "class", "layer")
+		table := p.table(entry, path, false, "exe", "class", "title", "layer")
 		if table == nil {
 			continue
 		}
-		window, windowOK := p.appWindow(table, path, seen)
+		app, ok := p.appConditions(table, path, seen)
 		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
-		if windowOK && layerOK {
-			apps = append(apps, config.App{Exe: window.Exe, Class: window.Class, Layer: layer})
+		if ok && layerOK {
+			app.Layer = layer
+			apps = append(apps, app)
 		}
 	}
 	return apps
 }
 
-// appWindow returns the window condition of an entry as written in the configuration.
-func (p *validator) appWindow(table map[string]any, path string, seen map[config.Window]bool) (config.Window, bool) {
-	if table["exe"] == nil && table["class"] == nil {
-		p.reportf(path, "%s requires exe or class", path)
-		return config.Window{}, false
+func (p *validator) appConditions(table map[string]any, path string, seen map[config.Window]bool) (config.App, bool) {
+	if table["exe"] == nil && table["class"] == nil && table["title"] == nil {
+		p.reportf(path, "%s requires exe, class, or title", path)
+		return config.App{}, false
 	}
 	exe, exeOK := p.appCondition(table["exe"], path+".exe")
 	class, classOK := p.appCondition(table["class"], path+".class")
-	normalized := config.NewWindow(exe, class)
-	if exe != "" && !isExeNameOrPath(normalized.Exe) {
+	title, titleOK := p.appCondition(table["title"], path+".title")
+	app := config.App{Exe: exe, Class: class, Title: title}
+	window := app.Window()
+	if exe != "" && !isExeNameOrPath(window.Exe) {
 		p.reportContentf(path+".exe", "%s.exe must be a file name or an absolute path, got %q", path, exe)
-		return config.Window{}, false
+		exeOK = false
 	}
-	if !exeOK || !classOK {
-		return config.Window{}, false
+	if _, err := regexp.Compile(title); err != nil {
+		p.reportContentf(path+".title", "%s.title is not a valid regular expression: %v", path, err)
+		titleOK = false
 	}
-	if seen[normalized] {
+	if !exeOK || !classOK || !titleOK {
+		return config.App{}, false
+	}
+	if seen[window] {
 		p.reportf(path, "duplicate application condition")
-		return config.Window{}, false
+		return config.App{}, false
 	}
-	seen[normalized] = true
-	return config.Window{Exe: exe, Class: class}, true
+	seen[window] = true
+	return app, true
 }
 
 func (p *validator) appCondition(value any, path string) (string, bool) {
