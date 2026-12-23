@@ -53,17 +53,17 @@ func compileApp(app config.App) (compiledApp, bool) {
 
 // compileConditions reports false if a pattern is invalid.
 func compileConditions(conditions config.Conditions) (windowMatcher, bool) {
-	exe, exeErr := compileCondition(conditions.Exe, exeExpression)
-	class, classErr := compileCondition(conditions.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
-	title, titleErr := compileCondition(conditions.Title, regexp.QuoteMeta)
-	return windowMatcher{exe: exe, class: class, title: title}, exeErr == nil && classErr == nil && titleErr == nil
+	exe, exeOK := compileCondition(conditions.Exe, exeExpression)
+	class, classOK := compileCondition(conditions.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
+	title, titleOK := compileCondition(conditions.Title, regexp.QuoteMeta)
+	return windowMatcher{exe: exe, class: class, title: title}, exeOK && classOK && titleOK
 }
 
 // compileCondition converts a condition to a regular expression, using literal unless
-// the condition already is one. It returns nil for an empty condition.
-func compileCondition(condition config.Condition, literal func(string) string) (*regexp.Regexp, error) {
+// the condition already is one. It returns nil, true for an empty condition.
+func compileCondition(condition config.Condition, literal func(string) string) (*regexp.Regexp, bool) {
 	if condition.Pattern == "" {
-		return nil, nil //nolint:nilnil
+		return nil, true
 	}
 	expression := condition.Pattern
 	if !condition.Regex {
@@ -72,7 +72,8 @@ func compileCondition(condition config.Condition, literal func(string) string) (
 	if condition.IgnoreCase {
 		expression = "(?i)" + expression
 	}
-	return regexp.Compile(expression)
+	compiled, err := regexp.Compile(expression)
+	return compiled, err == nil
 }
 
 func exeExpression(exe string) string {
