@@ -227,7 +227,7 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 	text := diag.FormatError(warnings, false)
 	for _, want := range []string{
 		`unsupported remap destination key "badroot" (when X=1)`,
-		`unsupported remap destination key "badchild" (when X=1)`,
+		`unsupported remap destination key "badchild" (when X=1 and not overridden)`,
 		`unsupported remap destination key "badnested" (when X=1 and Y=1)`,
 		`invalid env condition in key "e:env:": missing variable name (when X=1)`,
 	} {

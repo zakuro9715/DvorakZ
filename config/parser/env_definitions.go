@@ -30,15 +30,17 @@ type envDefinition struct {
 func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, current func(string) (string, bool)) {
 	when := loadedIn[0].String()
 	active := when == ""
-	if active {
-		if len(f.definitions) == 0 {
-			return
-		}
-		when = "no env condition matches"
+	if active && len(f.definitions) == 0 {
+		return
 	}
 	syntax := validator{issues: f.issues}
 	issues.add(syntax.issueErrors(), when)
-	issues.add(f.validateDefinition(envDefinition{value: f.raw, contents: true}), when)
+	// Mistakes in settings that take effect were usually reported by the states already.
+	unconditional := "not overridden"
+	if !active {
+		unconditional = when + " and not overridden"
+	}
+	issues.add(f.validateDefinition(envDefinition{value: f.raw, contents: true}), unconditional)
 	for _, def := range f.definitions {
 		index := slices.IndexFunc(loadedIn, func(state envState) bool {
 			return matchAllEnv(def.conds, state.lookup(current))

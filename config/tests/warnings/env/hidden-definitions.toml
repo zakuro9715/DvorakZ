@@ -33,7 +33,7 @@ to = "j"
 # [hidden-definitions.toml:3, 10]: [global].remaps must be a TOML table (when X=1)
 #    3 | remaps = 1
 #      |          ^
-# [hidden-definitions.toml:9, 6]: unsupported remap destination key "badkey" (when no env condition matches)
+# [hidden-definitions.toml:9, 6]: unsupported remap destination key "badkey" (when not overridden)
 #    9 | c = "badkey"
 #      |      ^^^^^^
 # [hidden-definitions.toml:12, 16]: unsupported remap destination key "worsekey" (when X=1)
