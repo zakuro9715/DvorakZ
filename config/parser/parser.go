@@ -92,7 +92,7 @@ func parseFile(path string, data []byte, opts ...Option) (config.Config, error) 
 func parseDocument(path string, data []byte, opts ...Option) (document, config.Config, error) {
 	cfg := buildParseOptions(opts)
 	seen := newIncludeSnapshot()
-	traversal := newIncludeTraversal(seen)
+	traversal := newIncludeTraversal(seen, make(map[string]envFile))
 	doc, err := loadDocument(path, data, traversal, cfg.lookupEnv)
 	if err != nil {
 		return document{}, config.Config{}, err
@@ -108,7 +108,7 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 			cache = &WarningCache{}
 		}
 		if !cache.fresh(path, data) {
-			issues := validateEnvStates(path, data, traversal.envFiles, cfg.lookupEnv, seen)
+			issues := validateEnvStates(path, data, traversal.envFiles, traversal.decoded, cfg.lookupEnv, seen)
 			*cache = WarningCache{path: path, data: bytes.Clone(data), includes: seen, issues: issues}
 		}
 		if len(cache.issues) != 0 {

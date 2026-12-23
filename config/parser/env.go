@@ -142,22 +142,16 @@ type envResolver struct {
 	nested         bool
 }
 
-func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup func(string) (string, bool)) (document, envFile) {
-	scanner := envKeyScanner{positions: doc.positions, rootSource: doc.source}
-	scanner.scanTable(doc.raw, "", envScope{})
-	resolver := newEnvResolver(doc.positions, explicitTables, func(_ string, conds []envCondition) bool {
+// resolve returns the document with only the settings whose conditions match.
+func (f envFile) resolve(lookup func(string) (string, bool)) document {
+	resolver := newEnvResolver(f.positions, f.explicitTables, func(_ string, conds []envCondition) bool {
 		return matchAllEnv(conds, lookup)
 	})
-	resolver.resolveMap(doc.raw, "", nil, 0)
-	if len(scanner.definitions) > 0 {
-		resolver.dropOverriddenAliases(doc.source)
+	resolver.resolveMap(f.raw, "", nil, 0)
+	if len(f.definitions) > 0 {
+		resolver.dropOverriddenAliases(f.source)
 	}
-	return document{
-		raw:       resolver.outRaw,
-		positions: resolver.outPos,
-		source:    doc.source,
-		issues:    scanner.issues,
-	}, envFile{document: doc, explicitTables: explicitTables, definitions: scanner.definitions}
+	return document{raw: resolver.outRaw, positions: resolver.outPos, source: f.source, issues: slices.Clip(f.issues)}
 }
 
 func newEnvResolver(positions sourcePositions, explicitTables map[string]bool, matches func(string, []envCondition) bool) envResolver {

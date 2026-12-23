@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -23,10 +24,12 @@ type includeTraversal struct {
 	seen       includeSnapshot
 	// envFiles is kept outside the document so that it survives include errors.
 	envFiles map[string]envFile
+	// decoded is shared by the traversals of all environment states.
+	decoded map[string]envFile
 }
 
-func newIncludeTraversal(seen includeSnapshot) *includeTraversal {
-	return &includeTraversal{active: make(map[string]bool), seen: seen, envFiles: make(map[string]envFile)}
+func newIncludeTraversal(seen includeSnapshot, decoded map[string]envFile) *includeTraversal {
+	return &includeTraversal{active: make(map[string]bool), seen: seen, envFiles: make(map[string]envFile), decoded: decoded}
 }
 
 type configSource struct {
@@ -42,18 +45,48 @@ type document struct {
 	issues    []*diag.FieldError
 }
 
-func loadDocument(path string, data []byte, traversal *includeTraversal, lookup func(string) (string, bool)) (document, error) {
+// decode reuses the result for a file that was already decoded with the same contents.
+func (t *includeTraversal) decode(path string, data []byte) (envFile, error) {
+	file, ok := t.decoded[path]
+	if !ok || !bytes.Equal(file.source.data, data) {
+		var err error
+		if file, err = decodeFile(path, data); err != nil {
+			return envFile{}, err
+		}
+		t.decoded[path] = file
+	}
+	t.envFiles[path] = file
+	return file, nil
+}
+
+func decodeFile(path string, data []byte) (envFile, error) {
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
-		return document{}, syntaxError(data, path, err)
+		return envFile{}, syntaxError(data, path, err)
 	}
 	source := &configSource{path: path, data: data}
 	positions, explicitTables, err := collectSourcePositions(data, source)
 	if err != nil {
-		return document{}, fmt.Errorf("index config %q: %w", path, err)
+		return envFile{}, fmt.Errorf("index config %q: %w", path, err)
 	}
-	local, file := resolveEnvDocument(document{raw: raw, positions: positions, source: source}, explicitTables, lookup)
-	traversal.envFiles[path] = file
+	scanner := envKeyScanner{positions: positions, rootSource: source}
+	scanner.scanTable(raw, "", envScope{})
+	return envFile{
+		raw:            raw,
+		positions:      positions,
+		source:         source,
+		issues:         scanner.issues,
+		explicitTables: explicitTables,
+		definitions:    scanner.definitions,
+	}, nil
+}
+
+func loadDocument(path string, data []byte, traversal *includeTraversal, lookup func(string) (string, bool)) (document, error) {
+	file, err := traversal.decode(path, data)
+	if err != nil {
+		return document{}, err
+	}
+	local := file.resolve(lookup)
 	value, exists := local.raw["include"]
 	if _, layer := value.(map[string]any); !exists || layer {
 		return local, nil
@@ -77,7 +110,7 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 		}
 	}
 
-	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: source}
+	merged := document{raw: make(map[string]any), positions: make(sourcePositions), source: file.source}
 	for index, entry := range entries {
 		field := "include"
 		if ok {

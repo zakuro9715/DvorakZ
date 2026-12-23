@@ -237,3 +237,31 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 		t.Errorf("reported an action that the missing file may define:\n%s", text)
 	}
 }
+
+func TestDecodedFileIsReused(t *testing.T) {
+	t.Parallel()
+	const source = "[global]\n'def:env:X=1' = ['a', { 'keys:env:X=1' = 'b' }]\n[global.remaps]\na = 'b'\n'a:env:X=1' = 'c'\n"
+	traversal := newIncludeTraversal(newIncludeSnapshot(), make(map[string]envFile))
+	first, err := traversal.decode("config.toml", []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := decodeFile("config.toml", []byte(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range []string{"1", "", "1"} {
+		lookup := func(string) (string, bool) { return x, true }
+		doc := first.resolve(lookup)
+		(&validator{positions: doc.positions, rootSource: doc.source}).resolve(doc.raw)
+		if !reflect.DeepEqual(first.raw, fresh.raw) || len(first.positions) != len(fresh.positions) {
+			t.Fatalf("resolving with X=%q changed the decoded file", x)
+		}
+	}
+	if again, err := traversal.decode("config.toml", []byte(source)); err != nil || again.source != first.source {
+		t.Fatalf("decode() did not reuse the file: %v", err)
+	}
+	if changed, err := traversal.decode("config.toml", []byte("[global]\n")); err != nil || changed.source == first.source {
+		t.Fatalf("decode() reused a file with other contents: %v", err)
+	}
+}

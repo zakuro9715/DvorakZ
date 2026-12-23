@@ -227,7 +227,7 @@ func (e *envIssues) add(issues []error, when string) {
 // validateEnvStates validates the configuration as it resolves in other environments,
 // then each definition on its own to find mistakes hidden by overrides in all of them.
 // Included files are recorded in seenIncludes.
-func validateEnvStates(path string, data []byte, files map[string]envFile, current func(string) (string, bool), seenIncludes includeSnapshot) []error {
+func validateEnvStates(path string, data []byte, files, decoded map[string]envFile, current func(string) (string, bool), seenIncludes includeSnapshot) []error {
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.key(): true}
 	issues := envIssues{reported: make(map[issueKey]bool)}
@@ -245,7 +245,7 @@ func validateEnvStates(path string, data []byte, files map[string]envFile, curre
 				continue
 			}
 			seen[key] = true
-			found, stateIssues := validateEnvState(path, data, state.lookup(current), seenIncludes)
+			found, stateIssues := validateEnvState(path, data, state.lookup(current), seenIncludes, decoded)
 			issues.add(stateIssues, state.String())
 			// Files included only in this state have conditions that must be explored from it.
 			maps.DeleteFunc(found, func(file string, _ envFile) bool {
@@ -267,8 +267,8 @@ func validateEnvStates(path string, data []byte, files map[string]envFile, curre
 	return issues.issues
 }
 
-func validateEnvState(path string, data []byte, lookup func(string) (string, bool), seenIncludes includeSnapshot) (map[string]envFile, []error) {
-	traversal := newIncludeTraversal(seenIncludes)
+func validateEnvState(path string, data []byte, lookup func(string) (string, bool), seenIncludes includeSnapshot, decoded map[string]envFile) (map[string]envFile, []error) {
+	traversal := newIncludeTraversal(seenIncludes, decoded)
 	doc, err := loadDocument(path, data, traversal, lookup)
 	if err != nil {
 		// The file may exist only on machines where the condition matches.
