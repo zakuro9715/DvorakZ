@@ -1,0 +1,62 @@
+package parser
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/zakuro9715/DvorakZ/config/diag"
+)
+
+func TestWarningCache(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	child := filepath.Join(dir, "child.toml")
+	root := writeIncludeFixture(t, dir, "config.toml", "'include:env:X=1' = 'child.toml'\n[global.remaps]\na = 'b'\n")
+
+	var cache WarningCache
+	load := func() string {
+		t.Helper()
+		var warnings error
+		_, err := LoadFile(root, lookupEnvOption(nil), WithWarningCache(&cache), WithWarnings(func(found error) { warnings = found }))
+		if err != nil {
+			t.Fatalf("LoadFile() error = %v", err)
+		}
+		if warnings == nil {
+			return ""
+		}
+		return diag.Issues(warnings)[0].Error()
+	}
+	expect := func(step string, wantCached bool, want string) {
+		t.Helper()
+		data, err := os.ReadFile(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cached := cache.fresh(root, data); cached != wantCached {
+			t.Errorf("%s: cached = %v, want %v", step, cached, wantCached)
+		}
+		if got := load(); got != want {
+			t.Errorf("%s: warning = %q, want %q", step, got, want)
+		}
+	}
+
+	const badKey = `unsupported remap destination key "bad" (when X=1)`
+	expect("first load", false, "")
+	expect("missing include", true, "")
+	writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\nc = 'bad'\n")
+	expect("include created", false, badKey)
+	expect("unchanged", true, badKey)
+	writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\nc = 'd'\n")
+	expect("include fixed", false, "")
+	writeIncludeFixture(t, dir, "config.toml", "[global.remaps]\n'a:env:X=1' = 'bad'\n")
+	expect("root changed", false, badKey)
+
+	if got := readRegularFile(dir); got != nil {
+		t.Errorf("readRegularFile(directory) = %q, want nil", got)
+	}
+	if err := os.Remove(child); err != nil {
+		t.Fatal(err)
+	}
+	expect("include no longer used", true, badKey)
+}

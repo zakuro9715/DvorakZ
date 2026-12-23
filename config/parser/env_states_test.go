@@ -26,7 +26,6 @@ func TestEnvStates(t *testing.T) {
 	want := []envState{
 		{"A": ""},
 		{"A": "2"},
-		{"A": unlistedValue},
 		{"B": unlistedValue},
 		{},
 		{"B": unlistedValue},
@@ -154,8 +153,8 @@ func TestEnvStatesGrowLinearly(t *testing.T) {
 		})
 	}
 	unset := func(string) (string, bool) { return "", false }
-	// A has two other values, B has one, and each pair adds one combined state.
-	if got := len(envStates(envConditionSets{"": sets}, unset)); got != pairs*4 {
-		t.Fatalf("len(envStates()) = %d, want %d", got, pairs*4)
+	// A and B each have one other outcome, and each pair adds one combined state.
+	if got := len(envStates(envConditionSets{"": sets}, unset)); got != pairs*3 {
+		t.Fatalf("len(envStates()) = %d, want %d", got, pairs*3)
 	}
 }

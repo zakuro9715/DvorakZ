@@ -275,9 +275,8 @@ func positionOffset(positions sourcePositions, path string) int {
 	return 0
 }
 
-// replacePositions replaces the positions at prefix with src, whose keys are relative to it.
-func replacePositions(dst, src sourcePositions, prefix string) {
-	removePositions(dst, prefix)
+// addPositions copies src, whose keys are relative to prefix, into dst.
+func addPositions(dst, src sourcePositions, prefix string) {
 	for key, pos := range src {
 		if key == "" || key[0] == '[' {
 			dst[prefix+key] = pos

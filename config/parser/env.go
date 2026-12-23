@@ -208,7 +208,7 @@ func (r *envResolver) resolveArray(items []any, rawPrefix string, condCount int)
 	for i, elem := range items {
 		resolved, elemPos := r.resolveValue(elem, indexPath(rawPrefix, i), condCount)
 		out[i] = resolved
-		replacePositions(outPos, elemPos, indexPath("", i))
+		addPositions(outPos, elemPos, indexPath("", i))
 	}
 	return out, outPos
 }
@@ -314,7 +314,7 @@ func (r *envResolver) assignLeaf(relPath []string, rawPath string, value any, va
 	}
 	parent := ensureParentMap(r.outRaw, relPath[:len(relPath)-1])
 	parent[relPath[len(relPath)-1]] = value
-	replacePositions(r.outPos, valPos, relKey)
+	addPositions(r.outPos, valPos, relKey)
 	if !r.nested {
 		r.fillAncestorPositions(relPath, rawPath)
 	}

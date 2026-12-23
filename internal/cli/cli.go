@@ -140,7 +140,7 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 
 func loadConfig(path, displayPath string, warnings *warningReporter) (config.Config, error) {
 	var found error
-	loaded, err := parser.LoadFile(path, parser.WithWarnings(func(warning error) { found = warning }))
+	loaded, err := parser.LoadFile(path, parser.WithWarnings(func(warning error) { found = warning }), parser.WithWarningCache(&warnings.cache))
 	if err != nil {
 		return config.Config{}, diag.WithDisplayPath(err, path, displayPath)
 	}
@@ -152,6 +152,7 @@ func loadConfig(path, displayPath string, warnings *warningReporter) (config.Con
 type warningReporter struct {
 	output io.Writer
 	last   string
+	cache  parser.WarningCache
 }
 
 func (r *warningReporter) report(warnings error) {

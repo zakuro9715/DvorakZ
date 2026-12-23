@@ -104,24 +104,41 @@ func envStates(files envConditionSets, current func(string) (string, bool)) []en
 
 // envValues returns one value per distinguishable outcome of each variable, current value first.
 func envValues(files envConditionSets, current func(string) (string, bool)) map[string][]string {
-	values := make(map[string][]string)
-	add := func(name, value string) {
-		if !slices.Contains(values[name], value) {
-			values[name] = append(values[name], value)
-		}
-	}
+	conds := make(map[string][]envCondition)
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		for _, cond := range slices.Concat(files[path]...) {
-			value, _ := current(cond.name)
-			add(cond.name, value)
-			add(cond.name, "")
-			add(cond.name, cond.value)
+			if !slices.Contains(conds[cond.name], cond) {
+				conds[cond.name] = append(conds[cond.name], cond)
+			}
 		}
 	}
-	for name := range values {
-		add(name, unlistedValue)
+	values := make(map[string][]string, len(conds))
+	for name, conds := range conds {
+		value, _ := current(name)
+		candidates := []string{value, ""}
+		for _, cond := range conds {
+			candidates = append(candidates, cond.value)
+		}
+		seen := make(map[string]bool)
+		for _, candidate := range append(candidates, unlistedValue) {
+			outcome := matchOutcome(conds, candidate)
+			if !seen[outcome] {
+				seen[outcome] = true
+				values[name] = append(values[name], candidate)
+			}
+		}
 	}
 	return values
+}
+
+func matchOutcome(conds []envCondition, value string) string {
+	outcome := make([]byte, len(conds))
+	for i, cond := range conds {
+		if cond.match(value) {
+			outcome[i] = 1
+		}
+	}
+	return string(outcome)
 }
 
 func satisfyingState(set []envCondition, values map[string][]string) (envState, bool) {
@@ -156,7 +173,8 @@ type issueKey struct {
 
 // validateEnvStates validates the configuration as it resolves in other environments.
 // Each issue is reported once, naming the first state that causes it.
-func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool)) []error {
+// Included files are recorded in read.
+func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool), read map[string][]byte) []error {
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.String(): true}
 	reported := make(map[issueKey]bool)
@@ -174,7 +192,7 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 				continue
 			}
 			seen[key] = true
-			found, stateIssues := validateEnvState(path, data, state.lookup(current))
+			found, stateIssues := validateEnvState(path, data, state.lookup(current), read)
 			for _, issue := range stateIssues {
 				key := issueKey{at: issueLocation(issue), message: issue.Error()}
 				if !reported[key] {
@@ -196,9 +214,9 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 	return issues
 }
 
-func validateEnvState(path string, data []byte, lookup func(string) (string, bool)) (envConditionSets, []error) {
-	traversal := includeTraversal{active: make(map[string]bool)}
-	doc, err := loadDocument(path, data, &traversal, lookup)
+func validateEnvState(path string, data []byte, lookup func(string) (string, bool), read map[string][]byte) (envConditionSets, []error) {
+	traversal := newIncludeTraversal(read)
+	doc, err := loadDocument(path, data, traversal, lookup)
 	if err != nil {
 		// The file may exist only on machines where the condition matches.
 		if traversal.unreadable {

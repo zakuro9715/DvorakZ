@@ -17,6 +17,7 @@ import (
 type parseOptions struct {
 	lookupEnv func(string) (string, bool)
 	warn      func(error)
+	cache     *WarningCache
 }
 
 func withLookupEnv(fn func(string) (string, bool)) Option {
@@ -28,6 +29,12 @@ func withLookupEnv(fn func(string) (string, bool)) Option {
 func withWarnings(fn func(error)) Option {
 	return func(o *parseOptions) {
 		o.warn = fn
+	}
+}
+
+func withWarningCache(cache *WarningCache) Option {
+	return func(o *parseOptions) {
+		o.cache = cache
 	}
 }
 
@@ -83,7 +90,8 @@ func parseFile(path string, data []byte, opts ...Option) (config.Config, error) 
 
 func parseDocument(path string, data []byte, opts ...Option) (document, config.Config, error) {
 	cfg := buildParseOptions(opts)
-	doc, err := loadDocument(path, data, &includeTraversal{active: make(map[string]bool)}, cfg.lookupEnv)
+	files := make(map[string][]byte)
+	doc, err := loadDocument(path, data, newIncludeTraversal(files), cfg.lookupEnv)
 	if err != nil {
 		return document{}, config.Config{}, err
 	}
@@ -93,8 +101,16 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 		return document{}, config.Config{}, newSortedValidationError(p.issueErrors())
 	}
 	if cfg.warn != nil {
-		if warnings := validateEnvStates(path, data, doc.envConditions, cfg.lookupEnv); len(warnings) != 0 {
-			cfg.warn(newSortedValidationError(warnings))
+		cache := cfg.cache
+		if cache == nil {
+			cache = &WarningCache{}
+		}
+		if !cache.fresh(path, data) {
+			issues := validateEnvStates(path, data, doc.envConditions, cfg.lookupEnv, files)
+			*cache = WarningCache{path: path, data: data, files: files, issues: issues}
+		}
+		if len(cache.issues) != 0 {
+			cfg.warn(newSortedValidationError(cache.issues))
 		}
 	}
 	return doc, loaded, nil

@@ -21,6 +21,21 @@ func WithWarnings(fn func(error)) Option {
 	return withWarnings(fn)
 }
 
+// WarningCache keeps the result of WithWarnings until the configuration or a file it
+// includes changes. The zero value is ready to use. It must not be shared between
+// different environments or used concurrently.
+type WarningCache struct {
+	path   string
+	data   []byte
+	files  map[string][]byte
+	issues []error
+}
+
+// WithWarningCache makes WithWarnings reuse the result in cache while no file has changed.
+func WithWarningCache(cache *WarningCache) Option {
+	return withWarningCache(cache)
+}
+
 // LoadFile reads, parses, and validates a configuration file.
 func LoadFile(path string, opts ...Option) (config.Config, error) {
 	return loadFile(path, opts...)

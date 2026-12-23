@@ -58,7 +58,9 @@ These problems are warnings and never make loading fail. They are passed to the 
 
 Each problem is reported once, with the first state that causes it, such as `(when MODE=on)`. Variables that are not named keep their current values. The CLI prints warnings to standard error and does not repeat unchanged warnings when it reloads the configuration.
 
-A condition only distinguishes values that are empty, equal to a compared literal, or anything else, so each variable has a small set of values to try. `envStates` starts from the current environment and generates:
+The CLI polls the configuration while running, so it uses `WithWarningCache` to check other environments again only when the root file or an included file changes, including files that are included only in other environments.
+
+A condition only distinguishes values that are empty, equal to a compared literal, or anything else, so each variable has a small set of values to try. Values that give the same result for every condition are tried once. `envStates` starts from the current environment and generates:
 
 1. Each variable changed to each of its other values.
 2. One state satisfying each set of AND-ed conditions, unless the set contradicts itself.

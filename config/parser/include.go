@@ -20,6 +20,12 @@ type includeTraversal struct {
 	active     map[string]bool
 	reads      int
 	unreadable bool
+	// files records the contents of every include, or nil if it could not be read.
+	files map[string][]byte
+}
+
+func newIncludeTraversal(files map[string][]byte) *includeTraversal {
+	return &includeTraversal{active: make(map[string]bool), files: files}
 }
 
 type configSource struct {
@@ -115,6 +121,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if err := doc.checkWindowsPath(field, path); err != nil {
 		return document{}, err
 	}
+	traversal.files[path] = nil
 	canonical, err := canonicalPath(path)
 	if err != nil {
 		traversal.unreadable = true
@@ -135,6 +142,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if err != nil {
 		return document{}, err
 	}
+	traversal.files[path] = data
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
 	return loadDocument(path, data, traversal, lookup)
