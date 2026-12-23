@@ -126,12 +126,13 @@ func (p envPriority) beats(other envPriority) bool {
 }
 
 type inactiveBranch struct {
-	logicalPath []string
-	value       any
-	positions   sourcePositions
-	source      *configSource
-	actionPath  string
-	actionName  string
+	logicalPath       []string
+	value             any
+	positions         sourcePositions
+	source            *configSource
+	actionPath        string
+	actionName        string
+	partialTapOptions bool
 }
 
 type envResolver struct {
@@ -437,7 +438,7 @@ func joinRelActionPath(base string, rel []string) string {
 
 func (r *envResolver) collectNestedInactiveTable(subTable map[string]any, rawPath string, fullLogical, relPath []string) {
 	if r.actionPath == "" {
-		r.collectInactiveTable(subTable, rawPath, fullLogical)
+		r.collectInactiveTableWithOptions(subTable, rawPath, fullLogical, isTapEntryPath(fullLogical))
 		return
 	}
 	prefix := joinRelActionPath(r.actionPath, relPath)
@@ -591,9 +592,20 @@ func (r *envResolver) pushInactive(logicalPath []string, value any, valPos sourc
 	})
 }
 
+func isTapEntryPath(logicalPath []string) bool {
+	return len(logicalPath) == 3 &&
+		logicalPath[0] != metaSection && logicalPath[0] != srcSection &&
+		(logicalPath[1] == tapsField || logicalPath[1] == tapDanceLabel)
+}
+
 func (r *envResolver) collectInactiveTable(table map[string]any, rawPrefix string, logicalPath []string) {
+	r.collectInactiveTableWithOptions(table, rawPrefix, logicalPath, false)
+}
+
+func (r *envResolver) collectInactiveTableWithOptions(table map[string]any, rawPrefix string, logicalPath []string, partialTap bool) {
 	preserveEmpty := len(logicalPath) > 0 && r.explicitTables[rawPrefix]
 	if branch, ok := r.unwrapInactiveTableAt(table, rawPrefix, logicalPath, joinPathSlice(logicalPath), preserveEmpty); ok {
+		branch.partialTapOptions = partialTap
 		r.inactive = append(r.inactive, branch)
 	}
 }
@@ -626,7 +638,7 @@ func (r *envResolver) unwrapInactiveTableAt(table map[string]any, rawPrefix stri
 				}
 				continue
 			}
-			r.collectInactiveTable(subTable, rawPath, logicalPath)
+			r.collectInactiveTableWithOptions(subTable, rawPath, logicalPath, isTapEntryPath(logicalPath))
 			continue
 		}
 		childPath := appendPath(logicalPath, baseKey)
@@ -932,6 +944,7 @@ func (p *validator) validateInactive(branch inactiveBranch, activeGlobal config.
 	p.positions = branch.positions
 	p.rootSource = branch.source
 	p.inactive = true
+	p.partialTapOptions = branch.partialTapOptions
 	p.layers = p.allLayers
 	p.referenceCost = 0
 	defer func() {

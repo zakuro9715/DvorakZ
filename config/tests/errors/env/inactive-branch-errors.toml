@@ -35,6 +35,8 @@ include = 123
 [global.taps."p q"]
 to = "r"
 "timeout:env:OTHER=1" = "bad-duration"
+[global.taps."p q"."env:OTHER=1"]
+timeout = "bad-table-duration"
 
 # Expected:
 # [inactive-branch-errors.toml:7, 10]: unsupported source layer key "badsrc"
@@ -73,3 +75,6 @@ to = "r"
 # [inactive-branch-errors.toml:37, 26]: invalid tap timeout duration "bad-duration"
 #   37 | "timeout:env:OTHER=1" = "bad-duration"
 #      |                          ^^^^^^^^^^^^
+# [inactive-branch-errors.toml:39, 12]: invalid tap timeout duration "bad-table-duration"
+#   39 | timeout = "bad-table-duration"
+#      |            ^^^^^^^^^^^^^^^^^^
