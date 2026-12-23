@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
@@ -104,7 +105,7 @@ func validateEnvVarName(fullKey, name string) string {
 	if name == "" {
 		return fmt.Sprintf("invalid env condition in key %q: missing variable name", fullKey)
 	}
-	if strings.ContainsAny(name, " \t\r\n=!") {
+	if strings.IndexFunc(name, unicode.IsSpace) >= 0 || strings.ContainsAny(name, "=!") {
 		return fmt.Sprintf("invalid env condition variable name %q in key %q", name, fullKey)
 	}
 	return ""

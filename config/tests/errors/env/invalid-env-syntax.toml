@@ -13,6 +13,7 @@
 send-keys = "a"
 "env:BAD" = "x"
 "send-keys:env:" = "a"
+"send-keys:env:A\u00a0B=1" = "a"
 
 # Expected:
 # [invalid-env-syntax.toml:1, 1]: invalid env condition in key "env:": missing variable name
@@ -45,3 +46,6 @@ send-keys = "a"
 # [invalid-env-syntax.toml:15, 1]: invalid env condition in key "send-keys:env:": missing variable name
 #   15 | "send-keys:env:" = "a"
 #      | ^^^^^^^^^^^^^^^^
+# [invalid-env-syntax.toml:16, 1]: invalid env condition variable name "A\u00a0B" in key "send-keys:env:A\u00a0B=1"
+#   16 | "send-keys:env:A\u00a0B=1" = "a"
+#      | ^^^^^^^^^^^^^^^^^^^^^^^^^^
