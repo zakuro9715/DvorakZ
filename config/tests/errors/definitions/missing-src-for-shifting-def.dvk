@@ -2,7 +2,7 @@ base {
   def-ctrl { a b }
 }
 
-# Expected:
-# [missing-src-for-shifting-def.dvk:1, 1]: layer definition requires [src]
-#    1 | base {
-#      | ^
+// Expected:
+// [missing-src-for-shifting-def.dvk:1, 1]: layer definition requires [src]
+//    1 | base {
+//      | ^

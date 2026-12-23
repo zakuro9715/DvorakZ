@@ -44,37 +44,37 @@ global {
   }
 }
 
-# Expected:
-# default: layer#name
-# global:
-#   actions:
-#     a-array: multi(send-keys(a), delay(50ms), layer-switch(layer#name), pause, resume, exit)
-#     a-block: multi(send-keys(a), delay(50ms), layer-switch(layer#name))
-#     a-call-delay: delay(50ms)
-#     a-call-keys: keys(a, b)
-#     a-call-noop: noop
-#     a-call-send: send-keys(a, b)
-#     a-call-switch: layer-switch(layer#name)
-#     a-call-toggle: layer-toggle(layer#name)
-#     a-delay: delay(100ms)
-#     a-exit: exit
-#     a-keys: keys(ctrl, c)
-#     a-noop: noop
-#     a-pass: passthrough
-#     a-pause: pause
-#     a-resume: resume
-#     a-send: send-keys(quote, a)
-#     a-short-delay: delay(250ms)
-#     a-single: keys(x)
-#     a-switch: layer-switch(layer#name)
-#     a-toggle: layer-toggle(layer#name)
-#     a-under: passthrough
-# layers:
-#   layer#name:
-#     actions:
-#       a-noop: send-keys(y)
-#       global-ref: exit
-#       local-ref: send-keys(y)
-#     remaps:
-#       a -> @local-ref
-#       b -> @global-ref
+// Expected:
+// default: layer#name
+// global:
+//   actions:
+//     a-array: multi(send-keys(a), delay(50ms), layer-switch(layer#name), pause, resume, exit)
+//     a-block: multi(send-keys(a), delay(50ms), layer-switch(layer#name))
+//     a-call-delay: delay(50ms)
+//     a-call-keys: keys(a, b)
+//     a-call-noop: noop
+//     a-call-send: send-keys(a, b)
+//     a-call-switch: layer-switch(layer#name)
+//     a-call-toggle: layer-toggle(layer#name)
+//     a-delay: delay(100ms)
+//     a-exit: exit
+//     a-keys: keys(ctrl, c)
+//     a-noop: noop
+//     a-pass: passthrough
+//     a-pause: pause
+//     a-resume: resume
+//     a-send: send-keys(quote, a)
+//     a-short-delay: delay(250ms)
+//     a-single: keys(x)
+//     a-switch: layer-switch(layer#name)
+//     a-toggle: layer-toggle(layer#name)
+//     a-under: passthrough
+// layers:
+//   layer#name:
+//     actions:
+//       a-noop: send-keys(y)
+//       global-ref: exit
+//       local-ref: send-keys(y)
+//     remaps:
+//       a -> @local-ref
+//       b -> @global-ref

@@ -7,7 +7,7 @@ global {
   }
 }
 
-# Expected:
-# [taps-step-block.dvk:4, 7]: expected ":" or "{"; use "to { ... }" for a multi-action
-#    4 |       send-keys x
-#      |       ^^^^^^^^^^^
+// Expected:
+// [taps-step-block.dvk:4, 7]: expected ":" or "{"; use "to { ... }" for a multi-action
+//    4 |       send-keys x
+//      |       ^^^^^^^^^^^

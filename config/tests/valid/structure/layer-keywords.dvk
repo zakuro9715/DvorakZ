@@ -14,14 +14,14 @@ layer include {}
 layer {}
 "layer#name" {}
 
-# Expected:
-# default: meta
-# layers:
-#   global: {}
-#   include: {}
-#   layer: {}
-#   layer#name: {}
-#   meta:
-#     remaps:
-#       a -> b
-#   src: {}
+// Expected:
+// default: meta
+// layers:
+//   global: {}
+//   include: {}
+//   layer: {}
+//   layer#name: {}
+//   meta:
+//     remaps:
+//       a -> b
+//   src: {}

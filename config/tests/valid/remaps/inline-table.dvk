@@ -7,13 +7,13 @@ global {
   }
 }
 
-# Expected:
-# global:
-#   actions:
-#     copy: send-keys(ctrl, c)
-#     disable: noop
-#     paste: send-keys(ctrl, v)
-#   remaps:
-#     caps -> @disable
-#     x -> @copy
-#     y -> @paste
+// Expected:
+// global:
+//   actions:
+//     copy: send-keys(ctrl, c)
+//     disable: noop
+//     paste: send-keys(ctrl, v)
+//   remaps:
+//     caps -> @disable
+//     x -> @copy
+//     y -> @paste

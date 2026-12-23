@@ -1,7 +1,7 @@
-# Line comment only
-{#
-  Block comment {# nested block comment #} still comment
-#}
+// Line comment only
+/*
+  Block comment /* nested block comment */ still comment
+*/
 
-# Expected:
-# (empty)
+// Expected:
+// (empty)

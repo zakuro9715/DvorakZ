@@ -3,9 +3,9 @@ src { 1 }
 global {
   actions {
     quit {
-      send-keys esc   # comment
+      send-keys esc   // comment
       50ms
-      {# comment #}
+      /* comment */
       send-keys w q ret
     }
     mixed { C-c, @quit
@@ -37,21 +37,21 @@ global {
 
 nav {}
 
-# Expected:
-# default: nav
-# global:
-#   actions:
-#     escaped: multi(keys(pause), keys(,), keys(,))
-#     mixed: multi(keys(C-c), send-keys(esc), delay(50ms), send-keys(w, q, enter), keys(ctrl, c), layer-switch(nav))
-#     quit: multi(send-keys(esc), delay(50ms), send-keys(w, q, enter))
-#     single: multi(keys(x))
-#   remaps:
-#     f13 -> inline(multi(keys(ctrl, c), layer-switch(nav)))
-#     pause -> inline(multi(keys(a), keys(b)))
-#   taps:
-#     [a, b] (1s) -> inline(multi(send-keys(x), passthrough))
-#     [c, d] (200ms) -> inline(multi(send-keys(esc), delay(50ms), send-keys(w, q, enter), keys(a)))
-# layers:
-#   nav:
-#     def:
-#       1 -> 1
+// Expected:
+// default: nav
+// global:
+//   actions:
+//     escaped: multi(keys(pause), keys(,), keys(,))
+//     mixed: multi(keys(C-c), send-keys(esc), delay(50ms), send-keys(w, q, enter), keys(ctrl, c), layer-switch(nav))
+//     quit: multi(send-keys(esc), delay(50ms), send-keys(w, q, enter))
+//     single: multi(keys(x))
+//   remaps:
+//     f13 -> inline(multi(keys(ctrl, c), layer-switch(nav)))
+//     pause -> inline(multi(keys(a), keys(b)))
+//   taps:
+//     [a, b] (1s) -> inline(multi(send-keys(x), passthrough))
+//     [c, d] (200ms) -> inline(multi(send-keys(esc), delay(50ms), send-keys(w, q, enter), keys(a)))
+// layers:
+//   nav:
+//     def:
+//       1 -> 1

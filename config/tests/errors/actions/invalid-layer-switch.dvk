@@ -21,37 +21,37 @@ global {
   }
 }
 
-# Expected:
-# [invalid-layer-switch.dvk:5, 26]: layer-switch references undefined layer "missing"
-#    5 |     local: (layer-switch missing)
-#      |                          ^^^^^^^
-# [invalid-layer-switch.dvk:11, 17]: layer-switch must contain exactly one layer
-#   11 |     empty-call: (layer-switch)
-#      |                 ^^^^^^^^^^^^^^
-# [invalid-layer-switch.dvk:12, 17]: layer-switch must contain exactly one layer
-#   12 |     multi-args: (layer-switch base base)
-#      |                 ^^^^^^^^^^^^^^^^^^^^^^^^
-# [invalid-layer-switch.dvk:13, 30]: layer-switch must specify a layer name
-#   13 |     empty-str: (layer-switch "")
-#      |                              ^^
-# [invalid-layer-switch.dvk:14, 28]: layer-switch references undefined layer "&"
-#   14 |     amp-only: layer-switch &
-#      |                            ^
-# [invalid-layer-switch.dvk:15, 29]: layer-switch references undefined layer "missing"
-#   15 |     undef-str: layer-switch missing
-#      |                             ^^^^^^^
-# [invalid-layer-switch.dvk:16, 31]: layer-switch references undefined layer "&base"
-#   16 |     undef-call: (layer-switch &base)
-#      |                               ^^^^^
-# [invalid-layer-switch.dvk:17, 28]: layer-switch references undefined layer "src"
-#   17 |     reserved: layer-switch src
-#      |                            ^^^
-# [invalid-layer-switch.dvk:18, 29]: layer-switch references undefined layer "@base"
-#   18 |     at-prefix: layer-switch @base
-#      |                             ^^^^^
-# [invalid-layer-switch.dvk:19, 35]: layer-switch references undefined layer "global"
-#   19 |     reserved-global: layer-switch global
-#      |                                   ^^^^^^
-# [invalid-layer-switch.dvk:20, 33]: layer-switch references undefined layer "meta"
-#   20 |     reserved-meta: layer-switch meta
-#      |                                 ^^^^
+// Expected:
+// [invalid-layer-switch.dvk:5, 26]: layer-switch references undefined layer "missing"
+//    5 |     local: (layer-switch missing)
+//      |                          ^^^^^^^
+// [invalid-layer-switch.dvk:11, 17]: layer-switch must contain exactly one layer
+//   11 |     empty-call: (layer-switch)
+//      |                 ^^^^^^^^^^^^^^
+// [invalid-layer-switch.dvk:12, 17]: layer-switch must contain exactly one layer
+//   12 |     multi-args: (layer-switch base base)
+//      |                 ^^^^^^^^^^^^^^^^^^^^^^^^
+// [invalid-layer-switch.dvk:13, 30]: layer-switch must specify a layer name
+//   13 |     empty-str: (layer-switch "")
+//      |                              ^^
+// [invalid-layer-switch.dvk:14, 28]: layer-switch references undefined layer "&"
+//   14 |     amp-only: layer-switch &
+//      |                            ^
+// [invalid-layer-switch.dvk:15, 29]: layer-switch references undefined layer "missing"
+//   15 |     undef-str: layer-switch missing
+//      |                             ^^^^^^^
+// [invalid-layer-switch.dvk:16, 31]: layer-switch references undefined layer "&base"
+//   16 |     undef-call: (layer-switch &base)
+//      |                               ^^^^^
+// [invalid-layer-switch.dvk:17, 28]: layer-switch references undefined layer "src"
+//   17 |     reserved: layer-switch src
+//      |                            ^^^
+// [invalid-layer-switch.dvk:18, 29]: layer-switch references undefined layer "@base"
+//   18 |     at-prefix: layer-switch @base
+//      |                             ^^^^^
+// [invalid-layer-switch.dvk:19, 35]: layer-switch references undefined layer "global"
+//   19 |     reserved-global: layer-switch global
+//      |                                   ^^^^^^
+// [invalid-layer-switch.dvk:20, 33]: layer-switch references undefined layer "meta"
+//   20 |     reserved-meta: layer-switch meta
+//      |                                 ^^^^

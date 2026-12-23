@@ -25,28 +25,28 @@ global {
   }
 }
 
-# Expected:
-# [invalid-step-blocks.dvk:3, 11]: action "empty" must contain at least one action
-#    3 |     empty {}
-#      |           ^^
-# [invalid-step-blocks.dvk:6, 7]: action "nested" element at position 1 must be a table or string
-#    6 |       (b, c)
-#      |       ^^^^^^
-# [invalid-step-blocks.dvk:9, 7]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
-#    9 |       ctrl c
-#      |       ^^^^^^
-# [invalid-step-blocks.dvk:12, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
-#   12 |       send-keys: a
-#      |       ^^^^^^^^^^^^
-# [invalid-step-blocks.dvk:13, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
-#   13 |       noop: a
-#      |       ^^^^^^^
-# [invalid-step-blocks.dvk:16, 7]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
-#   16 |       nop: a
-#      |       ^^^^^^
-# [invalid-step-blocks.dvk:20, 7]: multi-action can contain only one passthrough step
-#   20 |     a {
-#      |       ^
-# [invalid-step-blocks.dvk:24, 9]: undefined action "missing"
-#   24 |     b { @missing }
-#      |         ^^^^^^^^
+// Expected:
+// [invalid-step-blocks.dvk:3, 11]: action "empty" must contain at least one action
+//    3 |     empty {}
+//      |           ^^
+// [invalid-step-blocks.dvk:6, 7]: action "nested" element at position 1 must be a table or string
+//    6 |       (b, c)
+//      |       ^^^^^^
+// [invalid-step-blocks.dvk:9, 7]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+//    9 |       ctrl c
+//      |       ^^^^^^
+// [invalid-step-blocks.dvk:12, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//   12 |       send-keys: a
+//      |       ^^^^^^^^^^^^
+// [invalid-step-blocks.dvk:13, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//   13 |       noop: a
+//      |       ^^^^^^^
+// [invalid-step-blocks.dvk:16, 7]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+//   16 |       nop: a
+//      |       ^^^^^^
+// [invalid-step-blocks.dvk:20, 7]: multi-action can contain only one passthrough step
+//   20 |     a {
+//      |       ^
+// [invalid-step-blocks.dvk:24, 9]: undefined action "missing"
+//   24 |     b { @missing }
+//      |         ^^^^^^^^

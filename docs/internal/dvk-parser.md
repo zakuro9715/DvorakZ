@@ -18,9 +18,9 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - Every node, key, command argument, and definition token carries a `span` pointing into its originating `configSource`.
 
 2. **DVK Lexer & Parser (`lexer.go`)**:
-   - Handles `#` line comments and nestable `{# ... #}` block comments.
+   - Handles `//` line comments and nestable `/* ... */` block comments.
    - Requires `name { ... }` block syntax without `:` across all block declarations (top-level sections, `src`, `def`, shifting `def`, and child tables), rejecting `key: { ... }` and standalone `{ ... }` values.
-   - Uses `parseDefBlock` for `src { ... }`, tokenizing by Unicode whitespace and `|` while keeping `,`, `'`, `\`, `[`, and `]` as literal key characters and `{...}` (not `{#`) as escaped keys.
+   - Uses `parseDefBlock` for `src { ... }`, tokenizing by Unicode whitespace and `|` while keeping `,`, `'`, `\`, `[`, and `]` as literal key characters and `{...}` as escaped keys.
    - Uses `parseLayerDefBlock` for `def { ... }` and shifting `def-* { ... }`, rejecting non-`{` definition values such as `def: [...]` and `def: { ... }`, and the TOML spelling `def:<cond>`. Brackets are ordinary key characters everywhere in `.dvk`.
    - Uses `parseParenthesized` in `def`, table values, and `tap-dance` targets to parse both single steps (`valueCall`, e.g. `(send-keys x)`, `(ctrl c)`, `(x)`) and comma-separated multi-actions (`valueArray`, e.g. `(step1, step2)`, `(step1,)`, `((ctrl c), 25ms)`). One-level nested `(...)` steps are allowed for calls/shorthands; nested multi-actions produce `valueArray` inside `valueArray` and fail multi-action validation. Newlines and comments inside `(...)` are whitespace.
    - Uses `parseIncludeBlock` and `parseIncludeItem` for `include { ... }`, separating paths by newlines or `,` (with optional trailing `,`), preserving internal spaces in unquoted paths, and supporting double-quoted paths. `[` and `]` have no array syntax anywhere in `.dvk`.

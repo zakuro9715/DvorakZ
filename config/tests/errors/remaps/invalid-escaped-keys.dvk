@@ -11,22 +11,22 @@ global {
   }
 }
 
-# Expected:
-# [invalid-escaped-keys.dvk:3, 8]: "{,}x" must be enclosed by one pair of braces
-#    3 |     a: {,}x
-#      |        ^^^^
-# [invalid-escaped-keys.dvk:4, 8]: unsupported remap destination key "unknown"
-#    4 |     b: {unknown}
-#      |        ^^^^^^^^^
-# [invalid-escaped-keys.dvk:5, 5]: "{'}x" must be enclosed by one pair of braces
-#    5 |     {'}x: a
-#      |     ^^^^
-# [invalid-escaped-keys.dvk:6, 18]: "{,}x" must be enclosed by one pair of braces
-#    6 |     c: send-keys {,}x
-#      |                  ^^^^
-# [invalid-escaped-keys.dvk:7, 9]: "{,}x" must be enclosed by one pair of braces
-#    7 |     e: ({,}x,)
-#      |         ^^^^
-# [invalid-escaped-keys.dvk:10, 8]: "{,}x" must be enclosed by one pair of braces
-#   10 |     d: {,}x y
-#      |        ^^^^
+// Expected:
+// [invalid-escaped-keys.dvk:3, 8]: "{,}x" must be enclosed by one pair of braces
+//    3 |     a: {,}x
+//      |        ^^^^
+// [invalid-escaped-keys.dvk:4, 8]: unsupported remap destination key "unknown"
+//    4 |     b: {unknown}
+//      |        ^^^^^^^^^
+// [invalid-escaped-keys.dvk:5, 5]: "{'}x" must be enclosed by one pair of braces
+//    5 |     {'}x: a
+//      |     ^^^^
+// [invalid-escaped-keys.dvk:6, 18]: "{,}x" must be enclosed by one pair of braces
+//    6 |     c: send-keys {,}x
+//      |                  ^^^^
+// [invalid-escaped-keys.dvk:7, 9]: "{,}x" must be enclosed by one pair of braces
+//    7 |     e: ({,}x,)
+//      |         ^^^^
+// [invalid-escaped-keys.dvk:10, 8]: "{,}x" must be enclosed by one pair of braces
+//   10 |     d: {,}x y
+//      |        ^^^^

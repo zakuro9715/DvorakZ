@@ -5,20 +5,20 @@ meta {
 src { a }
 
 base {
-  def { #src
+  def { //src
   }
 }
 
 other {
   def {
-    #src
+    //src
   }
 }
 
-# Expected:
-# [invalid-source-reference.dvk:8, 7]: base.def must contain at least one key
-#    8 |   def { #src
-#      |       ^^^^^^
-# [invalid-source-reference.dvk:13, 7]: other.def must contain at least one key
-#   13 |   def {
-#      |       ^
+// Expected:
+// [invalid-source-reference.dvk:8, 7]: base.def must contain at least one key
+//    8 |   def { //src
+//      |       ^^^^^^^
+// [invalid-source-reference.dvk:13, 7]: other.def must contain at least one key
+//   13 |   def {
+//      |       ^

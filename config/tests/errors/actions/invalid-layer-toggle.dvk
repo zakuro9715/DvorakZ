@@ -22,37 +22,37 @@ global {
   }
 }
 
-# Expected:
-# [invalid-layer-toggle.dvk:11, 17]: layer-toggle must contain exactly one layer
-#   11 |     empty-call: (layer-toggle)
-#      |                 ^^^^^^^^^^^^^^
-# [invalid-layer-toggle.dvk:12, 17]: layer-toggle must contain exactly one layer
-#   12 |     multi-args: (layer-toggle base base)
-#      |                 ^^^^^^^^^^^^^^^^^^^^^^^^
-# [invalid-layer-toggle.dvk:13, 30]: layer-toggle must specify a layer name
-#   13 |     empty-str: (layer-toggle "")
-#      |                              ^^
-# [invalid-layer-toggle.dvk:14, 28]: layer-toggle references undefined layer "&"
-#   14 |     amp-only: layer-toggle &
-#      |                            ^
-# [invalid-layer-toggle.dvk:15, 29]: layer-toggle references undefined layer "missing"
-#   15 |     undef-str: layer-toggle missing
-#      |                             ^^^^^^^
-# [invalid-layer-toggle.dvk:16, 31]: layer-toggle references undefined layer "&base"
-#   16 |     undef-call: (layer-toggle &base)
-#      |                               ^^^^^
-# [invalid-layer-toggle.dvk:17, 28]: layer-toggle references undefined layer "src"
-#   17 |     reserved: layer-toggle src
-#      |                            ^^^
-# [invalid-layer-toggle.dvk:18, 29]: layer-toggle references undefined layer "@base"
-#   18 |     at-prefix: layer-toggle @base
-#      |                             ^^^^^
-# [invalid-layer-toggle.dvk:19, 30]: layer-toggle references undefined layer "missing"
-#   19 |     in-multi: ((layer-toggle missing))
-#      |                              ^^^^^^^
-# [invalid-layer-toggle.dvk:20, 35]: layer-toggle references undefined layer "global"
-#   20 |     reserved-global: layer-toggle global
-#      |                                   ^^^^^^
-# [invalid-layer-toggle.dvk:21, 33]: layer-toggle references undefined layer "meta"
-#   21 |     reserved-meta: layer-toggle meta
-#      |                                 ^^^^
+// Expected:
+// [invalid-layer-toggle.dvk:11, 17]: layer-toggle must contain exactly one layer
+//   11 |     empty-call: (layer-toggle)
+//      |                 ^^^^^^^^^^^^^^
+// [invalid-layer-toggle.dvk:12, 17]: layer-toggle must contain exactly one layer
+//   12 |     multi-args: (layer-toggle base base)
+//      |                 ^^^^^^^^^^^^^^^^^^^^^^^^
+// [invalid-layer-toggle.dvk:13, 30]: layer-toggle must specify a layer name
+//   13 |     empty-str: (layer-toggle "")
+//      |                              ^^
+// [invalid-layer-toggle.dvk:14, 28]: layer-toggle references undefined layer "&"
+//   14 |     amp-only: layer-toggle &
+//      |                            ^
+// [invalid-layer-toggle.dvk:15, 29]: layer-toggle references undefined layer "missing"
+//   15 |     undef-str: layer-toggle missing
+//      |                             ^^^^^^^
+// [invalid-layer-toggle.dvk:16, 31]: layer-toggle references undefined layer "&base"
+//   16 |     undef-call: (layer-toggle &base)
+//      |                               ^^^^^
+// [invalid-layer-toggle.dvk:17, 28]: layer-toggle references undefined layer "src"
+//   17 |     reserved: layer-toggle src
+//      |                            ^^^
+// [invalid-layer-toggle.dvk:18, 29]: layer-toggle references undefined layer "@base"
+//   18 |     at-prefix: layer-toggle @base
+//      |                             ^^^^^
+// [invalid-layer-toggle.dvk:19, 30]: layer-toggle references undefined layer "missing"
+//   19 |     in-multi: ((layer-toggle missing))
+//      |                              ^^^^^^^
+// [invalid-layer-toggle.dvk:20, 35]: layer-toggle references undefined layer "global"
+//   20 |     reserved-global: layer-toggle global
+//      |                                   ^^^^^^
+// [invalid-layer-toggle.dvk:21, 33]: layer-toggle references undefined layer "meta"
+//   21 |     reserved-meta: layer-toggle meta
+//      |                                 ^^^^

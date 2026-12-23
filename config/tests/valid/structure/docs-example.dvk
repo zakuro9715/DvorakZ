@@ -28,7 +28,7 @@ qwerty {}
 
 dvorak {
     def {
-        # separator is `|` or space.
+        // separator is `|` or space.
         _ 1 2 3 4 5 6 7 8 9 0 [ ] _
         _|'|,|.|p|y|f|g|c|r|l|/|=|\
         _|a|o|e|u|i|d|h|t|n|s|-|_
@@ -37,123 +37,123 @@ dvorak {
     }
 }
 
-# Expected:
-# default: qwerty
-# global:
-#   actions:
-#     abcd: multi(send-keys(a, b), send-keys(c, d))
-#     dv: layer-switch(dvorak)
-#   remaps:
-#     0 -> @dv
-#     caps -> ctrl
-# layers:
-#   dvorak:
-#     def:
-#       , -> w
-#       - -> [
-#       . -> v
-#       / -> z
-#       0 -> 0
-#       1 -> 1
-#       2 -> 2
-#       3 -> 3
-#       4 -> 4
-#       5 -> 5
-#       6 -> 6
-#       7 -> 7
-#       8 -> 8
-#       9 -> 9
-#       ; -> s
-#       = -> ]
-#       [ -> /
-#       \ -> \
-#       ] -> =
-#       a -> a
-#       b -> x
-#       c -> j
-#       d -> e
-#       e -> .
-#       f -> u
-#       g -> i
-#       h -> d
-#       i -> c
-#       j -> h
-#       k -> t
-#       l -> n
-#       m -> m
-#       n -> b
-#       o -> r
-#       p -> l
-#       q -> quote
-#       quote -> -
-#       r -> p
-#       s -> o
-#       t -> y
-#       u -> g
-#       v -> k
-#       w -> ,
-#       x -> q
-#       y -> f
-#       z -> ;
-#   qwerty:
-#     def:
-#       , -> ,
-#       - -> -
-#       . -> .
-#       / -> /
-#       0 -> 0
-#       1 -> 1
-#       2 -> 2
-#       3 -> 3
-#       4 -> 4
-#       5 -> 5
-#       6 -> 6
-#       7 -> 7
-#       8 -> 8
-#       9 -> 9
-#       ; -> ;
-#       = -> =
-#       [ -> [
-#       \ -> \
-#       ] -> ]
-#       a -> a
-#       alt -> alt
-#       b -> b
-#       bspc -> bspc
-#       c -> c
-#       caps -> caps
-#       ctrl -> ctrl
-#       d -> d
-#       e -> e
-#       enter -> enter
-#       f -> f
-#       g -> g
-#       grv -> grv
-#       h -> h
-#       i -> i
-#       j -> j
-#       k -> k
-#       l -> l
-#       lmet -> lmet
-#       m -> m
-#       n -> n
-#       o -> o
-#       p -> p
-#       q -> q
-#       quote -> quote
-#       r -> r
-#       ralt -> ralt
-#       rctl -> rctl
-#       rmet -> rmet
-#       rshift -> rshift
-#       s -> s
-#       shift -> shift
-#       space -> space
-#       t -> t
-#       tab -> tab
-#       u -> u
-#       v -> v
-#       w -> w
-#       x -> x
-#       y -> y
-#       z -> z
+// Expected:
+// default: qwerty
+// global:
+//   actions:
+//     abcd: multi(send-keys(a, b), send-keys(c, d))
+//     dv: layer-switch(dvorak)
+//   remaps:
+//     0 -> @dv
+//     caps -> ctrl
+// layers:
+//   dvorak:
+//     def:
+//       , -> w
+//       - -> [
+//       . -> v
+//       / -> z
+//       0 -> 0
+//       1 -> 1
+//       2 -> 2
+//       3 -> 3
+//       4 -> 4
+//       5 -> 5
+//       6 -> 6
+//       7 -> 7
+//       8 -> 8
+//       9 -> 9
+//       ; -> s
+//       = -> ]
+//       [ -> /
+//       \ -> \
+//       ] -> =
+//       a -> a
+//       b -> x
+//       c -> j
+//       d -> e
+//       e -> .
+//       f -> u
+//       g -> i
+//       h -> d
+//       i -> c
+//       j -> h
+//       k -> t
+//       l -> n
+//       m -> m
+//       n -> b
+//       o -> r
+//       p -> l
+//       q -> quote
+//       quote -> -
+//       r -> p
+//       s -> o
+//       t -> y
+//       u -> g
+//       v -> k
+//       w -> ,
+//       x -> q
+//       y -> f
+//       z -> ;
+//   qwerty:
+//     def:
+//       , -> ,
+//       - -> -
+//       . -> .
+//       / -> /
+//       0 -> 0
+//       1 -> 1
+//       2 -> 2
+//       3 -> 3
+//       4 -> 4
+//       5 -> 5
+//       6 -> 6
+//       7 -> 7
+//       8 -> 8
+//       9 -> 9
+//       ; -> ;
+//       = -> =
+//       [ -> [
+//       \ -> \
+//       ] -> ]
+//       a -> a
+//       alt -> alt
+//       b -> b
+//       bspc -> bspc
+//       c -> c
+//       caps -> caps
+//       ctrl -> ctrl
+//       d -> d
+//       e -> e
+//       enter -> enter
+//       f -> f
+//       g -> g
+//       grv -> grv
+//       h -> h
+//       i -> i
+//       j -> j
+//       k -> k
+//       l -> l
+//       lmet -> lmet
+//       m -> m
+//       n -> n
+//       o -> o
+//       p -> p
+//       q -> q
+//       quote -> quote
+//       r -> r
+//       ralt -> ralt
+//       rctl -> rctl
+//       rmet -> rmet
+//       rshift -> rshift
+//       s -> s
+//       shift -> shift
+//       space -> space
+//       t -> t
+//       tab -> tab
+//       u -> u
+//       v -> v
+//       w -> w
+//       x -> x
+//       y -> y
+//       z -> z

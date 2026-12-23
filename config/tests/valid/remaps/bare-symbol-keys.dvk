@@ -45,53 +45,53 @@ quote-dance {
   }
 }
 
-# Expected:
-# default: layer1
-# global:
-#   remaps:
-#     , -> c
-#     ; -> g
-#     C-, -> d
-#     C-S-, -> f
-#     C-[ -> e
-#     [ -> a
-#     ] -> b
-#   taps:
-#     [[, [] (200ms) -> b
-#     [,, ,] (200ms) -> a
-#   tap-dance:
-#     [C-,, C-,] (200ms) -> [x, y]
-# layers:
-#   bracket-layer:
-#     remaps:
-#       w -> inline(multi(keys([), keys(])))
-#       x -> [
-#       y -> ]
-#       z -> inline(send-keys([, ]))
-#     tap-dance:
-#       [[, [] (200ms) -> [[, ]]
-#   layer1:
-#     remaps:
-#       [ -> c
-#       a -> b
-#   layer2:
-#     remaps:
-#       , -> b
-#       C-, -> a
-#       C-[ -> inline(multi(keys(c), keys(d)))
-#   quote-dance:
-#     tap-dance:
-#       [quote, quote] (200ms) -> [quote, x]
-#       [z, z] (200ms) -> [x, quote]
-#   quote-layer:
-#     remaps:
-#       a -> quote
-#       b -> inline(send-keys(quote, x))
-#       c -> inline(send-keys(quote, x))
-#       d -> inline(keys(quote, x))
-#       e -> inline(multi(keys(quote), keys(x)))
-#       f -> C-quote
-#       quote -> quote
-#     taps:
-#       [quote, a] (200ms) -> quote
-#       [a, quote] (200ms) -> quote
+// Expected:
+// default: layer1
+// global:
+//   remaps:
+//     , -> c
+//     ; -> g
+//     C-, -> d
+//     C-S-, -> f
+//     C-[ -> e
+//     [ -> a
+//     ] -> b
+//   taps:
+//     [[, [] (200ms) -> b
+//     [,, ,] (200ms) -> a
+//   tap-dance:
+//     [C-,, C-,] (200ms) -> [x, y]
+// layers:
+//   bracket-layer:
+//     remaps:
+//       w -> inline(multi(keys([), keys(])))
+//       x -> [
+//       y -> ]
+//       z -> inline(send-keys([, ]))
+//     tap-dance:
+//       [[, [] (200ms) -> [[, ]]
+//   layer1:
+//     remaps:
+//       [ -> c
+//       a -> b
+//   layer2:
+//     remaps:
+//       , -> b
+//       C-, -> a
+//       C-[ -> inline(multi(keys(c), keys(d)))
+//   quote-dance:
+//     tap-dance:
+//       [quote, quote] (200ms) -> [quote, x]
+//       [z, z] (200ms) -> [x, quote]
+//   quote-layer:
+//     remaps:
+//       a -> quote
+//       b -> inline(send-keys(quote, x))
+//       c -> inline(send-keys(quote, x))
+//       d -> inline(keys(quote, x))
+//       e -> inline(multi(keys(quote), keys(x)))
+//       f -> C-quote
+//       quote -> quote
+//     taps:
+//       [quote, a] (200ms) -> quote
+//       [a, quote] (200ms) -> quote

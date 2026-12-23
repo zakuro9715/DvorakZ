@@ -20,23 +20,23 @@ global {
   }
 }
 
-# Expected:
-# default: base
-# global:
-#   actions:
-#     combo: multi(keys(ctrl), keys(ctrl, c), keys(a, b), noop, layer-switch(base), keys(ctrl, c))
-#     multi-str: keys(ctrl, c)
-#     multi-table-arr: keys(ctrl, c)
-#     multi-table-arr-str: keys(ctrl, c)
-#     multi-table-str: keys(ctrl, c)
-#     single-arr: keys(b)
-#     single-str: keys(b)
-#     single-table: keys(b)
-#   remaps:
-#     1 -> @single-str
-#     2 -> @multi-str
-#     3 -> @combo
-# layers:
-#   base:
-#     def:
-#       a -> a
+// Expected:
+// default: base
+// global:
+//   actions:
+//     combo: multi(keys(ctrl), keys(ctrl, c), keys(a, b), noop, layer-switch(base), keys(ctrl, c))
+//     multi-str: keys(ctrl, c)
+//     multi-table-arr: keys(ctrl, c)
+//     multi-table-arr-str: keys(ctrl, c)
+//     multi-table-str: keys(ctrl, c)
+//     single-arr: keys(b)
+//     single-str: keys(b)
+//     single-table: keys(b)
+//   remaps:
+//     1 -> @single-str
+//     2 -> @multi-str
+//     3 -> @combo
+// layers:
+//   base:
+//     def:
+//       a -> a

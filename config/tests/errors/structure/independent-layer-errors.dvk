@@ -12,13 +12,13 @@ other {
   extra: true
 }
 
-# Expected:
-# [independent-layer-errors.dvk:5, 7]: unsupported source layer key "invalid"
-#    5 | src { invalid }
-#      |       ^^^^^^^
-# [independent-layer-errors.dvk:8, 9]: unsupported layer key "also-invalid"
-#    8 |   def { also-invalid }
-#      |         ^^^^^^^^^^^^
-# [independent-layer-errors.dvk:12, 3]: unsupported [other] field "extra"
-#   12 |   extra: true
-#      |   ^^^^^
+// Expected:
+// [independent-layer-errors.dvk:5, 7]: unsupported source layer key "invalid"
+//    5 | src { invalid }
+//      |       ^^^^^^^
+// [independent-layer-errors.dvk:8, 9]: unsupported layer key "also-invalid"
+//    8 |   def { also-invalid }
+//      |         ^^^^^^^^^^^^
+// [independent-layer-errors.dvk:12, 3]: unsupported [other] field "extra"
+//   12 |   extra: true
+//      |   ^^^^^

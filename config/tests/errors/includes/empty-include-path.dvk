@@ -1,6 +1,6 @@
 include { "" }
 
-# Expected:
-# [empty-include-path.dvk:1, 11]: include path must be a non-empty string
-#    1 | include { "" }
-#      |           ^^
+// Expected:
+// [empty-include-path.dvk:1, 11]: include path must be a non-empty string
+//    1 | include { "" }
+//      |           ^^

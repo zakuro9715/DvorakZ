@@ -24,19 +24,19 @@ base {
   }
 }
 
-# Expected:
-# default: base
-# global:
-#   actions:
-#     disable: noop
-#   remaps:
-#     a -> b
-#     caps -> @disable
-# layers:
-#   base:
-#     actions:
-#       disable: noop
-#     def:
-#       a -> a
-#     remaps:
-#       z -> @disable
+// Expected:
+// default: base
+// global:
+//   actions:
+//     disable: noop
+//   remaps:
+//     a -> b
+//     caps -> @disable
+// layers:
+//   base:
+//     actions:
+//       disable: noop
+//     def:
+//       a -> a
+//     remaps:
+//       z -> @disable

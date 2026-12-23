@@ -2,7 +2,7 @@ src { invalid }
 
 qwerty {}
 
-# Expected:
-# [invalid-inferred-source.dvk:1, 7]: unsupported source layer key "invalid"
-#    1 | src { invalid }
-#      |       ^^^^^^^
+// Expected:
+// [invalid-inferred-source.dvk:1, 7]: unsupported source layer key "invalid"
+//    1 | src { invalid }
+//      |       ^^^^^^^

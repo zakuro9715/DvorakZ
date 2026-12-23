@@ -13,22 +13,22 @@ base {
   def { C-ctrl (send-keys C-LC-a) }
 }
 
-# Expected:
-# [invalid-chords.dvk:5, 13]: unsupported key "C-"
-#    5 |     single: C-
-#      |             ^^
-# [invalid-chords.dvk:6, 16]: duplicate modifier in key "C-C-a"
-#    6 |     keys: keys C-C-a
-#      |                ^^^^^
-# [invalid-chords.dvk:7, 21]: send-keys key "C-ctrl" cannot modify itself
-#    7 |     send: send-keys C-ctrl
-#      |                     ^^^^^^
-# [invalid-chords.dvk:8, 18]: unsupported key "Q-a"
-#    8 |     multi: (C-x, Q-a)
-#      |                  ^^^
-# [invalid-chords.dvk:13, 9]: layer key "C-ctrl" cannot modify itself
-#   13 |   def { C-ctrl (send-keys C-LC-a) }
-#      |         ^^^^^^
-# [invalid-chords.dvk:13, 27]: duplicate modifier in send-keys key "C-LC-a"
-#   13 |   def { C-ctrl (send-keys C-LC-a) }
-#      |                           ^^^^^^
+// Expected:
+// [invalid-chords.dvk:5, 13]: unsupported key "C-"
+//    5 |     single: C-
+//      |             ^^
+// [invalid-chords.dvk:6, 16]: duplicate modifier in key "C-C-a"
+//    6 |     keys: keys C-C-a
+//      |                ^^^^^
+// [invalid-chords.dvk:7, 21]: send-keys key "C-ctrl" cannot modify itself
+//    7 |     send: send-keys C-ctrl
+//      |                     ^^^^^^
+// [invalid-chords.dvk:8, 18]: unsupported key "Q-a"
+//    8 |     multi: (C-x, Q-a)
+//      |                  ^^^
+// [invalid-chords.dvk:13, 9]: layer key "C-ctrl" cannot modify itself
+//   13 |   def { C-ctrl (send-keys C-LC-a) }
+//      |         ^^^^^^
+// [invalid-chords.dvk:13, 27]: duplicate modifier in send-keys key "C-LC-a"
+//   13 |   def { C-ctrl (send-keys C-LC-a) }
+//      |                           ^^^^^^

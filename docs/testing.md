@@ -125,12 +125,12 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 ### Config Parse Tests
 
-The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/diag` against `# Expected:`.
+The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/diag` against `# Expected:` (`.toml`) or `// Expected:` (`.dvk`).
 
 Add a `.toml` or `.dvk` file under the relevant category in [/config/tests/valid](/config/tests/valid).
 Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml` or `config.dvk` as the entry point.
 
-Place the expected formatted `config.Config` output after `# Expected:`, with each line prefixed by `# `.
+Place the expected formatted `config.Config` output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for `.dvk`).
 
 ```toml
 [meta]
@@ -155,7 +155,7 @@ a = "b"
 Add a `.toml` or `.dvk` file under the relevant category in [/config/tests/errors](/config/tests/errors).
 Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml` or `config.dvk` as the entry point.
 
-Place the exact CLI output after `# Expected:`, with each line prefixed by `# `.
+Place the exact CLI output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for `.dvk`).
 Preserve the output's indentation.
 
 ```toml

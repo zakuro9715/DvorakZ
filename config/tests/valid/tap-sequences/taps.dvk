@@ -7,10 +7,10 @@ global {
   }
 }
 
-# Expected:
-# global:
-#   taps:
-#     [a, b] (250ms) -> c
-#     [c, d] (200ms) -> inline(send-keys(e))
-#     [e, f] (200ms) -> inline(multi(keys(g), keys(h)))
-#     [g, h] (200ms) -> i
+// Expected:
+// global:
+//   taps:
+//     [a, b] (250ms) -> c
+//     [c, d] (200ms) -> inline(send-keys(e))
+//     [e, f] (200ms) -> inline(multi(keys(g), keys(h)))
+//     [g, h] (200ms) -> i

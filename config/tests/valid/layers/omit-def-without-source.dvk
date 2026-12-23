@@ -19,15 +19,15 @@ nav {
   }
 }
 
-# Expected:
-# default: qwerty
-# global:
-#   actions:
-#     to-nav: layer-switch(nav)
-#   remaps:
-#     1 -> @to-nav
-# layers:
-#   nav:
-#     remaps:
-#       h -> left
-#   qwerty: {}
+// Expected:
+// default: qwerty
+// global:
+//   actions:
+//     to-nav: layer-switch(nav)
+//   remaps:
+//     1 -> @to-nav
+// layers:
+//   nav:
+//     remaps:
+//       h -> left
+//   qwerty: {}

@@ -1,7 +1,7 @@
-{# unclosed
+/* unclosed
 global {}
 
-# Expected:
-# [unclosed-block-comment.dvk:1, 1]: unclosed block comment
-#    1 | {# unclosed
-#      | ^^
+// Expected:
+// [unclosed-block-comment.dvk:1, 1]: unclosed block comment
+//    1 | /* unclosed
+//      | ^^

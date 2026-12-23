@@ -18,22 +18,22 @@ nav {
   def { exit @explicit }
 }
 
-# Expected:
-# default: nav
-# global:
-#   actions:
-#     explicit: exit
-#     macro: multi(delay(10ms), exit)
-#     quit: exit
-#   def:
-#     1 -> inline(exit)
-#     2 -> inline(exit)
-#   remaps:
-#     a -> inline(exit)
-#     b -> inline(exit)
-#     c -> @quit
-# layers:
-#   nav:
-#     def:
-#       1 -> inline(exit)
-#       2 -> @explicit
+// Expected:
+// default: nav
+// global:
+//   actions:
+//     explicit: exit
+//     macro: multi(delay(10ms), exit)
+//     quit: exit
+//   def:
+//     1 -> inline(exit)
+//     2 -> inline(exit)
+//   remaps:
+//     a -> inline(exit)
+//     b -> inline(exit)
+//     c -> @quit
+// layers:
+//   nav:
+//     def:
+//       1 -> inline(exit)
+//       2 -> @explicit

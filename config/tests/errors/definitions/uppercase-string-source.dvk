@@ -1,6 +1,6 @@
 src { A }
 
-# Expected:
-# [uppercase-string-source.dvk:1, 7]: unsupported source layer key "A"
-#    1 | src { A }
-#      |       ^
+// Expected:
+// [uppercase-string-source.dvk:1, 7]: unsupported source layer key "A"
+//    1 | src { A }
+//      |       ^

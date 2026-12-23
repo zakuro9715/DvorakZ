@@ -6,15 +6,15 @@ global {
   }
 }
 
-# Expected:
-# default: base
-# global:
-#   remaps:
-#     a -> c
-#     x -> y
-# layers:
-#   base:
-#     def:
-#       1 -> x
-#       2 -> y
-#       3 -> z
+// Expected:
+// default: base
+// global:
+//   remaps:
+//     a -> c
+//     x -> y
+// layers:
+//   base:
+//     def:
+//       1 -> x
+//       2 -> y
+//       3 -> z

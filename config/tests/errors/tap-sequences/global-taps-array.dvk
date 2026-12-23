@@ -2,7 +2,7 @@ global {
   taps: []
 }
 
-# Expected:
-# [global-taps-array.dvk:2, 9]: [global].taps must be a table
-#    2 |   taps: []
-#      |         ^^
+// Expected:
+// [global-taps-array.dvk:2, 9]: [global].taps must be a table
+//    2 |   taps: []
+//      |         ^^

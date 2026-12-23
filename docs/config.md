@@ -14,8 +14,8 @@ same configuration concepts and remapping behavior.
 | Named action | `[global.actions]` with `nav = { layer-toggle = "nav" }` | `global { actions { nav: layer-toggle nav } }` |
 
 TOML uses tables and quoted strings. DVK uses blocks and bare tokens, with
-double quotes when needed for strings. Both support `#` line comments.
-DVK also supports nested block comments delimited by `{#` and `#}`.
+double quotes when needed for strings. TOML supports `#` line comments.
+DVK supports `//` line comments and nested block comments delimited by `/*` and `*/`.
 See [/docs/dvk-reference.md](/docs/dvk-reference.md) for DVK quoting,
 escaped keys, and separators.
 
@@ -88,7 +88,7 @@ qwerty {}
 
 dvorak {
     def {
-        # separator is `|` or space.
+        // separator is `|` or space.
         _ 1 2 3 4 5 6 7 8 9 0 [ ] _
         _|'|,|.|p|y|f|g|c|r|l|/|=|\
         _|a|o|e|u|i|d|h|t|n|s|-|_
@@ -440,8 +440,7 @@ corresponding key. TOML definitions also support these symbols. For example,
 
 The supported symbols are `! @ # $ % ^ & * ( ) ~ _ + { } | : " < > ?`.
 In TOML string definitions, escape `#` as `{#}` and `|` as `{|}`. In DVK,
-`#` starts a comment in a definition block. To emit the hash symbol from
-a DVK remap, use `"#"` as the target.
+`#` is a regular symbol and can be written directly in definitions and remaps.
 Use `{_}` for an underscore, since `_` is a placeholder in either form.
 Use `lbrace` and `rbrace` for braces in definitions. TOML arrays also accept
 literal brace entries such as `['{', '}']`.

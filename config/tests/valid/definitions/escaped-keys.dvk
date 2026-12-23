@@ -10,15 +10,15 @@ symbols {
   def { {,} {'} {[} {]} }
 }
 
-# Expected:
-# default: symbols
-# global:
-#   remaps:
-#     , -> .
-# layers:
-#   symbols:
-#     def:
-#       a -> ,
-#       b -> quote
-#       c -> [
-#       d -> ]
+// Expected:
+// default: symbols
+// global:
+//   remaps:
+//     , -> .
+// layers:
+//   symbols:
+//     def:
+//       a -> ,
+//       b -> quote
+//       c -> [
+//       d -> ]

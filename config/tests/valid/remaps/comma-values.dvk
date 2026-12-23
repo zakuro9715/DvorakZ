@@ -3,7 +3,7 @@ global {
     a: comma
     b: C-comma
     c: ctrl+shift+comma, d: ",", e: x
-    f: -, g: C--, h: "C-," # comment
+    f: -, g: C--, h: "C-," // comment
     comma: {,}
     i: {,}
   }
@@ -19,26 +19,26 @@ global {
   }
 }
 
-# Expected:
-# global:
-#   remaps:
-#     , -> ,
-#     a -> ,
-#     b -> C-,
-#     c -> C-S-,
-#     d -> ,
-#     e -> x
-#     f -> -
-#     g -> C--
-#     h -> C-,
-#     i -> ,
-#   taps:
-#     [q, w] (200ms) -> ,
-#     [r, s] (1s) -> ,
-#     [t, u] (1s) -> C-,
-#     [,, ,] (200ms) -> a
-#   tap-dance:
-#     [a, a, a, a] (200ms) -> [,, x, C-,, y]
-#     [c, c, c] (1s) -> [,, C-,, ,]
-#     [e, e] (200ms) -> [x, -]
-#     [g, g] (200ms) -> [C-,, z]
+// Expected:
+// global:
+//   remaps:
+//     , -> ,
+//     a -> ,
+//     b -> C-,
+//     c -> C-S-,
+//     d -> ,
+//     e -> x
+//     f -> -
+//     g -> C--
+//     h -> C-,
+//     i -> ,
+//   taps:
+//     [q, w] (200ms) -> ,
+//     [r, s] (1s) -> ,
+//     [t, u] (1s) -> C-,
+//     [,, ,] (200ms) -> a
+//   tap-dance:
+//     [a, a, a, a] (200ms) -> [,, x, C-,, y]
+//     [c, c, c] (1s) -> [,, C-,, ,]
+//     [e, e] (200ms) -> [x, -]
+//     [g, g] (200ms) -> [C-,, z]

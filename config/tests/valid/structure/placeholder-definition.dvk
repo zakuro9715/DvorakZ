@@ -4,7 +4,7 @@ base {
   def { _ }
 }
 
-# Expected:
-# default: base
-# layers:
-#   base: {}
+// Expected:
+// default: base
+// layers:
+//   base: {}

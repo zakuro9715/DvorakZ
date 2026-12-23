@@ -21,19 +21,19 @@ base {
   }
 }
 
-# Expected:
-# default: base
-# global:
-#   actions:
-#     ab: multi(send-keys(a), send-keys(b))
-#     alias: send-keys(a)
-#     alias2: send-keys(a)
-#     multi-alias: multi(send-keys(a), send-keys(b))
-#     send: send-keys(a)
-#     shared: send-keys(g)
-# layers:
-#   base:
-#     actions:
-#       from-global: send-keys(a)
-#       from-local: send-keys(l)
-#       shared: send-keys(l)
+// Expected:
+// default: base
+// global:
+//   actions:
+//     ab: multi(send-keys(a), send-keys(b))
+//     alias: send-keys(a)
+//     alias2: send-keys(a)
+//     multi-alias: multi(send-keys(a), send-keys(b))
+//     send: send-keys(a)
+//     shared: send-keys(g)
+// layers:
+//   base:
+//     actions:
+//       from-global: send-keys(a)
+//       from-local: send-keys(l)
+//       shared: send-keys(l)

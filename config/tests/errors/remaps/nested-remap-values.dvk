@@ -1,11 +1,11 @@
 global {
   remaps {
-    a: ("[", # )
+    a: ("[", // )
         ("[",))
   }
 }
 
-# Expected:
-# [nested-remap-values.dvk:4, 9]: action "a" element at position 1 must be a table or string
-#    4 |         ("[",))
-#      |         ^^^^^^
+// Expected:
+// [nested-remap-values.dvk:4, 9]: action "a" element at position 1 must be a table or string
+//    4 |         ("[",))
+//      |         ^^^^^^

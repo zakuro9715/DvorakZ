@@ -2,7 +2,7 @@ global {
   remaps: (a, b, c)
 }
 
-# Expected:
-# [invalid-global-remap-array.dvk:2, 11]: [global].remaps must be a table
-#    2 |   remaps: (a, b, c)
-#      |           ^^^^^^^^^
+// Expected:
+// [invalid-global-remap-array.dvk:2, 11]: [global].remaps must be a table
+//    2 |   remaps: (a, b, c)
+//      |           ^^^^^^^^^

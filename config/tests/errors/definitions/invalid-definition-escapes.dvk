@@ -10,7 +10,7 @@ block {
   def { {{b}} }
 }
 
-# Expected:
-# [invalid-definition-escapes.dvk:10, 10]: nested { is not allowed
-#   10 |   def { {{b}} }
-#      |          ^
+// Expected:
+// [invalid-definition-escapes.dvk:10, 10]: nested { is not allowed
+//   10 |   def { {{b}} }
+//      |          ^

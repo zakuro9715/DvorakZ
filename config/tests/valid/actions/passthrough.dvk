@@ -32,32 +32,32 @@ base {
   }
 }
 
-# Expected:
-# default: base
-# global:
-#   actions:
-#     combo: multi(noop, passthrough)
-#     inline-combo: multi(passthrough)
-#     short-alias: passthrough
-#     short-combo: multi(passthrough)
-#     short-pass: passthrough
-#     table-alias: passthrough
-#     table-pass: passthrough
-#   remaps:
-#     1 -> @table-pass
-#     2 -> @table-alias
-#     4 -> @short-pass
-#     5 -> @short-alias
-# layers:
-#   base:
-#     actions:
-#       layer-alias: passthrough
-#       layer-pass: passthrough
-#       layer-short: passthrough
-#       layer-table-alias: passthrough
-#     def:
-#       a -> @layer-pass
-#       b -> @layer-alias
-#     remaps:
-#       c -> @layer-short
-#       d -> @layer-table-alias
+// Expected:
+// default: base
+// global:
+//   actions:
+//     combo: multi(noop, passthrough)
+//     inline-combo: multi(passthrough)
+//     short-alias: passthrough
+//     short-combo: multi(passthrough)
+//     short-pass: passthrough
+//     table-alias: passthrough
+//     table-pass: passthrough
+//   remaps:
+//     1 -> @table-pass
+//     2 -> @table-alias
+//     4 -> @short-pass
+//     5 -> @short-alias
+// layers:
+//   base:
+//     actions:
+//       layer-alias: passthrough
+//       layer-pass: passthrough
+//       layer-short: passthrough
+//       layer-table-alias: passthrough
+//     def:
+//       a -> @layer-pass
+//       b -> @layer-alias
+//     remaps:
+//       c -> @layer-short
+//       d -> @layer-table-alias

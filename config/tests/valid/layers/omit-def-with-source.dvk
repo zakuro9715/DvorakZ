@@ -2,10 +2,10 @@ src { a b }
 
 qwerty {}
 
-# Expected:
-# default: qwerty
-# layers:
-#   qwerty:
-#     def:
-#       a -> a
-#       b -> b
+// Expected:
+// default: qwerty
+// layers:
+//   qwerty:
+//     def:
+//       a -> a
+//       b -> b

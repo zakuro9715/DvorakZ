@@ -13,17 +13,17 @@ base {
   }
 }
 
-# Expected:
-# default: base
-# global:
-#   remaps:
-#     caps -> ctrl
-# layers:
-#   base:
-#     actions:
-#       disable: noop
-#     def:
-#       a -> a
-#       b -> b
-#     remaps:
-#       x -> z
+// Expected:
+// default: base
+// global:
+//   remaps:
+//     caps -> ctrl
+// layers:
+//   base:
+//     actions:
+//       disable: noop
+//     def:
+//       a -> a
+//       b -> b
+//     remaps:
+//       x -> z

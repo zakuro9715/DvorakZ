@@ -2,7 +2,7 @@ global {
   actions: []
 }
 
-# Expected:
-# [invalid-action-table.dvk:2, 12]: global.actions must be a table
-#    2 |   actions: []
-#      |            ^^
+// Expected:
+// [invalid-action-table.dvk:2, 12]: global.actions must be a table
+//    2 |   actions: []
+//      |            ^^

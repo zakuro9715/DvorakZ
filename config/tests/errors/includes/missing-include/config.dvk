@@ -1,6 +1,6 @@
 include { nonexistent.dvk }
 
-# Expected:
-# [errors/includes/missing-include/config.dvk:1, 11]: include "nonexistent.dvk" does not exist
-#    1 | include { nonexistent.dvk }
-#      |           ^^^^^^^^^^^^^^^
+// Expected:
+// [errors/includes/missing-include/config.dvk:1, 11]: include "nonexistent.dvk" does not exist
+//    1 | include { nonexistent.dvk }
+//      |           ^^^^^^^^^^^^^^^

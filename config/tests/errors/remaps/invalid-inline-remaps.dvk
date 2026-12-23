@@ -15,10 +15,10 @@ global {
   }
 }
 
-# Expected:
-# [invalid-inline-remaps.dvk:13, 9]: unsupported remap destination key "   "
-#   13 |     a: "   "
-#      |         ^^^
-# [invalid-inline-remaps.dvk:14, 9]: undefined action "local"
-#   14 |     b: (@local,)
-#      |         ^^^^^^
+// Expected:
+// [invalid-inline-remaps.dvk:13, 9]: unsupported remap destination key "   "
+//   13 |     a: "   "
+//      |         ^^^
+// [invalid-inline-remaps.dvk:14, 9]: undefined action "local"
+//   14 |     b: (@local,)
+//      |         ^^^^^^

@@ -1,6 +1,6 @@
 include: base.dvk
 
-# Expected:
-# [invalid-include-type.dvk:1, 8]: expected "{"
-#    1 | include: base.dvk
-#      |        ^
+// Expected:
+// [invalid-include-type.dvk:1, 8]: expected "{"
+//    1 | include: base.dvk
+//      |        ^

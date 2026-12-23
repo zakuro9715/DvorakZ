@@ -50,6 +50,34 @@ func (p *dvkParser) syntaxErrorf(offset, length int, format string, args ...any)
 	return p.syntaxError(offset, length, fmt.Sprintf(format, args...))
 }
 
+func (p *dvkParser) atLineComment() bool {
+	return strings.HasPrefix(p.src[p.pos:], "//")
+}
+
+func (p *dvkParser) atBlockComment() bool {
+	return strings.HasPrefix(p.src[p.pos:], "/*")
+}
+
+func (p *dvkParser) atComment() bool {
+	return p.atLineComment() || p.atBlockComment()
+}
+
+func (p *dvkParser) atValueBoundary() bool {
+	if p.eof() {
+		return true
+	}
+	ch := p.src[p.pos]
+	return ch == '\n' || ch == '}' || ch == ',' || p.atLineComment()
+}
+
+func (p *dvkParser) atParenStepBoundary() bool {
+	if p.eof() {
+		return false
+	}
+	ch := p.src[p.pos]
+	return ch == ',' || ch == ')'
+}
+
 func (p *dvkParser) skipLineComment() {
 	for !p.eof() && p.src[p.pos] != '\n' {
 		p.pos++
@@ -61,12 +89,12 @@ func (p *dvkParser) skipBlockComment() error {
 	p.pos += 2
 	depth := 1
 	for !p.eof() {
-		if strings.HasPrefix(p.src[p.pos:], "{#") {
+		if strings.HasPrefix(p.src[p.pos:], "/*") {
 			depth++
 			p.pos += 2
 			continue
 		}
-		if strings.HasPrefix(p.src[p.pos:], "#}") {
+		if strings.HasPrefix(p.src[p.pos:], "*/") {
 			depth--
 			p.pos += 2
 			if depth == 0 {
@@ -81,13 +109,10 @@ func (p *dvkParser) skipBlockComment() error {
 
 func (p *dvkParser) skipHSpaceAndComments() error {
 	for !p.eof() {
-		switch p.src[p.pos] {
-		case ' ', '\t', '\r':
+		switch {
+		case p.src[p.pos] == ' ' || p.src[p.pos] == '\t' || p.src[p.pos] == '\r':
 			p.pos++
-		case '{':
-			if !strings.HasPrefix(p.src[p.pos:], "{#") {
-				return nil
-			}
+		case p.atBlockComment():
 			if err := p.skipBlockComment(); err != nil {
 				return err
 			}
@@ -100,15 +125,12 @@ func (p *dvkParser) skipHSpaceAndComments() error {
 
 func (p *dvkParser) skipTrivia() error {
 	for !p.eof() {
-		switch p.src[p.pos] {
-		case ' ', '\t', '\r', '\n':
+		switch {
+		case p.src[p.pos] == ' ' || p.src[p.pos] == '\t' || p.src[p.pos] == '\r' || p.src[p.pos] == '\n':
 			p.pos++
-		case '#':
+		case p.atLineComment():
 			p.skipLineComment()
-		case '{':
-			if !strings.HasPrefix(p.src[p.pos:], "{#") {
-				return nil
-			}
+		case p.atBlockComment():
 			if err := p.skipBlockComment(); err != nil {
 				return err
 			}
@@ -214,7 +236,7 @@ func (p *dvkParser) parseIncludeItem() (*valueNode, error) {
 	start := p.pos
 	for !p.eof() {
 		ch := p.src[p.pos]
-		if ch == '\n' || ch == '#' || ch == '}' || ch == ',' || strings.HasPrefix(p.src[p.pos:], "{#") {
+		if ch == '\n' || ch == '}' || ch == ',' || p.atComment() {
 			break
 		}
 		p.pos++
@@ -283,7 +305,7 @@ func (p *dvkParser) readTopLevelHeader() (name string, quoted bool, sp span, isL
 	if !p.eof() && p.src[p.pos] == '{' {
 		return "layer", false, sp, true, nil
 	}
-	if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '#' || p.src[p.pos] == '}' || p.src[p.pos] == ':' {
+	if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '}' || p.src[p.pos] == ':' || p.atComment() {
 		return "", false, span{}, false, p.syntaxError(sp.offset, sp.length, `expected layer name or "{"`)
 	}
 	name, _, sp, err = p.readHeaderToken()
@@ -301,7 +323,7 @@ func (p *dvkParser) readHeaderToken() (string, bool, span, error) {
 	start := p.pos
 	for !p.eof() {
 		ch := p.src[p.pos]
-		if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ':' || ch == '{' || ch == '}' || ch == '#' {
+		if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ':' || ch == '{' || ch == '}' || p.atComment() {
 			break
 		}
 		p.pos++
@@ -398,18 +420,20 @@ func (p *dvkParser) parseLayerDefBlock(openOffset int) (*valueNode, error) {
 		tok.Reset()
 	}
 	for !p.eof() {
-		if strings.HasPrefix(p.src[p.pos:], "{#") {
+		if p.atBlockComment() {
 			flush(p.pos)
 			if err := p.skipBlockComment(); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
-		switch {
-		case r == '#':
+		if p.atLineComment() {
 			flush(p.pos)
 			p.skipLineComment()
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
+		switch {
 		case r == '(':
 			item, err := p.parseLayerDefDelimited(tok.Len(), "( must start an inline action", p.parseParenthesized)
 			if err != nil {
@@ -489,7 +513,7 @@ func (p *dvkParser) parseParenStep() (*valueNode, error) {
 	if p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
 		return nil, p.syntaxError(p.pos, 1, `unexpected "{"`)
 	}
-	tokens, firstContent, err := p.readCommandTokens(isParenStepBoundary, true)
+	tokens, firstContent, err := p.readCommandTokens(p.atParenStepBoundary, true)
 	if err != nil {
 		return nil, err
 	}
@@ -511,10 +535,6 @@ func (p *dvkParser) parseParenStep() (*valueNode, error) {
 		node.content = firstContent
 	}
 	return node, nil
-}
-
-func isParenStepBoundary(ch byte) bool {
-	return ch == ',' || ch == ')'
 }
 
 func (p *dvkParser) consumeParenSeparator() (bool, error) {
@@ -572,7 +592,7 @@ func (p *dvkParser) readDefEscapedKey(openOffset int) (*valueNode, error) {
 // escapedKeyLen returns the length of the "{x}" key literal at p.pos, or 0 if there is none.
 func (p *dvkParser) escapedKeyLen() int {
 	rest := p.src[p.pos:]
-	if !strings.HasPrefix(rest, "{") || strings.HasPrefix(rest, "{#") {
+	if !strings.HasPrefix(rest, "{") {
 		return 0
 	}
 	end := strings.IndexAny(rest[1:], "{}: \t\r\n") + 1
@@ -609,18 +629,20 @@ func (p *dvkParser) parseDefBlock(openOffset int) (*valueNode, error) {
 			tokStart = nextTokStart
 			continue
 		}
-		if strings.HasPrefix(p.src[p.pos:], "{#") {
+		if p.atBlockComment() {
 			flush(p.pos)
 			if err := p.skipBlockComment(); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
-		switch {
-		case r == '#':
+		if p.atLineComment() {
 			flush(p.pos)
 			p.skipLineComment()
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
+		switch {
 		case r == '{':
 			if tok.Len() > 0 {
 				return nil, p.syntaxError(p.pos, 1, "{ must start a key definition")
@@ -748,7 +770,7 @@ func (p *dvkParser) parseTargetListValue() (*valueNode, error) {
 		if err := p.skipHSpaceAndComments(); err != nil {
 			return nil, err
 		}
-		if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '#' || p.src[p.pos] == '}' || p.src[p.pos] == ',' {
+		if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '}' || p.src[p.pos] == ',' || p.atLineComment() {
 			break
 		}
 		if p.src[p.pos] == '|' {
@@ -789,10 +811,7 @@ func (p *dvkParser) parseTargetListItem() (*valueNode, error) {
 		}
 		for !p.eof() {
 			ch := p.src[p.pos]
-			if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '|' || ch == ',' || ch == '#' || ch == '}' || ch == '(' {
-				break
-			}
-			if strings.HasPrefix(p.src[p.pos:], "{#") {
+			if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '|' || ch == ',' || ch == '}' || ch == '(' || p.atComment() {
 				break
 			}
 			p.pos++
@@ -864,7 +883,7 @@ func (p *dvkParser) consumeBlockSeparator() error {
 	if err := p.skipHSpaceAndComments(); err != nil {
 		return err
 	}
-	if !p.eof() && p.src[p.pos] == '#' {
+	if p.atLineComment() {
 		p.skipLineComment()
 	}
 	if p.eof() || p.src[p.pos] == '}' {
@@ -903,7 +922,7 @@ func (p *dvkParser) readKey() (string, span, error) {
 	buf.WriteString(p.takeEscapedKey())
 	for !p.eof() {
 		ch := p.src[p.pos]
-		if ch == ':' || ch == '{' || ch == '}' || ch == ',' || ch == '\n' || ch == '#' {
+		if ch == ':' || ch == '{' || ch == '}' || ch == ',' || ch == '\n' || p.atComment() {
 			break
 		}
 		buf.WriteByte(ch)
@@ -943,7 +962,7 @@ func (p *dvkParser) parseQuotedValue() (*valueNode, error) {
 	if err := p.skipHSpaceAndComments(); err != nil {
 		return nil, err
 	}
-	if !p.eof() && !isValueBoundary(p.src[p.pos]) {
+	if !p.atValueBoundary() {
 		return nil, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
 	}
 	return &valueNode{
@@ -955,12 +974,8 @@ func (p *dvkParser) parseQuotedValue() (*valueNode, error) {
 	}, nil
 }
 
-func isValueBoundary(ch byte) bool {
-	return ch == '\n' || ch == '#' || ch == '}' || ch == ','
-}
-
 func (p *dvkParser) readUnquotedValue() (*valueNode, error) {
-	tokens, _, err := p.readCommandTokens(isValueBoundary, false)
+	tokens, _, err := p.readCommandTokens(p.atValueBoundary, false)
 	if err != nil {
 		return nil, err
 	}
@@ -979,7 +994,7 @@ func (p *dvkParser) readUnquotedValue() (*valueNode, error) {
 	}, nil
 }
 
-func (p *dvkParser) readCommandTokens(stop func(byte) bool, inParen bool) ([]commandToken, span, error) {
+func (p *dvkParser) readCommandTokens(stop func() bool, inParen bool) ([]commandToken, span, error) {
 	var tokens []commandToken
 	var tokBuf strings.Builder
 	var firstContent span
@@ -997,10 +1012,10 @@ func (p *dvkParser) readCommandTokens(stop func(byte) bool, inParen bool) ([]com
 	}
 	for !p.eof() {
 		ch := p.src[p.pos]
-		if stop(ch) {
+		if stop() {
 			break
 		}
-		if strings.IndexByte(" \t\r\n#", ch) >= 0 || strings.HasPrefix(p.src[p.pos:], "{#") {
+		if strings.IndexByte(" \t\r\n", ch) >= 0 || p.atComment() {
 			flush()
 			if err := skipBlank(); err != nil {
 				return nil, span{}, err

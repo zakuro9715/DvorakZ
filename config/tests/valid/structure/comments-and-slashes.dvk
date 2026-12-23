@@ -1,0 +1,37 @@
+src { / kp/ }
+
+global {
+  actions {
+    slash: send-keys / // line comment
+    hash: send-keys /* inline */ #
+  }
+  remaps {
+    /: a
+    a: /
+    #: b
+    b: #
+    C-/: kp*
+  }
+}
+
+base {
+  def { / # }
+}
+
+// Expected:
+// default: base
+// global:
+//   actions:
+//     hash: send-keys(S-3)
+//     slash: send-keys(/)
+//   remaps:
+//     / -> a
+//     C-/ -> kp*
+//     S-3 -> b
+//     a -> /
+//     b -> S-3
+// layers:
+//   base:
+//     def:
+//       / -> /
+//       kp/ -> S-3

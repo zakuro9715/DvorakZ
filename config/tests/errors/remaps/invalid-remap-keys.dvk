@@ -9,19 +9,19 @@ global {
   }
 }
 
-# Expected:
-# [invalid-remap-keys.dvk:3, 5]: duplicate remap source key "esc"
-#    3 |     esc: b
-#      |     ^^^
-# [invalid-remap-keys.dvk:5, 8]: unsupported remap destination key "unknown"
-#    5 |     b: unknown
-#      |        ^^^^^^^
-# [invalid-remap-keys.dvk:6, 8]: undefined action "missing"
-#    6 |     c: @missing
-#      |        ^^^^^^^^
-# [invalid-remap-keys.dvk:7, 5]: "{d" must be enclosed by one pair of braces
-#    7 |     "{d": e
-#      |     ^^^^
-# [invalid-remap-keys.dvk:8, 9]: "{f" must be enclosed by one pair of braces
-#    8 |     e: "{f"
-#      |         ^^
+// Expected:
+// [invalid-remap-keys.dvk:3, 5]: duplicate remap source key "esc"
+//    3 |     esc: b
+//      |     ^^^
+// [invalid-remap-keys.dvk:5, 8]: unsupported remap destination key "unknown"
+//    5 |     b: unknown
+//      |        ^^^^^^^
+// [invalid-remap-keys.dvk:6, 8]: undefined action "missing"
+//    6 |     c: @missing
+//      |        ^^^^^^^^
+// [invalid-remap-keys.dvk:7, 5]: "{d" must be enclosed by one pair of braces
+//    7 |     "{d": e
+//      |     ^^^^
+// [invalid-remap-keys.dvk:8, 9]: "{f" must be enclosed by one pair of braces
+//    8 |     e: "{f"
+//      |         ^^

@@ -6,7 +6,7 @@ src { a b }
 
 base {}
 
-# Expected:
-# [invalid-default.dvk:2, 12]: [meta].default must be a non-empty string layer name
-#    2 |   default: (base, other)
-#      |            ^^^^^^^^^^^^^
+// Expected:
+// [invalid-default.dvk:2, 12]: [meta].default must be a non-empty string layer name
+//    2 |   default: (base, other)
+//      |            ^^^^^^^^^^^^^

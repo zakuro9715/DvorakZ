@@ -6,7 +6,7 @@ global {
   }
 }
 
-# Expected:
-# [colon-step-block.dvk:3, 8]: unexpected "{" after ":"; write a block without ":", e.g. "a { ... }"
-#    3 |     a: {
-#      |        ^
+// Expected:
+// [colon-step-block.dvk:3, 8]: unexpected "{" after ":"; write a block without ":", e.g. "a { ... }"
+//    3 |     a: {
+//      |        ^

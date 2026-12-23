@@ -24,19 +24,19 @@ global {
 main {}
 nav {}
 
-# Expected:
-# default: main
-# global:
-#   actions:
-#     shared: send-keys(z)
-#   remaps:
-#     0 -> inline(send-keys(1, 2))
-#     1 -> inline(noop)
-#     2 -> inline(keys(ctrl, c))
-#     3 -> inline(multi(send-keys(a), delay(10ms), send-keys(z)))
-#     4 -> inline(multi(keys(x, y), layer-switch(nav)))
-#     5 -> inline(send-keys(k))
-#     6 -> inline(multi(layer-toggle(nav), passthrough))
-# layers:
-#   main: {}
-#   nav: {}
+// Expected:
+// default: main
+// global:
+//   actions:
+//     shared: send-keys(z)
+//   remaps:
+//     0 -> inline(send-keys(1, 2))
+//     1 -> inline(noop)
+//     2 -> inline(keys(ctrl, c))
+//     3 -> inline(multi(send-keys(a), delay(10ms), send-keys(z)))
+//     4 -> inline(multi(keys(x, y), layer-switch(nav)))
+//     5 -> inline(send-keys(k))
+//     6 -> inline(multi(layer-toggle(nav), passthrough))
+// layers:
+//   main: {}
+//   nav: {}

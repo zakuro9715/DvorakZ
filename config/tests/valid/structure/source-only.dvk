@@ -1,4 +1,4 @@
 src { a }
 
-# Expected:
-# (empty)
+// Expected:
+// (empty)

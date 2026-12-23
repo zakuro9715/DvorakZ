@@ -3,7 +3,7 @@ base {
   def: { a }
 }
 
-# Expected:
-# [colon-def-block.dvk:3, 6]: expected "{" for definition block, e.g. "def { ... }" or "def-ctrl { ... }"
-#    3 |   def: { a }
-#      |      ^
+// Expected:
+// [colon-def-block.dvk:3, 6]: expected "{" for definition block, e.g. "def { ... }" or "def-ctrl { ... }"
+//    3 |   def: { a }
+//      |      ^

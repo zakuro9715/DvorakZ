@@ -18,16 +18,16 @@ global {
   }
 }
 
-# Expected:
-# default: layer"1
-# global:
-#   actions:
-#     ": send-keys(z)
-#     q1: send-keys(quote, a, b, c)
-#     q2: send-keys(tab, enter)
-# layers:
-#   layer"1:
-#     remaps:
-#       C-quote -> C-a
-#       [ -> ]
-#       x -> @"
+// Expected:
+// default: layer"1
+// global:
+//   actions:
+//     ": send-keys(z)
+//     q1: send-keys(quote, a, b, c)
+//     q2: send-keys(tab, enter)
+// layers:
+//   layer"1:
+//     remaps:
+//       C-quote -> C-a
+//       [ -> ]
+//       x -> @"

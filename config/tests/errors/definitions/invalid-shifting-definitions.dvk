@@ -22,31 +22,31 @@ meta {
   default: base
 }
 
-# Expected:
-# [invalid-shifting-definitions.dvk:4, 3]: unsupported shifting definition key "def-"
-#    4 |   def- { a b }
-#      |   ^^^^
-# [invalid-shifting-definitions.dvk:5, 3]: unsupported shifting definition key "def-unknown"
-#    5 |   def-unknown { a b }
-#      |   ^^^^^^^^^^^
-# [invalid-shifting-definitions.dvk:6, 3]: unsupported shifting definition key "def-foo-bar"
-#    6 |   def-foo-bar { a b }
-#      |   ^^^^^^^^^^^
-# [invalid-shifting-definitions.dvk:7, 3]: duplicate modifier in shifting definition key "def-ctrl-lctl"
-#    7 |   def-ctrl-lctl { a b }
-#      |   ^^^^^^^^^^^^^
-# [invalid-shifting-definitions.dvk:8, 3]: duplicate modifier in shifting definition key "def-ctrl+ctrl"
-#    8 |   def-ctrl+ctrl { a b }
-#      |   ^^^^^^^^^^^^^
-# [invalid-shifting-definitions.dvk:11, 3]: duplicate shifting definition key "def-shift-ctrl"
-#   11 |   def-shift-ctrl { a b }
-#      |   ^^^^^^^^^^^^^^
-# [invalid-shifting-definitions.dvk:12, 3]: duplicate shifting definition key "def-spc"
-#   12 |   def-spc { a b }
-#      |   ^^^^^^^
-# [invalid-shifting-definitions.dvk:17, 12]: source and layer definitions have different lengths: 2 and 1
-#   17 |   def-ctrl { a }
-#      |            ^^^^^
-# [invalid-shifting-definitions.dvk:18, 17]: unsupported layer key "badkey"
-#   18 |   def-shift { a badkey }
-#      |                 ^^^^^^
+// Expected:
+// [invalid-shifting-definitions.dvk:4, 3]: unsupported shifting definition key "def-"
+//    4 |   def- { a b }
+//      |   ^^^^
+// [invalid-shifting-definitions.dvk:5, 3]: unsupported shifting definition key "def-unknown"
+//    5 |   def-unknown { a b }
+//      |   ^^^^^^^^^^^
+// [invalid-shifting-definitions.dvk:6, 3]: unsupported shifting definition key "def-foo-bar"
+//    6 |   def-foo-bar { a b }
+//      |   ^^^^^^^^^^^
+// [invalid-shifting-definitions.dvk:7, 3]: duplicate modifier in shifting definition key "def-ctrl-lctl"
+//    7 |   def-ctrl-lctl { a b }
+//      |   ^^^^^^^^^^^^^
+// [invalid-shifting-definitions.dvk:8, 3]: duplicate modifier in shifting definition key "def-ctrl+ctrl"
+//    8 |   def-ctrl+ctrl { a b }
+//      |   ^^^^^^^^^^^^^
+// [invalid-shifting-definitions.dvk:11, 3]: duplicate shifting definition key "def-shift-ctrl"
+//   11 |   def-shift-ctrl { a b }
+//      |   ^^^^^^^^^^^^^^
+// [invalid-shifting-definitions.dvk:12, 3]: duplicate shifting definition key "def-spc"
+//   12 |   def-spc { a b }
+//      |   ^^^^^^^
+// [invalid-shifting-definitions.dvk:17, 12]: source and layer definitions have different lengths: 2 and 1
+//   17 |   def-ctrl { a }
+//      |            ^^^^^
+// [invalid-shifting-definitions.dvk:18, 17]: unsupported layer key "badkey"
+//   18 |   def-shift { a badkey }
+//      |                 ^^^^^^

@@ -12,28 +12,28 @@ global {
 
 main {
   def {
-    # Inline shorthands and escapes
+    // Inline shorthands and escapes
     noop passthrough 50ms {'} A _
     . | ; | ' | , | \ | /
   }
 }
 
-# Expected:
-# default: main
-# global:
-#   def:
-#     1 -> a
-# layers:
-#   main:
-#     def:
-#       , -> .
-#       1 -> inline(noop)
-#       2 -> inline(passthrough)
-#       3 -> inline(delay(50ms))
-#       4 -> quote
-#       5 -> S-a
-#       ; -> ,
-#       [ -> \
-#       \ -> quote
-#       ] -> /
-#       quote -> ;
+// Expected:
+// default: main
+// global:
+//   def:
+//     1 -> a
+// layers:
+//   main:
+//     def:
+//       , -> .
+//       1 -> inline(noop)
+//       2 -> inline(passthrough)
+//       3 -> inline(delay(50ms))
+//       4 -> quote
+//       5 -> S-a
+//       ; -> ,
+//       [ -> \
+//       \ -> quote
+//       ] -> /
+//       quote -> ;

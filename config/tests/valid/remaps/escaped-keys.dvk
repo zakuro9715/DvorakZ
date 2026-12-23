@@ -26,28 +26,28 @@ layer1 {
   def { ( {,}, a ) {'} }
 }
 
-# Expected:
-# default: layer1
-# global:
-#   actions:
-#     act: keys(pause)
-#   remaps:
-#     , -> ,
-#     [ -> quote
-#     a -> pause
-#     b -> inline(pause)
-#     c -> inline(send-keys(,, quote, x))
-#     d -> inline(multi(keys(,), keys(pause), send-keys(])))
-#     e -> inline(keys(quote, ,))
-#     quote -> [
-#   taps:
-#     [a, b] (1s) -> quote
-#     [quote, a] (200ms) -> ,
-#   tap-dance:
-#     [c, c] (200ms) -> [[, ]]
-#     [,, ,, ,] (200ms) -> [quote, ,, pause]
-# layers:
-#   layer1:
-#     def:
-#       1 -> inline(multi(keys(,), keys(a)))
-#       2 -> quote
+// Expected:
+// default: layer1
+// global:
+//   actions:
+//     act: keys(pause)
+//   remaps:
+//     , -> ,
+//     [ -> quote
+//     a -> pause
+//     b -> inline(pause)
+//     c -> inline(send-keys(,, quote, x))
+//     d -> inline(multi(keys(,), keys(pause), send-keys(])))
+//     e -> inline(keys(quote, ,))
+//     quote -> [
+//   taps:
+//     [a, b] (1s) -> quote
+//     [quote, a] (200ms) -> ,
+//   tap-dance:
+//     [c, c] (200ms) -> [[, ]]
+//     [,, ,, ,] (200ms) -> [quote, ,, pause]
+// layers:
+//   layer1:
+//     def:
+//       1 -> inline(multi(keys(,), keys(a)))
+//       2 -> quote

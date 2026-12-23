@@ -3,8 +3,8 @@ src { 1 2 3 4 5 }
 main {
   def { ( a, b ) ( (send-keys ] x), 25ms, _ ) ( a, ) (a, b) (a,) }
   def-1 {
-    ( # comment a, b
-      (ctrl c) {# c, #} ,
+    ( // comment a, b
+      (ctrl c) /* c, */ ,
       _,
     ) ( "]", a ) ( {]}, a ) [ ] }
   def-2 { [ m , . ] }
@@ -14,62 +14,62 @@ main {
 }
 keys {
   def { [ a ] [ ] }
-  def-1 { [ {# a, #} , # a,
+  def-1 { [ /* a, */ , // a,
     a ] b }
 }
 
-# Expected:
-# default: main
-# layers:
-#   keys:
-#     def:
-#       1 -> [
-#       2 -> a
-#       3 -> ]
-#       4 -> [
-#       5 -> ]
-#     shifted-def:
-#       1:
-#         1 -> [
-#         2 -> ,
-#         3 -> a
-#         4 -> ]
-#         5 -> b
-#   main:
-#     def:
-#       1 -> inline(multi(keys(a), keys(b)))
-#       2 -> inline(multi(send-keys(], x), delay(25ms), passthrough))
-#       3 -> inline(multi(keys(a)))
-#       4 -> inline(multi(keys(a), keys(b)))
-#       5 -> inline(multi(keys(a)))
-#     shifted-def:
-#       1:
-#         1 -> inline(multi(keys(ctrl, c), passthrough))
-#         2 -> inline(multi(keys(]), keys(a)))
-#         3 -> inline(multi(keys(]), keys(a)))
-#         4 -> [
-#         5 -> ]
-#       2:
-#         1 -> [
-#         2 -> m
-#         3 -> ,
-#         4 -> .
-#         5 -> ]
-#       3:
-#         1 -> [
-#         2 -> m
-#         3 -> ,
-#         4 -> .
-#         5 -> ]
-#       4:
-#         1 -> [
-#         2 -> quote
-#         3 -> ,
-#         4 -> ;
-#         5 -> ]
-#       5:
-#         1 -> [
-#         2 -> inline(multi(keys(a), keys(b)))
-#         3 -> ]
-#         4 -> quote
-#         5 -> quote
+// Expected:
+// default: main
+// layers:
+//   keys:
+//     def:
+//       1 -> [
+//       2 -> a
+//       3 -> ]
+//       4 -> [
+//       5 -> ]
+//     shifted-def:
+//       1:
+//         1 -> [
+//         2 -> ,
+//         3 -> a
+//         4 -> ]
+//         5 -> b
+//   main:
+//     def:
+//       1 -> inline(multi(keys(a), keys(b)))
+//       2 -> inline(multi(send-keys(], x), delay(25ms), passthrough))
+//       3 -> inline(multi(keys(a)))
+//       4 -> inline(multi(keys(a), keys(b)))
+//       5 -> inline(multi(keys(a)))
+//     shifted-def:
+//       1:
+//         1 -> inline(multi(keys(ctrl, c), passthrough))
+//         2 -> inline(multi(keys(]), keys(a)))
+//         3 -> inline(multi(keys(]), keys(a)))
+//         4 -> [
+//         5 -> ]
+//       2:
+//         1 -> [
+//         2 -> m
+//         3 -> ,
+//         4 -> .
+//         5 -> ]
+//       3:
+//         1 -> [
+//         2 -> m
+//         3 -> ,
+//         4 -> .
+//         5 -> ]
+//       4:
+//         1 -> [
+//         2 -> quote
+//         3 -> ,
+//         4 -> ;
+//         5 -> ]
+//       5:
+//         1 -> [
+//         2 -> inline(multi(keys(a), keys(b)))
+//         3 -> ]
+//         4 -> quote
+//         5 -> quote

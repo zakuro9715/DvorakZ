@@ -15,8 +15,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
-const expectedMarker = "# Expected:"
-
 type fixture struct {
 	input    string
 	expected string
@@ -28,25 +26,33 @@ type discoveredFixture struct {
 	loadFile bool
 }
 
+func expectedCommentSyntax(path string) (marker, prefix string) {
+	if strings.EqualFold(filepath.Ext(path), ".toml") {
+		return "# Expected:", "# "
+	}
+	return "// Expected:", "// "
+}
+
 func readFixture(path string) (fixture, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fixture{}, fmt.Errorf("read fixture %q: %w", path, err)
 	}
+	marker, prefix := expectedCommentSyntax(path)
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	divider := slices.Index(lines, expectedMarker)
+	divider := slices.Index(lines, marker)
 	if divider < 0 {
-		return fixture{}, fmt.Errorf("%s: missing %q marker", path, expectedMarker)
+		return fixture{}, fmt.Errorf("%s: missing %q marker", path, marker)
 	}
 	expected := lines[divider+1:]
-	if slices.Contains(expected, expectedMarker) {
-		return fixture{}, fmt.Errorf("%s: duplicate %q marker", path, expectedMarker)
+	if slices.Contains(expected, marker) {
+		return fixture{}, fmt.Errorf("%s: duplicate %q marker", path, marker)
 	}
 	for i, line := range expected {
-		comment, ok := strings.CutPrefix(line, "# ")
+		comment, ok := strings.CutPrefix(line, prefix)
 		if !ok {
-			return fixture{}, fmt.Errorf("%s:%d: expected line must start with %q", path, divider+i+2, "# ")
+			return fixture{}, fmt.Errorf("%s:%d: expected line must start with %q", path, divider+i+2, prefix)
 		}
 		expected[i] = comment
 	}

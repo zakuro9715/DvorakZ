@@ -10,26 +10,26 @@ main {
   }
 }
 
-# Expected:
-# default: main
-# global:
-#   remaps:
-#     caps -> ctrl
-# layers:
-#   include:
-#     def:
-#       1 -> 1
-#       2 -> 2
-#       3 -> 3
-#   main:
-#     def:
-#       1 -> quote
-#       2 -> b
-#       3 -> c
-#     remaps:
-#       a -> b
-#   toml-layer:
-#     def:
-#       1 -> 1
-#       2 -> 2
-#       3 -> 3
+// Expected:
+// default: main
+// global:
+//   remaps:
+//     caps -> ctrl
+// layers:
+//   include:
+//     def:
+//       1 -> 1
+//       2 -> 2
+//       3 -> 3
+//   main:
+//     def:
+//       1 -> quote
+//       2 -> b
+//       3 -> c
+//     remaps:
+//       a -> b
+//   toml-layer:
+//     def:
+//       1 -> 1
+//       2 -> 2
+//       3 -> 3

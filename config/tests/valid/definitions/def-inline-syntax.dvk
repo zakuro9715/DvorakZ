@@ -24,31 +24,31 @@ nav {
   def { (send-keys x) _ (layer-toggle nav, _) }
 }
 
-# Expected:
-# default: main
-# global:
-#   actions:
-#     global-action: send-keys(1)
-# layers:
-#   main:
-#     actions:
-#       layer-action: send-keys(b)
-#     def:
-#       1 -> @layer-action
-#       2 -> @global-action
-#     shifted-def:
-#       0:
-#         1 -> 0
-#         2 -> 1
-#         3 -> 2
-#       C:
-#         1 -> x
-#         2 -> y
-#         3 -> z
-#       C-S:
-#         1 -> p
-#         3 -> r
-#   nav:
-#     def:
-#       1 -> inline(send-keys(x))
-#       3 -> inline(multi(layer-toggle(nav), passthrough))
+// Expected:
+// default: main
+// global:
+//   actions:
+//     global-action: send-keys(1)
+// layers:
+//   main:
+//     actions:
+//       layer-action: send-keys(b)
+//     def:
+//       1 -> @layer-action
+//       2 -> @global-action
+//     shifted-def:
+//       0:
+//         1 -> 0
+//         2 -> 1
+//         3 -> 2
+//       C:
+//         1 -> x
+//         2 -> y
+//         3 -> z
+//       C-S:
+//         1 -> p
+//         3 -> r
+//   nav:
+//     def:
+//       1 -> inline(send-keys(x))
+//       3 -> inline(multi(layer-toggle(nav), passthrough))

@@ -2,13 +2,13 @@ src { esc ESC A unknown }
 
 base {}
 
-# Expected:
-# [invalid-source-keys.dvk:1, 11]: duplicate source layer key "ESC"
-#    1 | src { esc ESC A unknown }
-#      |           ^^^
-# [invalid-source-keys.dvk:1, 15]: unsupported source layer key "A"
-#    1 | src { esc ESC A unknown }
-#      |               ^
-# [invalid-source-keys.dvk:1, 17]: unsupported source layer key "unknown"
-#    1 | src { esc ESC A unknown }
-#      |                 ^^^^^^^
+// Expected:
+// [invalid-source-keys.dvk:1, 11]: duplicate source layer key "ESC"
+//    1 | src { esc ESC A unknown }
+//      |           ^^^
+// [invalid-source-keys.dvk:1, 15]: unsupported source layer key "A"
+//    1 | src { esc ESC A unknown }
+//      |               ^
+// [invalid-source-keys.dvk:1, 17]: unsupported source layer key "unknown"
+//    1 | src { esc ESC A unknown }
+//      |                 ^^^^^^^

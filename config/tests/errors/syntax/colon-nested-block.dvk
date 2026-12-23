@@ -2,7 +2,7 @@ global {
   remaps: { a: b }
 }
 
-# Expected:
-# [colon-nested-block.dvk:2, 11]: unexpected "{" after ":"; write a block without ":", e.g. "remaps { ... }"
-#    2 |   remaps: { a: b }
-#      |           ^
+// Expected:
+// [colon-nested-block.dvk:2, 11]: unexpected "{" after ":"; write a block without ":", e.g. "remaps { ... }"
+//    2 |   remaps: { a: b }
+//      |           ^

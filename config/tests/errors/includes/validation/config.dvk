@@ -6,10 +6,10 @@ global {
   }
 }
 
-# Expected:
-# [errors/includes/validation/child.dvk:3, 8]: unsupported remap destination key "unknown"
-#    3 |     a: unknown
-#      |        ^^^^^^^
-# [errors/includes/validation/config.dvk:5, 8]: unsupported remap destination key "unknown2"
-#    5 |     b: unknown2
-#      |        ^^^^^^^^
+// Expected:
+// [errors/includes/validation/child.dvk:3, 8]: unsupported remap destination key "unknown"
+//    3 |     a: unknown
+//      |        ^^^^^^^
+// [errors/includes/validation/config.dvk:5, 8]: unsupported remap destination key "unknown2"
+//    5 |     b: unknown2
+//      |        ^^^^^^^^

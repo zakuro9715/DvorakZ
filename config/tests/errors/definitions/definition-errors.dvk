@@ -22,28 +22,28 @@ meta {
   default: base
 }
 
-# Expected:
-# [definition-errors.dvk:6, 7]: source and layer definitions have different lengths: 3 and 1
-#    6 |   def { a }
-#      |       ^^^^^
-# [definition-errors.dvk:7, 3]: duplicate modifier in shifting definition key "def-ctrl-ctrl"
-#    7 |   def-ctrl-ctrl { a b c }
-#      |   ^^^^^^^^^^^^^
-# [definition-errors.dvk:8, 3]: unsupported shifting definition key "def-invalid"
-#    8 |   def-invalid { a b c }
-#      |   ^^^^^^^^^^^
-# [definition-errors.dvk:9, 16]: duplicate modifier in layer key "C-C-b"
-#    9 |   def-ctrl { a C-C-b c }
-#      |                ^^^^^
-# [definition-errors.dvk:13, 7]: empty-block.def must contain at least one key
-#   13 |   def {}
-#      |       ^^
-# [definition-errors.dvk:17, 7]: source and layer definitions have different lengths: 3 and 1
-#   17 |   def { bad }
-#      |       ^^^^^^^
-# [definition-errors.dvk:17, 9]: unsupported layer key "bad"
-#   17 |   def { bad }
-#      |         ^^^
-# [definition-errors.dvk:18, 14]: unsupported layer key "badkey"
-#   18 |   def-ctrl { badkey (send-keys a) _ }
-#      |              ^^^^^^
+// Expected:
+// [definition-errors.dvk:6, 7]: source and layer definitions have different lengths: 3 and 1
+//    6 |   def { a }
+//      |       ^^^^^
+// [definition-errors.dvk:7, 3]: duplicate modifier in shifting definition key "def-ctrl-ctrl"
+//    7 |   def-ctrl-ctrl { a b c }
+//      |   ^^^^^^^^^^^^^
+// [definition-errors.dvk:8, 3]: unsupported shifting definition key "def-invalid"
+//    8 |   def-invalid { a b c }
+//      |   ^^^^^^^^^^^
+// [definition-errors.dvk:9, 16]: duplicate modifier in layer key "C-C-b"
+//    9 |   def-ctrl { a C-C-b c }
+//      |                ^^^^^
+// [definition-errors.dvk:13, 7]: empty-block.def must contain at least one key
+//   13 |   def {}
+//      |       ^^
+// [definition-errors.dvk:17, 7]: source and layer definitions have different lengths: 3 and 1
+//   17 |   def { bad }
+//      |       ^^^^^^^
+// [definition-errors.dvk:17, 9]: unsupported layer key "bad"
+//   17 |   def { bad }
+//      |         ^^^
+// [definition-errors.dvk:18, 14]: unsupported layer key "badkey"
+//   18 |   def-ctrl { badkey (send-keys a) _ }
+//      |              ^^^^^^

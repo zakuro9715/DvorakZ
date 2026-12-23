@@ -2,10 +2,10 @@ src {
   1 1 badkey
 }
 
-# Expected:
-# [invalid-source.dvk:2, 5]: duplicate source layer key "1"
-#    2 |   1 1 badkey
-#      |     ^
-# [invalid-source.dvk:2, 7]: unsupported source layer key "badkey"
-#    2 |   1 1 badkey
-#      |       ^^^^^^
+// Expected:
+// [invalid-source.dvk:2, 5]: duplicate source layer key "1"
+//    2 |   1 1 badkey
+//      |     ^
+// [invalid-source.dvk:2, 7]: unsupported source layer key "badkey"
+//    2 |   1 1 badkey
+//      |       ^^^^^^

@@ -5,16 +5,16 @@ Concise template-based reference for `.dvk` configuration files. For conceptual 
 ## Comments & Strings
 
 ```dvk
-# Line comment
-{# Block comment {# nested #} #}
+// Line comment
+/* Block comment /* nested */ */
 
-key: unquoted-token          # Quotes are optional for bare identifiers
-cmd: send-keys "a" b         # Double-quoted argument after whitespace
-chord: C-'                   # Quote inside an unquoted token stays literal (with `"` too)
-escaped: {pause}             # `{x}` is always the key `x` (see Escaped Keys)
-literal-quote: '             # `'` is always a literal key/character (no single-quoted strings)
+key: unquoted-token          // Quotes are optional for bare identifiers
+cmd: send-keys "a" b         // Double-quoted argument after whitespace
+chord: C-'                   // Quote inside an unquoted token stays literal (with `"` too)
+escaped: {pause}             // `{x}` is always the key `x` (see Escaped Keys)
+literal-quote: '             // `'` is always a literal key/character (no single-quoted strings)
 
-esc: "line1\n\t\"\\\x61\u0062\U00000063"  # Double-quoted: supports \\, \", \n, \t, \r, \x, \u, \U
+esc: "line1\n\t\"\\\x61\u0062\U00000063"  // Double-quoted: supports \\, \", \n, \t, \r, \x, \u, \U
 ```
 
 Only double-quoted strings (`"..."`) are quoted strings in `.dvk`; `'` is always treated as a literal character/key.
@@ -27,18 +27,18 @@ Only double-quoted strings (`"..."`) are quoted strings in `.dvk`; `'` is always
 src { ' {,} [ ] }
 
 remaps {
-  [: ]                       # `[` and `]` are always literal everywhere
-  a: {pause}                 # Pause key (`a: pause` is the pause action)
-  b: send-keys {,} x         # Arguments, also inside `(...)`
-  c: ({,}, x)                # Multi-action steps
+  [: ]                       // `[` and `]` are always literal everywhere
+  a: {pause}                 // Pause key (`a: pause` is the pause action)
+  b: send-keys {,} x         // Arguments, also inside `(...)`
+  c: ({,}, x)                // Multi-action steps
 }
 
-tap-dance { d: {,} ' }       # Targets
+tap-dance { d: {,} ' }       // Targets
 ```
 
 - `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, `C-comma`, or `"C-,"`.
 - On the left side, `{x}` is allowed only at the start (`{pause} a: x`). Outside `src` and `def`, `,` is always a separator, so write `comma`, `","`, or `{,}` instead (`{,} a: x`, `a comma: x`).
-- `{#` always starts a block comment.
+- `//` starts a line comment and `/*` starts a nested block comment (`*/` closes it), so quote any `include` path containing `//` or `/*`.
 
 | Key | `src` / `def` | Left side of `:` | Right side of `:` |
 | --- | --- | --- | --- |
@@ -56,10 +56,10 @@ Quoted forms such as `"["` and `","` also work on both sides.
 ## Top-Level Layout
 
 ```dvk
-include { base.dvk }         # Optional, at most once per file (comma or newline separated)
+include { base.dvk }         // Optional, at most once per file (comma or newline separated)
 
 meta {
-  default: main              # Optional when 0 or 1 layer is defined; required when >= 2
+  default: main              // Optional when 0 or 1 layer is defined; required when >= 2
 }
 
 src {
@@ -67,13 +67,13 @@ src {
 }
 
 global {
-  ...                        # Same fields as a layer; def is optional
+  ...                        // Same fields as a layer; def is optional
 }
 
 <layer-name> { ... }
-"layer#name" { ... }         # Quotes allow special chars or reserved names ("meta", "src", ...)
-layer <name> { ... }         # Allows unquoted reserved names (e.g. `layer meta {}`)
-layer {}                     # Defines a layer literally named "layer"
+"layer:name" { ... }         // Quotes allow special chars or reserved names ("meta", "src", ...)
+layer <name> { ... }         // Allows unquoted reserved names (e.g. `layer meta {}`)
+layer {}                     // Defines a layer literally named "layer"
 ```
 
 - Reserved section names (`meta`, `src`, `global`, `include`) and layer names must be unique within a file.
@@ -90,14 +90,14 @@ Multi-actions have two forms:
 Multi-actions cannot be nested. `[` and `]` are literal characters everywhere in `.dvk`.
 
 ```dvk
-# Key-value tables (newlines or `,` separate entries; `[` is literal in keys)
+// Key-value tables (newlines or `,` separate entries; `[` is literal in keys)
 section {
   key: value
   nested { a: 1 }
   inline { a: 1, b: 2 }
 }
 
-# Multi-actions
+// Multi-actions
 m1 {
   send-keys a b
   10ms
@@ -111,29 +111,29 @@ m2: (send-keys a b, 10ms, (ctrl c))
 `def` and shifting `def` must use `{ ... }` blocks (`def { ... }`; `def: ...` forms are rejected).
 
 ```dvk
-# Physical source keys (`_` is not allowed; `[` and `]` are literal)
+// Physical source keys (`_` is not allowed; `[` and `]` are literal)
 src {
   grv 1 2 3 4 5 6 7 8 [ ] \
   a | b | c | {'} | {,}
 }
 
 <layer> {
-  # Token separators: whitespace or `|` (`,` `'` `\` `[` `]` are literal keys)
+  // Token separators: whitespace or `|` (`,` `'` `\` `[` `]` are literal keys)
   def {
-    a b _                    # Key remaps (`_` passes through to next stage)
-    @my-action               # Named action reference
-    noop passthrough 50ms    # Single-token inline shorthands (`passthrough` or `(_)` short-circuits)
-    ((ctrl c), 25ms, _)      # Inline multi-action (`_` inside it means passthrough)
-    ( a , b )                # Spaces and newlines are allowed inside
-    C-c                      # Modifier chord
-    (ctrl c)                 # Parenthesized multi-key `keys` shorthand
-    (send-keys x y)          # Inline action call
-    [ ]                      # Two keys; `[ m , . ]` is five keys
-    {,} {'} {[} {]}          # Escaped keys (optional for these keys)
+    a b _                    // Key remaps (`_` passes through to next stage)
+    @my-action               // Named action reference
+    noop passthrough 50ms    // Single-token inline shorthands (`passthrough` or `(_)` short-circuits)
+    ((ctrl c), 25ms, _)      // Inline multi-action (`_` inside it means passthrough)
+    ( a , b )                // Spaces and newlines are allowed inside
+    C-c                      // Modifier chord
+    (ctrl c)                 // Parenthesized multi-key `keys` shorthand
+    (send-keys x y)          // Inline action call
+    [ ]                      // Two keys; `[ m , . ]` is five keys
+    {,} {'} {[} {]}          // Escaped keys (optional for these keys)
   }
 
-  # Shifting `def` variants (same syntax as `def { ... }`)
-  def-<cond> { ... }         # e.g. `def-0`, `def-ctrl`, `def-ctrl-shift`, `def-ctrl-0`
+  // Shifting `def` variants (same syntax as `def { ... }`)
+  def-<cond> { ... }         // e.g. `def-0`, `def-ctrl`, `def-ctrl-shift`, `def-ctrl-0`
 }
 ```
 
@@ -147,37 +147,37 @@ src {
 
 ```dvk
 actions {
-  # Command style (unquoted)
+  // Command style (unquoted)
   c1: noop
-  c2: passthrough            # Alias: _
-  c3: pause                  # Also: resume, exit
+  c2: passthrough            // Alias: _
+  c3: pause                  // Also: resume, exit
   c4: keys ctrl c
-  c5: send-keys C-x C-s      # Keys or chords
-  c6: delay 100ms            # Go duration > 0 (ns, us/µs, ms, s, m, h)
+  c5: send-keys C-x C-s      // Keys or chords
+  c6: delay 100ms            // Go duration > 0 (ns, us/µs, ms, s, m, h)
   c7: layer-switch nav
   c8: layer-toggle sym
 
-  # Parenthesized call style (newlines and comments allowed)
-  p1: (noop)                 # Same for exit, pause, resume, passthrough, _
+  // Parenthesized call style (newlines and comments allowed)
+  p1: (noop)                 // Same for exit, pause, resume, passthrough, _
   p2: (keys ctrl c)
   p3: (send-keys a b c )
   p4: (delay 100ms)
   p5: (layer-switch nav)
   p6: (layer-toggle sym)
 
-  # Shorthands & references
+  // Shorthands & references
   s1: @c1
-  s2: 50ms                   # delay 50ms
-  s3: (ctrl c)               # keys ctrl c (2+ keys must use parentheses)
-  s4: C-c                    # keys C-c (single key or chord allowed in `actions` and multi-actions)
+  s2: 50ms                   // delay 50ms
+  s3: (ctrl c)               // keys ctrl c (2+ keys must use parentheses)
+  s4: C-c                    // keys C-c (single key or chord allowed in `actions` and multi-actions)
 
-  # Multi-action
+  // Multi-action
   m1: (@s3, 10ms, (layer-switch nav))
   m2 {
     layer-toggle sym
-    _                        # passthrough inside multi-action
+    _                        // passthrough inside multi-action
   }
-  m3: (@c1)                  # Same as `@c1`
+  m3: (@c1)                  // Same as `@c1`
 }
 ```
 
@@ -196,19 +196,19 @@ remaps {
   <source>: <target>
 
   caps: ctrl
-  C-a: home                  # Modifiers: C/LC/RC, S/LS/RS, M/LM/RM, W/LW/RW
-  ctrl+1: @to-nav            # `+` or `-` join modifiers (case-insensitive)
+  C-a: home                  // Modifiers: C/LC/RC, S/LS/RS, M/LM/RM, W/LW/RW
+  ctrl+1: @to-nav            // `+` or `-` join modifiers (case-insensitive)
   M-c: C-c
-  a: A                       # Uppercase `A` equals `S-a`
-  [: ]                       # `[` and `]` are literal on both sides
-  C-comma: C-.               # `,` is a separator; use `comma`, `","`, or `{,}` (or `C-comma` / `"C-,"`)
+  a: A                       // Uppercase `A` equals `S-a`
+  [: ]                       // `[` and `]` are literal on both sides
+  C-comma: C-.               // `,` is a separator; use `comma`, `","`, or `{,}` (or `C-comma` / `"C-,"`)
   .: comma
-  /: [                       # `[` and `]` require no escaping
-  ': {pause}                 # Escaped keys work on both sides
-  x: (ctrl c)                # Parenthesized multi-key shorthand
-  y: send-keys 1 2           # Inline action; `(send-keys 1 2)` is the same
-  z: (layer-toggle nav, _)   # Inline multi-action
-  f13 {                      # Same, one step per line
+  /: [                       // `[` and `]` require no escaping
+  ': {pause}                 // Escaped keys work on both sides
+  x: (ctrl c)                // Parenthesized multi-key shorthand
+  y: send-keys 1 2           // Inline action; `(send-keys 1 2)` is the same
+  z: (layer-toggle nav, _)   // Inline multi-action
+  f13 {                      // Same, one step per line
     send-keys esc
     @to-nav
   }
@@ -219,22 +219,22 @@ remaps {
 
 ```dvk
 taps {
-  # 2+ space-separated chords -> target
-  a a a: 3                             # Default timeout: 200ms
+  // 2+ space-separated chords -> target
+  a a a: 3                             // Default timeout: 200ms
   j k: esc
-  d d: (send-keys e, 10ms)             # Multi-action target
+  d d: (send-keys e, 10ms)             // Multi-action target
   C-x C-s { to: @save, timeout: 500ms }
-  g g { to { send-keys C-home, _ }, timeout: 1s }  # `to { ... }` lists steps
+  g g { to { send-keys C-home, _ }, timeout: 1s }  // `to { ... }` lists steps
 }
 
 tap-dance {
-  # 1 chord (repeated) or N chords (N >= 2) -> N targets
-  # Target lists accept keys, chords, `_`, `@action`, `(action args)`, `(k1 k2)`, `(step1, step2)`, `{x}`, and quotes,
-  # separated by whitespace or `|` on one line. A parenthesized multi-action `(step1, step2)` is one target.
-  f: x y z                             # Space-separated targets
-  b: (ctrl c) (send-keys x) | @act     # Calls and shorthands as targets
-  1 2: @act (send-keys h, 10ms)        # Inline multi-action target
-  4 5 6: a b @act                      # One target per key
+  // 1 chord (repeated) or N chords (N >= 2) -> N targets
+  // Target lists accept keys, chords, `_`, `@action`, `(action args)`, `(k1 k2)`, `(step1, step2)`, `{x}`, and quotes,
+  // separated by whitespace or `|` on one line. A parenthesized multi-action `(step1, step2)` is one target.
+  f: x y z                             // Space-separated targets
+  b: (ctrl c) (send-keys x) | @act     // Calls and shorthands as targets
+  1 2: @act (send-keys h, 10ms)        // Inline multi-action target
+  4 5 6: a b @act                      // One target per key
   q w e { to: @a1 @a2 @a3, timeout: 300ms }
   C-a { to: _ C-b (send-keys c d), timeout: 250ms }
 }

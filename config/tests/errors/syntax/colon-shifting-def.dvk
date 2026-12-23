@@ -3,7 +3,7 @@ base {
   "def:ctrl" { a }
 }
 
-# Expected:
-# [colon-shifting-def.dvk:3, 3]: use "def-ctrl" for a shifting definition
-#    3 |   "def:ctrl" { a }
-#      |   ^^^^^^^^^^
+// Expected:
+// [colon-shifting-def.dvk:3, 3]: use "def-ctrl" for a shifting definition
+//    3 |   "def:ctrl" { a }
+//      |   ^^^^^^^^^^

@@ -12,15 +12,15 @@ global {
   }
 }
 
-# Expected:
-# global:
-#   actions:
-#     combo: multi(send-keys(a), delay(10ms), delay(15ms), send-keys(b))
-#     dot-key: keys(.)
-#     explicit: delay(100ms)
-#     leading-dot: delay(500ms)
-#     seconds: delay(1.5s)
-#     shorthand: delay(15ms)
-#     signed-dot: delay(250ms)
-#     single: delay(250ms)
-#     zero-key: keys(0)
+// Expected:
+// global:
+//   actions:
+//     combo: multi(send-keys(a), delay(10ms), delay(15ms), send-keys(b))
+//     dot-key: keys(.)
+//     explicit: delay(100ms)
+//     leading-dot: delay(500ms)
+//     seconds: delay(1.5s)
+//     shorthand: delay(15ms)
+//     signed-dot: delay(250ms)
+//     single: delay(250ms)
+//     zero-key: keys(0)

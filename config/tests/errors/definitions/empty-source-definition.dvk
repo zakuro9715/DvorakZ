@@ -4,7 +4,7 @@ base {
   def { a }
 }
 
-# Expected:
-# [empty-source-definition.dvk:1, 5]: src.def must contain at least one key
-#    1 | src {}
-#      |     ^^
+// Expected:
+// [empty-source-definition.dvk:1, 5]: src.def must contain at least one key
+//    1 | src {}
+//      |     ^^

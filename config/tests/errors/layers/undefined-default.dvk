@@ -6,7 +6,7 @@ src { a b }
 
 base {}
 
-# Expected:
-# [undefined-default.dvk:2, 12]: [meta].default references undefined layer "missing"
-#    2 |   default: missing
-#      |            ^^^^^^^
+// Expected:
+// [undefined-default.dvk:2, 12]: [meta].default references undefined layer "missing"
+//    2 |   default: missing
+//      |            ^^^^^^^

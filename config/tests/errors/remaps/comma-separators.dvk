@@ -10,19 +10,19 @@ global {
   }
 }
 
-# Expected:
-# [comma-separators.dvk:3, 8]: unsupported remap destination key "C-"
-#    3 |     a: C-, b: z
-#      |        ^^
-# [comma-separators.dvk:4, 8]: unsupported remap destination key "C-"
-#    4 |     c: C- , d: z
-#      |        ^^
-# [comma-separators.dvk:5, 9]: unsupported key "C-"
-#    5 |     e: (C-, x)
-#      |         ^^
-# [comma-separators.dvk:8, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-#    8 |     f: x , g: y z
-#      |        ^
-# [comma-separators.dvk:9, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-#    9 |     h: C-, i: y z
-#      |        ^^
+// Expected:
+// [comma-separators.dvk:3, 8]: unsupported remap destination key "C-"
+//    3 |     a: C-, b: z
+//      |        ^^
+// [comma-separators.dvk:4, 8]: unsupported remap destination key "C-"
+//    4 |     c: C- , d: z
+//      |        ^^
+// [comma-separators.dvk:5, 9]: unsupported key "C-"
+//    5 |     e: (C-, x)
+//      |         ^^
+// [comma-separators.dvk:8, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//    8 |     f: x , g: y z
+//      |        ^
+// [comma-separators.dvk:9, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//    9 |     h: C-, i: y z
+//      |        ^^

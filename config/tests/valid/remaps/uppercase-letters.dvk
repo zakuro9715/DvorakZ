@@ -21,24 +21,24 @@ caps {
   }
 }
 
-# Expected:
-# default: caps
-# global:
-#   actions:
-#     hold: keys(ctrl, S-a)
-#     tap: send-keys(S-a, b, S-c)
-#     tap-string: keys(S-a, S-b)
-# layers:
-#   caps:
-#     def:
-#       a -> S-a
-#       b -> S-b
-#       c -> c
-#     remaps:
-#       C-S-a -> S-y
-#       LS-a -> 1
-#       RS-a -> 2
-#       S-a -> a
-#       S-b -> @hold
-#       a -> S-a
-#       x -> S-x
+// Expected:
+// default: caps
+// global:
+//   actions:
+//     hold: keys(ctrl, S-a)
+//     tap: send-keys(S-a, b, S-c)
+//     tap-string: keys(S-a, S-b)
+// layers:
+//   caps:
+//     def:
+//       a -> S-a
+//       b -> S-b
+//       c -> c
+//     remaps:
+//       C-S-a -> S-y
+//       LS-a -> 1
+//       RS-a -> 2
+//       S-a -> a
+//       S-b -> @hold
+//       a -> S-a
+//       x -> S-x

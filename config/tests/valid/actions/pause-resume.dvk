@@ -15,17 +15,17 @@ global {
   }
 }
 
-# Expected:
-# global:
-#   actions:
-#     alias: resume
-#     macro: multi(delay(10ms), resume, pause)
-#     start: resume
-#     stop: pause
-#   def:
-#     1 -> inline(pause)
-#     2 -> inline(resume)
-#   remaps:
-#     a -> inline(pause)
-#     b -> inline(resume)
-#     c -> @alias
+// Expected:
+// global:
+//   actions:
+//     alias: resume
+//     macro: multi(delay(10ms), resume, pause)
+//     start: resume
+//     stop: pause
+//   def:
+//     1 -> inline(pause)
+//     2 -> inline(resume)
+//   remaps:
+//     a -> inline(pause)
+//     b -> inline(resume)
+//     c -> @alias

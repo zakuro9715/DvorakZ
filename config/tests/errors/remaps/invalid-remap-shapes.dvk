@@ -14,10 +14,10 @@ another {
   remaps: (a, b)
 }
 
-# Expected:
-# [invalid-remap-shapes.dvk:10, 11]: [other].remaps must be a table
-#   10 |   remaps: bad
-#      |           ^^^
-# [invalid-remap-shapes.dvk:14, 11]: [another].remaps must be a table
-#   14 |   remaps: (a, b)
-#      |           ^^^^^^
+// Expected:
+// [invalid-remap-shapes.dvk:10, 11]: [other].remaps must be a table
+//   10 |   remaps: bad
+//      |           ^^^
+// [invalid-remap-shapes.dvk:14, 11]: [another].remaps must be a table
+//   14 |   remaps: (a, b)
+//      |           ^^^^^^

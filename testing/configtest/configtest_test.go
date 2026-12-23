@@ -49,23 +49,35 @@ func TestReadFixture(t *testing.T) {
 
 	invalidCases := []struct {
 		name    string
+		ext     string
 		content string
 		want    string
 	}{
-		{"missing marker", "[global]\n", `missing "# Expected:" marker`},
-		{"duplicate marker", "# Expected:\n# a\n# Expected:\n# b\n", `duplicate "# Expected:" marker`},
-		{"missing prefix", "# Expected:\nbad\n", `expected line must start with "# "`},
-		{"empty expected", "# Expected:\n#   \n", "expected output is empty"},
+		{"missing marker", ".toml", "[global]\n", `missing "# Expected:" marker`},
+		{"duplicate marker", ".toml", "# Expected:\n# a\n# Expected:\n# b\n", `duplicate "# Expected:" marker`},
+		{"missing prefix", ".toml", "# Expected:\nbad\n", `expected line must start with "# "`},
+		{"empty expected", ".toml", "# Expected:\n#   \n", "expected output is empty"},
+		{"dvk missing marker", ".dvk", "global {}\n", `missing "// Expected:" marker`},
+		{"dvk missing prefix", ".dvk", "// Expected:\nbad\n", `expected line must start with "// "`},
 	}
 	for _, tc := range invalidCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := writeFile(t, filepath.Join(dir, tc.name+".toml"), tc.content)
+			p := writeFile(t, filepath.Join(dir, tc.name+tc.ext), tc.content)
 			_, err := readFixture(p)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("readFixture() error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+
+	dvkValid := writeFile(t, filepath.Join(dir, "valid.dvk"), "global { remaps { a: b } }\n\n// Expected:\n// global:\n//   remaps:\n//     a -> b\n")
+	f, err = readFixture(dvkValid)
+	if err != nil {
+		t.Fatalf("readFixture(dvkValid) error = %v", err)
+	}
+	if f.input != "global { remaps { a: b } }\n\n" || f.expected != "global:\n  remaps:\n    a -> b" {
+		t.Errorf("dvk got = %#v", f)
 	}
 }
 

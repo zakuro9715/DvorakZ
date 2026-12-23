@@ -19,19 +19,19 @@ global {
   }
 }
 
-# Expected:
-# [invalid-action-aliases.dvk:13, 12]: undefined action ""
-#   13 |     empty: @
-#      |            ^
-# [invalid-action-aliases.dvk:14, 18]: undefined action "missing"
-#   14 |     missing-ref: @missing
-#      |                  ^^^^^^^^
-# [invalid-action-aliases.dvk:15, 18]: undefined action "local"
-#   15 |     wrong-scope: @local
-#      |                  ^^^^^^
-# [invalid-action-aliases.dvk:16, 11]: circular action reference "self"
-#   16 |     self: @self
-#      |           ^^^^^
-# [invalid-action-aliases.dvk:18, 14]: circular action reference "cycle-a"
-#   18 |     cycle-b: @cycle-a
-#      |              ^^^^^^^^
+// Expected:
+// [invalid-action-aliases.dvk:13, 12]: undefined action ""
+//   13 |     empty: @
+//      |            ^
+// [invalid-action-aliases.dvk:14, 18]: undefined action "missing"
+//   14 |     missing-ref: @missing
+//      |                  ^^^^^^^^
+// [invalid-action-aliases.dvk:15, 18]: undefined action "local"
+//   15 |     wrong-scope: @local
+//      |                  ^^^^^^
+// [invalid-action-aliases.dvk:16, 11]: circular action reference "self"
+//   16 |     self: @self
+//      |           ^^^^^
+// [invalid-action-aliases.dvk:18, 14]: circular action reference "cycle-a"
+//   18 |     cycle-b: @cycle-a
+//      |              ^^^^^^^^

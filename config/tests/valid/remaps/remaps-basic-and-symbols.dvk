@@ -9,12 +9,12 @@ global {
   }
 }
 
-# Expected:
-# global:
-#   remaps:
-#     , -> .
-#     ; -> quote
-#     C-quote -> C-S-x
-#     S-a -> S-b
-#     \ -> /
-#     a -> ,
+// Expected:
+// global:
+//   remaps:
+//     , -> .
+//     ; -> quote
+//     C-quote -> C-S-x
+//     S-a -> S-b
+//     \ -> /
+//     a -> ,
