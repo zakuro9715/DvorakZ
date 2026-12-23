@@ -19,7 +19,7 @@ bad-number = { layer-switch = 1 }
 bad-table = { layer-switch = {} }
 empty-array-string = { layer-switch = [''] }
 reserved-global = { layer-switch = 'global' }
-reserved-default = { layer-switch = 'default' }
+undefined-target = { layer-switch = 'default' }
 [base.actions]
 local = { layer-switch = ['missing'] }
 
@@ -67,7 +67,7 @@ local = { layer-switch = ['missing'] }
 #   21 | reserved-global = { layer-switch = 'global' }
 #      |                                     ^^^^^^
 # [invalid-layer-switch.toml:22, 38]: layer-switch references undefined layer "default"
-#   22 | reserved-default = { layer-switch = 'default' }
+#   22 | undefined-target = { layer-switch = 'default' }
 #      |                                      ^^^^^^^
 # [invalid-layer-switch.toml:24, 27]: layer-switch references undefined layer "missing"
 #   24 | local = { layer-switch = ['missing'] }

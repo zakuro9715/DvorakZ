@@ -22,7 +22,7 @@ bad-number = { layer-toggle = 1 }
 bad-table = { layer-toggle = {} }
 empty-array-string = { layer-toggle = [''] }
 reserved-global = { layer-toggle = 'global' }
-reserved-default = { layer-toggle = 'default' }
+undefined-target = { layer-toggle = 'default' }
 
 # Expected:
 # [invalid-layer-toggle.toml:9, 29]: layer-toggle argument must be a string
@@ -71,5 +71,5 @@ reserved-default = { layer-toggle = 'default' }
 #   24 | reserved-global = { layer-toggle = 'global' }
 #      |                                     ^^^^^^
 # [invalid-layer-toggle.toml:25, 38]: layer-toggle references undefined layer "default"
-#   25 | reserved-default = { layer-toggle = 'default' }
+#   25 | undefined-target = { layer-toggle = 'default' }
 #      |                                      ^^^^^^^

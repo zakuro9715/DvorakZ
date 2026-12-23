@@ -39,8 +39,12 @@ func (p *validator) resolve(raw map[string]any) config.Config {
 		if isReservedSection(name) {
 			continue
 		}
+		value := raw[name]
+		if _, table := value.(map[string]any); name == defaultField && !table {
+			continue
+		}
 		path := joinPath("", name)
-		if table := p.table(raw[name], path, true, layerFields...); table != nil {
+		if table := p.table(value, path, true, layerFields...); table != nil {
 			loaded.Layers[name] = p.parseLayer(table, path, loaded.Global.Actions)
 		}
 	}
@@ -101,12 +105,12 @@ func (p *validator) shiftedDefinitions(table map[string]any, path string) config
 }
 
 func isReservedSection(name string) bool {
-	return name == "global" || name == defaultField || name == srcSection
+	return name == "global" || name == srcSection
 }
 
 func hasDefinition(raw map[string]any) bool {
 	for name, value := range raw {
-		if name == defaultField || name == srcSection {
+		if name == srcSection {
 			continue
 		}
 		table, ok := value.(map[string]any)
@@ -136,6 +140,9 @@ func layerNames(raw map[string]any) map[string]bool {
 }
 
 func (p *validator) defaultLayer(value any, layers map[string]config.Layer) string {
+	if _, exists := layers[defaultField]; exists {
+		return defaultField
+	}
 	if value == nil {
 		if len(layers) > 1 {
 			p.reportf(defaultField, "default is required when multiple layers are defined")

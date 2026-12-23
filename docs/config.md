@@ -169,10 +169,21 @@ See also [/tests/remaps/remaps-flow.toml](/tests/remaps/remaps-flow.toml).
 
 ## default
 
-Set `default` to the starting layer name before the first table header. The name `default` is reserved for this key.
+Set `default` to the starting layer name before the first table header.
 
 ```
 default = "default-layer"
+```
+
+To define the starting layer directly, use a `[default]` table. Its layer name
+is `default`, so actions can switch to it by name.
+
+```toml
+[default.remaps]
+caps = "ctrl"
+
+[nav.remaps]
+h = "left"
 ```
 
 You can omit `default` if you define zero or one layer.

@@ -155,6 +155,49 @@ z = 'x'
 	}
 }
 
+func TestWriteResolvedFileDefaultLayerTable(t *testing.T) {
+	t.Parallel()
+	const defaultTable = "[default.remaps]\na = 'b'\n"
+	const namedLayer = "default = 'base'\n[base.remaps]\na = 'c'\n"
+	tests := []struct {
+		name       string
+		included   string
+		root       string
+		wantLayer  string
+		wantRemaps int
+	}{
+		{"merge tables", defaultTable, "[default.remaps]\nb = 'c'\n", "default", 2},
+		{"table overrides name", namedLayer, defaultTable, "default", 1},
+		{"name overrides table", defaultTable, namedLayer, "base", 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeIncludeFixture(t, dir, "included.toml", test.included)
+			path := writeIncludeFixture(t, dir, "config.toml", "include = 'included.toml'\n"+test.root)
+
+			var output strings.Builder
+			if err := parser.WriteResolvedFile(&output, path); err != nil {
+				t.Fatal(err)
+			}
+			parsed, err := parser.Parse([]byte(output.String()))
+			if err != nil {
+				t.Fatalf("re-parse resolved output: %v\n%s", err, output.String())
+			}
+			if parsed.DefaultLayer != test.wantLayer {
+				t.Errorf("default layer = %q, want %q", parsed.DefaultLayer, test.wantLayer)
+			}
+			if got := len(parsed.Layers[test.wantLayer].Remaps); got != test.wantRemaps {
+				t.Errorf("remap count = %d, want %d", got, test.wantRemaps)
+			}
+			_, hasDefaultTable := parsed.Layers["default"]
+			if hasDefaultTable != (test.wantLayer == "default") {
+				t.Errorf("unexpected default table presence in resolved output:\n%s", output.String())
+			}
+		})
+	}
+}
+
 func TestWriteResolvedFileInlineActions(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -1,6 +1,4 @@
-default = "base"
-
-[base]
+[default]
 remaps = { 'caps' = 'ctrl' }
 
 # Input:

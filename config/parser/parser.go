@@ -24,7 +24,7 @@ func writeResolvedFile(w io.Writer, path string) error {
 	if err != nil {
 		return err
 	}
-	if loaded.DefaultLayer != "" {
+	if loaded.DefaultLayer != "" && loaded.DefaultLayer != defaultField {
 		doc.raw[defaultField] = loaded.DefaultLayer
 	}
 	if err := toml.NewEncoder(w).Encode(doc.raw); err != nil {
