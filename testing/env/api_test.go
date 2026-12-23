@@ -105,6 +105,7 @@ a = "c"
 `
 	env.New(t).Env("MODE", "dvorak").Config(cfg).Test("a", "c")
 	env.New(t).EnvMap(map[string]string{"MODE": "qwerty"}).Config(cfg).Test("a", "b")
+	t.Setenv("MODE", "dvorak")
 	env.New(t).EnvMap(nil).Config(cfg).Test("a", "b")
 }
 
