@@ -412,7 +412,7 @@ dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" 
 
 	// Length-1 logicalPath array element with inactive branch.
 	var v validator
-	v.validateInactiveArrayAction(inactiveBranch{logicalPath: []string{"include"}, actionPath: "include[0]", actionName: "include[0]"})
+	v.validateInactiveArrayAction(inactiveBranch{logicalPath: []string{"include"}, actionPath: "include[0]"})
 }
 
 func TestEnvInactiveOverridePassthroughAndSameBranchErrors(t *testing.T) {
