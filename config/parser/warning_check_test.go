@@ -155,3 +155,27 @@ func TestWarningCheckTracksUnresolvedRoot(t *testing.T) {
 		t.Fatal("newly resolved root did not schedule a check")
 	}
 }
+
+func TestWarningCheckUsesLoadedIncludes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	root := writeIncludeFixture(t, dir, "config.toml", "include = 'active.toml'\n'include:env:X=1' = ['active.toml', 'alternate.toml']\n")
+	writeIncludeFixture(t, dir, "active.toml", "[global.remaps]\nc = 'd'\n")
+
+	var check WarningCheck
+	if _, err := LoadFile(root, lookupEnvOption(nil), WithWarningCheck(&check)); err != nil {
+		t.Fatalf("LoadFile() error = %v", err)
+	}
+	next := check.Next()
+	if next == nil {
+		t.Fatal("expected a deferred check")
+	}
+	writeIncludeFixture(t, dir, "active.toml", "[global.remaps]\nc = 'badactive'\n")
+	writeIncludeFixture(t, dir, "alternate.toml", "[global.remaps]\ne = 'badalternate'\n")
+
+	warnings := diag.Issues(next())
+	const want = `unsupported remap destination key "badalternate" (when X=1)`
+	if len(warnings) != 1 || warnings[0].Error() != want {
+		t.Fatalf("warnings = %v, want only %q", warnings, want)
+	}
+}

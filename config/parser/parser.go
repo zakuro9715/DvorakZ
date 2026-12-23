@@ -91,6 +91,12 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 		data = bytes.Clone(data)
 	}
 	traversal := newIncludeTraversal(make(map[string]envFile))
+	if cfg.check != nil || cfg.warn != nil {
+		traversal.includes = make(map[string]loadedInclude)
+		if path != "" {
+			traversal.canonicalRoot, _ = canonicalPath(path)
+		}
+	}
 	doc, err := loadDocument(path, data, traversal, cfg.lookupEnv)
 	if err != nil {
 		return document{}, config.Config{}, err
@@ -100,20 +106,21 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	if len(p.issues) != 0 {
 		return document{}, config.Config{}, newSortedValidationError(p.issueErrors())
 	}
-	check := WarningCheck{path: path, files: traversal.envFiles, next: func() error {
-		issues := validateEnvStates(path, data, traversal.envFiles, traversal.decoded, cfg.lookupEnv)
-		if len(issues) == 0 {
-			return nil
-		}
-		return newSortedValidationError(issues)
-	}}
-	if cfg.check != nil {
-		if path != "" {
-			check.canonicalRoot, _ = canonicalPath(path)
-		}
-		if !cfg.check.sameInput(check) {
-			*cfg.check = check
-		}
+	check := WarningCheck{
+		path:          path,
+		canonicalRoot: traversal.canonicalRoot,
+		data:          data,
+		includes:      traversal.includes,
+		next: func() error {
+			issues := validateEnvStates(path, data, traversal, cfg.lookupEnv)
+			if len(issues) == 0 {
+				return nil
+			}
+			return newSortedValidationError(issues)
+		},
+	}
+	if cfg.check != nil && !cfg.check.sameInput(check) {
+		*cfg.check = check
 	}
 	if cfg.warn != nil {
 		if warnings := check.next(); warnings != nil {

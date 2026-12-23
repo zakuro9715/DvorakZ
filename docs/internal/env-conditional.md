@@ -46,7 +46,7 @@ Some settings are overridden in every state tried. [/config/parser/env_definitio
 
 The problems found are passed to `WithWarnings` and never make loading fail. Missing required settings and unreadable includes are ignored, because the state may never occur in practice.
 
-The check may read includes on a slow or disconnected drive. The CLI therefore uses `WithWarningCheck` to run it in the background after applying the configuration, and only repeats it when a file used in the current environment changes. Reloading and exiting do not wait for it.
+The check reuses includes from the successful load and may read additional includes on a slow or disconnected drive. The CLI therefore uses `WithWarningCheck` to run it in the background after applying the configuration, and only repeats it when a file used in the current environment changes. Reloading and exiting do not wait for it.
 
 ## Testing
 

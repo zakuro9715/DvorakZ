@@ -27,14 +27,15 @@ func WithWarnings(fn func(error)) Option {
 type WarningCheck struct {
 	path          string
 	canonicalRoot string
-	files         map[string]envFile
+	data          []byte
+	includes      map[string]loadedInclude
 	next          func() error
 }
 
 // Next returns a check of the last valid configuration, or nil if there is nothing new to
-// check since the previous call. The check returns the problems found, if any. It reads
-// includes that are inactive in the current environment, which can be slow, but it can run
-// while other configurations are loaded.
+// check since the previous call. The check returns the problems found, if any. It reuses
+// loaded includes and reads additional includes from disk. It can run while other
+// configurations are loaded.
 func (c *WarningCheck) Next() func() error {
 	return c.takeNext()
 }

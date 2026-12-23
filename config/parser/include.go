@@ -18,9 +18,17 @@ import (
 
 const maxIncludeReads = 256
 
+type loadedInclude struct {
+	canonical string
+	data      []byte
+}
+
 type includeTraversal struct {
-	active map[string]bool
-	reads  int
+	active        map[string]bool
+	reads         int
+	canonicalRoot string
+	// includes holds the files read during the initial load. Warning checks only read this map.
+	includes map[string]loadedInclude
 	// skipUnreadable continues without includes that cannot be read and sets unreadable.
 	skipUnreadable bool
 	unreadable     bool
@@ -121,7 +129,11 @@ func loadDocument(path string, data []byte, traversal *includeTraversal, lookup 
 	}
 	// ParseFile can receive bytes for a root path that does not exist on disk.
 	if len(traversal.active) == 0 && len(entries) > 0 {
-		if canonical, err := canonicalPath(path); err == nil {
+		canonical := traversal.canonicalRoot
+		if canonical == "" && !traversal.skipUnreadable {
+			canonical, _ = canonicalPath(path)
+		}
+		if canonical != "" {
 			traversal.active[canonical] = true
 			defer delete(traversal.active, canonical)
 		}
@@ -199,26 +211,36 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if err := doc.checkWindowsPath(field, path); err != nil {
 		return document{}, err
 	}
-	canonical, err := canonicalPath(path)
-	if err != nil {
+	include, captured := traversal.includes[path]
+	if !captured {
+		canonical, err := canonicalPath(path)
 		if errors.Is(err, os.ErrNotExist) {
 			return document{}, traversal.unreadableInclude(doc.includeError(field, "include %q does not exist", name))
 		}
-		return document{}, traversal.unreadableInclude(doc.includeError(field, "resolve include %q: %v", path, err))
+		if err != nil {
+			return document{}, traversal.unreadableInclude(doc.includeError(field, "resolve include %q: %v", path, err))
+		}
+		include.canonical = canonical
 	}
-	if traversal.active[canonical] {
+	if traversal.active[include.canonical] {
 		return document{}, doc.includeError(field, "include cycle through %q", path)
 	}
-	if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
-		return document{}, traversal.unreadableInclude(err)
+	if !captured {
+		if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(include.canonical) }); err != nil {
+			return document{}, traversal.unreadableInclude(err)
+		}
+		data, err := doc.readInclude(field, path, include.canonical)
+		if err != nil {
+			return document{}, traversal.unreadableInclude(err)
+		}
+		include.data = data
+		if !traversal.skipUnreadable && traversal.includes != nil {
+			traversal.includes[path] = include
+		}
 	}
-	data, err := doc.readInclude(field, path, canonical)
-	if err != nil {
-		return document{}, traversal.unreadableInclude(err)
-	}
-	traversal.active[canonical] = true
-	defer delete(traversal.active, canonical)
-	return loadDocument(path, data, traversal, lookup)
+	traversal.active[include.canonical] = true
+	defer delete(traversal.active, include.canonical)
+	return loadDocument(path, include.data, traversal, lookup)
 }
 
 func (doc document) readInclude(field, path, canonical string) ([]byte, error) {

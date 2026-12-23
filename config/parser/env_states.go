@@ -254,7 +254,8 @@ func (e *envIssues) add(issues []error, when string) {
 
 // validateEnvStates validates the configuration as it resolves in other environments,
 // then each definition on its own to find mistakes hidden by overrides in all of them.
-func validateEnvStates(path string, data []byte, files, decoded map[string]envFile, current func(string) (string, bool)) []error {
+func validateEnvStates(path string, data []byte, initial *includeTraversal, current func(string) (string, bool)) []error {
+	files := initial.envFiles
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.key(): true}
 	issues := envIssues{reported: make(map[issueKey]bool)}
@@ -276,7 +277,7 @@ func validateEnvStates(path string, data []byte, files, decoded map[string]envFi
 				continue
 			}
 			seen[key] = true
-			found, stateIssues := validateEnvState(path, data, state.lookup(current), decoded)
+			found, stateIssues := validateEnvState(path, data, state.lookup(current), initial)
 			issues.add(stateIssues, state.String())
 			for file := range found {
 				loadedIn[file] = append(loadedIn[file], state)
@@ -298,8 +299,10 @@ func validateEnvStates(path string, data []byte, files, decoded map[string]envFi
 	return issues.issues
 }
 
-func validateEnvState(path string, data []byte, lookup func(string) (string, bool), decoded map[string]envFile) (map[string]envFile, []error) {
-	traversal := newIncludeTraversal(decoded)
+func validateEnvState(path string, data []byte, lookup func(string) (string, bool), initial *includeTraversal) (map[string]envFile, []error) {
+	traversal := newIncludeTraversal(initial.decoded)
+	traversal.canonicalRoot = initial.canonicalRoot
+	traversal.includes = initial.includes
 	// The file may exist only on machines where the condition matches.
 	traversal.skipUnreadable = true
 	doc, err := loadDocument(path, data, traversal, lookup)
