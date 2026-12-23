@@ -57,7 +57,7 @@ type foregroundWatcher struct {
 	window      uintptr
 	title       string
 	hosted      bool
-	logged      string
+	logged      config.Window
 	retries     int
 	retryTimer  *time.Timer
 }
@@ -161,8 +161,8 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "identify focused window: %v", err)
 	}
 	w.title = windowTitle(w.window)
-	if focused := fmt.Sprintf("exe=%q class=%q title=%q", path, class, w.title); focused != w.logged {
-		debugf(w.debugOutput, "focused window: %s", focused)
+	if focused := (config.Window{Exe: path, Class: class, Title: w.title}); focused != w.logged {
+		debugf(w.debugOutput, "focused window: exe=%q class=%q title=%q", path, class, w.title)
 		w.logged = focused
 	}
 	if err := w.simulated.SetApplication(config.Window{Handle: w.window, Exe: path, Class: class, Title: w.title, Pending: hosted}, time.Now()); err != nil {
