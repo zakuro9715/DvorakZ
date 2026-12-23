@@ -945,6 +945,7 @@ func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct{ src, want string }{
 		"empty source":     {"[src]\n[global.remaps]\na = 'b'\n", "[src].def is required"},
+		"empty env source": {"[src.'env:X!=1']\n[global.remaps]\na = 'b'\n", "[src].def is required"},
 		"needed by layer":  {"[src]\n'def:env:X=1' = '1'\n[base]\ndef = 'a'\n", "layer definition requires [src]"},
 		"unsupported name": {"[src]\nfoo = 1\n'def:env:X=1' = '1'\n", "unsupported [src] field"},
 	} {

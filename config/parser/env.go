@@ -178,7 +178,7 @@ func (r *envResolver) resolveMap(table map[string]any, rawPrefix string, relPath
 			continue
 		}
 		if subTable, ok := table[key].(map[string]any); ok {
-			if !r.nested && r.explicitTables[rawPath] && len(relPath) > 0 && len(relPath) <= 2 {
+			if !r.nested && len(relPath) > 0 && len(relPath) <= 2 && r.definesTable(relPath, rawPath, subTable) {
 				r.ensureActiveTable(relPath, rawPath)
 			}
 			r.resolveMap(subTable, rawPath, relPath, condCount+len(conds))
@@ -201,9 +201,7 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		}
 		// A layer exists once its own conditions match, even if everything in it is inactive.
 		isLayer := len(relPath) == 1 && !isReservedSection(relPath[0])
-		// [src] is optional, so it is dropped if everything in it is inactive.
-		isFilledSource := relPath[0] == srcSection && len(subTable) > 0
-		if isLayer || (r.explicitTables[rawPath] && !isFilledSource) {
+		if isLayer || r.definesTable(relPath, rawPath, subTable) {
 			r.ensureActiveTable(relPath, rawPath)
 		}
 		r.resolveMap(subTable, rawPath, relPath, condCount)
@@ -214,6 +212,12 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		return
 	}
 	r.assignLeaf(relPath, rawPath, resolvedVal, valPos, priority)
+}
+
+// definesTable reports whether a table exists even if everything in it is inactive.
+// [src] does not, because it is optional but must not be empty.
+func (r *envResolver) definesTable(relPath []string, rawPath string, table map[string]any) bool {
+	return r.explicitTables[rawPath] && (relPath[0] != srcSection || len(table) == 0)
 }
 
 // strongestDefinition returns the highest priority among the matching definitions in a table
