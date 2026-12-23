@@ -498,3 +498,13 @@ act = "@act"
 		t.Fatalf("Parse(X=1) unexpected error: %s", diag.FormatError(err, false))
 	}
 }
+
+func TestPositionHelpersCoverage(t *testing.T) {
+	t.Parallel()
+	if mapped, ok := remapPositionPath("a.b", "a", ""); !ok || mapped != "b" {
+		t.Fatalf("remapPositionPath(a.b) = %q, %v, want %q, true", mapped, ok, "b")
+	}
+	if _, _, err := collectSourcePositions([]byte("[broken"), &configSource{path: "broken.toml", data: []byte("[broken")}); err == nil {
+		t.Fatal("collectSourcePositions() error = nil, want non-nil")
+	}
+}
