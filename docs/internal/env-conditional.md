@@ -1,10 +1,10 @@
 # Environment Conditional Configuration
 
-This document explains how environment variable conditions (`env:...`) are parsed, evaluated, merged by priority, and validated across environments in [/config/parser](/config/parser).
+This document explains how `env:` conditions are resolved and validated in [/config/parser](/config/parser).
 
 ## Overview
 
-Environment conditional resolution runs per file immediately after TOML decoding and source-position indexing, before `include` resolution and semantic validation. This lets conditional `include` entries work naturally and keeps resolved output from `WriteResolvedFile` (`--print-config`) free of `env:` keys.
+Conditions are resolved per file, after TOML decoding and before `include` expansion. This allows conditional `include` entries, and later steps never see `env:` keys.
 
 ```mermaid
 flowchart TD
@@ -17,70 +17,32 @@ flowchart TD
     States --> Warnings["Warnings"]
 ```
 
----
+## Resolution
 
-## Condition Parsing and Matching ([/config/parser/env.go](/config/parser/env.go))
+[/config/parser/env.go](/config/parser/env.go) parses the conditions in each key and builds a table that contains only the matching settings.
 
-`parseEnvKey` classifies every TOML key into one of three forms:
-- **Table condition** (`"env:<expr>"`, chained with `":env:"`): `isTableCond = true`, requires a TOML table value.
-- **Key suffix** (`"<base>:env:<expr>"`, chained with `":env:"`): `isTableCond = false`, attaches conditions to `baseKey`.
-- **Unconditional key**: passed through unchanged.
+When several definitions of a setting match, `envPriority` picks the one with more conditions, then the later one in the file.
 
-`parseSingleEnvCondition` supports:
-- `env:VAR` (`envOpNonEmpty`): `val != ""`
-- `env:VAR=value` (`envOpEqual`): `val == value`
-- `env:VAR!=value` (`envOpNotEqual`): `val != value`
+- Down to the `remaps`, `actions`, `taps`, and `tap-dance` tables, tables are merged.
+- Entries below them are replaced as a whole. Conditions inside an entry are resolved separately and do not raise its priority.
+- An entry left empty because none of its conditions match is dropped. Array elements are kept, since dropping one would shift the others.
 
-Whitespace around `=` and `!=` is trimmed. Variable names must be non-empty and cannot contain whitespace, `=`, or `!`. By default, `WithLookupEnv` defaults to `os.LookupEnv`, treating unset variables as `""`.
+[/config/parser/env_aliases.go](/config/parser/env_aliases.go) then handles different spellings of the same key, such as `esc` and `escape`. The spelling with fewer conditions is dropped, and ties are left for the validator to report as duplicates.
 
----
+## Validating Other Environments
 
-## Priority Resolution and Merging
+[/config/parser/env_states.go](/config/parser/env_states.go) finds mistakes in settings that are inactive in the current environment. It loads the configuration again with other variable values and runs the normal validator on each result.
 
-### Priority Model (`envPriority`)
+Trying every combination would grow exponentially, so it only tries:
 
-Each leaf assignment records `envPriority{condCount, offset}`:
-1. Higher `condCount` (more nested or chained `env:` conditions) always beats lower `condCount`, regardless of file order.
-2. When `condCount` is equal, a larger byte `offset` in the source file wins (later declaration wins).
+1. The current environment with one variable changed, once per distinguishable value.
+2. One state for each set of AND-ed conditions.
 
-An entry at depth 3 competes with the conditions on its key and its parents. Conditions inside it are resolved separately and do not raise its priority.
+Some interactions between unrelated conditions are therefore missed. Conditions in a file that is included only in one of these states are explored from that state.
 
-Priorities are compared by TOML key. `dropOverriddenAliases` then removes entries that name the same remap source, tap sequence, or shifting definition with fewer conditions than another spelling. Equal condition counts are left for the validator to report as duplicates.
+The problems found are passed to `WithWarnings` and never make loading fail. Missing required settings and unreadable includes are ignored, because the state may never occur in practice.
 
-### Depth Rules (`applyEntry`)
-
-- **Logical depths 0–2** (root, sections/layers, and `remaps` / `actions` / `taps` / `tap-dance` tables): tables merge recursively. Implicit parent tables whose conditional children all fail to match are pruned, while explicitly declared tables tracked via `explicitTables` are preserved when active.
-- **Logical depth 3+** (individual action tables, tap/tap-dance option tables): values replace earlier values as a whole rather than merging keys across overrides, while still resolving any `env:` conditions within each table via `resolveSubTable`. A non-empty table that resolves to an empty one is dropped before it competes for priority, except inside arrays, where dropping an element would shift the others.
-
----
-
-## Validating Other Environments ([/config/parser/env_states.go](/config/parser/env_states.go))
-
-Mistakes in settings that do not apply to the current environment are found by loading the configuration again under other environment states and running the normal validator on each result.
-
-These problems are warnings and never make loading fail. They are passed to the function given to `WithWarnings`, and only when the configuration is valid in the current environment. Without that option, other environments are not checked. Malformed `env:` keys in loaded files are always errors.
-
-Each problem is reported once, with the first state that causes it, such as `(when MODE=on)`. Variables that are not named keep their current values. The CLI prints warnings to standard error and does not repeat unchanged warnings when it reloads the configuration.
-
-The CLI polls the configuration while running, so it uses `WithWarningCache` to check other environments again only when the root file or an included file changes, including files that are included only in other environments.
-
-A condition only distinguishes values that are empty, equal to a compared literal, or anything else, so each variable has a small set of values to try. Values that give the same result for every condition are tried once. `envStates` starts from the current environment and generates:
-
-1. Each variable changed to each of its other values.
-2. One state satisfying each set of AND-ed conditions, unless the set contradicts itself.
-
-The number of states grows linearly with the number of conditions. Interactions between unrelated conditions are not all covered, such as an entry that is always overridden in the generated states.
-
-When a state includes a file that was not loaded before, the conditions in that file are explored starting from that state.
-
-Some errors are ignored outside the current environment, because the state may never occur in practice:
-
-- Missing required settings (`reportRequiredf`), such as `[src].def` or a tap entry's `to`
-- Includes that cannot be read, which skip the state
-
-Everything else is reported, including undefined references, circular references, and definition length mismatches.
-
----
+The CLI polls the configuration, so it uses `WithWarningCache` to repeat this check only when a file changes.
 
 ## Testing
 

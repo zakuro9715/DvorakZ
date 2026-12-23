@@ -760,47 +760,30 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 ## Environment conditional configuration
 
-Insert `"env:<condition>"` as a table segment or append `:env:<condition>` to any key to conditionally apply settings based on environment variables:
+Add `"env:<condition>"` as a table segment, or append `:env:<condition>` to a key, to apply settings only when an environment variable matches:
 
 ```toml
-[global.remaps]
-a = "b"
-[global.remaps."env:VAR_NAME=value"]
-a = "c"
-
-[global.actions]
-act = { send-keys = "x" }
-[global."env:VAR_NAME=value".actions]
-act = { send-keys = "y" }
-
 [src]
 def = '1 2 3'
-"def:env:VAR_NAME=value" = '4 5 6'
+"def:env:LAYOUT=alt" = '4 5 6'
 
-[global]
-def = 'a b c'
-"def:env:VAR_NAME=value" = 'd e f'
-"def:shift:env:VAR_NAME=value" = 'g h i'
+[global.remaps]
+a = "b"
+[global.remaps."env:LAYOUT=alt"]
+a = "c"
 ```
 
-- **Conditions** (unset variables are treated as `""`; spaces around `=` / `!=` are allowed):
-  - `env:VAR` — set and non-empty
-  - `env:VAR=value` / `env:VAR = value` — equals `value`
-  - `env:VAR!=value` / `env:VAR != value` — does not equal `value`
-- **AND**: Nest `"env:..."` tables (e.g., `[global."env:A=1"."env:B=2"]`) or chain `:env:` suffixes (e.g., `"a:env:A=1:env:B!=2"`).
-- **Precedence**: More conditions beat fewer conditions; ties use the later declaration in the file. Different spellings of a key, such as `esc` and `escape`, count as the same key, but a tie between them is a duplicate error. Conditions are resolved per file before `include` merging, and entry tables (such as actions or tap options) replace as a whole. An entry whose settings are all conditional is ignored when none of them match.
-  - Conditions inside an entry only choose between settings of that entry. They do not count when it competes with another definition of the same entry:
+| Condition | Matches when |
+| --- | --- |
+| `env:VAR` | `VAR` is not empty |
+| `env:VAR=value` | `VAR` is `value` |
+| `env:VAR!=value` | `VAR` is not `value` |
 
-    ```toml
-    [global.actions.act]
-    keys = "a"
-    "keys:env:A=1:env:B=2" = "b" # beats keys = "a" within this entry only
+Unset variables are treated as empty. To require several conditions, nest the tables or chain the suffixes, as in `"a:env:A=1:env:B!=2"`.
 
-    [global.actions."act:env:A=1"] # replaces the whole entry above when A=1
-    keys = "c"
-    ```
-- **Validation**: Problems that only occur under other environment variable values are printed as warnings, such as `undefined action "act" (when VAR_NAME=value)`, and do not stop DvorakZ. Missing required settings and unreadable includes are only reported for the current environment.
-- **Inspecting**: Run `dvorakz --print-config` to see the resolved configuration.
+When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry.
+
+Problems that would occur with other values of the variables are printed as warnings. Run `dvorakz --print-config` to see the resolved configuration.
 
 See also [/examples/env-conditional.toml](/examples/env-conditional.toml) and [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
 
