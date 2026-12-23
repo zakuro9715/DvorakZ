@@ -858,3 +858,23 @@ local_alias = "@p_alias"
 		}
 	}
 }
+
+func TestEnvTableBeatsLessSpecificScalar(t *testing.T) {
+	t.Parallel()
+	const src = `
+["env:X=1".global.remaps]
+a = "b"
+[global]
+remaps = 1
+taps = 2
+[global."env:X=1".taps]
+"f g" = "h"
+`
+	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"X": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(X=1) error = %v", err)
+	}
+	if len(cfg.Global.Remaps) != 1 || len(cfg.Global.Taps) != 1 {
+		t.Fatalf("remaps = %#v, taps = %#v, want one of each", cfg.Global.Remaps, cfg.Global.Taps)
+	}
+}

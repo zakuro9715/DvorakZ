@@ -181,6 +181,10 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		if !r.canMergeTableAt(relPath, priority) {
 			return
 		}
+		// A merged table competes with other values by its strongest definition.
+		if key := joinPathSlice(relPath); priority.beats(r.priorities[key]) {
+			r.priorities[key] = priority
+		}
 		if r.explicitTables[rawPath] {
 			r.ensureActiveTable(relPath, rawPath)
 		}
