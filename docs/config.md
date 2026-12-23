@@ -100,11 +100,13 @@ dvorak {
 
 ## Print the resolved configuration
 
-Run `dvorakz --print-config` with a TOML configuration to print the merged TOML.
-Configurations that include DVK files are not supported.
+Run `dvorakz --print-config` to print the configuration with its includes merged.
+The output uses the format of the root file. DVK output converts included TOML
+settings to DVK and omits comments. TOML output is not supported when settings
+from included DVK files remain.
 
 Terminal output uses syntax highlighting. Pipes and redirects receive plain
-TOML. Set `NO_COLOR=1` to disable highlighting in a terminal. Highlighting is
+text. Set `NO_COLOR=1` to disable highlighting in a terminal. Highlighting is
 also disabled when `TERM=dumb`.
 
 ## Include

@@ -7,7 +7,7 @@
 - `LoadFile(path string) (config.Config, error)` reads and parses a file. Paths ending in `.toml` are parsed as TOML, known unsupported formats such as `.yaml` are rejected, and all others are parsed as DVK.
 - `Parse(data []byte, format Format) (config.Config, error)` parses bytes without a file path (disallowing `include`).
 - `ParseFile(path string, data []byte) (config.Config, error)` parses bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
-- `WriteResolvedFile(w io.Writer, path string) error` writes a validated TOML configuration with its includes merged (`toml_writer.go`), and fails if DVK settings remain after merging.
+- `WriteResolvedFile(w io.Writer, path string) error` validates a configuration and writes the merged `document` in the format of the root file. `toml_writer.go` fails if DVK settings remain after merging. `dvk_writer.go` converts TOML nodes to DVK and keeps action names and references.
 
 All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.SyntaxError` and `*diag.ValidationError` wrapping `*diag.FieldError`) with exact source locations.
 

@@ -93,6 +93,27 @@ default = 'base'
 	}
 }
 
+func TestPrintHighlightedDVK(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.dvk")
+	const want = "global {\n  remaps {\n    a: \",\"\n  }\n}\n"
+	if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	if err := printHighlightedConfig(&output, path); err != nil {
+		t.Fatal(err)
+	}
+	colored := output.String()
+	for _, part := range []string{"\x1b[36mglobal {", "\x1b[33m    a:", "\x1b[32m\",\""} {
+		if !strings.Contains(colored, part) {
+			t.Errorf("highlighted DVK = %q, want %q", colored, part)
+		}
+	}
+	if got := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(colored, ""); got != want {
+		t.Fatalf("highlighted DVK = %q, want %q", got, want)
+	}
+}
+
 func TestPrintConfigInvalid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(path, []byte("[global]\nunknown = true\n"), 0o600); err != nil {

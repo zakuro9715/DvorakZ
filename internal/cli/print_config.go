@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/zyedidia/highlight"
 
+	"github.com/zakuro9715/DvorakZ/config/ext"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -33,7 +35,11 @@ func printHighlightedConfig(w io.Writer, path string) error {
 	if err := parser.WriteResolvedFile(&plain, path); err != nil {
 		return err
 	}
-	if _, err := io.WriteString(w, highlightTOML(plain.String())); err != nil {
+	syntax := dvkHighlight
+	if ext.IsTOML(filepath.Ext(path)) {
+		syntax = tomlHighlight
+	}
+	if _, err := io.WriteString(w, highlightConfig(plain.String(), syntax)); err != nil {
 		return fmt.Errorf("write resolved config: %w", err)
 	}
 	return nil
@@ -63,12 +69,24 @@ rules:
       rules: []
 `
 
-var tomlHighlight = sync.OnceValues(func() (*highlight.Def, error) {
-	return highlight.ParseDef([]byte(tomlSyntax))
-})
+const dvkSyntax = `filetype: dvk
+rules:
+  - key: '^\s*[^\s:{}][^:{}]*:'
+  - table: '^\s*[^\s:{}][^:{}]*\{$'
+  - string:
+      start: '"'
+      end: '"'
+      skip: '\\.'
+      rules: []
+`
 
-func highlightTOML(input string) string {
-	definition, err := tomlHighlight()
+var (
+	tomlHighlight = sync.OnceValues(func() (*highlight.Def, error) { return highlight.ParseDef([]byte(tomlSyntax)) })
+	dvkHighlight  = sync.OnceValues(func() (*highlight.Def, error) { return highlight.ParseDef([]byte(dvkSyntax)) })
+)
+
+func highlightConfig(input string, syntax func() (*highlight.Def, error)) string {
+	definition, err := syntax()
 	if err != nil {
 		return input
 	}

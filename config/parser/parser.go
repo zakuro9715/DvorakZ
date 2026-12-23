@@ -40,14 +40,14 @@ func parseFile(path string, data []byte) (config.Config, error) {
 }
 
 func writeResolvedFile(w io.Writer, path string) error {
-	if format, err := formatForPath(path); err != nil || format != FormatTOML {
-		return fmt.Errorf("write resolved config: unsupported format for %q (only .toml is supported)", path)
-	}
 	doc, loaded, err := loadConfig(path)
 	if err != nil {
 		return err
 	}
-	return doc.writeTOML(w, loaded.DefaultLayer)
+	if ext.IsTOML(filepath.Ext(path)) {
+		return doc.writeTOML(w, loaded.DefaultLayer)
+	}
+	return doc.writeDVK(w, loaded.DefaultLayer)
 }
 
 func formatForPath(path string) (Format, error) {

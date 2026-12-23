@@ -17,11 +17,13 @@ const (
 	globalSection  = "global"
 	includeSection = "include"
 	defField       = "def"
+	tapsField      = "taps"
+	layerKeyword   = "layer"
 
 	tomlBindingTypes = "string, table, or array"
 )
 
-var layerFields = []string{defField, "actions", "remaps", "taps", "tap-dance"}
+var layerFields = []string{defField, "actions", "remaps", tapsField, tapDanceLabel}
 
 func (v *validator) resolve(doc document) config.Config {
 	loaded := config.NewConfig("", config.NewLayer(nil, nil, nil, nil, nil), nil)
@@ -127,7 +129,7 @@ func (v *validator) parseLayer(table map[string]*entryNode, path string, globalA
 		definition = v.layerDefinition(defNode, path+".def")
 	}
 	remaps := v.remaps(table["remaps"], path+".remaps")
-	taps, tapPrefixes := v.taps(table["taps"], path+".taps")
+	taps, tapPrefixes := v.taps(table[tapsField], path+".taps")
 	tapDances := v.tapDances(table["tap-dance"], path+".tap-dance", tapPrefixes)
 	layer := config.NewLayer(actions, definition, remaps, taps, tapDances)
 	layer.ShiftedDefinitions = v.shiftedDefinitions(table, path)

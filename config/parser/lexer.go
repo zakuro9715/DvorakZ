@@ -254,14 +254,14 @@ func (p *dvkParser) readTopLevelHeader() (name string, quoted bool, sp span, isL
 	if err != nil {
 		return "", false, span{}, false, err
 	}
-	if quoted || name != "layer" {
+	if quoted || name != layerKeyword {
 		return name, quoted, sp, false, nil
 	}
 	if err := p.skipHSpaceAndComments(); err != nil {
 		return "", false, span{}, false, err
 	}
 	if !p.eof() && p.src[p.pos] == '{' {
-		return "layer", false, sp, true, nil
+		return layerKeyword, false, sp, true, nil
 	}
 	if p.eof() || p.src[p.pos] == '\n' || p.src[p.pos] == '}' || p.src[p.pos] == ':' || p.atComment() {
 		return "", false, span{}, false, p.syntaxError(sp.offset, sp.length, `expected layer name or "{"`)
@@ -326,7 +326,7 @@ func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*valueNode, erro
 		switch key {
 		case "actions", "remaps":
 			return p.parseBindingBlock(p.pos-1, missingSeparator, p.parseStepBlock)
-		case "taps":
+		case tapsField:
 			return p.parseTableEntriesWith(
 				p.pos-1,
 				missingSeparator,

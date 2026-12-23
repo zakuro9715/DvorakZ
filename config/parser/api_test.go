@@ -401,9 +401,42 @@ func TestWriteResolvedFileFormat(t *testing.T) {
 
 	for _, name := range []string{"config.dvk", "config", "config.txt"} {
 		out.Reset()
-		err := parser.WriteResolvedFile(&out, filepath.Join(dir, name))
-		require.ErrorContains(t, err, "only .toml is supported", name)
-		assert.Empty(t, out.String())
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(path, []byte("global { remaps { a: b } }\n"), 0o600))
+		require.NoError(t, parser.WriteResolvedFile(&out, path))
+		assert.Equal(t, "global {\n  remaps {\n    a: b\n  }\n}\n", out.String())
+	}
+}
+
+// Every valid fixture must resolve to DVK that parses back to the same configuration.
+func TestWriteResolvedDVKRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	for _, root := range []string{"../tests/valid", "../../tests", "../../examples"} {
+		require.NoError(t, filepath.WalkDir(root, func(path string, _ os.DirEntry, err error) error {
+			extension := filepath.Ext(path)
+			if err != nil || (extension != ".dvk" && extension != ".toml") {
+				return err
+			}
+			t.Run(filepath.ToSlash(path), func(t *testing.T) {
+				t.Parallel()
+				absolute, err := filepath.Abs(path)
+				require.NoError(t, err)
+				main := filepath.Join(t.TempDir(), "main.dvk")
+				require.NoError(t, os.WriteFile(main, fmt.Appendf(nil, "include { %q }\n", filepath.ToSlash(absolute)), 0o600))
+				want, err := parser.LoadFile(main)
+				if err != nil {
+					t.Skip("not a standalone configuration")
+				}
+
+				var out strings.Builder
+				require.NoError(t, parser.WriteResolvedFile(&out, main))
+				got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+				require.NoError(t, err, out.String())
+				assert.Equal(t, want, got, out.String())
+			})
+			return nil
+		}))
 	}
 }
 
@@ -413,4 +446,97 @@ func assertDestination(t *testing.T, cfg config.Config, from, to string) {
 	toKey, _ := keys.Lookup(to)
 	binding := cfg.Global.Remaps[keys.NewChord(fromKey)]
 	assert.Equal(t, toKey, binding.Destination.Key)
+}
+
+func TestWriteResolvedDVK(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeIncludeFixture(t, dir, "base.toml", `
+[src]
+def = """
+a b
+{,} d
+"""
+[base]
+def = ['noop', '{pause}', { send-keys = ['a', '{'] }, ['10ms', '_']]
+'def:ctrl' = 'x | _ {x} ('
+[base.actions]
+"a b" = 'pause a'
+only = ['x']
+hop = { layer-switch = 'x:y' }
+stop = { exit = [] }
+[base.remaps]
+'{' = '@a b'
+'C-,' = '{,}'
+a = { keys = 'ctrl c' }
+[base.tap-dance]
+'{,} b' = ['x', 'ctrl c']
+["x:y"]
+[meta]
+default = 'base'
+`)
+	path := writeIncludeFixture(t, dir, "config.dvk", `include { base.toml }
+// comment
+base {
+  taps {
+    a ",": send-keys ( "{"
+    b C-| { to { send-keys a b, x }, timeout: 1s }
+  }
+  tap-dance { d { to { send-keys a b, | } } }
+}
+layer global {}
+`)
+	var out strings.Builder
+	require.NoError(t, parser.WriteResolvedFile(&out, path))
+	assert.Equal(t, `meta {
+  default: base
+}
+
+src {
+  a b
+  {,} d
+}
+
+base {
+  def {
+    noop {pause} (send-keys a "{") (10ms, _)
+  }
+  def-ctrl {
+    x _ {x} "("
+  }
+  actions {
+    "a b": (keys pause a)
+    hop: (layer-switch "x:y")
+    only: (x,)
+    stop: (exit)
+  }
+  remaps {
+    "C-,": {,}
+    a: (keys ctrl c)
+    "{": "@a b"
+  }
+  taps {
+    a ",": send-keys "(" "{"
+    b "C-|" { to: (send-keys a b, x), timeout: 1s }
+  }
+  tap-dance {
+    d { to: (send-keys a b) "|" }
+    {,} b: x (keys ctrl c)
+  }
+}
+
+"global" {
+}
+
+"x:y" {
+}
+`, out.String())
+
+	want, err := parser.LoadFile(path)
+	require.NoError(t, err)
+	got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+
+	require.ErrorIs(t, parser.WriteResolvedFile(closedWriter{}, path), io.ErrClosedPipe)
 }

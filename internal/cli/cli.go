@@ -43,7 +43,7 @@ func newCommand(runner Runner) *urfavecli.Command {
 			},
 			&urfavecli.BoolFlag{
 				Name:  "print-config",
-				Usage: "print the resolved TOML configuration and exit",
+				Usage: "print the resolved configuration and exit",
 			},
 		},
 		Action: func(ctx context.Context, command *urfavecli.Command) error {
