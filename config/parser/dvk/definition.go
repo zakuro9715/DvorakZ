@@ -32,6 +32,14 @@ func unescapeKeyName(name string) (string, error) {
 	return inner, nil
 }
 
+func unescapeRemapKey(name string) (string, error) {
+	if name != "" && strings.IndexAny(name, "{}") == len(name)-1 &&
+		(len(name) == 1 || strings.ContainsRune("-+", rune(name[len(name)-2]))) {
+		return name, nil
+	}
+	return unescapeKeyName(name)
+}
+
 func (v *validator) literalToken(raw string, sp span, path string) (defToken, bool) {
 	name, err := unescapeKeyName(raw)
 	if err != nil {

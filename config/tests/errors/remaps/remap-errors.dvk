@@ -21,10 +21,10 @@ global {
 // [remap-errors.dvk:6, 5]: duplicate modifier in remap source key "C-C-a"
 //    6 |     C-C-a: 4
 //      |     ^^^^^
-// [remap-errors.dvk:7, 5]: "{bad" must be enclosed by one pair of braces
+// [remap-errors.dvk:7, 5]: unsupported remap source key "{bad"
 //    7 |     "{bad": 5
 //      |     ^^^^^^
-// [remap-errors.dvk:8, 9]: "{bad" must be enclosed by one pair of braces
+// [remap-errors.dvk:8, 9]: unsupported remap destination key "{bad"
 //    8 |     b: "{bad"
 //      |         ^^^^
 // [remap-errors.dvk:9, 8]: unsupported remap destination key "unknown"

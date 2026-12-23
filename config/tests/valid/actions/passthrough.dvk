@@ -5,7 +5,7 @@ global {
     short-pass: passthrough
     short-alias: _
     combo: ((noop), @table-pass)
-    inline-combo: ((_))
+    inline-combo: ((_),)
     short-combo: (passthrough,)
   }
   remaps {

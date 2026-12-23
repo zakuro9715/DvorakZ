@@ -442,8 +442,8 @@ The supported symbols are `! @ # $ % ^ & * ( ) ~ _ + { } | : " < > ?`.
 In TOML string definitions, escape `#` as `{#}` and `|` as `{|}`. In DVK,
 `#` is a regular symbol and can be written directly in definitions and remaps.
 Use `{_}` for an underscore, since `_` is a placeholder in either form.
-Use `lbrace` and `rbrace` for braces in definitions. TOML arrays also accept
-literal brace entries such as `['{', '}']`.
+Use `lbrace` and `rbrace` for braces in TOML definitions. TOML arrays also accept
+literal brace entries such as `['{', '}']`. In DVK, `"{"` and `"}"` also work directly.
 A standalone `@` is a symbol, while `@name` refers to an action.
 
 
@@ -533,7 +533,7 @@ layer {
 ```
 
 - Key: A single key/chord (repeated to match the number of targets) or space-separated keys/chords of the same length. Cannot share its first key with `taps` or another `tap-dance` in the same stage.
-- `to` (required in option tables): Two or more targets in a TOML array or a DVK list (same syntax as `remaps`).
+- `to` (required in option tables): Two or more targets in a TOML array, a DVK list, or a DVK `to { ... }` block (same syntax as `remaps`).
 - `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
 
 See also [/examples/tap-dance.toml](/examples/tap-dance.toml).

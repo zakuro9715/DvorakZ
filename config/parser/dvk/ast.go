@@ -128,9 +128,11 @@ func (n *valueNode) describeType() string {
 }
 
 type entryNode struct {
-	key     string
-	keySpan span
-	value   *valueNode
+	key       string
+	keySpan   span
+	keyQuoted bool
+	keyTokens []commandToken
+	value     *valueNode
 }
 
 type document struct {

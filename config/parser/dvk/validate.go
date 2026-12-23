@@ -311,6 +311,15 @@ func (v *validator) defEntryBinding(item *valueNode, itemPath string) (config.Bi
 	if !item.quoted && item.scalar == "_" {
 		return config.Binding{}, false
 	}
+	if item.quoted && !item.fromTOML {
+		if item.scalar == "_" {
+			return config.Binding{}, false
+		}
+		return v.parseTokenBinding(defToken{value: item.scalar, span: item.contentSpan()}, itemPath, "layer", true, false)
+	}
+	if item.fromTOML && (item.scalar == "{" || item.scalar == "}") {
+		return v.parseTokenBinding(defToken{value: item.scalar, span: item.span}, itemPath, "layer", false, false)
+	}
 	tok, ok := v.literalToken(item.scalar, item.span, itemPath)
 	if !ok || (!tok.escaped && tok.value == "_") {
 		return config.Binding{}, false
@@ -329,9 +338,23 @@ func (v *validator) remaps(entry *entryNode, path string) config.Remaps {
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		item := table[name]
 		itemPath := joinPath(path, name)
-		srcTok, ok := v.literalToken(name, item.keySpan, itemPath)
-		if !ok {
-			continue
+		var srcTok defToken
+		var ok bool
+		switch {
+		case item.value.fromTOML:
+			var keyName string
+			var err error
+			if keyName, err = unescapeRemapKey(name); err != nil {
+				v.addError(itemPath, item.keySpan, err.Error())
+				continue
+			}
+			srcTok = defToken{value: keyName, escaped: keyName != name, span: item.keySpan}
+		case item.keyQuoted:
+			srcTok = defToken{value: name, span: item.keySpan}
+		default:
+			if srcTok, ok = v.literalToken(name, item.keySpan, itemPath); !ok {
+				continue
+			}
 		}
 		chord, ok := v.parseChordToken(srcTok, itemPath, "remap source", true)
 		if !ok {
@@ -395,7 +418,17 @@ func (v *validator) parseTargetBinding(node *valueNode, path, name, errPrefix st
 		act, _, ok := v.parseStringAction(node.scalar, node.span, path, false, node.fromTOML)
 		return config.NewInlineActionBinding(act), ok
 	}
-	keyName, err := unescapeKeyName(node.scalar)
+	if node.quoted && !node.fromTOML {
+		tok := defToken{value: node.scalar, span: node.contentSpan()}
+		return v.parseTokenBinding(tok, path, "remap destination", true, false)
+	}
+	var keyName string
+	var err error
+	if node.fromTOML {
+		keyName, err = unescapeRemapKey(node.scalar)
+	} else {
+		keyName, err = unescapeKeyName(node.scalar)
+	}
 	if err != nil {
 		v.addError(path, node.contentSpan(), err.Error())
 		return config.Binding{}, false
@@ -409,7 +442,7 @@ func (v *validator) parseTokenBinding(tok defToken, path, context string, allowC
 		chord, ok := v.parseChordToken(tok, path, context, allowChord)
 		return config.NewChordBinding(chord), ok
 	}
-	if name, isRef := strings.CutPrefix(tok.value, "@"); isRef {
+	if name, isRef := strings.CutPrefix(tok.value, "@"); isRef && tok.value != "@" {
 		if _, ok := v.scope.Lookup(name); !ok || name == "" {
 			v.addError(path, tok.span, fmt.Sprintf("undefined action %q", name))
 			return config.Binding{}, false
@@ -426,6 +459,9 @@ func (v *validator) parseTokenBinding(tok defToken, path, context string, allowC
 func (v *validator) parseChordToken(tok defToken, path, context string, allowChord bool) (keys.Chord, bool) {
 	label := strings.TrimSpace(context + " key")
 	if tok.escaped || !allowChord {
+		if chord, ok := keys.LookupShiftedChord(tok.value); ok {
+			return chord, true
+		}
 		chord, ok := keys.LookupChord(tok.value)
 		if !ok {
 			v.addError(path, tok.span, fmt.Sprintf("unsupported %s %q", label, tok.value))

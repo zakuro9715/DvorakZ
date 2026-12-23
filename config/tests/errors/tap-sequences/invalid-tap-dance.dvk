@@ -60,12 +60,12 @@ global {
 // [invalid-tap-dance.dvk:21, 5]: tap-dance sequence "" must contain at least 1 key
 //   21 |     "": a b
 //      |     ^^
-// [invalid-tap-dance.dvk:22, 5]: "{a" must be enclosed by one pair of braces
+// [invalid-tap-dance.dvk:22, 5]: unsupported tap-dance sequence key "{a"
 //   22 |     "{a": a b
 //      |     ^^^^
-// [invalid-tap-dance.dvk:23, 5]: unsupported tap-dance sequence key "unknown"
+// [invalid-tap-dance.dvk:23, 7]: unsupported tap-dance sequence key "unknown"
 //   23 |     a unknown: a b
-//      |     ^^^^^^^^^
+//      |       ^^^^^^^
 // [invalid-tap-dance.dvk:24, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
 //   24 |     a: x
 //      |        ^

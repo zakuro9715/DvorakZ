@@ -29,7 +29,7 @@ func (v *validator) taps(entry *entryNode, path string) (config.Taps, map[keys.C
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		item := table[name]
 		itemPath := joinPath(path, name)
-		seq, ok := v.parseChordSequence(name, item.keySpan, itemPath, "tap sequence", 2)
+		seq, ok := v.parseChordSequence(item, itemPath, "tap sequence", 2)
 		if !ok {
 			continue
 		}
@@ -62,7 +62,7 @@ func (v *validator) tapDances(entry *entryNode, path string, tapPrefixes map[key
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		item := table[name]
 		itemPath := joinPath(path, name)
-		rawSeq, ok := v.parseChordSequence(name, item.keySpan, itemPath, "tap-dance sequence", 1)
+		rawSeq, ok := v.parseChordSequence(item, itemPath, "tap-dance sequence", 1)
 		if !ok {
 			continue
 		}
@@ -94,21 +94,25 @@ func (v *validator) tapDances(entry *entryNode, path string, tapPrefixes map[key
 	return entries
 }
 
-func (v *validator) parseChordSequence(name string, sp span, entryPath, label string, minLen int) ([]keys.Chord, bool) {
-	fields := strings.Fields(name)
-	if len(fields) < minLen {
-		unit := "keys"
-		if minLen == 1 {
-			unit = keyWord
-		}
-		v.addError(entryPath, sp, fmt.Sprintf("%s %q must contain at least %d %s", label, name, minLen, unit))
+func (v *validator) parseChordSequence(item *entryNode, entryPath, label string, minLen int) ([]keys.Chord, bool) {
+	if len(item.keyTokens) > 1 || (len(item.keyTokens) == 1 && !item.keyTokens[0].quoted) {
+		return v.parseSequenceTokens(item, entryPath, label, minLen)
+	}
+	return v.parseSequenceString(item, entryPath, label, minLen)
+}
+
+func (v *validator) parseSequenceTokens(item *entryNode, entryPath, label string, minLen int) ([]keys.Chord, bool) {
+	if !v.checkSequenceLength(len(item.keyTokens), minLen, item.key, item.keySpan, entryPath, label) {
 		return nil, false
 	}
-	seq := make([]keys.Chord, len(fields))
-	for i, field := range fields {
-		tok, ok := v.literalToken(field, sp, entryPath)
-		if !ok {
-			return nil, false
+	seq := make([]keys.Chord, len(item.keyTokens))
+	for i, kt := range item.keyTokens {
+		tok := defToken{value: kt.value, span: kt.span}
+		if !kt.quoted {
+			var ok bool
+			if tok, ok = v.literalToken(kt.value, kt.span, entryPath); !ok {
+				return nil, false
+			}
 		}
 		chord, ok := v.parseChordToken(tok, entryPath, label, true)
 		if !ok {
@@ -117,6 +121,43 @@ func (v *validator) parseChordSequence(name string, sp span, entryPath, label st
 		seq[i] = chord
 	}
 	return seq, true
+}
+
+func (v *validator) parseSequenceString(item *entryNode, entryPath, label string, minLen int) ([]keys.Chord, bool) {
+	fields := strings.Fields(item.key)
+	if !v.checkSequenceLength(len(fields), minLen, item.key, item.keySpan, entryPath, label) {
+		return nil, false
+	}
+	seq := make([]keys.Chord, len(fields))
+	for i, field := range fields {
+		tok := defToken{value: field, span: item.keySpan}
+		if item.value.fromTOML {
+			keyName, err := unescapeRemapKey(field)
+			if err != nil {
+				v.addError(entryPath, item.keySpan, err.Error())
+				return nil, false
+			}
+			tok = defToken{value: keyName, escaped: keyName != field, span: item.keySpan}
+		}
+		chord, ok := v.parseChordToken(tok, entryPath, label, true)
+		if !ok {
+			return nil, false
+		}
+		seq[i] = chord
+	}
+	return seq, true
+}
+
+func (v *validator) checkSequenceLength(length, minLen int, name string, sp span, entryPath, label string) bool {
+	if length >= minLen {
+		return true
+	}
+	unit := "keys"
+	if minLen == 1 {
+		unit = keyWord
+	}
+	v.addError(entryPath, sp, fmt.Sprintf("%s %q must contain at least %d %s", label, name, minLen, unit))
+	return false
 }
 
 func tapSequenceKey(seq []keys.Chord) string {

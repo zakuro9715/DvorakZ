@@ -16,7 +16,7 @@ global {
     undef-call: (layer-toggle &base)
     reserved: layer-toggle src
     at-prefix: layer-toggle @base
-    in-multi: ((layer-toggle missing))
+    in-multi: ((layer-toggle missing),)
     reserved-global: layer-toggle global
     reserved-meta: layer-toggle meta
   }
@@ -48,7 +48,7 @@ global {
 //   18 |     at-prefix: layer-toggle @base
 //      |                             ^^^^^
 // [invalid-layer-toggle.dvk:19, 30]: layer-toggle references undefined layer "missing"
-//   19 |     in-multi: ((layer-toggle missing))
+//   19 |     in-multi: ((layer-toggle missing),)
 //      |                              ^^^^^^^
 // [invalid-layer-toggle.dvk:20, 35]: layer-toggle references undefined layer "global"
 //   20 |     reserved-global: layer-toggle global

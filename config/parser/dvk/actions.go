@@ -143,7 +143,7 @@ func (v *validator) parseActionStep(node *valueNode, path, name string) (rawActi
 		if act, matched, ok := v.parseCommandAction(node, path); matched {
 			return rawActionStep{action: act}, ok, true
 		}
-		act, _, ok := v.parseStringAction(node.scalar, node.contentSpan(), path, true, node.fromTOML)
+		act, _, ok := v.parseStringAction(node.scalar, node.contentSpan(), path, true, node.fromTOML, node.quoted)
 		return rawActionStep{action: act}, ok, true
 	case valueArray, valueDefBlock, valueOther:
 	}
@@ -158,6 +158,9 @@ func isActionTableEntry(node *valueNode) bool {
 	name, ok := strings.CutSuffix(node.cmdTokens[0].value, ":")
 	if !ok {
 		return false
+	}
+	if len(node.cmdTokens) >= 2 && name != "" {
+		return true
 	}
 	_, noArg := noArgActions[name]
 	return noArg || slices.Contains(argActions, name)
@@ -276,7 +279,7 @@ func (v *validator) parseCommandKeys(cmd string, args []commandToken, fullSpan s
 	return config.NewKeysAction(resolved...), true
 }
 
-func (v *validator) parseStringAction(value string, sp span, path string, allowSingleKey, allowMultiKey bool) (config.Action, bool, bool) {
+func (v *validator) parseStringAction(value string, sp span, path string, allowSingleKey, allowMultiKey bool, quoted ...bool) (config.Action, bool, bool) {
 	if act, ok := noArgActions[value]; ok {
 		return act, true, true
 	}
@@ -292,7 +295,8 @@ func (v *validator) parseStringAction(value string, sp span, path string, allowS
 	if !allowSingleKey && len(fields) < 2 {
 		return config.Action{}, false, false
 	}
-	resolved, ok := v.parseActionKeys([]actionArg{{node: &valueNode{kind: valueScalar, span: sp, content: sp, fromTOML: allowMultiKey, scalar: value}, path: path}}, sp, path, keysActionName, "")
+	isQuoted := len(quoted) > 0 && quoted[0]
+	resolved, ok := v.parseActionKeys([]actionArg{{node: &valueNode{kind: valueScalar, span: sp, content: sp, quoted: isQuoted, fromTOML: allowMultiKey, scalar: value}, path: path}}, sp, path, keysActionName, "")
 	if !ok {
 		return config.Action{}, true, false
 	}
@@ -551,19 +555,27 @@ func (v *validator) parseActionKeys(args []actionArg, containerSpan span, path, 
 	for i, name := range names {
 		errPath := paths[0]
 		errSpan := spans[0]
+		argNode := args[0].node
 		if len(args) > 1 {
 			errPath = paths[i]
 			errSpan = spans[i]
+			argNode = args[i].node
 		}
-		fromTOML := args[0].node.fromTOML
 		tok := defToken{value: name, span: errSpan}
-		if !fromTOML {
+		if argNode.fromTOML {
+			keyName, err := unescapeRemapKey(name)
+			if err != nil {
+				v.addError(errPath, errSpan, err.Error())
+				return nil, false
+			}
+			tok = defToken{value: keyName, escaped: keyName != name, span: errSpan}
+		} else if !argNode.quoted {
 			var ok bool
 			if tok, ok = v.literalToken(name, errSpan, errPath); !ok {
 				return nil, false
 			}
 		}
-		chord, ok := v.parseChordToken(tok, errPath, context, !fromTOML)
+		chord, ok := v.parseChordToken(tok, errPath, context, !argNode.fromTOML)
 		if !ok {
 			return nil, false
 		}

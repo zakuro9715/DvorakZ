@@ -11,7 +11,7 @@ global {
     multi-bad: ("", unknown)
     signed-key: -s
     unsupported-string: not-an-action
-    multi-unknown-key: ((a unknown))
+    multi-unknown-key: ((a unknown),)
     bare-multi-key: a b
   }
 }
@@ -54,7 +54,7 @@ global {
 //   13 |     unsupported-string: not-an-action
 //      |                         ^^^^^^^^^^^^^
 // [invalid-keys-actions.dvk:14, 28]: unsupported key "unknown"
-//   14 |     multi-unknown-key: ((a unknown))
+//   14 |     multi-unknown-key: ((a unknown),)
 //      |                            ^^^^^^^
 // [invalid-keys-actions.dvk:15, 21]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
 //   15 |     bare-multi-key: a b

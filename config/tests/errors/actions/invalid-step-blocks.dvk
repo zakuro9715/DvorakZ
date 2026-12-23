@@ -41,7 +41,7 @@ global {
 // [invalid-step-blocks.dvk:13, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
 //   13 |       noop: a
 //      |       ^^^^^^^
-// [invalid-step-blocks.dvk:16, 7]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+// [invalid-step-blocks.dvk:16, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
 //   16 |       nop: a
 //      |       ^^^^^^
 // [invalid-step-blocks.dvk:20, 7]: multi-action can contain only one passthrough step

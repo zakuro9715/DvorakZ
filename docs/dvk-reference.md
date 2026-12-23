@@ -21,7 +21,7 @@ Only double-quoted strings (`"..."`) are quoted strings in `.dvk`; `'` is always
 
 ## Escaped Keys
 
-`{x}` means the key `x` itself. Use it for keys that clash with syntax or with an action name. Quotes only handle syntax: `a: "pause"` is still the pause action.
+`{x}` means the key `x` itself. Use it for keys that clash with syntax or with an action name. Double quotes (`"..."`) only handle syntax and do not interpret `{x}`: `a: "pause"` is still the pause action, `"{"` is the `{` key, and `"{pause}"` is an error.
 
 ```dvk
 src { ' {,} [ ] }
@@ -37,7 +37,7 @@ tap-dance { d: {,} ' }       // Targets
 ```
 
 - `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, `C-comma`, or `"C-,"`.
-- On the left side, `{x}` is allowed only at the start (`{pause} a: x`). Outside `src` and `def`, `,` is always a separator, so write `comma`, `","`, or `{,}` instead (`{,} a: x`, `a comma: x`).
+- Both `{x}` and `"..."` work in multi-key `taps` / `tap-dance` sequences (e.g. `a {,}: x`, `a ",": x`). Outside `src` and `def`, `,` is always a separator, so write `comma`, `","`, or `{,}` instead.
 - `//` starts a line comment and `/*` starts a nested block comment (`*/` closes it), so quote any `include` path containing `//` or `/*`.
 
 | Key | `src` / `def` | Left side of `:` | Right side of `:` |
@@ -140,6 +140,7 @@ src {
 - `<cond>` is a key, or modifier key names optionally followed by a key. Use names such as `ctrl` and `lsft`; short forms such as `C-S` are not accepted. The TOML spelling `def:<cond>` is rejected in `.dvk`.
 - Every layer `def` and shifting `def` must match `src` in length. Omitting `def` on a layer inherits all keys from `src` unchanged.
 - `[` and `]` are literal keys in `def`; use `(step1, step2)` for inline multi-actions.
+- `"..."` quoted tokens are accepted in `src` and `def` (for example `"|"`, `"("`, `")"`).
 - `(action args)` calls an inline action, `(k1 k2 ...)` is the `keys` shorthand, and `{key}` escapes a key.
 - `src` lists physical keys, so chords are not accepted there.
 
@@ -183,7 +184,7 @@ actions {
 
 - Inside `(...)`, content without `,` and without nested `(...)` is one step: a leading command name runs that action; one other token is a key, chord, `@name`, or duration (e.g. `(C-c)`, `(50ms)`); 2+ tokens starting with a non-command resolve as `keys(...)` (e.g. `(ctrl c)`, `(' a)`).
 - `(x)` is the action `keys x`, so it skips the remaining remap stages. A bare `x` in `def` or `remaps` continues to them.
-- Multiple steps separated by `,`, a single step with a trailing `,` (e.g. `(a,)`), or a nested call (e.g. `((ctrl c), 10ms)`) parse as a multi-action. Nested multi-actions (`((a, b), c)`) are rejected, also inside `{ ... }`.
+- Multiple steps separated by `,`, or a single step with a trailing `,` (e.g. `(a,)`, `((ctrl c),)`), parse as a multi-action. Nested `(...)` without `,` (e.g. `((x))`) and nested multi-actions (`((a, b), c)`) are rejected, also inside `{ ... }`.
 - Chords such as `C-c` work wherever a key is sent: `def`, `keys`, `send-keys`, multi-action steps, `remaps`, `taps`, and `tap-dance`.
 - Unparenthesized multi-key `ctrl c` strings and action tables (`name { send-keys: ... }`) are rejected in `.dvk` (only `.toml` includes may use them).
 - `@name` resolves statically: `global` searches `global.actions`; a layer searches its own `actions` first, then `global.actions`.
@@ -237,6 +238,14 @@ tap-dance {
   4 5 6: a b @act                      // One target per key
   q w e { to: @a1 @a2 @a3, timeout: 300ms }
   C-a { to: _ C-b (send-keys c d), timeout: 250ms }
+  r {
+    to {
+      @a1
+      (send-keys x, 10ms)
+      _
+    }
+    timeout: 300ms
+  }
 }
 ```
 

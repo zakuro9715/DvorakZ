@@ -19,9 +19,9 @@ global {
 // [invalid-remap-keys.dvk:6, 8]: undefined action "missing"
 //    6 |     c: @missing
 //      |        ^^^^^^^^
-// [invalid-remap-keys.dvk:7, 5]: "{d" must be enclosed by one pair of braces
+// [invalid-remap-keys.dvk:7, 5]: unsupported remap source key "{d"
 //    7 |     "{d": e
 //      |     ^^^^
-// [invalid-remap-keys.dvk:8, 9]: "{f" must be enclosed by one pair of braces
+// [invalid-remap-keys.dvk:8, 9]: unsupported remap destination key "{f"
 //    8 |     e: "{f"
 //      |         ^^

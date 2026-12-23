@@ -46,12 +46,12 @@ global {
 // [invalid-taps.dvk:16, 5]: tap sequence "a" must contain at least 2 keys
 //   16 |     a: b
 //      |     ^
-// [invalid-taps.dvk:17, 5]: "{a" must be enclosed by one pair of braces
+// [invalid-taps.dvk:17, 5]: unsupported tap sequence key "{a"
 //   17 |     "{a b": c
 //      |     ^^^^^^
-// [invalid-taps.dvk:18, 5]: unsupported tap sequence key "unknown"
+// [invalid-taps.dvk:18, 7]: unsupported tap sequence key "unknown"
 //   18 |     a unknown: d
-//      |     ^^^^^^^^^
+//      |       ^^^^^^^
 // [invalid-taps.dvk:19, 5]: duplicate tap sequence "a S-b"
 //   19 |     a S-b: 1
 //      |     ^^^^^

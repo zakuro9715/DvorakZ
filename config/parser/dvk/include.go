@@ -251,10 +251,16 @@ func mergeTableEntries(target, incoming map[string]*entryNode) {
 }
 
 func cloneEntry(entry *entryNode) *entryNode {
+	var keyTokens []commandToken
+	if entry.keyTokens != nil {
+		keyTokens = append([]commandToken(nil), entry.keyTokens...)
+	}
 	return &entryNode{
-		key:     entry.key,
-		keySpan: entry.keySpan,
-		value:   cloneValue(entry.value),
+		key:       entry.key,
+		keySpan:   entry.keySpan,
+		keyQuoted: entry.keyQuoted,
+		keyTokens: keyTokens,
+		value:     cloneValue(entry.value),
 	}
 }
 
