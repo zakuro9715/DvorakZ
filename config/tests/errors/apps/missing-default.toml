@@ -9,6 +9,6 @@ exe = "firefox.exe"
 layer = "firefox"
 
 # Expected:
-# [missing-default.toml:1, 1]: [meta].default is required when app is defined
+# [missing-default.toml:1, 1]: default is required when app is defined
 #    1 | [global.remaps]
 #      | ^

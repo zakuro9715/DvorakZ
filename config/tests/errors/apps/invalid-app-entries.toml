@@ -1,26 +1,25 @@
+default = "base"
+
 app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 
 [base]
 
-[meta]
-default = "base"
-
 # Expected:
-# [invalid-app-entries.toml:1, 8]: [app[0]] must be a TOML table
-#    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
+# [invalid-app-entries.toml:3, 8]: [app[0]] must be a TOML table
+#    3 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |        ^^^^^^^^^^^^^
-# [invalid-app-entries.toml:1, 23]: app[1].layer must be a non-empty string layer name
-#    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
+# [invalid-app-entries.toml:3, 23]: app[1].layer must be a non-empty string layer name
+#    3 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                       ^^
-# [invalid-app-entries.toml:1, 23]: app[1] requires exe, class, title, or not
-#    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
+# [invalid-app-entries.toml:3, 23]: app[1] requires exe, class, title, or not
+#    3 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                       ^^
-# [invalid-app-entries.toml:1, 35]: app[2].exe must be a non-empty string
-#    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
+# [invalid-app-entries.toml:3, 35]: app[2].exe must be a non-empty string
+#    3 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                                   ^
-# [invalid-app-entries.toml:1, 46]: app[2].layer must be a non-empty string layer name
-#    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
+# [invalid-app-entries.toml:3, 46]: app[2].layer must be a non-empty string layer name
+#    3 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                                              ^^
-# [invalid-app-entries.toml:1, 85]: unsupported [app[3]] field "name"
-#    1 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
+# [invalid-app-entries.toml:3, 85]: unsupported [app[3]] field "name"
+#    3 | app = ["firefox.exe", {}, { exe = 1, layer = "" }, { exe = "a.exe", layer = "base", name = "A" }]
 #      |                                                                                     ^^^^

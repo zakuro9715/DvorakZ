@@ -1,5 +1,4 @@
 # Shifting definition modifier semantics: suppression/restoration, side specificity, priority, logical modifiers, rollover, inline actions, and extra modifier passthrough.
-[meta]
 default = "base"
 
 [global.remaps]

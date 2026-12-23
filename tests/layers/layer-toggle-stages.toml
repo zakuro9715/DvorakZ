@@ -1,6 +1,5 @@
 # Verify layer-toggle triggers from global.def, global.remaps, layer.def, and layer.remaps,
 # including stage short-circuiting and local action shadowing.
-[meta]
 default = "first"
 
 [src]

@@ -1,5 +1,4 @@
 # Keys held across layer-toggle press or release keep their press-time release destination.
-[meta]
 default = "first"
 
 [global.actions]

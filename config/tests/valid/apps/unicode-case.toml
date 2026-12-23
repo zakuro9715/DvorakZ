@@ -1,3 +1,5 @@
+default = "only"
+
 [only]
 
 # Matching distinguishes these names even when case is ignored.
@@ -8,9 +10,6 @@ layer = "only"
 [[app]]
 exe = "i.exe"
 layer = "only"
-
-[meta]
-default = "only"
 
 # Expected:
 # default: only

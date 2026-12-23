@@ -240,7 +240,6 @@ func TestEnvironmentFocusErrors(t *testing.T) {
 
 func TestEnvironmentExitsWhenFocusFlushesTap(t *testing.T) {
 	New(t).Config(`
-[meta]
 default = 'base'
 [base.taps]
 'a a' = 'exit'
@@ -253,7 +252,6 @@ layer = 'firefox'
 }
 
 const focusFlushConfig = `
-[meta]
 default = 'base'
 [base.taps]
 'a b' = 'c'

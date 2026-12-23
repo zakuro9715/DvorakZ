@@ -1,3 +1,5 @@
+default = "only"
+
 [only]
 
 [[app]]
@@ -17,9 +19,6 @@ layer = "only"
 [[app]]
 title = "GitHub"
 layer = "only"
-
-[meta]
-default = "only"
 
 # Expected:
 # default: only

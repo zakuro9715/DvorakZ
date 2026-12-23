@@ -138,7 +138,6 @@ Put cases that load a second configuration file in a subdirectory under [/config
 Place the expected formatted `config.Config` output after `# Expected:`, with each line prefixed by `# `.
 
 ```toml
-[meta]
 default = "base"
 
 [global.remaps]

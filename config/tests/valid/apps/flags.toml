@@ -1,3 +1,5 @@
+default = "only"
+
 [only]
 
 [[app]]
@@ -22,9 +24,6 @@ layer = "only"
 exe = "code.exe"
 ignore-case = false
 layer = "only"
-
-[meta]
-default = "only"
 
 # Expected:
 # default: only

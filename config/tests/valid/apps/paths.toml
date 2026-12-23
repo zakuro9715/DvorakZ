@@ -1,3 +1,5 @@
+default = "only"
+
 [only]
 
 [[app]]
@@ -15,9 +17,6 @@ layer = "only"
 [[app]]
 exe = '\\server\share\edit.exe'
 layer = "only"
-
-[meta]
-default = "only"
 
 # Expected:
 # default: only

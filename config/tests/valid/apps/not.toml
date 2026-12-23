@@ -1,3 +1,5 @@
+default = "only"
+
 [only]
 
 [[app]]
@@ -24,9 +26,6 @@ regex = false
 exe = "msedge.exe"
 not = []
 layer = "only"
-
-[meta]
-default = "only"
 
 # Expected:
 # default: only

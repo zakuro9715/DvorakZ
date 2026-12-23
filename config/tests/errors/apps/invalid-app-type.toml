@@ -1,13 +1,12 @@
+default = "firefox"
+
 [app]
 exe = "firefox.exe"
 layer = "firefox"
 
 [firefox]
 
-[meta]
-default = "firefox"
-
 # Expected:
-# [invalid-app-type.toml:1, 2]: app must be an array of tables
-#    1 | [app]
+# [invalid-app-type.toml:3, 2]: app must be an array of tables
+#    3 | [app]
 #      |  ^^^

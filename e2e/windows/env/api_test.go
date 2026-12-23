@@ -13,7 +13,6 @@ import (
 )
 
 const applicationLayerConfig = `
-[meta]
 default = 'base'
 [base]
 [app-layer]

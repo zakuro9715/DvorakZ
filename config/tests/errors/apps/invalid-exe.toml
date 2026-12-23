@@ -1,3 +1,5 @@
+default = "base"
+
 [base]
 
 [[app]]
@@ -16,19 +18,16 @@ layer = "base"
 exe = '\Apps\firefox.exe'
 layer = "base"
 
-[meta]
-default = "base"
-
 # Expected:
-# [invalid-exe.toml:4, 8]: app[0].exe must be a file name or an absolute path, got "bin/firefox.exe"
-#    4 | exe = "bin/firefox.exe"
+# [invalid-exe.toml:6, 8]: app[0].exe must be a file name or an absolute path, got "bin/firefox.exe"
+#    6 | exe = "bin/firefox.exe"
 #      |        ^^^^^^^^^^^^^^^
-# [invalid-exe.toml:8, 8]: app[1].exe must be a file name or an absolute path, got "C:firefox.exe"
-#    8 | exe = "C:firefox.exe"
+# [invalid-exe.toml:10, 8]: app[1].exe must be a file name or an absolute path, got "C:firefox.exe"
+#   10 | exe = "C:firefox.exe"
 #      |        ^^^^^^^^^^^^^
-# [invalid-exe.toml:12, 8]: app[2].exe must be a file name or an absolute path, got "C:\\Apps\\"
-#   12 | exe = 'C:\Apps\'
+# [invalid-exe.toml:14, 8]: app[2].exe must be a file name or an absolute path, got "C:\\Apps\\"
+#   14 | exe = 'C:\Apps\'
 #      |        ^^^^^^^^
-# [invalid-exe.toml:16, 8]: app[3].exe must be a file name or an absolute path, got "\\Apps\\firefox.exe"
-#   16 | exe = '\Apps\firefox.exe'
+# [invalid-exe.toml:18, 8]: app[3].exe must be a file name or an absolute path, got "\\Apps\\firefox.exe"
+#   18 | exe = '\Apps\firefox.exe'
 #      |        ^^^^^^^^^^^^^^^^^

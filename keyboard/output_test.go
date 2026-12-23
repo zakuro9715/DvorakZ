@@ -174,7 +174,6 @@ func TestCompoundFailureRollsBackAndAbortsLayerChange(t *testing.T) {
 	sendErr := errors.New("send failed")
 	cleanupErr := errors.New("cleanup failed")
 	cfg := parseConfig(t, `
-[meta]
 default = "first"
 [src]
 def = ["q"]
@@ -221,7 +220,6 @@ func TestRepeatErrorRetainsPressedAndToggledLayerUntilRelease(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "first"
 [src]
 def = ["a"]
@@ -315,7 +313,6 @@ x = "@abc"
 
 	t.Run("ReleaseAll clears toggled layers and retries failed releases", func(t *testing.T) {
 		cfg := parseConfig(t, `
-[meta]
 default = "first"
 [src]
 def = ["a"]

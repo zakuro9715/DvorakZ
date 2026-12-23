@@ -1,3 +1,5 @@
+default = "base"
+
 [base]
 
 [[app]]
@@ -16,16 +18,13 @@ layer = "base"
 title = "GitHub"
 layer = "base"
 
-[meta]
-default = "base"
-
 # Expected:
-# [invalid-title.toml:4, 9]: app[0].title must be a non-empty string
-#    4 | title = ""
+# [invalid-title.toml:6, 9]: app[0].title must be a non-empty string
+#    6 | title = ""
 #      |         ^^
-# [invalid-title.toml:8, 10]: app[1].title is not a valid regular expression: error parsing regexp: missing closing ): `(GitHub`
-#    8 | title = '(GitHub'
+# [invalid-title.toml:10, 10]: app[1].title is not a valid regular expression: error parsing regexp: missing closing ): `(GitHub`
+#   10 | title = '(GitHub'
 #      |          ^^^^^^^
-# [invalid-title.toml:15, 3]: duplicate application condition
-#   15 | [[app]]
+# [invalid-title.toml:17, 3]: duplicate application condition
+#   17 | [[app]]
 #      |   ^^^

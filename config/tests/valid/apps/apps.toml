@@ -1,7 +1,6 @@
-app = [{ exe = "code.exe", layer = "code" }]
-
-[meta]
 default = "base"
+
+app = [{ exe = "code.exe", layer = "code" }]
 
 [base]
 

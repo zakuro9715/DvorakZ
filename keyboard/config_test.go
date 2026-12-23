@@ -70,7 +70,6 @@ func TestInlineActionSnapshotImmutability(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -110,7 +109,6 @@ func TestLayerSwitchReloadBehavior(t *testing.T) {
 	t.Parallel()
 
 	initial := `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -141,7 +139,6 @@ to-other = { layer-switch = "other" }
 		// Inherited default tracks default changes until an explicit switch occurs.
 		tapA(t, k)
 		k.ReplaceConfig(parseConfig(t, `
-[meta]
 default = "other"
 [src]
 def = ["a"]
@@ -160,7 +157,6 @@ def = ["c"]
 			}
 		}
 		k.ReplaceConfig(parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -234,7 +230,6 @@ func TestLayerToggleReloadBehavior(t *testing.T) {
 	t.Parallel()
 
 	initial := `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -259,7 +254,6 @@ hold-other = { layer-toggle = "other" }
 		{
 			name: "preserves toggled layer when still present",
 			reloads: []string{`
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -275,7 +269,6 @@ def = ["d"]
 			name: "invalidates removed toggle immediately even if restored",
 			reloads: []string{
 				`
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -333,7 +326,6 @@ func TestConcurrentReloadAndHandle(t *testing.T) {
 
 	configs := []config.Config{
 		parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -349,7 +341,6 @@ to-other = { layer-switch = "other" }
 2 = "@to-other"
 `),
 		parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -357,7 +348,6 @@ def = ["a"]
 def = ["b"]
 `),
 		parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = ["a"]
@@ -513,7 +503,6 @@ func TestShiftedDefinitionSnapshotImmutabilityAndReload(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 [src]
 def = "a"
@@ -575,7 +564,6 @@ func TestApplicationLayerReload(t *testing.T) {
 	t.Parallel()
 
 	const layers = `
-[meta]
 default = "base"
 [global.remaps]
 1 = { layer-switch = "other" }
@@ -596,7 +584,7 @@ layer = "firefox"
 		{"added rule applies to the focused application", layers, layers + rule, false, "firefox"},
 		{"removed rule restores the base layer", layers + rule, layers, false, "base"},
 		{"changed rule replaces a manual switch", layers + rule, layers + strings.Replace(rule, `"firefox"`, `"base"`, 1), true, "base"},
-		{"removed manual layer selects the application layer", layers + rule, "[base]\n[firefox]\n[meta]\ndefault = \"base\"\n" + rule, true, "firefox"},
+		{"removed manual layer selects the application layer", layers + rule, "default = \"base\"\n[base]\n[firefox]\n" + rule, true, "firefox"},
 		{"unchanged rule keeps a manual switch", layers + rule, layers + rule + "[extra]\n", true, "other"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -622,7 +610,6 @@ func TestApplicationLayerReloadWhilePending(t *testing.T) {
 	t.Parallel()
 
 	const layers = `
-[meta]
 default = "base"
 [global.remaps]
 1 = { layer-switch = "other" }
@@ -678,7 +665,6 @@ func TestApplicationLayerReloadKeepsStartOfPending(t *testing.T) {
 	t.Parallel()
 
 	const cfg = `
-[meta]
 default = "base"
 [global.remaps]
 1 = [{ delay = "100ms" }, { layer-switch = "other" }]
@@ -716,7 +702,7 @@ layer = "note"
 func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	t.Parallel()
 
-	cfg := parseConfig(t, "meta = { default = 'base' }\n[base]\n[other]\n")
+	cfg := parseConfig(t, "default = 'base'\n[base]\n[other]\n")
 	cfg.Apps = []config.App{
 		{Exe: config.Condition{Pattern: "firefox.exe"}, Layer: "missing"},
 		{Layer: "other"},
@@ -740,7 +726,6 @@ func TestSetApplicationAfterExit(t *testing.T) {
 	t.Parallel()
 
 	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `
-[meta]
 default = "base"
 [base]
 [firefox]

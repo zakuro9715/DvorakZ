@@ -76,7 +76,6 @@ delayed = [{ send-keys = "a" }, { delay = "10ms" }, { send-keys = "b" }]
 			name: "layer-switch",
 			fixtures: fstest.MapFS{
 				"layer.toml": &fstest.MapFile{Data: []byte(`
-[meta]
 default = "first"
 
 [global.actions]

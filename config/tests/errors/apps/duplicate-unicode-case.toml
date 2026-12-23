@@ -1,3 +1,5 @@
+default = "base"
+
 [base]
 
 # Matching treats U+017F as the letter s when case is ignored.
@@ -9,10 +11,7 @@ layer = "base"
 class = "S"
 layer = "base"
 
-[meta]
-default = "base"
-
 # Expected:
-# [duplicate-unicode-case.toml:8, 3]: duplicate application condition
-#    8 | [[app]]
+# [duplicate-unicode-case.toml:10, 3]: duplicate application condition
+#   10 | [[app]]
 #      |   ^^^

@@ -1,5 +1,4 @@
 # Modifiers consumed in an earlier remap stage are not re-matched in later stages.
-[meta]
 default = "base"
 
 [global.remaps]
