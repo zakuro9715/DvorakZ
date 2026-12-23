@@ -1,0 +1,64 @@
+default = "base"
+"default:env:VAR_NAME=value" = "alt"
+
+[src]
+def = "1 2 3"
+"def:env:VAR_NAME=value" = "4 5 6"
+
+[global]
+def = "a b c"
+"def:env:VAR_NAME=value" = "d e f"
+"def:shift:env:VAR_NAME=value" = "g h i"
+
+[global.remaps]
+a = "b"
+c = "d"
+
+[global.remaps."env:VAR_NAME=value"]
+a = "x"
+
+[global.actions]
+act = { send-keys = "x" }
+
+[global."env:VAR_NAME=value".actions]
+act = { send-keys = "y" }
+
+[base]
+remaps = { "m:env:VAR_NAME=value" = "n" }
+
+[alt]
+def = "p q r"
+
+# Env:
+# VAR_NAME=value
+
+# Expected:
+# default: alt
+# global:
+#   actions:
+#     act: send-keys(y)
+#   def:
+#     4 -> d
+#     5 -> e
+#     6 -> f
+#   shifted-def:
+#     S:
+#       4 -> g
+#       5 -> h
+#       6 -> i
+#   remaps:
+#     a -> x
+#     c -> d
+# layers:
+#   alt:
+#     def:
+#       4 -> p
+#       5 -> q
+#       6 -> r
+#   base:
+#     def:
+#       4 -> 4
+#       5 -> 5
+#       6 -> 6
+#     remaps:
+#       m -> n

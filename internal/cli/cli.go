@@ -66,10 +66,16 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	if err != nil {
 		return err
 	}
+	warnings := &warningReporter{output: command.ErrWriter}
 	if command.Bool("print-config") {
-		return diag.WithDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
+		if err := printConfig(command.Writer, configPath, parser.WithWarningCheck(&warnings.check)); err != nil {
+			return diag.WithDisplayPath(err, configPath, displayPath)
+		}
+		check := warnings.check.Next()
+		warnings.print(diag.WithDisplayPath(check(), configPath, displayPath))
+		return nil
 	}
-	loaded, err := loadConfig(configPath, displayPath)
+	loaded, err := loadConfig(configPath, displayPath, warnings)
 	if err != nil {
 		return err
 	}
@@ -87,7 +93,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log)
+		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log, warnings)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
@@ -95,21 +101,26 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	return runner(ctx, loaded, updates, log)
 }
 
-func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
+func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
 	lastFailure := ""
+	warnings.startCheck()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case found := <-warnings.results:
+			warnings.finishCheck(diag.WithDisplayPath(found, path, displayPath))
+			continue
 		case <-ticks:
 		}
-		cfg, err := loadConfig(path, displayPath)
+		cfg, err := loadConfig(path, displayPath, warnings)
 		if err != nil {
 			reportReloadFailure(path, err, &lastFailure)
 			continue
 		}
 		lastFailure = ""
 		if reflect.DeepEqual(previous, cfg) {
+			warnings.startCheck()
 			continue
 		}
 		previous = cfg
@@ -124,6 +135,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 				return
 			}
 		}
+		warnings.startCheck()
 	}
 }
 
@@ -134,9 +146,54 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 	}
 }
 
-func loadConfig(path, displayPath string) (config.Config, error) {
-	loaded, err := parser.LoadFile(path)
-	return loaded, diag.WithDisplayPath(err, path, displayPath)
+func loadConfig(path, displayPath string, warnings *warningReporter) (config.Config, error) {
+	loaded, err := parser.LoadFile(path, parser.WithWarningCheck(&warnings.check))
+	if err != nil {
+		return config.Config{}, diag.WithDisplayPath(err, path, displayPath)
+	}
+	return loaded, nil
+}
+
+// warningReporter prints configuration warnings, skipping ones it has just printed.
+type warningReporter struct {
+	output io.Writer
+	last   string
+	check  parser.WarningCheck
+	// results receives the result of the running check. It is nil while none is running.
+	results chan error
+}
+
+// startCheck checks other environments in the background, because it can be slow. Only one
+// check runs at a time.
+func (r *warningReporter) startCheck() {
+	if r.results != nil {
+		return
+	}
+	if check := r.check.Next(); check != nil {
+		// The buffer lets the check end after the watcher has stopped.
+		results := make(chan error, 1)
+		r.results = results
+		go func() { results <- check() }()
+	}
+}
+
+// finishCheck prints the result, unless the configuration has changed since the check started.
+func (r *warningReporter) finishCheck(found error) {
+	r.results = nil
+	if r.startCheck(); r.results == nil {
+		r.print(found)
+	}
+}
+
+func (r *warningReporter) print(warnings error) {
+	message := ""
+	if warnings != nil {
+		message = "dvorakz: warning: problems in other environments:\n" + diag.FormatError(warnings, false)
+	}
+	if message != "" && message != r.last {
+		_, _ = fmt.Fprintln(r.output, message)
+	}
+	r.last = message
 }
 
 func formatError(err error, color bool) string {

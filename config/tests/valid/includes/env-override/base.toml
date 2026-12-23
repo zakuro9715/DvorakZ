@@ -1,0 +1,5 @@
+[global.remaps]
+a = "1"
+[global.remaps."env:MODE=alt"]
+a = "2"
+b = "3"

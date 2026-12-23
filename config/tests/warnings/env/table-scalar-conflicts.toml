@@ -1,0 +1,26 @@
+# A table and another kind of value compete by condition count, in either order.
+["env:X=1".global.remaps]
+a = "b"
+
+[global]
+remaps = 1
+taps = 2
+"tap-dance:env:X=1" = { c = ["d", "e"] }
+tap-dance = 3
+
+[global."env:X=1".taps]
+"f g" = "h"
+
+# Env:
+# X=1
+
+# Expected:
+# [table-scalar-conflicts.toml:6, 10]: [global].remaps must be a TOML table (when X is empty)
+#    6 | remaps = 1
+#      |          ^
+# [table-scalar-conflicts.toml:7, 8]: [global].taps must be a TOML table (when X is empty)
+#    7 | taps = 2
+#      |        ^
+# [table-scalar-conflicts.toml:9, 13]: [global].tap-dance must be a TOML table (when X is empty)
+#    9 | tap-dance = 3
+#      |             ^

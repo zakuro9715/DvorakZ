@@ -28,6 +28,11 @@ func TestRunners(t *testing.T) {
 	if err := configtest.RunErrors(t, filepath.Join(dir, "errors")); err != nil {
 		t.Errorf("RunErrors() error = %v", err)
 	}
+
+	writeFile(t, filepath.Join(dir, "warnings", "cat", "other.toml"), "[global.remaps]\n'a:env:X=1' = 'bad'\n\n# Expected:\n# [other.toml:2, 16]: unsupported remap destination key \"bad\" (when X=1)\n#    2 | 'a:env:X=1' = 'bad'\n#      |                ^^^\n")
+	if err := configtest.RunWarnings(t, filepath.Join(dir, "warnings")); err != nil {
+		t.Errorf("RunWarnings() error = %v", err)
+	}
 }
 
 func TestRunnerErrors(t *testing.T) {

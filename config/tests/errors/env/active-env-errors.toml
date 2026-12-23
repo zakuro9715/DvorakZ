@@ -1,0 +1,27 @@
+[src]
+def = "1"
+
+[global.remaps."env:MODE=on"]
+a = "badkey"
+"badsrc:env:MODE=on" = "b"
+
+[global."env:MODE=on"]
+unknown = true
+def = "baddef"
+
+# Env:
+# MODE=on
+
+# Expected:
+# [active-env-errors.toml:5, 6]: unsupported remap destination key "badkey"
+#    5 | a = "badkey"
+#      |      ^^^^^^
+# [active-env-errors.toml:6, 1]: unsupported remap source key "badsrc"
+#    6 | "badsrc:env:MODE=on" = "b"
+#      | ^^^^^^^^^^^^^^^^^^^^
+# [active-env-errors.toml:9, 1]: unsupported [global] field "unknown"
+#    9 | unknown = true
+#      | ^^^^^^^
+# [active-env-errors.toml:10, 8]: unsupported layer key "baddef"
+#   10 | def = "baddef"
+#      |        ^^^^^^

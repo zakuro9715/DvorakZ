@@ -1,0 +1,50 @@
+[global.taps."a b"]
+to = "c"
+timeout = "100ms"
+"timeout:env:SLOW=1" = "500ms"
+"timeout:env:VERY_SLOW=1" = "900ms"
+
+[global.taps."c d"]
+to = "e"
+[global.taps."c d"."env:VERY_SLOW=1"]
+timeout = "900ms"
+[global.taps."c d"."env:VERY_SLOW=1"."env:EXTRA=1"]
+timeout = "1s"
+
+[global.taps."f g"]
+to = { keys = "h" }
+"to:env:SLOW=1" = { send-keys = "i", "send-keys:env:SLOW=1" = "j" }
+
+[global.tap-dance.x]
+to = ["y", "z"]
+"timeout:env:SLOW=1" = "400ms"
+"timeout:env:VERY_SLOW=1" = "900ms"
+
+[global.tap-dance."p q"]
+to = ["y", "z"]
+"timeout:env:VERY_SLOW=1" = "900ms"
+
+[global.tap-dance."r s"]
+to = ["y", "z"]
+[global.tap-dance."r s"."env:VERY_SLOW=1"]
+timeout = "900ms"
+
+[global.actions.act]
+"send-keys:env:SLOW=1" = "x"
+send-keys = "y"
+
+# Env:
+# SLOW=1
+
+# Expected:
+# global:
+#   actions:
+#     act: send-keys(x)
+#   taps:
+#     [a, b] (500ms) -> c
+#     [c, d] (200ms) -> e
+#     [f, g] (200ms) -> inline(send-keys(j))
+#   tap-dance:
+#     [p, q] (200ms) -> [y, z]
+#     [r, s] (200ms) -> [y, z]
+#     [x, x] (400ms) -> [y, z]

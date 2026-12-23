@@ -15,6 +15,24 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
+func TestParseWarnsWhenConditionalIncludeHasNoPath(t *testing.T) {
+	t.Parallel()
+	const source = "'include:env:X=1' = 'child.toml'\n"
+	var warnings error
+	_, err := parser.Parse([]byte(source),
+		parser.WithLookupEnv(func(string) (string, bool) { return "", false }),
+		parser.WithWarnings(func(found error) { warnings = found }),
+	)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	issues := diag.Issues(warnings)
+	const want = "include requires a configuration file path (when X=1)"
+	if len(issues) != 1 || issues[0].Error() != want {
+		t.Fatalf("warnings = %v, want %q", issues, want)
+	}
+}
+
 func TestLoadFileAndParseFileResolveRelativeIncludes(t *testing.T) {
 	t.Parallel()
 
@@ -130,6 +148,105 @@ func TestLoadFileMissingPathReturnsErrNotExist(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing.toml")
 	if _, err := parser.LoadFile(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("LoadFile() = %v, want missing file error", err)
+	}
+}
+
+func TestParseUsesOSLookupEnvByDefault(t *testing.T) {
+	t.Setenv("DVORAKZ_ENV_TEST", "active")
+
+	const tomlText = `
+[global.remaps]
+a = "b"
+[global.remaps."env:DVORAKZ_ENV_TEST=active"]
+a = "c"
+`
+	keyA, _ := keys.Lookup("a")
+	keyC, _ := keys.Lookup("c")
+	cfg, err := parser.Parse([]byte(tomlText))
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	got := cfg.Global.Remaps[keys.NewChord(keyA)]
+	if got.Destination != keys.NewChord(keyC) {
+		t.Fatalf("remap for a = %#v, want c", got)
+	}
+
+	cfgNilOpt, err := parser.Parse([]byte(tomlText), nil, parser.WithLookupEnv(nil))
+	if err != nil {
+		t.Fatalf("Parse(WithLookupEnv(nil)) error = %v", err)
+	}
+	gotNil := cfgNilOpt.Global.Remaps[keys.NewChord(keyA)]
+	if gotNil.Destination != keys.NewChord(keyC) {
+		t.Fatalf("remap with nil option = %#v, want c", gotNil)
+	}
+}
+
+func TestWriteResolvedFileWithEnv(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := writeIncludeFixture(t, dir, "config.toml", `
+default = "base"
+"default:env:MODE=alt" = "alt"
+
+[src]
+def = "1 2"
+
+[base]
+def = "a b"
+
+[alt]
+def = "c d"
+
+[global.remaps]
+x = "y"
+[global.remaps."env:MODE=alt"]
+x = "z"
+`)
+
+	var outDefault strings.Builder
+	if err := parser.WriteResolvedFile(&outDefault, path, parser.WithLookupEnv(func(string) (string, bool) { return "", false })); err != nil {
+		t.Fatalf("WriteResolvedFile(default) error = %v", err)
+	}
+	if strings.Contains(outDefault.String(), "env:") {
+		t.Fatalf("resolved output contains env: key:\n%s", outDefault.String())
+	}
+	if !strings.Contains(outDefault.String(), "default = 'base'") || !strings.Contains(outDefault.String(), "x = 'y'") {
+		t.Fatalf("unexpected default resolved output:\n%s", outDefault.String())
+	}
+
+	var outAlt strings.Builder
+	if err := parser.WriteResolvedFile(&outAlt, path, parser.WithLookupEnv(func(k string) (string, bool) {
+		if k == "MODE" {
+			return "alt", true
+		}
+		return "", false
+	})); err != nil {
+		t.Fatalf("WriteResolvedFile(alt) error = %v", err)
+	}
+	if strings.Contains(outAlt.String(), "env:") {
+		t.Fatalf("resolved output contains env: key:\n%s", outAlt.String())
+	}
+	if !strings.Contains(outAlt.String(), "default = 'alt'") || !strings.Contains(outAlt.String(), "x = 'z'") {
+		t.Fatalf("unexpected alt resolved output:\n%s", outAlt.String())
+	}
+
+	warningPath := writeIncludeFixture(t, dir, "warning.toml", `
+[global.remaps]
+a = "b"
+["env:OTHER=1".global.remaps]
+a = "badkey"
+`)
+	var output strings.Builder
+	var warnings error
+	unset := parser.WithLookupEnv(func(string) (string, bool) { return "", false })
+	if err := parser.WriteResolvedFile(&output, warningPath, unset, parser.WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("WriteResolvedFile(warning) error = %v", err)
+	}
+	if !strings.Contains(output.String(), "a = 'b'") {
+		t.Fatalf("unexpected resolved output:\n%s", output.String())
+	}
+	if text := diag.FormatError(warnings, false); !strings.Contains(text, `unsupported remap destination key "badkey" (when OTHER=1)`) {
+		t.Fatalf("unexpected warnings:\n%s", text)
 	}
 }
 

@@ -1,0 +1,41 @@
+default = "base"
+
+[global.actions]
+act = "_"
+"act:env:X=1" = "a"
+"cond_field:env:X=1" = { "keys:env:X=1" = "a" }
+
+[global.remaps]
+"g:env:X=1" = ["@act", "_"]
+"q:env:X=1" = "@cond_field"
+
+[base.actions]
+"combo:env:X=1" = ["@act", "_"]
+
+[base.remaps]
+"k:env:X=1" = ["@act", "_"]
+
+["env:X=1".global.actions]
+a = "@b"
+b = "@a"
+"a:env:X=1" = "c"
+c = "@d"
+d = "@c"
+"c:env:X=1" = "e"
+"d:env:X=1" = "f"
+
+["env:Y=1".base]
+actions = { p = "_", "p:env:Y=1" = "x" }
+remaps = { m = ["@p", "_"] }
+
+["env:Y=1".global.actions.exclusive]
+"keys:env:X=1" = "a"
+"send-keys:env:X!=1" = "b"
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     act: passthrough
+# layers:
+#   base: {}

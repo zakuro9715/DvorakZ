@@ -1,0 +1,16 @@
+"include:env:ENABLE_EXTRA=1" = "extra.toml"
+
+["env:NEVER=1"]
+include = "does-not-exist.toml"
+
+[global.remaps]
+a = "b"
+
+# Env:
+# ENABLE_EXTRA=1
+
+# Expected:
+# global:
+#   remaps:
+#     a -> b
+#     x -> y
