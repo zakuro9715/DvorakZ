@@ -413,6 +413,34 @@ func TestWatchForegroundLogsTitleHookFailure(t *testing.T) {
 }
 
 // This test uses real title events from a hidden window of the test process.
+func TestSyncWindowReadsTitleBeforeEvent(t *testing.T) {
+	stubNoForeground(t)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
+	stubWindowProcess(t)
+	title := "Mail"
+	stubProcedure(t, &procInternalGetWindowText, func(_ uintptr, buffer *uint16, size uintptr) uintptr {
+		encoded, err := syscall.UTF16FromString(title)
+		if err != nil {
+			t.Error(err)
+		}
+		return uintptr(copy(unsafe.Slice(buffer, size), encoded) - 1)
+	})
+	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "github": {}})
+	cfg.Apps = []config.App{{Title: config.Condition{Pattern: "GitHub", Regex: true}, Layer: "github"}}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+
+	title = "GitHub"
+	watcher.syncWindow()
+	if got := simulated.State().ActiveLayer; got != "github" {
+		t.Errorf("layer = %q, want github", got)
+	}
+}
+
 func TestWatchForegroundFollowsConsoleTitle(t *testing.T) {
 	stubNoForeground(t)
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })

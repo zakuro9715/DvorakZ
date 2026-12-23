@@ -29,7 +29,8 @@ frequent, so the hook covers only the thread of the focused window and is
 replaced on every focus change. For a `ConsoleWindowClass` window, Windows reports
 the attached process instead of the window owner, so the hook covers all threads
 and the callback ignores other windows. If it cannot be installed, the title is still
-read on focus changes. `InternalGetWindowText` reads the title without sending
+read on focus changes. Each key event also compares the title before the key is
+handled, because the notification may still be queued. `InternalGetWindowText` reads the title without sending
 a message, so an unresponsive window cannot block the hook thread. Titles are
 limited to 1,024 UTF-16 code units.
 

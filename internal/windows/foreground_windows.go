@@ -55,6 +55,7 @@ type foregroundWatcher struct {
 	titleHook   uintptr
 	onTitle     uintptr
 	window      uintptr
+	title       string
 	logged      string
 	retries     int
 	retryTimer  *time.Timer
@@ -87,11 +88,16 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 	return w, nil
 }
 
-// syncWindow keeps the last window while none has the focus, which happens briefly during activation.
+// syncWindow applies changes whose events have not arrived yet.
+// It keeps the last window while none has the focus, which happens briefly during activation.
 func (w *foregroundWatcher) syncWindow() {
 	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
-	if window != 0 && window != w.window {
+	switch {
+	case window == 0:
+	case window != w.window:
 		w.focus(window)
+	case windowTitle(window) != w.title:
+		w.update()
 	}
 }
 
@@ -146,12 +152,12 @@ func (w *foregroundWatcher) update() {
 	if err != nil {
 		debugf(w.debugOutput, "identify focused window: %v", err)
 	}
-	title := windowTitle(w.window)
-	if focused := fmt.Sprintf("exe=%q class=%q title=%q", path, class, title); focused != w.logged {
+	w.title = windowTitle(w.window)
+	if focused := fmt.Sprintf("exe=%q class=%q title=%q", path, class, w.title); focused != w.logged {
 		debugf(w.debugOutput, "focused window: %s", focused)
 		w.logged = focused
 	}
-	if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: title}, time.Now()); err != nil {
+	if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: w.title}, time.Now()); err != nil {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())
