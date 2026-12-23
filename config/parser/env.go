@@ -943,6 +943,7 @@ func (p *validator) validateInactive(branch inactiveBranch) {
 
 	p.positions = branch.positions
 	p.rootSource = branch.source
+	p.scope = config.ActionScope{}
 	p.inactive = true
 	p.partialTapOptions = branch.partialTapOptions
 	p.layers = p.allLayers
@@ -1029,6 +1030,7 @@ func (p *validator) validateInactiveSection(name string, value any) {
 		return
 	}
 	p.currentSection = name
+	p.scope = config.ActionScope{}
 	if table := p.table(value, path, true, layerFields...); table != nil {
 		p.parseLayer(table, path, nil)
 	}
