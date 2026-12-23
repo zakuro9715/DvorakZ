@@ -80,38 +80,26 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	}
 	previous, settled := k.focused, k.settled
 	k.focused = window
+	if !window.Pending {
+		k.settled = window
+	}
 	app := k.config.matchApp(window)
 	samePrevious := app == k.config.matchApp(previous)
 	continued := previous.Pending && (window.Handle == previous.Handle || app != nil && samePrevious)
-	if previous.Pending && !continued {
-		k.expireLayerSwitches(k.layers.starting.seq)
-	}
-	if window.Pending {
-		if continued && samePrevious {
-			return nil
-		}
-		return k.changeApp(now, func(s *layerStack) {
-			if !continued {
-				s.starting = nil
-			}
-			s.startApp(app.layerName())
-		})
-	}
-	k.settled = window
 	sameEntry := app == k.config.matchApp(settled)
-	if sameEntry && !previous.Pending {
+	if window.Pending && continued && samePrevious || !window.Pending && !previous.Pending && sameEntry {
 		return nil
 	}
-	return k.changeApp(now, func(s *layerStack) {
-		starting := s.starting
-		s.starting = nil
-		if !sameEntry {
-			s.selectApp(app.layerName())
-		}
-		if continued {
-			s.continueStarted(*starting)
-		}
-	})
+	change := func(s *layerStack) { s.startApp(app.layerName(), continued) }
+	if !window.Pending {
+		change = func(s *layerStack) { s.identifyApp(app.layerName(), sameEntry, continued) }
+	}
+	left := k.layers.starting
+	err := k.changeApp(now, change)
+	if left != nil && !continued {
+		k.expireLayerSwitches(left.seq)
+	}
+	return err
 }
 
 // expireLayerSwitches makes unfinished layer switches pressed since seq change only the base layer.

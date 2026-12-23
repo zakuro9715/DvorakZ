@@ -65,18 +65,28 @@ func (s *layerStack) selectApp(layer string) {
 	s.appSeq = s.seq
 }
 
-// startApp selects the layer of a starting application, also when its entry changes.
-func (s *layerStack) startApp(layer string) {
+// startApp hides app while the focused application is starting. Continued reports that
+// only the entry of the starting application changed.
+func (s *layerStack) startApp(layer string, continued bool) {
 	s.seq++
 	starting := &startingApp{seq: s.seq, layer: layer, layerSeq: s.seq}
-	if s.starting != nil {
+	if continued {
 		starting.seq = s.starting.seq
 	}
 	s.starting = starting
 }
 
-// continueStarted applies layer switches pressed since startApp to the selected application.
-func (s *layerStack) continueStarted(starting startingApp) {
+// identifyApp ends the start of an application. If continued, layer switches pressed
+// since startApp apply to the identified application.
+func (s *layerStack) identifyApp(layer string, sameEntry, continued bool) {
+	starting := s.starting
+	s.starting = nil
+	if !sameEntry {
+		s.selectApp(layer)
+	}
+	if !continued {
+		return
+	}
 	s.appSeq = min(s.appSeq, starting.layerSeq)
 	if starting.manual {
 		s.app = ""

@@ -1,0 +1,35 @@
+[meta]
+default = "base"
+
+[[app]]
+class = "Frame"
+layer = "frame"
+
+[[app]]
+exe = "note.exe"
+layer = "note"
+
+[global.taps]
+"q a b" = "x"
+
+[base.remaps]
+a = "1"
+
+[frame.remaps]
+a = "2"
+q = { layer-switch = "other" }
+
+[note.remaps]
+a = "3"
+
+[other.remaps]
+a = "4"
+
+# Leaving a starting application resolves buffered taps, including a layer-switch, in its layer first.
+# Input:
+# focus:?|Frame q a focus:note.exe a
+# focus:mail.exe|Frame q a focus:note.exe a
+
+# Output:
+# 4 3
+# 4 3

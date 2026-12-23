@@ -6,6 +6,10 @@ exe = "note.exe"
 layer = "note"
 
 [[app]]
+exe = "plain.exe"
+layer = "base"
+
+[[app]]
 class = "Frame"
 layer = "frame"
 
@@ -30,12 +34,14 @@ a = "4"
 
 # A layer-switch pressed in a starting application does not affect the application focused next.
 # Input:
+# focus:plain.exe focus:? g g focus:plain.exe 1s a
 # focus:note.exe focus:? 0 focus:note.exe a 100ms a
 # focus:note.exe focus:? 0 focus:?|Frame 100ms a focus:note.exe a
 # focus:note.exe focus:? g g focus:note.exe a 1s a
 # focus:mail.exe a
 
 # Output:
+# 1
 # 2 2
 # 3 2
 # 2 2
