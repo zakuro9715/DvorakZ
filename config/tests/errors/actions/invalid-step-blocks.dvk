@@ -29,7 +29,7 @@ global {
 // [invalid-step-blocks.dvk:3, 11]: action "empty" must contain at least one action
 //    3 |     empty {}
 //      |           ^^
-// [invalid-step-blocks.dvk:6, 7]: action "nested" element at position 1 must be a table or string
+// [invalid-step-blocks.dvk:6, 7]: action "nested" element at position 1 must be a single action
 //    6 |       (b, c)
 //      |       ^^^^^^
 // [invalid-step-blocks.dvk:9, 7]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"

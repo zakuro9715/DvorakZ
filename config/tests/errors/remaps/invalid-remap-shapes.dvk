@@ -15,9 +15,9 @@ another {
 }
 
 // Expected:
-// [invalid-remap-shapes.dvk:10, 11]: [other].remaps must be a table
+// [invalid-remap-shapes.dvk:10, 11]: other.remaps must be a block
 //   10 |   remaps: bad
 //      |           ^^^
-// [invalid-remap-shapes.dvk:14, 11]: [another].remaps must be a table
+// [invalid-remap-shapes.dvk:14, 11]: another.remaps must be a block
 //   14 |   remaps: (a, b)
 //      |           ^^^^^^

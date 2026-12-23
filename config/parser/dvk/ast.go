@@ -114,9 +114,15 @@ func (n *valueNode) describeType() string {
 	case valueScalar:
 		return "string"
 	case valueArray:
-		return "array"
+		if n.fromTOML {
+			return "array"
+		}
+		return "list"
 	case valueTable:
-		return "table"
+		if n.fromTOML {
+			return "table"
+		}
+		return "block"
 	case valueCall:
 		return "action"
 	case valueDefBlock, valueOther:

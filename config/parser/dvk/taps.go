@@ -19,7 +19,7 @@ const (
 )
 
 func (v *validator) taps(entry *entryNode, path string) (config.Taps, map[keys.Chord]string) {
-	table := v.sectionTable(entry, path, "taps")
+	table := v.sectionTable(entry, path)
 	if table == nil {
 		return nil, nil
 	}
@@ -52,7 +52,7 @@ func (v *validator) taps(entry *entryNode, path string) (config.Taps, map[keys.C
 }
 
 func (v *validator) tapDances(entry *entryNode, path string, tapPrefixes map[keys.Chord]string) config.TapDances {
-	table := v.sectionTable(entry, path, tapDanceLabel)
+	table := v.sectionTable(entry, path)
 	if table == nil {
 		return nil
 	}
@@ -207,7 +207,7 @@ func (v *validator) expandTapDanceSequence(rawSeq []keys.Chord, targetLen int, t
 		return slices.Repeat(rawSeq, targetLen), true
 	}
 	if len(rawSeq) != targetLen {
-		v.addError(targetsPath, targetsSpan, fmt.Sprintf("tap-dance sequence and target array have different lengths: %d and %d", len(rawSeq), targetLen))
+		v.addError(targetsPath, targetsSpan, fmt.Sprintf("tap-dance sequence and target list have different lengths: %d and %d", len(rawSeq), targetLen))
 		return nil, false
 	}
 	return rawSeq, true
@@ -225,7 +225,7 @@ func (v *validator) parseTapDanceEntry(node *valueNode, entryPath, name string) 
 		return v.parseTapDanceOptions(node, entryPath, name)
 	case valueScalar, valueDefBlock, valueCall, valueOther:
 	}
-	v.addError(entryPath, node.span, "invalid tap-dance entry: expected array or table, got "+node.describeType())
+	v.addError(entryPath, node.span, "invalid tap-dance entry: expected target list or option block, got "+node.describeType())
 	return nil, 0, "", span{}, false
 }
 
@@ -241,7 +241,7 @@ func (v *validator) parseTapDanceOptions(node *valueNode, entryPath, name string
 			targets, ok = v.parseTapDanceTargets(toEntry.value, toPath, name)
 			valid = valid && ok
 		} else {
-			v.addError(toPath, toSpan, fmt.Sprintf("tap-dance %q must be an array, got %s", tapOptionTo, toEntry.value.describeType()))
+			v.addError(toPath, toSpan, fmt.Sprintf("tap-dance %q must be a target list, got %s", tapOptionTo, toEntry.value.describeType()))
 			valid = false
 		}
 	}

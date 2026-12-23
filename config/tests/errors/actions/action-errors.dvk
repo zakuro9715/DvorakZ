@@ -78,7 +78,7 @@ base {
 // [action-errors.dvk:21, 15]: action tables are not supported in .dvk; use "action args" or "(action args)"
 //   21 |     bad-tbl { noop: a }
 //      |               ^^^^^^^
-// [action-errors.dvk:22, 16]: action "bad-elem" element at position 0 must be a table or string
+// [action-errors.dvk:22, 16]: action "bad-elem" element at position 0 must be a single action
 //   22 |     bad-elem: ((a, b), c)
 //      |                ^^^^^^
 // [action-errors.dvk:23, 14]: undefined action "missing"

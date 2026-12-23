@@ -6,6 +6,6 @@ global {
 }
 
 // Expected:
-// [nested-remap-values.dvk:4, 9]: action "a" element at position 1 must be a table or string
+// [nested-remap-values.dvk:4, 9]: action "a" element at position 1 must be a single action
 //    4 |         ("[",))
 //      |         ^^^^^^

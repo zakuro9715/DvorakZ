@@ -99,7 +99,7 @@ mismatch {
 // [invalid-inline-actions.dvk:37, 8]: action "d" must specify an action
 //   37 |     d: ()
 //      |        ^^
-// [invalid-inline-actions.dvk:38, 9]: action "e" element at position 0 must be a table or string
+// [invalid-inline-actions.dvk:38, 9]: action "e" element at position 0 must be a single action
 //   38 |     e: ((a, b), @local-pass)
 //      |         ^^^^^^
 // [invalid-inline-actions.dvk:38, 17]: undefined action "local-pass"

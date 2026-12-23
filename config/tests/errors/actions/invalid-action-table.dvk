@@ -3,6 +3,6 @@ global {
 }
 
 // Expected:
-// [invalid-action-table.dvk:2, 12]: global.actions must be a table
+// [invalid-action-table.dvk:2, 12]: global.actions must be a block
 //    2 |   actions: []
 //      |            ^^

@@ -7,12 +7,12 @@ global {
 }
 
 // Expected:
-// [multiple-validation-errors.dvk:2, 3]: unsupported [global] field "hotkeys"
+// [multiple-validation-errors.dvk:2, 3]: unsupported global field "hotkeys"
 //    2 |   hotkeys: []
 //      |   ^^^^^^^
 // [multiple-validation-errors.dvk:4, 5]: unsupported remap source key "unknown"
 //    4 |     unknown: ctrl
 //      |     ^^^^^^^
-// [multiple-validation-errors.dvk:6, 3]: unsupported [global] field "aliases"
+// [multiple-validation-errors.dvk:6, 3]: unsupported global field "aliases"
 //    6 |   aliases: []
 //      |   ^^^^^^^

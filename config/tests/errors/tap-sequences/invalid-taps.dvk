@@ -34,10 +34,10 @@ global {
 }
 
 // Expected:
-// [invalid-taps.dvk:6, 9]: [base].taps must be a table
+// [invalid-taps.dvk:6, 9]: base.taps must be a block
 //    6 |   taps: bad
 //      |         ^^^
-// [invalid-taps.dvk:10, 9]: [other].taps must be a table
+// [invalid-taps.dvk:10, 9]: other.taps must be a block
 //   10 |   taps: (a, b)
 //      |         ^^^^^^
 // [invalid-taps.dvk:15, 5]: tap sequence "" must contain at least 2 keys
@@ -79,7 +79,7 @@ global {
 // [invalid-taps.dvk:27, 18]: unsupported tap option "mute"
 //   27 |     j j { to: 1, mute: false }
 //      |                  ^^^^
-// [invalid-taps.dvk:28, 27]: tap timeout must be a string, got array
+// [invalid-taps.dvk:28, 27]: tap timeout must be a string, got list
 //   28 |     k k { to: 1, timeout: (a, b) }
 //      |                           ^^^^^^
 // [invalid-taps.dvk:29, 27]: invalid tap timeout duration "bad"

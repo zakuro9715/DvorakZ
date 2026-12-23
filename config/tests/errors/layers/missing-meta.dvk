@@ -11,6 +11,6 @@ other {
 }
 
 // Expected:
-// [missing-meta.dvk:1, 1]: [meta].default is required when multiple layers are defined
+// [missing-meta.dvk:1, 1]: meta.default is required when multiple layers are defined
 //    1 | base {
 //      | ^

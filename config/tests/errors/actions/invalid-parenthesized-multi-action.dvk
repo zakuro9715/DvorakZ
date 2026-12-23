@@ -12,7 +12,7 @@ global {
 // [invalid-parenthesized-multi-action.dvk:3, 8]: action "a" must specify an action
 //    3 |     a: ()
 //      |        ^^
-// [invalid-parenthesized-multi-action.dvk:4, 9]: action "b" element at position 0 must be a table or string
+// [invalid-parenthesized-multi-action.dvk:4, 9]: action "b" element at position 0 must be a single action
 //    4 |     b: ((x, y), z)
 //      |         ^^^^^^
 // [invalid-parenthesized-multi-action.dvk:7, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"

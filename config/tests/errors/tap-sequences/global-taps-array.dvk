@@ -3,6 +3,6 @@ global {
 }
 
 // Expected:
-// [global-taps-array.dvk:2, 9]: [global].taps must be a table
+// [global-taps-array.dvk:2, 9]: global.taps must be a block
 //    2 |   taps: []
 //      |         ^^

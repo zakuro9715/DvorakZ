@@ -90,23 +90,23 @@ func (v *validator) layerTable(node *valueNode, path string, allowShiftingDef bo
 		if node != nil && node.span.valid() {
 			sp = node.span
 		}
-		v.addError(path, sp, fmt.Sprintf("[%s] must be a table", path))
+		v.addError(path, sp, path+" must be a block")
 		return nil
 	}
 	for _, field := range slices.Sorted(maps.Keys(node.entries)) {
 		if !slices.Contains(allowed, field) && (!allowShiftingDef || !isShiftingDefinitionField(field)) {
-			v.addError(joinPath(path, field), node.entries[field].keySpan, fmt.Sprintf("unsupported [%s] field %q", path, field))
+			v.addError(joinPath(path, field), node.entries[field].keySpan, fmt.Sprintf("unsupported %s field %q", path, field))
 		}
 	}
 	return node.entries
 }
 
-func (v *validator) sectionTable(entry *entryNode, path, section string) map[string]*entryNode {
+func (v *validator) sectionTable(entry *entryNode, path string) map[string]*entryNode {
 	if entry == nil {
 		return nil
 	}
 	if entry.value.kind != valueTable {
-		v.addError(path, entry.value.span, fmt.Sprintf("[%s].%s must be a table", strings.TrimSuffix(path, "."+section), section))
+		v.addError(path, entry.value.span, path+" must be a block")
 		return nil
 	}
 	return entry.value.entries
@@ -180,7 +180,7 @@ func (v *validator) defaultLayer(metaEntry *entryNode, layers map[string]config.
 			if metaEntry != nil {
 				sp = metaEntry.keySpan
 			}
-			v.addError("meta.default", sp, "[meta].default is required when multiple layers are defined")
+			v.addError("meta.default", sp, "meta.default is required when multiple layers are defined")
 			return ""
 		}
 		for name := range layers {
@@ -189,12 +189,12 @@ func (v *validator) defaultLayer(metaEntry *entryNode, layers map[string]config.
 		return ""
 	}
 	if defEntry.value.kind != valueScalar || defEntry.value.scalar == "" {
-		v.addError("meta.default", defEntry.value.contentSpan(), "[meta].default must be a non-empty string layer name")
+		v.addError("meta.default", defEntry.value.contentSpan(), "meta.default must be a non-empty string layer name")
 		return ""
 	}
 	name := defEntry.value.scalar
 	if _, ok := layers[name]; !ok {
-		v.addError("meta.default", defEntry.value.contentSpan(), fmt.Sprintf("[meta].default references undefined layer %q", name))
+		v.addError("meta.default", defEntry.value.contentSpan(), fmt.Sprintf("meta.default references undefined layer %q", name))
 		return ""
 	}
 	return name
@@ -202,7 +202,7 @@ func (v *validator) defaultLayer(metaEntry *entryNode, layers map[string]config.
 
 func (v *validator) parseSource(srcEntry *entryNode) []keys.Key {
 	if srcEntry == nil {
-		v.addError(srcSection, span{source: v.rootSource, offset: 0, length: 1}, "layer definition requires [src]")
+		v.addError(srcSection, span{source: v.rootSource, offset: 0, length: 1}, "layer definition requires src")
 		return nil
 	}
 	var tokens []defToken
@@ -213,12 +213,12 @@ func (v *validator) parseSource(srcEntry *entryNode) []keys.Key {
 		table := v.layerTable(srcEntry.value, srcSection, false, defField)
 		defEntry, ok := table[defField]
 		if !ok {
-			v.addError("src.def", srcEntry.keySpan, "[src].def is required")
+			v.addError("src.def", srcEntry.keySpan, "src.def is required")
 			return nil
 		}
 		tokens = v.definitionTokens(defEntry.value, "src.def")
 	case valueScalar, valueArray, valueCall, valueOther:
-		v.addError(srcSection, srcEntry.value.span, "[src] must be a table or definition block")
+		v.addError(srcSection, srcEntry.value.span, "src must be a definition block")
 		return nil
 	}
 	if tokens == nil {
@@ -273,7 +273,7 @@ func (v *validator) layerDefinition(node *valueNode, path string) config.Binding
 		return bindings
 	}
 	if node.kind != valueDefBlock && node.kind != valueArray {
-		v.addError(path, node.span, path+" must be a definition block or array")
+		v.addError(path, node.span, path+" must be a definition block")
 		return nil
 	}
 	if len(node.items) == 0 {
@@ -302,7 +302,7 @@ func (v *validator) defEntryBinding(item *valueNode, itemPath string) (config.Bi
 		return binding, ok
 	}
 	if item.kind != valueScalar {
-		v.addError(itemPath, item.span, itemPath+" must be a string, table, or array")
+		v.addError(itemPath, item.span, itemPath+" must be a key, action, or multi-action")
 		return config.Binding{}, false
 	}
 	if item.escaped {
@@ -329,7 +329,7 @@ func (v *validator) defEntryBinding(item *valueNode, itemPath string) (config.Bi
 
 func (v *validator) remaps(entry *entryNode, path string) config.Remaps {
 	bindings := make(config.Remaps)
-	table := v.sectionTable(entry, path, "remaps")
+	table := v.sectionTable(entry, path)
 	if table == nil {
 		return bindings
 	}
@@ -408,7 +408,7 @@ func (v *validator) parseTargetBinding(node *valueNode, path, name, errPrefix st
 		return binding, ok
 	}
 	if node.kind != valueScalar {
-		v.addError(path, node.span, fmt.Sprintf("%s: expected string, table, or array, got %s", errPrefix, node.describeType()))
+		v.addError(path, node.span, fmt.Sprintf("%s: expected key, action, or multi-action, got %s", errPrefix, node.describeType()))
 		return config.Binding{}, false
 	}
 	if act, matched, ok := v.parseCommandAction(node, path); matched {

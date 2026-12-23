@@ -41,7 +41,7 @@ global {
 // [tap-errors.dvk:9, 7]: unsupported tap option "extra"
 //    9 |       extra: 1
 //      |       ^^^^^
-// [tap-errors.dvk:13, 16]: tap timeout must be a string, got array
+// [tap-errors.dvk:13, 16]: tap timeout must be a string, got list
 //   13 |       timeout: (1s, 2s)
 //      |                ^^^^^^^^
 // [tap-errors.dvk:17, 5]: tap-dance sequence "a" conflicts with tap sequence "a a"
@@ -53,7 +53,7 @@ global {
 // [tap-errors.dvk:19, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
 //   19 |     c { to: 1 }
 //      |             ^
-// [tap-errors.dvk:20, 10]: tap-dance sequence and target array have different lengths: 2 and 3
+// [tap-errors.dvk:20, 10]: tap-dance sequence and target list have different lengths: 2 and 3
 //   20 |     d e: 1 2 3
 //      |          ^^^^^
 // [tap-errors.dvk:21, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"

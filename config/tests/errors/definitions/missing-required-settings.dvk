@@ -4,9 +4,9 @@ base {
 }
 
 // Expected:
-// [missing-required-settings.dvk:1, 1]: layer definition requires [src]
+// [missing-required-settings.dvk:1, 1]: layer definition requires src
 //    1 | base {
 //      | ^
-// [missing-required-settings.dvk:3, 3]: unsupported [base] field "unknown"
+// [missing-required-settings.dvk:3, 3]: unsupported base field "unknown"
 //    3 |   unknown: true
 //      |   ^^^^^^^

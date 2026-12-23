@@ -219,7 +219,7 @@ def = [1]
 
 		for value, message := range map[string]string{
 			"['x']": "tap-dance target array must contain at least 2 elements",
-			"'x'":   "invalid tap-dance entry: expected array or table, got string",
+			"'x'":   "invalid tap-dance entry: expected target list or option block, got string",
 		} {
 			require.NoError(t, os.WriteFile(tomlPath, []byte("[global.tap-dance]\na = "+value+"\n"), 0o600))
 			_, err = LoadFile(root)

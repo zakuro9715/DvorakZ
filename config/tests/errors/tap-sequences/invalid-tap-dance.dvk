@@ -48,10 +48,10 @@ global {
 }
 
 // Expected:
-// [invalid-tap-dance.dvk:6, 14]: [base].tap-dance must be a table
+// [invalid-tap-dance.dvk:6, 14]: base.tap-dance must be a block
 //    6 |   tap-dance: bad
 //      |              ^^^
-// [invalid-tap-dance.dvk:10, 14]: [other].tap-dance must be a table
+// [invalid-tap-dance.dvk:10, 14]: other.tap-dance must be a block
 //   10 |   tap-dance: (a, b)
 //      |              ^^^^^^
 // [invalid-tap-dance.dvk:18, 10]: action "z z" must specify an action
@@ -75,7 +75,7 @@ global {
 // [invalid-tap-dance.dvk:26, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
 //   26 |     c: (x,)
 //      |        ^^^^
-// [invalid-tap-dance.dvk:27, 10]: tap-dance sequence and target array have different lengths: 2 and 3
+// [invalid-tap-dance.dvk:27, 10]: tap-dance sequence and target list have different lengths: 2 and 3
 //   27 |     d e: 1 2 3
 //      |          ^^^^^
 // [invalid-tap-dance.dvk:28, 7]: tap-dance entry "f" requires a "to" field
@@ -90,7 +90,7 @@ global {
 // [invalid-tap-dance.dvk:31, 18]: unsupported tap-dance option "foo"
 //   31 |     i { to: 1 2, foo: bar }
 //      |                  ^^^
-// [invalid-tap-dance.dvk:32, 27]: tap-dance timeout must be a string, got array
+// [invalid-tap-dance.dvk:32, 27]: tap-dance timeout must be a string, got list
 //   32 |     j { to: 1 2, timeout: (a, b) }
 //      |                           ^^^^^^
 // [invalid-tap-dance.dvk:33, 27]: invalid tap-dance timeout duration "bad"

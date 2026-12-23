@@ -3,6 +3,6 @@ global {
 }
 
 // Expected:
-// [global-definition-without-source.dvk:1, 1]: layer definition requires [src]
+// [global-definition-without-source.dvk:1, 1]: layer definition requires src
 //    1 | global {
 //      | ^
