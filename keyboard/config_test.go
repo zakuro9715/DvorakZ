@@ -596,6 +596,7 @@ layer = "firefox"
 		{"added rule applies to the focused application", layers, layers + rule, false, "firefox"},
 		{"removed rule restores the base layer", layers + rule, layers, false, "base"},
 		{"changed rule replaces a manual switch", layers + rule, layers + strings.Replace(rule, `"firefox"`, `"base"`, 1), true, "base"},
+		{"removed manual layer selects the application layer", layers + rule, "[base]\n[firefox]\n[meta]\ndefault = \"base\"\n" + rule, true, "firefox"},
 		{"unchanged rule keeps a manual switch", layers + rule, layers + rule + "[extra]\n", true, "other"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

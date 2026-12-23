@@ -63,4 +63,5 @@ If the active layer changes, buffered layer taps are flushed as with other
 layer changes. Focus is also tracked while remapping is paused.
 
 `ReplaceConfig` updates `app` only when the layer configured for the focused
-application changes, so unrelated reloads keep a manual switch.
+application changes or the manually selected layer no longer exists, so unrelated
+reloads keep a manual switch.
