@@ -259,7 +259,11 @@ func validateEnvStates(path string, data []byte, files, decoded map[string]envFi
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.key(): true}
 	issues := envIssues{reported: make(map[issueKey]bool)}
-	states := make(map[string]envState)
+	// loadedIn lists the states that load each file. The empty state is the current environment.
+	loadedIn := make(map[string][]envState)
+	for file := range files {
+		loadedIn[file] = []envState{{}}
+	}
 	probes := []envProbe{{files: files}}
 	for len(probes) > 0 {
 		probe := probes[0]
@@ -275,14 +279,14 @@ func validateEnvStates(path string, data []byte, files, decoded map[string]envFi
 			seen[key] = true
 			found, stateIssues := validateEnvState(path, data, state.lookup(current), seenIncludes, decoded)
 			issues.add(stateIssues, state.String())
+			for file := range found {
+				loadedIn[file] = append(loadedIn[file], state)
+			}
 			// Files included only in this state have conditions that must be explored from it.
 			maps.DeleteFunc(found, func(file string, _ envFile) bool {
 				_, exists := known[file]
 				return exists
 			})
-			for file := range found {
-				states[file] = state
-			}
 			if len(found) > 0 {
 				maps.Copy(known, found)
 				probes = append(probes, envProbe{state: state, files: found})
@@ -290,7 +294,7 @@ func validateEnvStates(path string, data []byte, files, decoded map[string]envFi
 		}
 	}
 	for _, file := range slices.Sorted(maps.Keys(known)) {
-		known[file].validateDefinitions(&issues, states[file])
+		known[file].validateDefinitions(&issues, loadedIn[file], current)
 	}
 	return issues.issues
 }

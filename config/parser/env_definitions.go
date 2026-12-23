@@ -25,11 +25,12 @@ type envDefinition struct {
 }
 
 // validateDefinitions reports malformed conditions, then validates the unconditional settings
-// and each conditional definition
-// without the other definitions that could override them.
-func (f envFile) validateDefinitions(issues *envIssues, includedWhen envState) {
-	when := includedWhen.String()
-	if when == "" {
+// and each conditional definition without the other definitions that could override them.
+// Definitions that match in none of the states that load the file are ignored.
+func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, current func(string) (string, bool)) {
+	when := loadedIn[0].String()
+	active := when == ""
+	if active {
 		if len(f.definitions) == 0 {
 			return
 		}
@@ -39,9 +40,18 @@ func (f envFile) validateDefinitions(issues *envIssues, includedWhen envState) {
 	issues.add(syntax.issueErrors(), when)
 	issues.add(f.validateDefinition(envDefinition{value: f.raw, contents: true}), when)
 	for _, def := range f.definitions {
-		if satisfiable(def.conds) {
-			issues.add(f.validateDefinition(def), describeConditions(def.conds))
+		index := slices.IndexFunc(loadedIn, func(state envState) bool {
+			return matchAllEnv(def.conds, state.lookup(current))
+		})
+		if index < 0 {
+			continue
 		}
+		when := describeConditions(def.conds)
+		if !active {
+			// The conditions of the include must match too.
+			when = loadedIn[index].String()
+		}
+		issues.add(f.validateDefinition(def), when)
 	}
 }
 
@@ -61,12 +71,6 @@ func (f envFile) validateDefinition(def envDefinition) []error {
 	p := validator{positions: r.outPos, rootSource: f.source, otherEnv: true, standalone: true}
 	p.resolve(r.outRaw)
 	return p.issueErrors()
-}
-
-func satisfiable(conds []envCondition) bool {
-	unset := func(string) (string, bool) { return "", false }
-	_, ok := satisfyingState(conds, envValues(envConditionSets{"": {conds}}, unset))
-	return ok
 }
 
 func describeConditions(conds []envCondition) string {

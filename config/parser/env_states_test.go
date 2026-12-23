@@ -228,7 +228,7 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 	for _, want := range []string{
 		`unsupported remap destination key "badroot" (when X=1)`,
 		`unsupported remap destination key "badchild" (when X=1)`,
-		`unsupported remap destination key "badnested" (when Y=1)`,
+		`unsupported remap destination key "badnested" (when X=1 and Y=1)`,
 		`invalid env condition in key "e:env:": missing variable name (when X=1)`,
 	} {
 		if !strings.Contains(text, want) {
@@ -285,5 +285,40 @@ func TestEnvStatesFollowVariableNameCase(t *testing.T) {
 	_, err := parseWithWarnings([]byte(src), lookupEnvOption(nil))
 	if windows := runtime.GOOS == "windows"; (err == nil) != windows {
 		t.Fatalf("warnings = %v, windows = %v", err, windows)
+	}
+}
+
+func TestDefinitionsInConditionalIncludes(t *testing.T) {
+	t.Parallel()
+	const child = "[global.remaps]\n'a:env:M=b' = 'badb'\n'c:env:K=1' = 'badk'\n'c:env:K=1:env:L!=2' = 'd'\n"
+	for name, tt := range map[string]struct {
+		root string
+		env  map[string]string
+		want []string
+	}{
+		"inactive":        {"'include:env:M=a' = 'child.toml'\n", map[string]string{"L": "1"}, []string{`"badk" (when K=1 and M=a)`}},
+		"active":          {"'include:env:M=a' = 'child.toml'\n", map[string]string{"M": "a"}, []string{`"badk" (when K=1)`}},
+		"two conditions":  {"[\"env:M=a\"]\ninclude = 'child.toml'\n[\"env:M=b\"]\ninclude = 'child.toml'\n", nil, []string{`"badb" (when M=b)`, `"badk"`}},
+		"other condition": {"'include:env:M!=c' = 'child.toml'\n", map[string]string{"M": "c"}, []string{`"badb" (when M=b)`, `"badk"`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			root := writeIncludeFixture(t, dir, "config.toml", tt.root)
+			writeIncludeFixture(t, dir, "child.toml", child)
+			var warnings error
+			if _, err := LoadFile(root, lookupEnvOption(tt.env), WithWarnings(func(found error) { warnings = found })); err != nil {
+				t.Fatalf("LoadFile() error = %v", err)
+			}
+			issues := diag.Issues(warnings)
+			if len(issues) != len(tt.want) {
+				t.Fatalf("warnings = %v, want %q", issues, tt.want)
+			}
+			for i, issue := range issues {
+				if !strings.Contains(issue.Error(), tt.want[i]) {
+					t.Errorf("warning %d = %q, want %q", i, issue, tt.want[i])
+				}
+			}
+		})
 	}
 }
