@@ -1,0 +1,16 @@
+[global.remaps]
+a = { keys = '{a}' }
+b = { keys = '!' }
+c = 'ctrl !'
+
+[global.taps]
+'{ b' = 'x'
+
+# Expected:
+# global:
+#   remaps:
+#     a -> inline(keys(a))
+#     b -> inline(keys(S-1))
+#     c -> inline(keys(ctrl, S-1))
+#   taps:
+#     [S-[, b] (200ms) -> x

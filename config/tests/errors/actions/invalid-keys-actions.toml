@@ -17,9 +17,9 @@ multi-unknown-key = ['a unknown']
 # [invalid-keys-actions.toml:2, 13]: keys must contain at least one key
 #    2 | empty-str = ''
 #      |             ^^
-# [invalid-keys-actions.toml:3, 13]: keys must contain at least one key
+# [invalid-keys-actions.toml:3, 14]: keys must contain at least one key
 #    3 | blank-str = '   '
-#      |             ^^^^^
+#      |              ^^^
 # [invalid-keys-actions.toml:4, 16]: unsupported key "unknown"
 #    4 | unknown-str = 'unknown'
 #      |                ^^^^^^^

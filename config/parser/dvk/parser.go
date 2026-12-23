@@ -11,21 +11,22 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func loadFile(path string) (config.Config, error) {
+func loadFile(path string, isTOML bool) (document, config.Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return config.Config{}, fmt.Errorf("read config %q: %w", path, err)
+		return document{}, config.Config{}, fmt.Errorf("read config %q: %w", path, err)
 	}
-	return parseFile(path, data)
+	return parseFile(path, data, isTOML)
 }
 
-func parseFile(path string, data []byte) (config.Config, error) {
-	doc, err := loadDocument(path, data, false, &includeTraversal{active: make(map[string]bool)})
+func parseFile(path string, data []byte, isTOML bool) (document, config.Config, error) {
+	doc, err := loadDocument(path, data, isTOML, &includeTraversal{active: make(map[string]bool), tomlOnly: isTOML})
 	if err != nil {
-		return config.Config{}, err
+		return document{}, config.Config{}, err
 	}
 	v := validator{rootSource: doc.source}
-	return v.validate(doc)
+	loaded, err := v.validate(doc)
+	return doc, loaded, err
 }
 
 func (v *validator) validate(doc document) (config.Config, error) {

@@ -19,6 +19,8 @@ const maxIncludeReads = 256
 type includeTraversal struct {
 	active map[string]bool
 	reads  int
+	// tomlOnly is set for TOML roots, whose includes are TOML regardless of extension.
+	tomlOnly bool
 }
 
 func loadDocument(path string, data []byte, isTOML bool, traversal *includeTraversal) (document, error) {
@@ -122,7 +124,7 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal
 	}
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
-	isTOML := strings.EqualFold(filepath.Ext(target), ".toml")
+	isTOML := traversal.tomlOnly || strings.EqualFold(filepath.Ext(target), ".toml")
 	return loadDocument(target, data, isTOML, traversal)
 }
 
