@@ -185,7 +185,18 @@ func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, co
 		return
 	}
 	resolvedVal, valPos := r.resolveValue(value, rawPath, condCount)
+	if onlyUnmatched(value, resolvedVal) {
+		return
+	}
 	r.assignLeaf(relPath, rawPath, resolvedVal, valPos, priority)
+}
+
+// onlyUnmatched reports whether every setting in a table was dropped by its conditions,
+// in which case the table is treated as if it were not written.
+func onlyUnmatched(value, resolved any) bool {
+	table, _ := value.(map[string]any)
+	kept, _ := resolved.(map[string]any)
+	return len(table) > 0 && len(kept) == 0
 }
 
 func (r *envResolver) resolveValue(value any, rawPath string, condCount int) (any, sourcePositions) {

@@ -86,11 +86,11 @@ def = "a b"
 	}
 }
 
-func TestEnvStateIgnoresActionsEmptyOnlyInOtherStates(t *testing.T) {
+func TestEnvStateIgnoresArrayElementsEmptyOnlyInOtherStates(t *testing.T) {
 	t.Parallel()
 	const src = `
 [global.actions]
-act = { "keys:env:X=1" = "a" }
+act = [{ "keys:env:X=1" = "a" }]
 multi = ["@act", "10ms"]
 [global.remaps]
 k = "@act"
@@ -99,8 +99,30 @@ m = ["@act", "10ms"]
 	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
-	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(nil)); err == nil {
+	if _, err := Parse([]byte(src), lookupEnvOption(nil)); err == nil {
 		t.Fatal("Parse(unset) expected empty action error")
+	}
+}
+
+func TestEnvEntryWithOnlyUnmatchedConditions(t *testing.T) {
+	t.Parallel()
+	const referenced = `
+[global.actions.act]
+"keys:env:X=1" = "a"
+[global.remaps]
+k = "@act"
+`
+	_, err := Parse([]byte(referenced), lookupEnvOption(nil))
+	if text := diag.FormatError(err, false); !strings.Contains(text, `undefined action "act"`) {
+		t.Errorf("reference to dropped entry: unexpected diagnostics:\n%s", text)
+	}
+	const empty = `
+[global.actions]
+act = {}
+`
+	_, err = Parse([]byte(empty), lookupEnvOption(nil))
+	if text := diag.FormatError(err, false); !strings.Contains(text, `action "act" must contain exactly one action`) {
+		t.Errorf("empty entry: unexpected diagnostics:\n%s", text)
 	}
 }
 

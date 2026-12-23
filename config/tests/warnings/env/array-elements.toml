@@ -24,9 +24,9 @@ wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
 # [array-elements.toml:7, 67]: unsupported send-keys key "bad_in_inactive_arr" (when OTHER=1 and X=1)
 #    7 | in_inactive_branch = [{ "send-keys" = "a", "send-keys:env:X=1" = "bad_in_inactive_arr" }]
 #      |                                                                   ^^^^^^^^^^^^^^^^^^^
-# [array-elements.toml:8, 23]: unsupported action in "wrapped_cond_bad" (when OTHER=1)
+# [array-elements.toml:8, 23]: unsupported action in "wrapped_cond_bad" (when OTHER=1 and X=1)
 #    8 | wrapped_cond_bad = [{ sub = { "keys:env:X=1" = "a" } }]
 #      |                       ^^^
-# [array-elements.toml:9, 29]: unsupported action in "wrapped_table_cond_bad" (when OTHER=1)
+# [array-elements.toml:9, 29]: unsupported action in "wrapped_table_cond_bad" (when OTHER=1 and X=1)
 #    9 | wrapped_table_cond_bad = [{ sub = { "env:X=1" = { keys = "a" } } }]
 #      |                             ^^^
