@@ -1,0 +1,23 @@
+[meta]
+default = "base"
+
+[global.actions]
+act = "_"
+"act:env:X=1" = "a"
+
+[global.remaps]
+"g:env:X=1" = ["@act", "_"]
+
+[base.actions]
+"combo:env:X=1" = ["@act", "_"]
+
+[base.remaps]
+"k:env:X=1" = ["@act", "_"]
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     act: passthrough
+# layers:
+#   base: {}

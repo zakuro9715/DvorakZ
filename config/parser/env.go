@@ -931,7 +931,7 @@ func isIncludeValue(val any) bool {
 	}
 }
 
-func (p *validator) validateInactive(branch inactiveBranch, activeGlobal config.Actions) {
+func (p *validator) validateInactive(branch inactiveBranch) {
 	savedPos := p.positions
 	savedSource := p.rootSource
 	savedScope := p.scope
@@ -959,25 +959,25 @@ func (p *validator) validateInactive(branch inactiveBranch, activeGlobal config.
 	}()
 
 	if branch.actionPath != "" {
-		p.validateInactiveArrayAction(branch, activeGlobal)
+		p.validateInactiveArrayAction(branch)
 		return
 	}
 
 	switch len(branch.logicalPath) {
 	case 0:
-		p.validateInactiveRoot(branch.value, activeGlobal)
+		p.validateInactiveRoot(branch.value)
 	case 1:
-		p.validateInactiveSection(branch.logicalPath[0], branch.value, activeGlobal)
+		p.validateInactiveSection(branch.logicalPath[0], branch.value)
 	case 2:
-		p.validateInactiveSectionField(branch.logicalPath[0], branch.logicalPath[1], branch.value, activeGlobal)
+		p.validateInactiveSectionField(branch.logicalPath[0], branch.logicalPath[1], branch.value)
 	case 3:
-		p.validateInactiveSubEntry(branch.logicalPath[0], branch.logicalPath[1], branch.logicalPath[2], branch.value, activeGlobal)
+		p.validateInactiveSubEntry(branch.logicalPath[0], branch.logicalPath[1], branch.logicalPath[2], branch.value)
 	default:
-		p.validateInactiveDeep(branch.logicalPath, branch.value, activeGlobal)
+		p.validateInactiveDeep(branch.logicalPath, branch.value)
 	}
 }
 
-func (p *validator) validateInactiveArrayAction(branch inactiveBranch, activeGlobal config.Actions) {
+func (p *validator) validateInactiveArrayAction(branch inactiveBranch) {
 	if len(branch.logicalPath) < 2 {
 		return
 	}
@@ -989,27 +989,23 @@ func (p *validator) validateInactiveArrayAction(branch inactiveBranch, activeGlo
 		return
 	}
 	p.currentSection = section
-	var globalForLayer config.Actions
-	if section != globalSection {
-		globalForLayer = activeGlobal
-	}
-	p.scope = config.NewActionScope(nil, globalForLayer)
+	p.scope = config.ActionScope{}
 	if table, ok := branch.value.(map[string]any); ok {
 		p.parseActionTable(table, branch.actionPath, branch.actionName)
 	}
 }
 
-func (p *validator) validateInactiveRoot(value any, activeGlobal config.Actions) {
+func (p *validator) validateInactiveRoot(value any) {
 	root, ok := value.(map[string]any)
 	if !ok {
 		return
 	}
 	for _, name := range slices.Sorted(maps.Keys(root)) {
-		p.validateInactiveSection(name, root[name], activeGlobal)
+		p.validateInactiveSection(name, root[name])
 	}
 }
 
-func (p *validator) validateInactiveSection(name string, value any, activeGlobal config.Actions) {
+func (p *validator) validateInactiveSection(name string, value any) {
 	path := joinPath("", name)
 	switch name {
 	case includeField:
@@ -1033,16 +1029,12 @@ func (p *validator) validateInactiveSection(name string, value any, activeGlobal
 		return
 	}
 	p.currentSection = name
-	var globalForLayer config.Actions
-	if name != globalSection {
-		globalForLayer = activeGlobal
-	}
 	if table := p.table(value, path, true, layerFields...); table != nil {
-		p.parseLayer(table, path, globalForLayer)
+		p.parseLayer(table, path, nil)
 	}
 }
 
-func (p *validator) validateInactiveSectionField(section, field string, value any, activeGlobal config.Actions) {
+func (p *validator) validateInactiveSectionField(section, field string, value any) {
 	secPath := joinPath("", section)
 	fieldPath := joinPath(secPath, field)
 	switch section {
@@ -1064,19 +1056,15 @@ func (p *validator) validateInactiveSectionField(section, field string, value an
 			return
 		}
 		p.currentSection = section
-		var globalForLayer config.Actions
-		if section != globalSection {
-			globalForLayer = activeGlobal
-		}
-		p.scope = config.NewActionScope(nil, globalForLayer)
-		p.validateLayerField(field, fieldPath, value, globalForLayer)
+		p.scope = config.ActionScope{}
+		p.validateLayerField(field, fieldPath, value)
 	}
 }
 
-func (p *validator) validateLayerField(field, fieldPath string, value any, globalForLayer config.Actions) {
+func (p *validator) validateLayerField(field, fieldPath string, value any) {
 	switch field {
 	case actionsField:
-		p.parseActions(value, fieldPath, globalForLayer)
+		p.parseActions(value, fieldPath, nil)
 	case defField:
 		if value != nil {
 			p.layerDefinition(value, fieldPath)
@@ -1104,7 +1092,7 @@ func (p *validator) validateSingleShiftedDef(field, entry string, value any) {
 	p.layerDefinition(value, entry)
 }
 
-func (p *validator) validateInactiveSubEntry(section, field, entryKey string, value any, activeGlobal config.Actions) {
+func (p *validator) validateInactiveSubEntry(section, field, entryKey string, value any) {
 	secPath := joinPath("", section)
 	fieldPath := joinPath(secPath, field)
 	entryPath := joinPath(fieldPath, entryKey)
@@ -1113,16 +1101,12 @@ func (p *validator) validateInactiveSubEntry(section, field, entryKey string, va
 		return
 	}
 	p.currentSection = section
-	var globalForLayer config.Actions
-	if section != globalSection {
-		globalForLayer = activeGlobal
-	}
-	p.scope = config.NewActionScope(nil, globalForLayer)
+	p.scope = config.ActionScope{}
 	switch field {
 	case actionsField:
 		raw := p.parseRawAction(value, entryPath, entryKey)
 		if !raw.invalid {
-			p.resolveRawActions(map[string]rawAction{entryKey: raw}, globalForLayer, fieldPath)
+			p.resolveRawActions(map[string]rawAction{entryKey: raw}, nil, fieldPath)
 		}
 	case remapsField:
 		p.remaps(map[string]any{entryKey: value}, fieldPath)
@@ -1135,7 +1119,7 @@ func (p *validator) validateInactiveSubEntry(section, field, entryKey string, va
 	}
 }
 
-func (p *validator) validateInactiveDeep(logicalPath []string, value any, activeGlobal config.Actions) {
+func (p *validator) validateInactiveDeep(logicalPath []string, value any) {
 	section, field, entryKey := logicalPath[0], logicalPath[1], logicalPath[2]
 	secPath := joinPath("", section)
 	fieldPath := joinPath(secPath, field)
@@ -1144,11 +1128,7 @@ func (p *validator) validateInactiveDeep(logicalPath []string, value any, active
 		return
 	}
 	p.currentSection = section
-	var globalForLayer config.Actions
-	if section != globalSection {
-		globalForLayer = activeGlobal
-	}
-	p.scope = config.NewActionScope(nil, globalForLayer)
+	p.scope = config.ActionScope{}
 	if len(logicalPath) == 4 && (field == tapsField || field == tapDanceLabel) {
 		optKey := logicalPath[3]
 		if optKey == tapOptionTo || optKey == tapOptionTimeout {
@@ -1165,7 +1145,7 @@ func (p *validator) validateInactiveDeep(logicalPath []string, value any, active
 	wrapped := wrapPathMap(logicalPath[3:], value)
 	switch field {
 	case actionsField, remapsField, tapsField, tapDanceLabel:
-		p.validateInactiveSubEntry(section, field, entryKey, wrapped, activeGlobal)
+		p.validateInactiveSubEntry(section, field, entryKey, wrapped)
 	default:
 		p.reportf(fieldPath, "unsupported [%s] field %q", secPath, field)
 	}

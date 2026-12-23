@@ -96,7 +96,7 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 func (p *validator) validate(raw map[string]any, inactive []inactiveBranch) (config.Config, error) {
 	loaded := p.resolve(raw)
 	for _, branch := range inactive {
-		p.validateInactive(branch, loaded.Global.Actions)
+		p.validateInactive(branch)
 	}
 	if len(p.issues) != 0 {
 		slices.SortStableFunc(p.issues, func(a, b *diag.FieldError) int {

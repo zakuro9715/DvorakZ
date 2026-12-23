@@ -336,7 +336,7 @@ x = "y"
 	}
 
 	var v validator
-	v.validateInactiveRoot("not-a-map", nil)
+	v.validateInactiveRoot("not-a-map")
 	if (envCondition{name: "X", op: envOp(99)}).match(func(string) (string, bool) { return "1", true }) {
 		t.Log("unknown op defaulted to non-empty")
 	}
@@ -408,5 +408,47 @@ dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" 
 
 	// Length-1 logicalPath array element with inactive branch.
 	var v validator
-	v.validateInactiveArrayAction(inactiveBranch{logicalPath: []string{"include"}, actionPath: "include[0]", actionName: "include[0]"}, nil)
+	v.validateInactiveArrayAction(inactiveBranch{logicalPath: []string{"include"}, actionPath: "include[0]", actionName: "include[0]"})
+}
+
+func TestEnvInactiveOverridePassthroughAndSameBranchErrors(t *testing.T) {
+	t.Parallel()
+	const cfgText = `
+[meta]
+default = "base"
+
+[global.actions]
+act = "_"
+"act:env:X=1" = "a"
+
+[global.remaps]
+"g:env:X=1" = ["@act", "_"]
+
+[base.actions]
+"combo:env:X=1" = ["@act", "_"]
+
+[base.remaps]
+"k:env:X=1" = ["@act", "_"]
+`
+	if _, err := Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
+		t.Fatalf("Parse(X=1) error = %v", err)
+	}
+
+	const sameBranchMultiPassthrough = `
+[meta]
+default = "base"
+
+[base]
+
+["env:X=1".base.actions]
+a = "_"
+combo = ["@a", "_"]
+`
+	_, err := Parse([]byte(sameBranchMultiPassthrough), lookupEnvOption(nil))
+	if err == nil {
+		t.Fatal("expected error for same-branch multi passthrough")
+	}
+	if !strings.Contains(diag.FormatError(err, false), "multi-action can contain only one passthrough step") {
+		t.Fatalf("unexpected error: %s", diag.FormatError(err, false))
+	}
 }
