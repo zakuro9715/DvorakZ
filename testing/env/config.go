@@ -7,7 +7,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
-	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 )
 
 func newConfiguredEnvironment(t testingT, text string) *Environment {
@@ -18,8 +17,7 @@ func newConfiguredEnvironment(t testingT, text string) *Environment {
 // Config configures the environment from TOML text.
 func (environment *Environment) Config(text string) *Environment {
 	environment.t.Helper()
-	loaded, err := toml.ParseFile("<input>", []byte(text))
-	return environment.applyParsed(loaded, err)
+	return environment.ConfigSource("input.toml", text)
 }
 
 // ConfigSource configures the environment from configuration text, choosing .toml or .dvk from path.

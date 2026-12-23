@@ -16,7 +16,7 @@ This document explains how tap-dance sequences (`[global.tap-dance]` and `[<laye
 - `config.TapDances` is `[]TapDanceBinding`, stored on `config.Layer.TapDances`.
 - `config.NewTapDanceBinding(sequence, targets, timeout)` defaults non-positive `timeout` values to `config.DefaultTapTimeout` (`200ms`).
 
-### TOML Parsing and Validation ([/config/parser/toml/taps.go](/config/parser/toml/taps.go), [/config/parser/toml/resolve.go](/config/parser/toml/resolve.go))
+### Configuration Parsing and Validation ([/config/parser/dvk/taps.go](/config/parser/dvk/taps.go), [/config/parser/dvk/validate.go](/config/parser/dvk/validate.go))
 
 `tap-dance` accepts a TOML table (`[global.tap-dance]` or `[<layer>.tap-dance]`).
 

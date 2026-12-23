@@ -1,6 +1,6 @@
 # DVK Configuration Parser
 
-`[/config/parser/dvk](/config/parser/dvk)` is the parser for DvorakZ `.dvk` configuration files as documented in `[/docs/config.md](/docs/config.md)`. The facade `[/config/parser](/config/parser)` dispatches `.toml` paths to `[/config/parser/toml](/config/parser/toml)` and all other paths to `[/config/parser/dvk](/config/parser/dvk)`, and accepts an explicit `Format` in `Parse`.
+`[/config/parser/dvk](/config/parser/dvk)` is the parser for DvorakZ `.dvk` configuration files as documented in `[/docs/config.md](/docs/config.md)`. The facade `[/config/parser](/config/parser)` parses `.toml` paths as TOML and all other paths as DVK through this package, and accepts an explicit `Format` in `Parse`.
 
 ## Package API
 
@@ -32,7 +32,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - Splits unquoted values into `commandToken` slices by horizontal whitespace, recognizing double-quoted arguments after whitespace (`send-keys "a" b`) while keeping mid-token quotes literal and always treating `'` as a literal key character.
 
 3. **Includes & TOML Interoperability (`include.go`, `toml_loader.go`, `definition.go`)**:
-   - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
+   - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`; TOML roots load every include as TOML), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
    - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's `,`/`|`/` ` definition string splitting in `splitTOMLDefString`.
    - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `dropOverriddenShifts` first removes shifting definitions whose condition is redefined under another spelling.
 

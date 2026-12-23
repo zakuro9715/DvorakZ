@@ -195,6 +195,36 @@ func TestWriteResolvedFileInlineActionsInDef(t *testing.T) {
 	}
 }
 
+func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	basePath := dir + "/base.toml"
+	mainPath := dir + "/main.toml"
+	if err := os.WriteFile(basePath, []byte("[src]\ndef = '1 2'\n[base]\ndef-ctrl = 'a b'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mainPath, []byte("include = 'base.toml'\n[base]\n\"def:0\" = 'c d'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var out strings.Builder
+	if err := parser.WriteResolvedFile(&out, mainPath); err != nil {
+		t.Fatalf("WriteResolvedFile() error = %v", err)
+	}
+	resolved := out.String()
+	if !strings.Contains(resolved, "def-ctrl") || !strings.Contains(resolved, "def:0") {
+		t.Fatalf("WriteResolvedFile() output missing shifting defs:\n%s", resolved)
+	}
+	loaded, err := parser.Parse([]byte(resolved), parser.FormatTOML)
+	if err != nil {
+		t.Fatalf("Parse(resolved) error = %v", err)
+	}
+	formatted := diag.FormatConfig(loaded)
+	assert.Contains(t, formatted, "C:\n        1 -> a")
+	assert.Contains(t, formatted, "2 -> d")
+}
+
 func TestWriteResolvedFileInvalidConfig(t *testing.T) {
 	t.Parallel()
 	path := writeIncludeFixture(t, t.TempDir(), "config.toml", "[global]\nunknown = true\n")

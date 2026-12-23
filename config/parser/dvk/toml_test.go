@@ -1,7 +1,9 @@
-package toml
+package dvk
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -22,7 +24,7 @@ func hasErrorMessage(err error, want string) bool {
 }
 
 func TestValidationErrorUnwrapReturnsIndependentCopy(t *testing.T) {
-	_, err := Parse([]byte("[global]\nunknown = true\n"))
+	_, err := ParseTOMLFile("", []byte("[global]\nunknown = true\n"))
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want validation error", err)
@@ -73,7 +75,7 @@ x = "@full"
 
 [base]
 `
-	loaded, err := Parse([]byte(data))
+	loaded, err := ParseTOMLFile("", []byte(data))
 	if err != nil {
 		t.Fatalf("Parse() at the reference limit: %v", err)
 	}
@@ -81,7 +83,7 @@ x = "@full"
 		t.Errorf("expanded steps = %d, want %d", got, maxReferencedActionSteps)
 	}
 
-	_, err = Parse([]byte(data + `
+	_, err = ParseTOMLFile("", []byte(data+`
 [base.actions]
 overflow = ["@full", "@leaf"]
 `))
@@ -109,7 +111,7 @@ x = "@long"
 [base.actions]
 unused = [` + strings.Repeat(`"@long",`, 9) + `]
 `
-	_, err := Parse([]byte(data))
+	_, err := ParseTOMLFile("", []byte(data))
 	issues, ok := validationIssues(err)
 	if !ok || len(issues) != 1 {
 		t.Fatalf("Parse() error = %v, want one configuration expansion error", err)
@@ -141,7 +143,7 @@ func TestParseInlineRemapEnforcesExpansionLimits(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := Parse([]byte(test.data))
+			_, err := ParseTOMLFile("", []byte(test.data))
 			if err == nil || !hasErrorMessage(err, test.want) {
 				t.Fatalf("Parse() error = %v, want %q", err, test.want)
 			}
@@ -152,25 +154,15 @@ func TestParseInlineRemapEnforcesExpansionLimits(t *testing.T) {
 func TestParseInlineDefinitionRejectsExcessReferencedSteps(t *testing.T) {
 	steps := strings.Repeat(`"@s", `, 2049) + `"@s"`
 	data := "[src]\ndef = '1'\n[global.actions]\ns = [{ send-keys = 'a' }, { send-keys = 'b' }]\n[base]\ndef = [[" + steps + "]]\n"
-	_, err := Parse([]byte(data))
+	_, err := ParseTOMLFile("", []byte(data))
 	const want = "exceeds the limit of 4096 referenced steps"
 	if !hasErrorMessage(err, want) {
 		t.Fatalf("Parse() error = %v, want %q", err, want)
 	}
 }
 
-func TestStringDefinitionTokensReportsUnclosedBraceWithoutPosition(t *testing.T) {
-	p := validator{rootSource: &configSource{path: "config.toml", lines: []string{`def = "{unclosed"`}}}
-	if tokens := p.stringDefinitionTokens("{unclosed", "base.def"); tokens != nil {
-		t.Fatalf("stringDefinitionTokens() = %#v, want nil", tokens)
-	}
-	if len(p.issues) != 1 || !strings.Contains(p.issues[0].Error(), "unclosed {") {
-		t.Fatalf("issues = %#v, want single unclosed { error", p.issues)
-	}
-}
-
 func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
-	_, err := Parse([]byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
+	_, err := ParseTOMLFile("", []byte("[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n"))
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 2 {
 		t.Fatalf("Parse() = %v, want two validation errors", err)
@@ -178,5 +170,47 @@ func TestValidationErrorSummaryIncludesIssueCountAndFirstMessage(t *testing.T) {
 	want := `invalid configuration (2 issues): unsupported global field "hotkeys"`
 	if got := validation.Error(); got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestTOMLIncludeReadLimit(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "child.toml"), []byte("[global.remaps]\na = 'b'"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(dir, "config.toml")
+	entries := strings.Repeat(`"child.toml",`, maxIncludeReads)
+	if _, err := ParseTOMLFile(root, []byte("include = ["+entries+"]")); err != nil {
+		t.Fatalf("include at the limit: %v", err)
+	}
+	_, err := ParseTOMLFile(root, []byte("include = ["+entries+`"child.toml"]`))
+	if err == nil || !strings.Contains(err.Error(), "exceeds the limit") {
+		t.Fatalf("include above the limit: %v", err)
+	}
+}
+
+func TestCheckWindowsNamespacePath(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		path string
+		want bool
+	}{
+		{"UNC", `\\server\share\config.toml`, true},
+		{"forward slashes", "//server/share/config.toml", true},
+		{"mixed separators", `/\server/share/config.toml`, true},
+		{"extended UNC", `\\?\UNC\server\share\config.toml`, true},
+		{"device namespace", `\\.\C:\config.toml`, true},
+		{"local drive", `C:\configs\config.toml`, false},
+		{"relative path", `configs\config.toml`, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			sp := span{source: &configSource{}}
+			if got := checkWindowsNamespacePath("windows", test.path, test.path, sp) != nil; got != test.want {
+				t.Errorf("checkWindowsNamespacePath(%q) rejected = %t, want %t", test.path, got, test.want)
+			}
+		})
 	}
 }
