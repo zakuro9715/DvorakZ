@@ -18,10 +18,10 @@ global {
 # [invalid-actions.dvk:3, 12]: action "empty" must specify an action
 #    3 |     empty: ()
 #      |            ^^
-# [invalid-actions.dvk:4, 18]: action tables are not supported in .dvk; use "action args" or "(action args)"
+# [invalid-actions.dvk:4, 20]: action tables are not supported in .dvk; use "action args" or "(action args)"
 #    4 |     table-action { send-keys: a }
-#      |                  ^^^^^^^^^^^^^^^^
-# [invalid-actions.dvk:5, 17]: action tables are not supported in .dvk; use "action args" or "(action args)"
+#      |                    ^^^^^^^^^^^^
+# [invalid-actions.dvk:5, 17]: action "empty-table" must contain at least one action
 #    5 |     empty-table {}
 #      |                 ^^
 # [invalid-actions.dvk:6, 19]: unsupported key "unknown"

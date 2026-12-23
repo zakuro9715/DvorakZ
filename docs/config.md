@@ -69,10 +69,10 @@ global {
     }
     actions {
         dv: layer-switch dvorak
-        abcd: (
-            send-keys a b,
-            send-keys c d,
-        )
+        abcd {
+            send-keys a b
+            send-keys c d
+        }
     }
 }
 
@@ -749,10 +749,12 @@ use a space-separated string in TOML or parentheses in DVK.
 
 #### Multi
 
-Use a TOML array or a DVK parenthesized sequence to run multiple actions in
-order. Each step can be an action call, an in-scope reference, or a shorthand.
-In DVK, separate steps with commas; newlines are plain whitespace. A single
-step such as `(@ab)` needs no comma. Nested DVK sequences are invalid.
+Use a TOML array, or a DVK `{ ... }` block or `(step1, step2)` sequence, to run
+multiple actions in order. Each step can be an action call, an in-scope reference, or a shorthand.
+In DVK, write one step per line in a `name { ... }` block. Blocks work in
+`actions`, `remaps`, and the `to` option of `taps`. Use `(step1, step2)` for
+one-line sequences and in `def` and `tap-dance`; only commas separate its steps.
+Nested DVK sequences are invalid.
 
 
 ```toml
@@ -775,7 +777,10 @@ main {
     actions {
         ab: (send-keys a, send-keys b)
         abcd: (@ab, send-keys c d)
-        copy-and-nav: ((ctrl c), layer-switch nav)
+        copy-and-nav {
+            (ctrl c)
+            layer-switch nav
+        }
     }
 }
 ```

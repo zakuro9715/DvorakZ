@@ -82,7 +82,12 @@ layer {}                     # Defines a layer literally named "layer"
 
 Blocks open with `name { ... }` (`name: { ... }` is a syntax error) and contain settings, or keys for `src` and `def`; scalar and `(...)` values use `key: value`.
 
-Multi-actions use `(...)` everywhere, with steps separated by `,` (trailing comma optional). Newlines inside `(...)` are plain whitespace. `(step)` is a single step. Multi-actions cannot be nested. `[` and `]` are literal characters everywhere in `.dvk`.
+Multi-actions have two forms:
+
+- `name { ... }` lists one step per line (or separated by `,`). Use it in `actions`, `remaps`, and the `to` option of `taps`. Each step has the same syntax as a value after `:`. Put a space or newline after `{`; `a {pause}` is an error.
+- `(step1, step2)` works everywhere, including `def` and `tap-dance` targets. Only `,` separates steps (trailing comma optional), and newlines are plain whitespace. `(step)` is a single step.
+
+Multi-actions cannot be nested. `[` and `]` are literal characters everywhere in `.dvk`.
 
 ```dvk
 # Key-value tables (newlines or `,` separate entries; `[` is literal in keys)
@@ -92,12 +97,13 @@ section {
   inline { a: 1, b: 2 }
 }
 
-# Multi-actions (comma separated; trailing comma optional)
-m1: (a, b, c,)
-m2: (
-  a,
-  b,
-)
+# Multi-actions
+m1 {
+  send-keys a b
+  10ms
+  (ctrl c)
+}
+m2: (send-keys a b, 10ms, (ctrl c))
 ```
 
 ## Definitions (`src`, `def`, shifting `def`)
@@ -165,19 +171,19 @@ actions {
   s3: (ctrl c)               # keys ctrl c (2+ keys must use parentheses)
   s4: C-c                    # keys C-c (single key or chord allowed in `actions` and multi-actions)
 
-  # Multi-action (commas between steps; trailing comma optional)
+  # Multi-action
   m1: (@s3, 10ms, (layer-switch nav))
-  m2: (
-    layer-toggle sym,
-    _,                       # passthrough inside multi-action
-  )
+  m2 {
+    layer-toggle sym
+    _                        # passthrough inside multi-action
+  }
   m3: (@c1)                  # Same as `@c1`
 }
 ```
 
 - Inside `(...)`, content without `,` and without nested `(...)` is one step: a leading command name runs that action; one other token is a key, chord, `@name`, or duration (e.g. `(C-c)`, `(50ms)`); 2+ tokens starting with a non-command resolve as `keys(...)` (e.g. `(ctrl c)`, `(' a)`).
 - `(x)` is the action `keys x`, so it skips the remaining remap stages. A bare `x` in `def` or `remaps` continues to them.
-- Multiple steps separated by `,`, a single step with a trailing `,` (e.g. `(a,)`), or a nested call (e.g. `((ctrl c), 10ms)`) parse as a multi-action. Nested multi-actions (`((a, b), c)`) are rejected.
+- Multiple steps separated by `,`, a single step with a trailing `,` (e.g. `(a,)`), or a nested call (e.g. `((ctrl c), 10ms)`) parse as a multi-action. Nested multi-actions (`((a, b), c)`) are rejected, also inside `{ ... }`.
 - Chords such as `C-c` work wherever a key is sent: `def`, `keys`, `send-keys`, multi-action steps, `remaps`, `taps`, and `tap-dance`.
 - Unparenthesized multi-key `ctrl c` strings and action tables (`name { send-keys: ... }`) are rejected in `.dvk` (only `.toml` includes may use them).
 - `@name` resolves statically: `global` searches `global.actions`; a layer searches its own `actions` first, then `global.actions`.
@@ -202,6 +208,10 @@ remaps {
   x: (ctrl c)                # Parenthesized multi-key shorthand
   y: send-keys 1 2           # Inline action; `(send-keys 1 2)` is the same
   z: (layer-toggle nav, _)   # Inline multi-action
+  f13 {                      # Same, one step per line
+    send-keys esc
+    @to-nav
+  }
 }
 ```
 
@@ -214,6 +224,7 @@ taps {
   j k: esc
   d d: (send-keys e, 10ms)             # Multi-action target
   C-x C-s { to: @save, timeout: 500ms }
+  g g { to { send-keys C-home, _ }, timeout: 1s }  # `to { ... }` lists steps
 }
 
 tap-dance {

@@ -1,0 +1,13 @@
+global {
+  actions {
+    a {
+      send-keys x
+      b { c }
+    }
+  }
+}
+
+# Expected:
+# [nested-step-block.dvk:5, 9]: unexpected "{"
+#    5 |       b { c }
+#      |         ^

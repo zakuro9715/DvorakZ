@@ -90,9 +90,9 @@ mismatch {
 # [invalid-inline-actions.dvk:34, 8]: action "a" must specify an action
 #   34 |     a: ()
 #      |        ^^
-# [invalid-inline-actions.dvk:35, 7]: action tables are not supported in .dvk; use "action args" or "(action args)"
+# [invalid-inline-actions.dvk:35, 9]: action tables are not supported in .dvk; use "action args" or "(action args)"
 #   35 |     b { noop: a }
-#      |       ^^^^^^^^^^^
+#      |         ^^^^^^^
 # [invalid-inline-actions.dvk:36, 9]: unsupported key "unknown"
 #   36 |     c: (unknown)
 #      |         ^^^^^^^

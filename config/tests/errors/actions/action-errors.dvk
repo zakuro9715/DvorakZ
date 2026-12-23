@@ -75,9 +75,9 @@ base {
 # [action-errors.dvk:20, 19]: noop action does not accept arguments
 #   20 |     bad-noop-arg: (noop a)
 #      |                   ^^^^^^^^
-# [action-errors.dvk:21, 13]: action tables are not supported in .dvk; use "action args" or "(action args)"
+# [action-errors.dvk:21, 15]: action tables are not supported in .dvk; use "action args" or "(action args)"
 #   21 |     bad-tbl { noop: a }
-#      |             ^^^^^^^^^^^
+#      |               ^^^^^^^
 # [action-errors.dvk:22, 16]: action "bad-elem" element at position 0 must be a table or string
 #   22 |     bad-elem: ((a, b), c)
 #      |                ^^^^^^

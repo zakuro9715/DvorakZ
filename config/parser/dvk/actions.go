@@ -31,6 +31,7 @@ type rawAction struct {
 }
 
 const (
+	unsupportedActionTable   = `action tables are not supported in .dvk; use "action args" or "(action args)"`
 	maxReferencedActionSteps = 4096
 	maxConfigReferenceCost   = 65536
 	keysActionName           = "keys"
@@ -41,6 +42,8 @@ const (
 	passthroughActionName    = "passthrough"
 	keyWord                  = "key"
 )
+
+var argActions = []string{keysActionName, sendKeysActionName, delayActionName, layerSwitchActionName, layerToggleActionName}
 
 var noArgActions = map[string]config.Action{
 	"noop":                config.NewNoopAction(),
@@ -133,6 +136,10 @@ func (v *validator) parseActionStep(node *valueNode, path, name string) (rawActi
 			}
 			return rawActionStep{ref: refName, refPath: path, refSpan: node.contentSpan()}, true, true
 		}
+		if isActionTableEntry(node) {
+			v.addError(path, node.span, unsupportedActionTable)
+			return rawActionStep{}, false, true
+		}
 		if act, matched, ok := v.parseCommandAction(node, path); matched {
 			return rawActionStep{action: act}, ok, true
 		}
@@ -143,9 +150,22 @@ func (v *validator) parseActionStep(node *valueNode, path, name string) (rawActi
 	return rawActionStep{}, false, false
 }
 
+// isActionTableEntry reports whether node is a TOML-style "send-keys: a" step.
+func isActionTableEntry(node *valueNode) bool {
+	if node.quoted || len(node.cmdTokens) == 0 {
+		return false
+	}
+	name, ok := strings.CutSuffix(node.cmdTokens[0].value, ":")
+	if !ok {
+		return false
+	}
+	_, noArg := noArgActions[name]
+	return noArg || slices.Contains(argActions, name)
+}
+
 func (v *validator) parseActionTableNode(node *valueNode, path, name string) (config.Action, bool) {
 	if !node.fromTOML {
-		v.addError(path, node.span, `action tables are not supported in .dvk; use "action args" or "(action args)"`)
+		v.addError(path, node.span, unsupportedActionTable)
 		return config.Action{}, false
 	}
 	return v.parseActionTable(node, path, name)

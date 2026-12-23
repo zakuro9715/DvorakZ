@@ -1,0 +1,10 @@
+global {
+  remaps {
+    a {pause}
+  }
+}
+
+# Expected:
+# [step-block-escaped-key.dvk:3, 7]: expected a space or newline after "{"; use "a: {key}" for an escaped key
+#    3 |     a {pause}
+#      |       ^

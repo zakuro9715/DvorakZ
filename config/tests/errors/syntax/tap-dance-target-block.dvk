@@ -1,0 +1,10 @@
+global {
+  tap-dance {
+    a: x { b }
+  }
+}
+
+# Expected:
+# [tap-dance-target-block.dvk:3, 10]: unexpected "{"
+#    3 |     a: x { b }
+#      |          ^

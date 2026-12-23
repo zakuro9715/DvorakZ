@@ -9,10 +9,10 @@ global {
     }
     actions {
         dv: layer-switch dvorak
-        abcd: (
-            send-keys a b,
-            send-keys c d,
-        )
+        abcd {
+            send-keys a b
+            send-keys c d
+        }
     }
 }
 

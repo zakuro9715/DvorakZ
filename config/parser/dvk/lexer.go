@@ -13,6 +13,7 @@ import (
 const (
 	missingSeparator      = `expected ":" or "{"`
 	missingChildSeparator = `expected ":" or "{"; use "(step1, step2)" for a multi-action`
+	missingTapSeparator   = `expected ":" or "{"; use "to { ... }" for a multi-action`
 )
 
 type dvkParser struct {
@@ -350,15 +351,31 @@ func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*valueNode, erro
 		return p.parseLayerDefField(sep)
 	}
 	if sep == '{' {
-		if key == tapDanceLabel {
+		switch key {
+		case "actions", "remaps":
+			return p.parseBindingBlock(p.pos-1, missingSeparator, p.parseStepBlock)
+		case "taps":
+			return p.parseBindingBlock(p.pos-1, missingSeparator, p.parseTapOptionsBlock)
+		case tapDanceLabel:
 			return p.parseTapDanceBlock(p.pos - 1)
 		}
 		return p.parseTableEntries(p.pos - 1)
 	}
-	if err := p.skipHSpaceAndComments(); err != nil {
+	if err := p.skipToValue(key); err != nil {
 		return nil, err
 	}
 	return p.parseValue()
+}
+
+// skipToValue moves to the value after "key:", rejecting a block written as "key: { ... }".
+func (p *dvkParser) skipToValue(key string) error {
+	if err := p.skipHSpaceAndComments(); err != nil {
+		return err
+	}
+	if !p.eof() && p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
+		return p.syntaxErrorf(p.pos, 1, `unexpected "{" after ":"; write a block without ":", e.g. "%s { ... }"`, key)
+	}
+	return nil
 }
 
 func (p *dvkParser) parseLayerDefField(sep byte) (*valueNode, error) {
@@ -654,6 +671,53 @@ func (p *dvkParser) stepDefEscaped(tok *strings.Builder, tokens *[]defToken, tok
 	}
 }
 
+func (p *dvkParser) parseBindingBlock(openOffset int, missingSep string, parseBlock func(string, int) (*valueNode, error)) (*valueNode, error) {
+	return p.parseTableEntriesWith(
+		openOffset,
+		missingSep,
+		func(string) (*valueNode, error) { return p.parseValue() },
+		parseBlock,
+	)
+}
+
+func (p *dvkParser) parseTapOptionsBlock(_ string, openOffset int) (*valueNode, error) {
+	return p.parseBindingBlock(openOffset, missingTapSeparator, func(field string, childOffset int) (*valueNode, error) {
+		if field == tapOptionTo {
+			return p.parseStepBlock(field, childOffset)
+		}
+		return p.parseChildTable(childOffset)
+	})
+}
+
+// parseStepBlock parses "name { step ... }", where each step has the same syntax as a value after ":".
+func (p *dvkParser) parseStepBlock(name string, openOffset int) (*valueNode, error) {
+	// Reject "a {pause}", which is most likely "a: {pause}" with a missing colon.
+	if !p.eof() && strings.IndexByte(" \t\r\n}", p.src[p.pos]) < 0 {
+		return nil, p.syntaxErrorf(openOffset, 1, `expected a space or newline after "{"; use "%s: {key}" for an escaped key`, name)
+	}
+	var items []*valueNode
+	for {
+		if err := p.skipTrivia(); err != nil {
+			return nil, err
+		}
+		if p.eof() {
+			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
+		}
+		if p.src[p.pos] == '}' {
+			p.pos++
+			return &valueNode{kind: valueArray, span: p.span(openOffset, p.pos-openOffset), items: items}, nil
+		}
+		item, err := p.parseValue()
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+		if err := p.consumeBlockSeparator(); err != nil {
+			return nil, err
+		}
+	}
+}
+
 func (p *dvkParser) parseTapDanceBlock(openOffset int) (*valueNode, error) {
 	return p.parseTableEntriesWith(
 		openOffset,
@@ -748,12 +812,9 @@ func (p *dvkParser) parseChildTable(openOffset int) (*valueNode, error) {
 }
 
 func (p *dvkParser) parseValueTable(openOffset int, missingSep string) (*valueNode, error) {
-	return p.parseTableEntriesWith(
-		openOffset,
-		missingSep,
-		func(string) (*valueNode, error) { return p.parseValue() },
-		func(_ string, childOffset int) (*valueNode, error) { return p.parseChildTable(childOffset) },
-	)
+	return p.parseBindingBlock(openOffset, missingSep, func(_ string, childOffset int) (*valueNode, error) {
+		return p.parseChildTable(childOffset)
+	})
 }
 
 func (p *dvkParser) parseTableEntriesWith(
@@ -785,7 +846,7 @@ func (p *dvkParser) parseTableEntriesWith(
 		if sep == '{' {
 			val, err = parseBlock(key, p.pos-1)
 		} else {
-			if err = p.skipHSpaceAndComments(); err == nil {
+			if err = p.skipToValue(key); err == nil {
 				val, err = parseVal(key)
 			}
 		}
@@ -939,9 +1000,6 @@ func (p *dvkParser) readCommandTokens(stop func(byte) bool, inParen bool) ([]com
 		if stop(ch) {
 			break
 		}
-		if inParen && ch == '(' {
-			return nil, span{}, p.syntaxError(p.pos, 1, `unexpected "("; separate steps with ","`)
-		}
 		if strings.IndexByte(" \t\r\n#", ch) >= 0 || strings.HasPrefix(p.src[p.pos:], "{#") {
 			flush()
 			if err := skipBlank(); err != nil {
@@ -949,6 +1007,9 @@ func (p *dvkParser) readCommandTokens(stop func(byte) bool, inParen bool) ([]com
 			}
 			prevSpace = true
 			continue
+		}
+		if err := p.checkTokenOpen(inParen, tokBuf.Len() == 0); err != nil {
+			return nil, span{}, err
 		}
 		if prevSpace && ch == '"' {
 			val, sp, content, err := p.readQuotedString()
@@ -976,6 +1037,16 @@ func (p *dvkParser) readCommandTokens(stop func(byte) bool, inParen bool) ([]com
 	}
 	flush()
 	return tokens, firstContent, nil
+}
+
+func (p *dvkParser) checkTokenOpen(inParen, tokenStart bool) error {
+	if inParen && p.src[p.pos] == '(' {
+		return p.syntaxError(p.pos, 1, `unexpected "("; separate steps with ","`)
+	}
+	if tokenStart && p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
+		return p.syntaxError(p.pos, 1, `unexpected "{"`)
+	}
+	return nil
 }
 
 func buildUnquotedScalar(tokens []commandToken) string {
