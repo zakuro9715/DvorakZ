@@ -827,14 +827,14 @@ func deleteRawPath(root map[string]any, path []string) {
 
 type symbolCollector struct {
 	layers            map[string]bool
-	actions           map[string]map[string]bool
+	actions           map[string]map[string]int
 	hasSkippedInclude bool
 }
 
-func collectKnownSymbols(raw map[string]any, inactive []inactiveBranch) (map[string]bool, map[string]map[string]bool, bool) {
+func collectKnownSymbols(raw map[string]any, inactive []inactiveBranch) (map[string]bool, map[string]map[string]int, bool) {
 	c := symbolCollector{
 		layers:  make(map[string]bool),
-		actions: make(map[string]map[string]bool),
+		actions: make(map[string]map[string]int),
 	}
 	c.inspectRoot(raw, false)
 	for _, branch := range inactive {
@@ -845,18 +845,18 @@ func collectKnownSymbols(raw map[string]any, inactive []inactiveBranch) (map[str
 
 func (c *symbolCollector) addActionTable(section string, table map[string]any) {
 	if c.actions[section] == nil {
-		c.actions[section] = make(map[string]bool, len(table))
+		c.actions[section] = make(map[string]int, len(table))
 	}
 	for name := range table {
-		c.actions[section][name] = true
+		c.actions[section][name]++
 	}
 }
 
 func (c *symbolCollector) addActionName(section, name string) {
 	if c.actions[section] == nil {
-		c.actions[section] = make(map[string]bool)
+		c.actions[section] = make(map[string]int)
 	}
-	c.actions[section][name] = true
+	c.actions[section][name]++
 }
 
 func (c *symbolCollector) inspectRoot(root map[string]any, checkInclude bool) {

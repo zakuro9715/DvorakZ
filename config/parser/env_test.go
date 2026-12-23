@@ -429,6 +429,11 @@ act = "_"
 
 [base.remaps]
 "k:env:X=1" = ["@act", "_"]
+
+["env:X=1".global.actions]
+a = "@b"
+b = "@a"
+"a:env:X=1" = "c"
 `
 	if _, err := Parse([]byte(cfgText), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)

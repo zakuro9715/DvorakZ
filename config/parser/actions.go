@@ -246,21 +246,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		raw := rawActions[name]
 		visiting[name] = true
 		flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-			if _, inLocal := rawActions[step.ref]; inLocal {
-				if visiting[step.ref] {
-					p.reportContentf(step.refPath, "circular action reference %q", step.ref)
-					return nil, false
-				}
-				return resolve(step.ref)
-			}
-			if globalAct, inGlobal := global[step.ref]; inGlobal {
-				return actionSteps(globalAct), true
-			}
-			if p.inactive && p.hasAction(step.ref) {
-				return nil, true
-			}
-			p.reportContentf(step.refPath, "undefined action %q", step.ref)
-			return nil, false
+			return p.lookupRawActionRef(step, rawActions, global, visiting, resolve)
 		})
 		delete(visiting, name)
 		done[name] = true
@@ -281,6 +267,33 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		resolve(name)
 	}
 	return actions
+}
+
+func (p *validator) lookupRawActionRef(
+	step rawActionStep,
+	rawActions map[string]rawAction,
+	global config.Actions,
+	visiting map[string]bool,
+	resolve func(string) ([]config.Action, bool),
+) ([]config.Action, bool) {
+	if _, inLocal := rawActions[step.ref]; inLocal {
+		if p.inactive && p.hasMultipleActionDefs(step.ref) {
+			return nil, true
+		}
+		if visiting[step.ref] {
+			p.reportContentf(step.refPath, "circular action reference %q", step.ref)
+			return nil, false
+		}
+		return resolve(step.ref)
+	}
+	if globalAct, inGlobal := global[step.ref]; inGlobal {
+		return actionSteps(globalAct), true
+	}
+	if p.inactive && p.hasAction(step.ref) {
+		return nil, true
+	}
+	p.reportContentf(step.refPath, "undefined action %q", step.ref)
+	return nil, false
 }
 
 func (p *validator) expandActionSteps(
@@ -347,6 +360,9 @@ func (p *validator) validateMultiPassthrough(steps []config.Action, path string)
 func (p *validator) resolveInlineMultiAction(entries []any, path, name string) (config.Action, bool) {
 	raw := p.parseMultiAction(entries, path, name)
 	flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+		if p.inactive && p.hasMultipleActionDefs(step.ref) {
+			return nil, true
+		}
 		target, ok := p.scope.Lookup(step.ref)
 		if !ok {
 			if p.inactive && p.hasAction(step.ref) {

@@ -416,7 +416,11 @@ func (p *validator) hasAction(name string) bool {
 	if p.hasSkippedInclude {
 		return true
 	}
-	return p.allActions[p.currentSection][name] || p.allActions[globalSection][name]
+	return p.allActions[p.currentSection][name] > 0 || p.allActions[globalSection][name] > 0
+}
+
+func (p *validator) hasMultipleActionDefs(name string) bool {
+	return p.allActions[p.currentSection][name] > 1
 }
 
 func (p *validator) parseChordToken(token definitionToken, path, context string, allowChord, content bool) (keys.Chord, bool) {

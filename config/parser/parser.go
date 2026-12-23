@@ -128,6 +128,6 @@ type validator struct {
 	partialTapOptions bool
 	currentSection    string
 	allLayers         map[string]bool
-	allActions        map[string]map[string]bool
+	allActions        map[string]map[string]int
 	hasSkippedInclude bool
 }
