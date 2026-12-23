@@ -1,92 +1,40 @@
 # Configuration Reference
 
-## Format
+## Formats
 
-DvorakZ is configured by toml or `.dvk` file.
+DvorakZ supports TOML (`.toml`) and DVK (`.dvk`). Both formats use the
+same configuration concepts and remapping behavior.
 
-### `.dvk` Format
+| Purpose | TOML | DVK |
+| --- | --- | --- |
+| Settings | `[meta]` with `default = "base"` | `meta { default: base }` |
+| Source keys | `[src]` with `def = "h j k l"` | `src { h j k l }` |
+| Layer | `[nav]` | `nav { ... }` |
+| Remap | `[nav.remaps]` with `h = "left"` | `nav { remaps { h: left } }` |
+| Named action | `[global.actions]` with `nav = { layer-toggle = "nav" }` | `global { actions { nav: layer-toggle nav } }` |
 
-`.dvk` is a special format for DvorakZ config file.
-
-Since TOML is a general-purpose format, in some cases, `toml` file is not suitable for writing DvorakZ config.
-
-`.dvk` is designed specifically for DvorakZ, so it is more concise than TOML for layouts, key definitions, and action sequences.
-
-```
-# Line comment
-{# Block comment {# nested #} #}
-include { base.dvk }
-
-src {
-  # Definition blocks separate tokens by whitespace or `|` (`,` is a literal key).
-  definition
-}
-section-name {
-  key: value
-
-  # Quotes are optional (`'` is always a literal key/character).
-  0: 0
-  ': {,}             # `{x}` is always the key `x`
-  "2": "value2\n"    # Double-quoted string (supports \\, \", \n, \t, \r, \x, \u, \U)
-
-  subsection-name {
-    key: value
-  }
-
-  actions {
-    action1: action arg1 arg2
-    action-multi: (
-        step1,
-        step2,  # trailing comma is optional.
-    )
-  }
-}
-layer layer-name {
-    # Inside `def` blocks, `[` and `]` are literal keys.
-    # Use `(step1, step2)` for a multi-action and `(action args)` for an action call.
-    def { definition }
-    def-ctrl { definition }
-}
-layer meta {}        # `layer` allows layer names that match reserved sections
-layer-name {}
-"layer#name" {}
-```
-
-## Summary
-
-- One layer, One table.
-- configure DvorakZ on the `[meta]` table
-- There are some special string.
-- String literals with prefixes have special meanings.
-    - `#keyword` is pre-defined [keyword](#Keyword).
+TOML uses tables and quoted strings. DVK uses blocks and bare tokens, with
+double quotes when needed for strings. Both support `#` line comments.
+DVK also supports nested block comments delimited by `{#` and `#}`.
+See [/docs/dvk-reference.md](/docs/dvk-reference.md) for DVK quoting,
+escaped keys, and separators.
 
 ## Example
 
-### Toml
+### TOML
 
 ```toml
-# -- global config --
 [meta]
-# configure DvorakZ itself
-
-# table name of source definition. by default, `src`.
-# To avoid key duplication, Don't write `src='src'`, just omit it.
-# src='mysource'
-
-# Select the startup layer by its table name.
 default="qwerty"
-
-# define layer order. This is used for `#next` and `#prev` keyword.
-#order=['qwerty', 'dvorak']
 
 [global]
 remaps={ caps = 'ctrl', "0" = "@dv" }
 
 [global.actions]
-dv= { layer-switch = ['dvorak'] }
+dv = { layer-switch = 'dvorak' }
+abcd = [{ send-keys = 'a b' }, { send-keys = 'c d' }]
 
 [src]
-# define source layer. This layer is used as source of remapping.
 def=[
     'grv', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'bspc',
     'tab', 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', '\',
@@ -96,23 +44,20 @@ def=[
 ]
 
 [qwerty]
-# No remaps, just inherit from `src`.
 
 [dvorak]
-# define layer by string literal. separator is `|`, space or comma.
-def='''
-# separator is `|` or space.
+def = '''
 _ 1 2 3 4 5 6 7 8 9 0 [ ] _
-_|'|,|.|p|y|f|g|c|r|l|/|=|\
-_|a|o|e|u|i|d|h|t|n|s|-|`|_
+_|'|{,}|.|p|y|f|g|c|r|l|/|=|\
+_|a|o|e|u|i|d|h|t|n|s|-|_
 _|;|q|j|k|x|b|m|w|v|z|_
-_, _, _, _, _, _, _,
+_|_|_|_|_|_|_
 '''
 ```
 
-### Dvk
+### DVK
 
-```
+```dvk
 meta {
     default: qwerty
 }
@@ -155,7 +100,7 @@ dvorak {
 
 ## Print the resolved configuration
 
-Run `dvorakz --print-config`
+Run `dvorakz --print-config` with a TOML configuration to print the merged TOML.
 
 Terminal output uses syntax highlighting. Pipes and redirects receive plain
 TOML. Set `NO_COLOR=1` to disable highlighting in a terminal. Highlighting is
@@ -163,7 +108,8 @@ also disabled when `TERM=dumb`.
 
 ## Include
 
-Include other files by `include` key. It can be a string or an array of strings.
+Declare includes with a string or an array of strings in TOML, or a block of
+paths separated by commas or newlines in DVK.
 
 ```toml
 include = "base.toml"
@@ -173,22 +119,23 @@ include = [
     "base2.toml",
 ]
 ```
-```
+
+```dvk
 include { base.dvk }
 # or
 include {
     base1.dvk
-    base2.dvk
+    base2.toml
 }
 ```
 
 Declare `include` at the top level. Relative paths are resolved from the
 directory of the file that declares them. Absolute paths and nested includes
-are supported.
+are supported. DVK files can include either format. TOML files include TOML files.
 
 Files are merged in the listed order, followed by the file that declares
 `include`. Tables merge recursively. When values conflict, the later value
-wins. Arrays are replaced as a whole.
+wins. Arrays and DVK definition blocks are replaced as a whole.
 
 Includes must refer to regular files. Each configuration load can read up to
 256 includes, counting repeated references. Configuration diagnostics can show
@@ -199,63 +146,25 @@ single cross-file snapshot. To publish several configuration files as one
 update, prepare the new includes under new paths, then atomically replace the
 root file that references them.
 
-### Example
+For example, if `base.toml` maps Caps Lock to Escape, either root file
+below overrides that binding and keeps the other settings from `base.toml`.
 
-```
-# base1.dvk
-meta {
-    default: base
-}
-src {
-    1 2 3
-}
-base {
-    def { a b c }
-}
+```toml
+include = "base.toml"
+
+[global.remaps]
+caps = "ctrl"
 ```
 
-```
-# base2.dvk
-base {
-    remaps {
-        a: b
-    }
+```dvk
+include { base.toml }
+
+global {
+    remaps { caps: ctrl }
 }
 ```
 
-```
-# config.dvk
-include { base1.dvk, base2.dvk }
-base {
-    remaps {
-        x: y
-    }
-}
-```
-
-will be:
-
-```
-meta {
-    default: base
-}
-src { 1 2 3 }
-base {
-    def { a b c }
-    remaps {
-        a: b
-        x: y
-    }
-}
-```
-
-See also
-
-- [/tests/include/include-single.toml](/tests/include/include-single.toml)
-- [/tests/include/include-multi.toml](/tests/include/include-multi.toml).
-- [/tests/include/include-override.toml](/tests/include/include-override.toml).
-
-## Resolve Flow.
+## Resolve Flow
 
 ### Remaps
 
@@ -272,7 +181,20 @@ an [inline action](#inline-actions), or a modifier-chord destination (e.g., `M-c
 
 In each `def` stage, if a matching [shifting `def`](#shifting) (`def-<key>` or `"def:<key>"`) is active, it is used instead of `def`, and any matched shift condition key or modifier is consumed before subsequent stages.
 
+```toml
+[src]
+def = "1 2 3"
+
+[global]
+def = "a _ _"
+remaps = { a = "2" }
+
+[layer]
+def = "x y z"
+remaps = { y = "0" }
 ```
+
+```dvk
 src { 1 2 3 }
 global {
     def { a _ _ }
@@ -284,7 +206,7 @@ layer {
 }
 ```
 
-When this config, `1` will be mappend to `0`.
+With this configuration, `1` is remapped to `0`.
 
 - `1` -> `a` by global `def`.
 - `a` -> `2` by global `remaps`.
@@ -295,15 +217,25 @@ See also [/tests/remaps/remaps-flow.toml](/tests/remaps/remaps-flow.toml).
 
 ## meta
 
-`[meta]` is a special table for DvorakZ itself.
+Use `meta` for configuration-wide settings.
 
 ### Default
 
 `default` is the default layer name.
 
-```
+```toml
 [meta]
-default = "default-layer"
+default = "base"
+
+[base]
+```
+
+```dvk
+meta {
+    default: base
+}
+
+base {}
 ```
 
 You can omit `default` if you define zero or one layer.
@@ -311,11 +243,9 @@ If you define only one layer and omit `default`, that layer becomes the default.
 
 ## src
 
-Define source layer.
-
-### def
-
-`[src].def` defines the input keys for global and layer `def`.
+The source definition lists the physical input keys for global and layer
+`def` entries. In TOML, put the keys in `[src].def` as a string or array.
+In DVK, list them directly in the `src { ... }` block.
 
 ```toml
 [src]
@@ -324,11 +254,20 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-You can omit `[src]` when both `[global]` and all layers omit `def` (including shifting `def`). See [Minimal config without `[src]` or `def`](#minimal-config-without-src-or-def).
+```dvk
+src { 1 2 3 }
+
+layer {
+    def { a b c }
+}
+```
+
+You can omit `src` when both `global` and all layers omit `def` (including shifting `def`). See [Minimal config without `src` or `def`](#minimal-config-without-src-or-def).
 
 ## Global
 
-`[global]` is layer-independent mechanism. It has same config as a layer: `def`, `remaps`, `taps`, `tap-dance`, `actions` and others. It works layer-independently so affects all layers.
+Use `[global]` in TOML or `global { ... }` in DVK. The global section runs
+for every layer and accepts the same fields as a layer.
 
 See [Layers](#layers) for config.
 
@@ -336,13 +275,15 @@ See [Resolve Flow](#resolve-flow) for details of how global config works.
 
 ## Layers
 
-Layer can be defined in `[layer-name]` table.
-
-If you don't need layer, you can omit it. If you don't define any layer, only global config is used.
+Define layers with `[layer-name]` tables in TOML or `layer-name { ... }`
+blocks in DVK. A configuration with no layers uses only the global section.
 
 ### def
 
-`def` is remap definition for `src` def. Each entry can be a target key, a `_` placeholder, an `@action-name` reference, or an [inline action](#inline-actions).
+A `def` maps the keys listed in `src`, with one entry per source key. Each
+entry can be a target key, a `_` placeholder, an `@action-name` reference, or
+an [inline action](#inline-actions). TOML accepts a string or an array. DVK
+uses a `def { ... }` block with entries separated by whitespace or `|`.
 
 ```toml
 [src]
@@ -351,7 +292,15 @@ def = '1 2 3'
 def = 'a b c'
 ```
 
-If `def` is not defined, `def` stage will be skipped (unless a matching shifting `def` is active).
+```dvk
+src { 1 2 3 }
+
+layer {
+    def { a b c }
+}
+```
+
+Omit `def` to skip this stage unless a shifting definition matches.
 
 #### shifting
 
@@ -368,7 +317,7 @@ def-0 = '0 1 2'
 def-ctrl-shift = 'p _ r'
 ```
 
-```
+```dvk
 src { 1 2 3 }
 layer {
     def { a b c }
@@ -387,14 +336,15 @@ See also [/examples/shifting-def.toml](/examples/shifting-def.toml), [/tests/def
 
 ### remaps
 
-`remaps` is another way to define remaps. It's simple key-value table. Key is source key, value is target key or action.
+Each `remaps` entry maps a source key or chord to a target key, chord, or
+action.
 
-```
+```toml
 [layer]
 remaps = { a = 'b', c = 'd' }
 ```
 
-```
+```dvk
 layer {
     remaps {
         a: b
@@ -405,7 +355,7 @@ layer {
 
 #### With modifiers
 
-`remaps` supports modifier chords on both the source and destination sides
+`remaps` supports modifier chords on both the source and destination sides.
 Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive).
 
 | Modifier    | Short | Key names | Side |
@@ -423,7 +373,7 @@ Join one or more modifier prefixes and a main key with `-` or `+` (case-insensit
 | Left Win    | `LW`  | `lmet`, `lwin`, `leftwin` | Left |
 | Right Win   | `RW`  | `rmet`, `rwin`, `rightwin` | Right |
 
-consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
+Consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
 and restored when the trigger key is released.
 
 ```toml
@@ -431,16 +381,16 @@ and restored when the trigger key is released.
 C-a = "home"
 C-S-b = "end"
 M-c = "C-c"
-"ctrl+1" = "@to-layer1"
+"ctrl+1" = "f1"
 ```
 
-```
+```dvk
 global {
     remaps {
         C-a: home
         C-S-b: end
         M-c: C-c
-        ctrl+1: @to-layer1
+        ctrl+1: f1
     }
 }
 ```
@@ -458,6 +408,14 @@ See [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifie
 A = "B"
 ```
 
+```dvk
+global {
+    remaps {
+        A: B
+    }
+}
+```
+
 US shifted symbols can also appear on either side of a remap. Quote TOML
 keys that contain symbols. For example, `"%" = "@"` maps Shift+5 to Shift+2,
 and `"C-%" = "RS-?"` maps Ctrl+Shift+5 to Right Shift+Slash. A source such
@@ -470,33 +428,50 @@ Letter key names (`a` through `z`) are case-sensitive.
 All other key names are case-insensitive. For example, `esc` and `Esc` refer to the same key.
 
 An uppercase letter (`A` through `Z`) means `Shift` plus the corresponding lowercase letter, so `A` is the same as `S-a`.
-Uppercase letters can be used in `[global].def`, `[<layer>].def`, `remaps`, [`keys`](#keys), and [`send-keys`](#send-keys).
-`[src].def` defines physical keys, so it accepts only lowercase letters.
+Uppercase letters can be used in global and layer `def`, `remaps`, [`keys`](#keys), and [`send-keys`](#send-keys).
+The source definition lists physical keys, so it accepts only lowercase letters.
 
 In `remaps`, an uppercase letter combines with modifier prefixes: `C-A` is the same as `C-S-a`, while `S-A`, `LS-A`, and `RS-A` keep the specified side of `Shift` (`S-a`, `LS-a`, and `RS-a`).
 A remap source such as `A` and `S-a` refers to the same chord, so defining both is a duplicate.
 
-US keyboard symbols can be used as shorthand for Shift plus the corresponding key. For example,
+US keyboard symbols can be used in remaps as shorthand for Shift plus the
+corresponding key. TOML definitions also support these symbols. For example,
 `def = '% ! ?'` emits Shift+5, Shift+1, and Shift+Slash.
 
 The supported symbols are `! @ # $ % ^ & * ( ) ~ _ + { } | : " < > ?`.
-In string definitions, use `{#}` and `{|}` to avoid comment and separator syntax.
+In TOML string definitions, escape `#` as `{#}` and `|` as `{|}`. In DVK,
+`#` starts a comment in a definition block. To emit the hash symbol from
+a DVK remap, use `"#"` as the target.
 Use `{_}` for an underscore, since `_` is a placeholder in either form.
-Use `lbrace` and `rbrace` for braces in string definitions.
-Array definitions also accept literal brace entries such as `['{', '}']`.
+Use `lbrace` and `rbrace` for braces in definitions. TOML arrays also accept
+literal brace entries such as `['{', '}']`.
 A standalone `@` is a symbol, while `@name` refers to an action.
 
 
 ```toml
 [src]
-def = "a b c 1 2 3"
+def = "a b c"
 [layer-caps]
-def = "A B C ! @ {#}"
+def = "A B C"
 [layer-caps.remaps]
 x = "X"
 y = "Y"
 z = "Z"
-5 = "%"
+5 = "#"
+```
+
+```dvk
+src { a b c }
+
+layer-caps {
+    def { A B C }
+    remaps {
+        x: X
+        y: Y
+        z: Z
+        5: "#"
+    }
+}
 ```
 
 See also [/examples/shifted-letters.toml](/examples/shifted-letters.toml).
@@ -504,23 +479,23 @@ See also [/examples/shifted-letters.toml](/examples/shifted-letters.toml).
 ### Multi-tap
 
 `taps` maps a sequence of two or more space-separated keys (or modifier chords) entered within a timeout to a key or action.
-Define rules in `[global.taps]` or `[<layer>.taps]`.
+Define rules in `taps` inside `global` or a layer.
 
 ```toml
 [layer.taps]
 "a a a" = "3"                                              # default: timeout = "200ms"
 "j k" = "esc"
 "b b b" = { to = "3", timeout = "300ms" }                  # b b b -> 3
-"C-x C-s" = { to = "@save", timeout = "500ms" }
+"C-x C-s" = { to = "C-s", timeout = "500ms" }
 ```
 
-```
+```dvk
 layer {
     taps {
         a a a: 3
         j k: esc
         b b b { to: 3, timeout: 300ms }
-        C-x C-s { to: @save, timeout: 500ms }
+        C-x C-s { to: C-s, timeout: 500ms }
     }
 }
 ```
@@ -537,29 +512,29 @@ See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for runtime detai
 ### Tap-dance
 
 `tap-dance` runs one target per tap for a sequence of two or more taps within a timeout.
-Define rules in `[global.tap-dance]` or `[<layer>.tap-dance]`.
+Define rules in `tap-dance` inside `global` or a layer.
 
 ```toml
 [layer.tap-dance]
 a = ["x", "y", "z"]                                               # a -> x, a a -> x y, a a a -> x y z
 "1 2 3" = ["x", "y", "z"]                                         # 1 -> x, 1 2 -> x y, 1 2 3 -> x y z
-"q w e" = { to = ["@act1", "@act2", "@act3"], timeout = "300ms" }
+"q w e" = { to = ["x", "y", "z"], timeout = "300ms" }
 "C-a" = ["_", "C-b", { send-keys = "c d" }]
 ```
 
-```
+```dvk
 layer {
     tap-dance {
         a: x y z
         1 2 3: x y z
-        q w e { to: @act1 @act2 @act3, timeout: 300ms }
+        q w e { to: x y z, timeout: 300ms }
         C-a: _ C-b (send-keys c d)
     }
 }
 ```
 
-- Key: A single key/chord (repeated to match the array length) or space-separated keys/chords of the same length. Cannot share its first key with `taps` or another `tap-dance` in the same stage.
-- `to` (required in option tables): Array of two or more targets (same syntax as `remaps`).
+- Key: A single key/chord (repeated to match the number of targets) or space-separated keys/chords of the same length. Cannot share its first key with `taps` or another `tap-dance` in the same stage.
+- `to` (required in option tables): Two or more targets in a TOML array or a DVK list (same syntax as `remaps`).
 - `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
 
 See also [/examples/tap-dance.toml](/examples/tap-dance.toml).
@@ -594,7 +569,7 @@ See also [/examples/base-layer-and-layer-stack.toml](/examples/base-layer-and-la
 
 ### User-defined Actions
 
-Define named actions in `[global.actions]` or `[layer.actions]`, and reference them as `@action-name` in `def`, `remaps`, or [multi-actions](#multi).
+Define named actions in `actions` inside `global` or a layer, and reference them as `@action-name` in `def`, `remaps`, or [multi-actions](#multi).
 
 ```toml
 [src]
@@ -610,7 +585,7 @@ global-action = { send-keys = '1' }
 layer-action = { send-keys = 'b' }
 ```
 
-```
+```dvk
 src { 1 2 3 }
 global {
     remaps {
@@ -633,17 +608,23 @@ layer1 {
 
 ### Inline Actions
 
-Actions can also be written inline in `[global.remaps]`, `[<layer>.remaps]`, `[global].def`, and `[<layer>].def`, without defining a named entry in `actions`.
+Write actions directly in `remaps` or `def` in the global section or a layer.
+
+In TOML:
 
 - In `remaps` and array-form `def` (`def = [...]`), inline tables, [multi-action](#multi) arrays, and action string [shorthand](#shorthand) (`'noop'`, `'passthrough'`, `'pause'`, `'resume'`, `'exit'`, `'_'`, positive durations such as `'100ms'`, and space-separated multi-key strings such as `'ctrl c'`) are supported.
 - In string-form `def` (`def = '...'`), single-token shorthand (`'noop'`, `'passthrough'`, `'pause'`, `'resume'`, `'exit'`, and positive durations) are supported.
 - Single-key strings (e.g., `'b'`) remain regular key remaps, and modifier chords (e.g., `'C-c'`) in `remaps` remain chord remaps.
 
-In `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
+In TOML `def`, a top-level `'_'` remains a placeholder that passes the key to the next stage. To write an inline [`passthrough`](#passthrough) action directly in `def`, use `'passthrough'`, `{ passthrough = [] }`, or `{ _ = [] }` (`'_'` inside a multi-action array still means `passthrough`).
 
 `@action-name` references inside an inline multi-action follow the [lookup](#lookup) rules of the enclosing table, and matching an inline action short-circuits all remaining remap stages.
 
-In `.dvk` files, `def { ... }` and shifting `def` blocks support `(step1, step2)` inline multi-actions (separate steps with commas or newlines), `(action args)` inline action calls, parenthesized multi-key `(k1 k2)` shorthands, and single-token shorthands alongside key tokens.
+In DVK, `remaps` accepts bare action commands such as `send-keys a b`.
+Both `remaps` and definition blocks accept inline multi-actions such as
+`(step1, step2)`, calls such as `(action args)`, multi-key shorthand such as
+`(ctrl c)`, and single-token shorthands. At the top level of a definition,
+`_` is a placeholder and `passthrough` or `(_)` ends remapping.
 
 ```toml
 [meta]
@@ -672,7 +653,7 @@ a = [{ send-keys = 'x' }, '10ms', '@shared']
 b = [{ layer-toggle = 'nav' }, '_']
 ```
 
-```
+```dvk
 src { 1 2 3 }
 global {
     actions {
@@ -699,10 +680,8 @@ See also [/tests/actions/inline-actions.toml](/tests/actions/inline-actions.toml
 
 Action references (`@action-name`) are resolved by where they are declared, not by runtime state such as the active layer or layer stack.
 
-- In `[global]` (`def`, `remaps`, `taps`, `tap-dance`, and `actions`), lookup searches only `[global.actions]`.
-- In a layer (`def`, `remaps`, `taps`, `tap-dance`, and `actions`), lookup searches that layer's `actions` first, then `[global.actions]`.
-
-If a layer and `[global]` define an action with the same name, the layer's action takes precedence for references declared in that layer. Actions defined in other layers are never searched.
+- The global section searches only its own `actions`.
+- A layer searches its own `actions` first, then the global `actions`.
 
 ```toml
 [global]
@@ -716,6 +695,28 @@ act = { send-keys = '1' }
 act = { send-keys = 'b' }
 ```
 
+```dvk
+global {
+    remaps {
+        0: @act
+    }
+    actions {
+        act0: send-keys 0
+        act: send-keys 1
+    }
+}
+
+layer1 {
+    remaps {
+        a: @act
+        b: @act0
+    }
+    actions {
+        act: send-keys b
+    }
+}
+```
+
 While `layer1` is active:
 
 - `0` sends `1` because `0 = '@act'` is declared in `[global]`, which only searches `[global.actions]`.
@@ -726,73 +727,78 @@ See also [/tests/actions/action-lookup.toml](/tests/actions/action-lookup.toml).
 
 ### Syntax
 
-Action is defined following syntax:
+| Form | TOML | DVK |
+| --- | --- | --- |
+| Action with arguments | `{ send-keys = ["a", "b"] }` | `send-keys a b` or `(send-keys a b)` |
+| Single argument | `{ layer-toggle = "nav" }` | `layer-toggle nav` |
+| Zero arguments | `"noop"` or `{ noop = [] }` | `noop` or `(noop)` |
+| Action reference | `"@copy"` | `@copy` |
+| [Keys](#keys) shorthand | `"ctrl c"` | `(ctrl c)` |
+| [Delay](#delay) shorthand | `"100ms"` | `100ms` |
+| Sequence | `["ctrl c", "10ms", "@next"]` | `((ctrl c), 10ms, @next)` |
 
-```toml
-{ action = ["arg1", "arg2", ...] } # full form
-{ action = "arg" }                 # single-argument shorthand
-"action"                           # zero-argument shorthand
-[step1, step2, ...]                # multi-action
-```
+In DVK definitions, parenthesize any action call with arguments so it
+counts as one entry in the layout.
 
 #### Shorthand
 
-##### Single and zero arguments
-
-- *Single argument*: `{ action = "arg" }` is shorthand for `{ action = ["arg"] }`.
-- *Zero arguments*:
-    an action that takes no arguments (`noop`, `passthrough`, `pause`, `resume`, `exit`, `_`, `@layer-action`)
-    can be written as its name string instead of `{ action = [] }`.
-
-```toml
-[global.actions]
-single = { send-keys = ["a b c"] }
-single-shorthand = { send-keys = "a b c" }
-zero = { noop = [] }
-zero-shorthand = "noop"
-alias = "@single"
-```
-
-##### Keys shorthand
-
-A [`keys`](#keys) action can be written directly as a key-names string.
-
-```toml
-[global.actions]
-abc = 'a b c'
-explicit = { keys = ['a', 'b', 'c'] }
-```
-
-##### Delay shorthand
-
-A [`delay`](#delay) action can be written directly as a positive duration string (using Go duration syntax such as `'100ms'`, `'1s'`, or `'1.5s'`).
-
-```toml
-[global.actions]
-wait = '100ms'
-explicit = { delay = ['100ms'] }
-seq = [{ send-keys = 'a' }, '10ms', { send-keys = 'b' }]
-```
+Both formats accept action names such as `noop`, action references, key
+shorthands, and positive Go duration strings such as `100ms` and `1.5s`.
+Use a string in TOML or a bare token in DVK. For a multi-key shorthand,
+use a space-separated string in TOML or parentheses in DVK.
 
 #### Multi
 
-Use an array to run multiple actions in sequence.
-Each element can be an inline action table, an `@action-name` reference in scope, or other shorthand like [`keys`](#keys), or [`delay`](#delay).
+Use a TOML array or a DVK parenthesized sequence to run multiple actions in
+order. Each step can be an action call, an in-scope reference, or a shorthand.
+In DVK, separate steps with commas or newlines. Use a trailing comma for a
+single-step sequence such as `(@ab,)`. Nested DVK sequences are invalid.
 
 
 ```toml
+[meta]
+default = "main"
+
+[nav]
+
 [main.actions]
 ab = [{ send-keys = "a" }, { send-keys = "b" }]
 abcd = ["@ab", { send-keys = "c d" }]
 copy-and-nav = ["ctrl c", { layer-switch = "nav" }]
 ```
 
+```dvk
+meta { default: main }
+nav {}
+
+main {
+    actions {
+        ab: (send-keys a, send-keys b)
+        abcd: (@ab, send-keys c d)
+        copy-and-nav: ((ctrl c), layer-switch nav)
+    }
+}
+```
+
 ```toml
+[layer]
+
 [global.actions]
 toggle-and-send = [{ layer-toggle = "layer" }, '_']
 ```
 
-Limitations:
+```dvk
+layer {}
+
+global {
+    actions {
+        toggle-and-send: (layer-toggle layer, _)
+    }
+}
+```
+
+Limits apply to multi-actions.
+
 - Layer switches and toggles in a multi-action take effect after all key output succeeds.
 - A multi-action can expand up to 4,096 steps from references (repeated references count each time they appear).
 - Across the configuration, referenced steps and their individual keys count toward a shared limit of 65,536.
@@ -810,10 +816,20 @@ Use [`pause`](#pause), [`resume`](#resume), and [`exit`](#exit) to control Dvora
 'C-S-q' = 'exit'
 ```
 
+```dvk
+global {
+    remaps {
+        C-S-p: pause
+        C-S-r: resume
+        C-S-q: exit
+    }
+}
+```
+
 While paused, DvorakZ passes through normal input. It matches standalone
-`pause`, `resume`, and `exit` actions in `[global.remaps]` against the
+`pause`, `resume`, and `exit` actions in the global `remaps` against the
 physical key and modifiers. These bindings can be written inline or refer to
-named actions in `[global.actions]`. Among matching control bindings, the
+named actions in the global `actions`. Among matching control bindings, the
 usual chord precedence applies. To resume from any layer, configure a
 standalone global `resume` binding before pausing.
 
@@ -832,6 +848,17 @@ remaps = { a = '@disable-key' }
 disable-key = 'noop' # or { noop = [] }
 ```
 
+```dvk
+global {
+    remaps {
+        a: @disable-key
+    }
+    actions {
+        disable-key: noop
+    }
+}
+```
+
 #### keys
 
 Presses and holds one or more keys, similar to `remaps`. Accepts a space-separated string or an array of key names.
@@ -843,6 +870,16 @@ With multiple keys, pressing the trigger presses and holds all keys in order, au
 copy = 'ctrl c'                            # ctrl:down c:down c:up ctrl:up
 abc = { keys = 'a b c' }                   # a:down b:down c:down c:up b:up a:up
 hyper = { keys = ['ctrl', 'shift', 'alt'] }
+```
+
+```dvk
+global {
+    actions {
+        copy: (ctrl c)
+        abc: keys a b c
+        hyper: keys ctrl shift alt
+    }
+}
 ```
 
 See also [/examples/keys.toml](/examples/keys.toml).
@@ -858,6 +895,16 @@ send-abc2 = { send-keys = ['a', 'b', 'c'] }
 modifier = { send-keys = ['ctrl', 'c'] } # ctrl:down ctrl:up c:down c:up
 ```
 
+```dvk
+global {
+    actions {
+        send-abc1: send-keys a b c
+        send-abc2: send-keys a b c
+        modifier: send-keys ctrl c
+    }
+}
+```
+
 While the trigger key is held down, the sequence repeats until the key is released:
 
 ```toml
@@ -869,10 +916,21 @@ a = "@abc"
 # Holding `a` sends `a:down a:up b:down b:up c:down c:up a:down a:up ...` until `a` is released.
 ```
 
+```dvk
+global {
+    actions {
+        abc: send-keys a b c
+    }
+    remaps {
+        a: @abc
+    }
+}
+```
+
 #### passthrough
 
 Keeps the current key, including any remap applied by an earlier stage, and skips all subsequent stages.
-Use `_` as an alias for `passthrough`. Both names support the zero-argument string shorthand.
+Use `_` as an alias for `passthrough`. Use either name as a zero-argument action.
 
 ```toml
 [global.actions]
@@ -880,6 +938,17 @@ pass1 = { passthrough = [] }
 pass2 = { _ = [] }
 pass3 = 'passthrough'
 pass4 = '_'
+```
+
+```dvk
+global {
+    actions {
+        pass1: passthrough
+        pass2: _
+        pass3: passthrough
+        pass4: _
+    }
+}
 ```
 
 A multi-action can contain at most one `passthrough` step, including one expanded from an action reference.
@@ -893,26 +962,57 @@ keep-and-send = ['_', { send-keys = 'a b c' }]
 0 = '@keep-and-send'
 ```
 
+```dvk
+global {
+    actions {
+        keep-and-send: (_, send-keys a b c)
+    }
+    remaps {
+        0: @keep-and-send
+    }
+}
+```
+
 #### layer-switch
 
-Switches the base layer by its table name. While any `layer-toggle` keys are
+Switches the base layer by name. While any `layer-toggle` keys are
 held, the highest-priority toggle remains active. The new base layer becomes
 active when the last toggle key is released.
 
 ```toml
+[nav]
+
 [global.actions]
-switch-to-layer1 = { layer-switch = ['layer1'] }
-switch-to-layer2 = { layer-switch = ['layer2'] }
-switch-to-layer3 = { layer-switch = 'layer3' } # single-argument shorthand
+switch-to-nav = { layer-switch = "nav" }
+```
+
+```dvk
+nav {}
+
+global {
+    actions { switch-to-nav: layer-switch nav }
+}
 ```
 
 #### layer-toggle
 
-Pushes a layer by its table name onto the [layer stack](#base-layer-and-layer-stack) while the trigger key is held.
+Pushes a layer by name onto the [layer stack](#base-layer-and-layer-stack) while the trigger key is held.
 
 ```toml
+[layer]
+
 [global.actions]
 toggle-layer = { layer-toggle = "layer" } # toggle layer while the trigger key is held
+```
+
+```dvk
+layer {}
+
+global {
+    actions {
+        toggle-layer: layer-toggle layer
+    }
+}
 ```
 
 See also [/examples/layer-toggle.toml](/examples/layer-toggle.toml).
@@ -921,7 +1021,8 @@ See also [/examples/layer-toggle.toml](/examples/layer-toggle.toml).
 
 Pauses execution before continuing to the next step in a multi-action.
 `delay` takes a single positive duration string parsed with Go's `time.ParseDuration` (supported units: `ns`, `us`/`µs`, `ms`, `s`, `m`, `h`, such as `'100ms'` or `'1.5s'`, strictly greater than `0`).
-It can be written as `{ delay = ['100ms'] }`, `{ delay = '100ms' }`, or as the string shorthand `'100ms'`.
+TOML accepts `{ delay = ['100ms'] }`, `{ delay = '100ms' }`, or `'100ms'`.
+DVK accepts `delay 100ms`, `(delay 100ms)`, or `100ms`.
 
 ```toml
 [global.actions]
@@ -930,12 +1031,22 @@ with-delay = [{ send-keys = 'a' }, { delay = ['100ms'] }, { send-keys = 'b' }]
 shorthand = [{ send-keys = 'c' }, '10ms', { send-keys = 'd' }]
 ```
 
+```dvk
+global {
+    actions {
+        wait: 100ms
+        with-delay: (send-keys a, delay 100ms, send-keys b)
+        shorthand: (send-keys c, 10ms, send-keys d)
+    }
+}
+```
+
 See also [/examples/delay.toml](/examples/delay.toml).
 
 #### pause
 
 Suspends remapping until resumed. It takes no arguments and can be written
-as `'pause'` or `{ pause = [] }`. Pressing it again while paused leaves
+as `'pause'` or `{ pause = [] }` in TOML, or as `pause` in DVK. Pressing it again while paused leaves
 remapping suspended.
 
 Pause stops remapping new key presses and suppresses repeats from held
@@ -948,7 +1059,7 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 #### resume
 
 Resumes remapping for new key presses. It takes no arguments and can be
-written as `'resume'` or `{ resume = [] }`. Keys already held keep their
+written as `'resume'` or `{ resume = [] }` in TOML, or as `resume` in DVK. Keys already held keep their
 press-time handling through release. A `resume` step in a running multi-action
 re-enables remapping before the sequence continues. If remapping is already
 active, the step leaves the state unchanged.
@@ -962,6 +1073,14 @@ Exit DvorakZ immediately with status 0.
 ```toml
 [global.remaps]
 'C-S-q' = 'exit'
+```
+
+```dvk
+global {
+    remaps {
+        C-S-q: exit
+    }
+}
 ```
 
 See [Pause / Resume / Exit](#pause--resume--exit) for details.
@@ -987,6 +1106,25 @@ a = '@send-one'
 c = '@copy'
 ```
 
+```dvk
+meta {
+    default: symbols
+}
+
+base {}
+
+symbols {
+    actions {
+        send-one: (send-keys 1, layer-switch base)
+        copy: ((ctrl c), layer-switch base)
+    }
+    remaps {
+        a: @send-one
+        c: @copy
+    }
+}
+```
+
 See the runnable example in [/examples/tips/one-shot-layer.toml](/examples/tips/one-shot-layer.toml).
 
 See also [/tests/actions/multi-action.toml](/tests/actions/multi-action.toml).
@@ -1009,6 +1147,25 @@ nav-while-held = [{ layer-toggle = 'nav' }, '_']
 [global.remaps]
 # Keep Left Ctrl working normally while activating `nav` while held.
 lctl = '@nav-while-held'
+```
+
+```dvk
+meta {
+    default: base
+}
+
+base {}
+
+nav {}
+
+global {
+    actions {
+        nav-while-held: (layer-toggle nav, _)
+    }
+    remaps {
+        lctl: @nav-while-held
+    }
+}
 ```
 
 See the runnable example in [/examples/tips/toggle-layer-with-passthrough.toml](/examples/tips/toggle-layer-with-passthrough.toml).
@@ -1037,6 +1194,28 @@ def = ['_', '@keep-key'] # `b` skips `[layer.remaps]`
 remaps = { esc = 'x', b = 'y' }
 ```
 
+```dvk
+global {
+    actions {
+        keep-key: passthrough
+    }
+    remaps {
+        esc: @keep-key
+        a: b
+    }
+}
+
+src { a b }
+
+layer {
+    def { _ @keep-key }
+    remaps {
+        esc: x
+        b: y
+    }
+}
+```
+
 See the runnable example in [/examples/tips/skip-later-stages.toml](/examples/tips/skip-later-stages.toml).
 
 See also [/tests/actions/passthrough-stages.toml](/tests/actions/passthrough-stages.toml).
@@ -1056,6 +1235,21 @@ RM-h = 'left'
 RM-j = 'down'
 RM-k = 'up'
 RM-l = 'right'
+```
+
+```dvk
+global {
+    actions {
+        block: noop
+    }
+    remaps {
+        ralt: @block
+        RM-h: left
+        RM-j: down
+        RM-k: up
+        RM-l: right
+    }
+}
 ```
 
 See the runnable example in [/examples/tips/dedicated-modifier.toml](/examples/tips/dedicated-modifier.toml).
@@ -1085,6 +1279,27 @@ f13 = '@quit'
 f14 = '@nav-after-hold'
 ```
 
+```dvk
+meta {
+    default: base
+}
+
+base {}
+
+nav {}
+
+global {
+    actions {
+        quit: (send-keys esc, 50ms, send-keys w q ret)
+        nav-after-hold: (200ms, layer-toggle nav)
+    }
+    remaps {
+        f13: @quit
+        f14: @nav-after-hold
+    }
+}
+```
+
 See the runnable example in [/examples/tips/delayed-actions.toml](/examples/tips/delayed-actions.toml).
 
 See also [/tests/delay/delay-basic.toml](/tests/delay/delay-basic.toml) and [/tests/delay/delay-keys-and-layers.toml](/tests/delay/delay-keys-and-layers.toml).
@@ -1099,11 +1314,20 @@ C-a = 'home'  # Matches either Ctrl + a
 RC-a = 'end'  # Takes precedence for Right Ctrl + a
 ```
 
+```dvk
+global {
+    remaps {
+        C-a: home
+        RC-a: end
+    }
+}
+```
+
 See the runnable example in [/examples/tips/side-specific-modifiers.toml](/examples/tips/side-specific-modifiers.toml).
 
-### Minimal config without `[src]` or `def`
+### Minimal config without `src` or `def`
 
-If you only need targeted remaps or modifier shortcuts rather than a full layout, omit `[src]` and `def` and define only `remaps`:
+If you only need targeted remaps or modifier shortcuts rather than a full layout, omit `src` and `def` and define only `remaps`:
 
 ```toml
 [global.remaps]
@@ -1112,13 +1336,25 @@ C-a = 'home'
 C-e = 'end'
 ```
 
+```dvk
+global {
+    remaps {
+        caps: ctrl
+        C-a: home
+        C-e: end
+    }
+}
+```
+
 See the runnable example in [/examples/tips/minimal-config.toml](/examples/tips/minimal-config.toml).
 
 See also [/examples/no-def.toml](/examples/no-def.toml).
 
 ### Modular configs and per-machine overrides
 
-Split shared layouts and keybinds into separate files with [`include`](#include), then override or reset individual bindings in the root file. Run `dvorakz --print-config` to inspect the merged result:
+Split shared layouts and keybinds into separate files with
+[`include`](#include), then override or reset individual bindings in the root
+file.
 
 ```toml
 include = ["base-dvorak.toml", "emacs-nav.toml"]
@@ -1129,6 +1365,19 @@ keep-caps = "passthrough"
 # Override a single binding on this machine to pass through unchanged.
 [global.remaps]
 caps = '@keep-caps'
+```
+
+```dvk
+include { base-dvorak.toml, emacs-nav.toml }
+
+global {
+    actions {
+        keep-caps: passthrough
+    }
+    remaps {
+        caps: @keep-caps
+    }
+}
 ```
 
 See the runnable example in [/examples/tips/modular-config.toml](/examples/tips/modular-config.toml).
