@@ -135,6 +135,7 @@ directory of the file that declares them. Absolute paths and nested includes
 are supported. DVK and TOML files can include either format. Files with a
 `.toml` extension are read as TOML, and all other files as DVK. Known formats
 that are not supported, such as `.yaml`, `.json`, and `.ahk`, are rejected.
+See [/config/ext/ext.go](/config/ext/ext.go) for the full list.
 
 Files are merged in the listed order, followed by the file that declares
 `include`. Tables merge recursively. When values conflict, the later value

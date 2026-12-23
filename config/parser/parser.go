@@ -11,18 +11,9 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/ext"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
-
-// unsupportedExtensions lists well-known formats that would otherwise be misread as DVK.
-var unsupportedExtensions = []string{
-	".yaml", ".yml", ".json", ".jsonc", ".json5", ".xml",
-	".hjson", ".jsonl", ".ndjson", ".csv", ".tsv",
-	".ini", ".properties", ".plist", ".env",
-	".hcl", ".kdl", ".ron", ".cue", ".dhall", ".jsonnet", ".pkl", ".nix",
-	".libsonnet", ".tf", ".tfvars", ".ncl", ".bcl", ".edn", ".hocon",
-	".ahk", ".ahk1", ".ahk2", ".au3", ".reg", ".klc", ".vil", ".dts", ".dtsi", ".overlay",
-}
 
 func loadFile(path string) (config.Config, error) {
 	_, loaded, err := loadConfig(path)
@@ -60,14 +51,15 @@ func writeResolvedFile(w io.Writer, path string) error {
 }
 
 func formatForPath(path string) (Format, error) {
-	ext := strings.ToLower(filepath.Ext(path))
-	if ext == ".toml" {
+	extension := filepath.Ext(path)
+	switch {
+	case ext.IsTOML(extension):
 		return FormatTOML, nil
+	case ext.IsUnsupported(extension):
+		return "", fmt.Errorf("unsupported config format %q; use .dvk or .toml", strings.ToLower(extension))
+	default:
+		return FormatDVK, nil
 	}
-	if slices.Contains(unsupportedExtensions, ext) {
-		return "", fmt.Errorf("unsupported config format %q; use .dvk or .toml", ext)
-	}
-	return FormatDVK, nil
 }
 
 func loadConfig(path string) (document, config.Config, error) {

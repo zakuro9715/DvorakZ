@@ -378,14 +378,7 @@ func TestLoadFile(t *testing.T) {
 func TestUnsupportedFormats(t *testing.T) {
 	t.Parallel()
 
-	for _, ext := range []string{
-		".yaml", ".yml", ".json", ".jsonc", ".json5", ".xml",
-		".hjson", ".jsonl", ".ndjson", ".csv", ".tsv",
-		".ini", ".properties", ".plist", ".env",
-		".hcl", ".kdl", ".ron", ".cue", ".dhall", ".jsonnet", ".pkl", ".nix",
-		".libsonnet", ".tf", ".tfvars", ".ncl", ".bcl", ".edn", ".hocon",
-		".ahk", ".ahk1", ".ahk2", ".au3", ".reg", ".klc", ".vil", ".dts", ".dtsi", ".overlay", ".YAML",
-	} {
+	for _, ext := range []string{".yaml", ".ahk", ".YAML"} {
 		path := "config" + ext
 		want := fmt.Sprintf("load config %q: unsupported config format %q; use .dvk or .toml", path, strings.ToLower(ext))
 		_, err := parser.LoadFile(path)
