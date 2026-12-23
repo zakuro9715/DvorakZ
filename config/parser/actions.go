@@ -69,6 +69,9 @@ func (p *validator) parseActions(value any, path string, global config.Actions) 
 	}
 	rawActions := make(map[string]rawAction, len(table))
 	for _, name := range slices.Sorted(maps.Keys(table)) {
+		if p.skipUniqueActions && p.validatedUniqueInactive[p.currentSection][name] {
+			continue
+		}
 		rawActions[name] = p.parseRawAction(table[name], joinPath(path, name), name)
 	}
 	return p.resolveRawActions(rawActions, global, path)

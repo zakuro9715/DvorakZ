@@ -632,3 +632,30 @@ send-keys = "b"
 		t.Fatalf("unexpected invalid conditional error: %v", err)
 	}
 }
+
+func TestEnvInactiveUniqueActionNoFalsePositives(t *testing.T) {
+	t.Parallel()
+	const cfgText = `
+[meta]
+default = "base"
+
+[global.actions]
+g = "_"
+ga = "y"
+gb = "x"
+
+[base.actions]
+"g:env:X=1" = "a"
+"combo:env:X=1" = ["@g", "_"]
+"ga:env:X=1" = "@gb"
+"gb:env:X=2" = "@ga"
+
+[base.remaps]
+"r:env:X=1" = ["@g", "_"]
+`
+	for _, vars := range []map[string]string{nil, {"X": "1"}, {"X": "2"}} {
+		if _, err := Parse([]byte(cfgText), lookupEnvOption(vars)); err != nil {
+			t.Fatalf("Parse(%v) error = %v", vars, err)
+		}
+	}
+}

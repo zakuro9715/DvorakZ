@@ -55,9 +55,10 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 
 Every unmatched branch and every active-loser value shadowed by a higher-priority entry is preserved as an `inactiveBranch` with its own remapped `sourcePositions` and `*configSource`.
 
-1. `collectKnownSymbols` gathers `allLayers`, `allActions` per section, and `hasSkippedInclude` across both the active tree and all inactive branches.
-2. `validateInactive` validates array element action entries via `validateInactiveArrayAction`, or wraps non-array branches by `logicalPath` into `validateInactiveRoot` and reuses existing `validator` methods with `p.inactive = true`.
-3. Definition length mismatches (`def` vs `[src].def`), missing required `[meta].default` / `[src].def`, missing `to` on partial depth-4 tap overrides (`p.partialTapOptions`), and file-existence checks for skipped `include` paths are bypassed, while syntax, key names, duplicates, action definitions, circular action references, and invalid `include` value types are still diagnosed with their original file locations.
+1. `collectKnownSymbols` gathers `allLayers`, `allActions` per section, `inactiveActions`, and `hasSkippedInclude` across both the active tree and all inactive branches.
+2. `resolveUniqueInactiveActions` resolves unambiguous single-definition actions (across active and inactive branches when no `include` was skipped) per section before branch-by-branch validation so cross-branch cycles and duplicate passthrough steps are diagnosed without false positives on overridden actions.
+3. `validateInactive` validates array element action entries via `validateInactiveArrayAction`, or wraps non-array branches by `logicalPath` into `validateInactiveRoot` and reuses existing `validator` methods with `p.inactive = true`.
+4. Definition length mismatches (`def` vs `[src].def`), missing required `[meta].default` / `[src].def`, missing `to` on partial depth-4 tap overrides (`p.partialTapOptions`), and file-existence checks for skipped `include` paths are bypassed, while syntax, key names, duplicates, action definitions, circular action references, and invalid `include` value types are still diagnosed with their original file locations.
 
 ---
 
