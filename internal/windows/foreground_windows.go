@@ -192,8 +192,8 @@ func windowClass(window uintptr) (string, error) {
 }
 
 // applicationPath returns the executable path of the application shown in window.
-// Hosted reports that the path is the UWP frame host because the window of the
-// application is not attached yet.
+// Hosted reports that the path is empty because window is a UWP frame and the window
+// of the application is not attached yet.
 func applicationPath(window uintptr) (path string, hosted bool, err error) {
 	path, err = processPath(window)
 	if err != nil || !strings.HasSuffix(strings.ToLower(path), frameHostSuffix) {
@@ -201,7 +201,7 @@ func applicationPath(window uintptr) (path string, hosted bool, err error) {
 	}
 	child, _, _ := syscall.SyscallN(procFindWindowExW.Addr(), window, 0, uintptr(unsafe.Pointer(coreWindowClass)), 0)
 	if child == 0 {
-		return path, true, nil
+		return "", true, nil
 	}
 	path, err = processPath(child)
 	return path, false, err

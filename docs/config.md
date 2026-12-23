@@ -813,7 +813,7 @@ The `layer` of an entry is selected again when the focus returns from a window t
 
 `app` is a reserved name and cannot be used as a layer name.
 
-For Microsoft Store apps, use the file name of the app itself, such as `CalculatorApp.exe`, not `ApplicationFrameHost.exe`.
+For Microsoft Store apps, use the file name of the app itself, such as `CalculatorApp.exe`, not `ApplicationFrameHost.exe`, which never matches.
 Avoid full paths for these apps because the path contains the version number and changes on updates.
 The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
 

@@ -285,9 +285,9 @@ func stubFrameHost(t *testing.T, attached *bool) {
 }
 
 func frameHostConfig() config.Config {
-	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "host": {}, "calculator": {}})
+	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "other": {}, "calculator": {}})
 	cfg.Apps = []config.App{
-		{Exe: config.Condition{Pattern: "ApplicationFrameHost.exe", IgnoreCase: true}, Layer: "host"},
+		{Not: []config.Conditions{{Exe: config.Condition{Pattern: "CalculatorApp.exe", IgnoreCase: true}}}, Layer: "other"},
 		{Exe: config.Condition{Pattern: "CalculatorApp.exe", IgnoreCase: true}, Layer: "calculator"},
 	}
 	return cfg
@@ -331,7 +331,7 @@ func TestRunRetriesUntilFramedApplicationIsAttached(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"host", "calculator"}; !slices.Equal(layers, want) {
+	if want := []string{"base", "calculator"}; !slices.Equal(layers, want) {
 		t.Errorf("layers = %v, want %v", layers, want)
 	}
 }
