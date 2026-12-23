@@ -63,6 +63,10 @@ func TestConfigWarningsDoNotStopLoading(t *testing.T) {
 		if err != nil || len(cfg.Global.Remaps) != 1 {
 			t.Fatalf("loadConfig() = %v, %v, want one remap", cfg, err)
 		}
+		if output.Len() != 0 {
+			t.Fatalf("loadConfig() reported warnings before the configuration was applied: %s", output.String())
+		}
+		warnings.report(path, "config.toml")
 		assertErrorOutput(t, output.String(), want)
 	}
 	write("badkey")
@@ -84,6 +88,53 @@ func TestConfigWarningsDoNotStopLoading(t *testing.T) {
 		t.Errorf("unexpected stdout: %q", printed.String())
 	}
 	assertErrorOutput(t, output.String(), strings.Replace(warning, "[config.toml:", "["+path+":", 1))
+}
+
+func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
+	t.Setenv("DVORAKZ_TEST_UNSET", "")
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		write := func(destination, inactive string) {
+			t.Helper()
+			content := fmt.Sprintf("[global.remaps]\na = '%s'\n'a:env:DVORAKZ_TEST_UNSET=1' = '%s'\n", destination, inactive)
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var output strings.Builder
+		warnings := &warningReporter{output: &output}
+		write("b", "bad1")
+		initial, err := loadConfig(path, "", warnings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ticks := make(chan time.Time)
+		updates := make(chan config.Config)
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			watchConfig(ctx, path, "", initial, updates, ticks, nil, warnings)
+		}()
+		defer func() { cancel(); <-done }()
+		expect := func(step, want string) {
+			t.Helper()
+			synctest.Wait()
+			if got := output.String(); (want == "" && got != "") || !strings.Contains(got, want) {
+				t.Errorf("%s: output = %q, want %q", step, got, want)
+			}
+			output.Reset()
+		}
+		expect("start", `"bad1"`)
+		write("c", "bad2")
+		ticks <- time.Now()
+		expect("before the update is applied", "")
+		<-updates
+		expect("after the update is applied", `"bad2"`)
+		write("c", "bad3")
+		ticks <- time.Now()
+		expect("only an inactive setting changed", `"bad3"`)
+	})
 }
 
 func TestFormatReloadErrorPrefixesEachLine(t *testing.T) {

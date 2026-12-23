@@ -243,7 +243,7 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 func TestDecodedFileIsReused(t *testing.T) {
 	t.Parallel()
 	const source = "[global]\n'def:env:X=1' = ['a', { 'keys:env:X=1' = 'b' }]\n[global.remaps]\na = 'b'\n'a:env:X=1' = 'c'\n"
-	traversal := newIncludeTraversal(newIncludeSnapshot(), make(map[string]envFile))
+	traversal := newIncludeTraversal(make(map[string]envFile))
 	first, err := traversal.decode("config.toml", []byte(source))
 	if err != nil {
 		t.Fatal(err)

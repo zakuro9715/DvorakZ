@@ -21,19 +21,26 @@ func WithWarnings(fn func(error)) Option {
 	return withWarnings(fn)
 }
 
-// WarningCache keeps the result of WithWarnings until the configuration or a file it
-// includes changes. The zero value is ready to use. It must not be shared between
-// different environments or used concurrently.
-type WarningCache struct {
-	path     string
-	data     []byte
-	includes includeSnapshot
-	issues   []error
+// WarningCheck validates a configuration under other environment variable values on demand.
+// The zero value is ready to use. It must not be shared between different environments or
+// used concurrently.
+type WarningCheck struct {
+	path   string
+	files  map[string]envFile
+	run    func() []error
+	issues []error
 }
 
-// WithWarningCache makes WithWarnings reuse the result in cache while no file has changed.
-func WithWarningCache(cache *WarningCache) Option {
-	return withWarningCache(cache)
+// Warnings returns the problems found in other environments for the last valid configuration.
+// It reads included files that are inactive in the current environment, which can be slow.
+// The result is kept until a file used in the current environment changes.
+func (c *WarningCheck) Warnings() error {
+	return c.warnings()
+}
+
+// WithWarningCheck prepares check for a valid configuration without running it.
+func WithWarningCheck(check *WarningCheck) Option {
+	return withWarningCheck(check)
 }
 
 // LoadFile reads, parses, and validates a configuration file.

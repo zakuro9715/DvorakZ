@@ -22,15 +22,14 @@ type includeTraversal struct {
 	active     map[string]bool
 	reads      int
 	unreadable bool
-	seen       includeSnapshot
 	// envFiles is kept outside the document so that it survives include errors.
 	envFiles map[string]envFile
 	// decoded is shared by the traversals of all environment states.
 	decoded map[string]envFile
 }
 
-func newIncludeTraversal(seen includeSnapshot, decoded map[string]envFile) *includeTraversal {
-	return &includeTraversal{active: make(map[string]bool), seen: seen, envFiles: make(map[string]envFile), decoded: decoded}
+func newIncludeTraversal(decoded map[string]envFile) *includeTraversal {
+	return &includeTraversal{active: make(map[string]bool), envFiles: make(map[string]envFile), decoded: decoded}
 }
 
 type configSource struct {
@@ -161,7 +160,6 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 		return document{}, err
 	}
 	canonical, err := canonicalPath(path)
-	traversal.seen.targets[path] = canonical
 	if err != nil {
 		traversal.unreadable = true
 		if errors.Is(err, os.ErrNotExist) {
@@ -172,7 +170,6 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if traversal.active[canonical] {
 		return document{}, doc.includeError(field, "include cycle through %q", path)
 	}
-	traversal.seen.files[path] = nil
 	if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
 		traversal.unreadable = true
 		return document{}, err
@@ -182,7 +179,6 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if err != nil {
 		return document{}, err
 	}
-	traversal.seen.files[path] = data
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
 	return loadDocument(path, data, traversal, lookup)

@@ -69,7 +69,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	warnings := &warningReporter{output: command.ErrWriter}
 	if command.Bool("print-config") {
 		warn := parser.WithWarnings(func(found error) {
-			warnings.report(diag.WithDisplayPath(found, configPath, displayPath))
+			warnings.print(diag.WithDisplayPath(found, configPath, displayPath))
 		})
 		return diag.WithDisplayPath(printConfig(command.Writer, configPath, warn), configPath, displayPath)
 	}
@@ -101,6 +101,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 
 func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
 	lastFailure := ""
+	warnings.report(path, displayPath)
 	for {
 		select {
 		case <-ctx.Done():
@@ -114,6 +115,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 		}
 		lastFailure = ""
 		if reflect.DeepEqual(previous, cfg) {
+			warnings.report(path, displayPath)
 			continue
 		}
 		previous = cfg
@@ -128,6 +130,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 				return
 			}
 		}
+		warnings.report(path, displayPath)
 	}
 }
 
@@ -139,12 +142,10 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 }
 
 func loadConfig(path, displayPath string, warnings *warningReporter) (config.Config, error) {
-	var found error
-	loaded, err := parser.LoadFile(path, parser.WithWarnings(func(warning error) { found = warning }), parser.WithWarningCache(&warnings.cache))
+	loaded, err := parser.LoadFile(path, parser.WithWarningCheck(&warnings.check))
 	if err != nil {
 		return config.Config{}, diag.WithDisplayPath(err, path, displayPath)
 	}
-	warnings.report(diag.WithDisplayPath(found, path, displayPath))
 	return loaded, nil
 }
 
@@ -152,10 +153,15 @@ func loadConfig(path, displayPath string, warnings *warningReporter) (config.Con
 type warningReporter struct {
 	output io.Writer
 	last   string
-	cache  parser.WarningCache
+	check  parser.WarningCheck
 }
 
-func (r *warningReporter) report(warnings error) {
+// report checks other environments, which can be slow. Apply the configuration first.
+func (r *warningReporter) report(path, displayPath string) {
+	r.print(diag.WithDisplayPath(r.check.Warnings(), path, displayPath))
+}
+
+func (r *warningReporter) print(warnings error) {
 	message := ""
 	if warnings != nil {
 		message = "dvorakz: warning: problems in other environments:\n" + diag.FormatError(warnings, false)

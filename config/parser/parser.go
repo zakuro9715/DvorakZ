@@ -18,7 +18,7 @@ import (
 type parseOptions struct {
 	lookupEnv func(string) (string, bool)
 	warn      func(error)
-	cache     *WarningCache
+	check     *WarningCheck
 }
 
 func withLookupEnv(fn func(string) (string, bool)) Option {
@@ -33,9 +33,9 @@ func withWarnings(fn func(error)) Option {
 	}
 }
 
-func withWarningCache(cache *WarningCache) Option {
+func withWarningCheck(check *WarningCheck) Option {
 	return func(o *parseOptions) {
-		o.cache = cache
+		o.check = check
 	}
 }
 
@@ -91,8 +91,11 @@ func parseFile(path string, data []byte, opts ...Option) (config.Config, error) 
 
 func parseDocument(path string, data []byte, opts ...Option) (document, config.Config, error) {
 	cfg := buildParseOptions(opts)
-	seen := newIncludeSnapshot()
-	traversal := newIncludeTraversal(seen, make(map[string]envFile))
+	if cfg.check != nil {
+		// The check may run after the caller has reused the buffer.
+		data = bytes.Clone(data)
+	}
+	traversal := newIncludeTraversal(make(map[string]envFile))
 	doc, err := loadDocument(path, data, traversal, cfg.lookupEnv)
 	if err != nil {
 		return document{}, config.Config{}, err
@@ -102,17 +105,15 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	if len(p.issues) != 0 {
 		return document{}, config.Config{}, newSortedValidationError(p.issueErrors())
 	}
+	check := WarningCheck{path: path, files: traversal.envFiles, run: func() []error {
+		return validateEnvStates(path, data, traversal.envFiles, traversal.decoded, cfg.lookupEnv)
+	}}
+	if cfg.check != nil && !cfg.check.sameInput(check) {
+		*cfg.check = check
+	}
 	if cfg.warn != nil {
-		cache := cfg.cache
-		if cache == nil {
-			cache = &WarningCache{}
-		}
-		if !cache.fresh(path, data) {
-			issues := validateEnvStates(path, data, traversal.envFiles, traversal.decoded, cfg.lookupEnv, seen)
-			*cache = WarningCache{path: path, data: bytes.Clone(data), includes: seen, issues: issues}
-		}
-		if len(cache.issues) != 0 {
-			cfg.warn(newSortedValidationError(cache.issues))
+		if warnings := check.warnings(); warnings != nil {
+			cfg.warn(warnings)
 		}
 	}
 	return doc, loaded, nil
