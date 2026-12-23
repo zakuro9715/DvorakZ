@@ -85,3 +85,26 @@ func TestWarningCacheWithIncludeCycle(t *testing.T) {
 		}
 	}
 }
+
+func TestWarningCacheDetectsReusedBuffer(t *testing.T) {
+	t.Parallel()
+	const before = "[global.remaps]\n'a:env:X=1' = 'bad'\n"
+	buffer := []byte(before)
+	var cache WarningCache
+	parse := func() error {
+		t.Helper()
+		var warnings error
+		_, err := Parse(buffer, lookupEnvOption(nil), WithWarningCache(&cache), WithWarnings(func(found error) { warnings = found }))
+		if err != nil {
+			t.Fatalf("Parse() error = %v", err)
+		}
+		return warnings
+	}
+	if parse() == nil {
+		t.Fatal("expected a warning for the invalid key")
+	}
+	copy(buffer, strings.Replace(before, "bad", "esc", 1))
+	if warnings := parse(); warnings != nil {
+		t.Fatalf("stale warnings after the buffer changed: %v", warnings)
+	}
+}

@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"io"
@@ -107,7 +108,7 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 		}
 		if !cache.fresh(path, data) {
 			issues := validateEnvStates(path, data, doc.envConditions, cfg.lookupEnv, files)
-			*cache = WarningCache{path: path, data: data, files: files, issues: issues}
+			*cache = WarningCache{path: path, data: bytes.Clone(data), files: files, issues: issues}
 		}
 		if len(cache.issues) != 0 {
 			cfg.warn(newSortedValidationError(cache.issues))
