@@ -20,14 +20,13 @@ type includeTraversal struct {
 	active     map[string]bool
 	reads      int
 	unreadable bool
-	// files records the contents of every include, or nil if it could not be read.
-	files map[string][]byte
+	seen       includeSnapshot
 	// envConditions is kept outside the document so that it survives include errors.
 	envConditions envConditionSets
 }
 
-func newIncludeTraversal(files map[string][]byte) *includeTraversal {
-	return &includeTraversal{active: make(map[string]bool), files: files, envConditions: make(envConditionSets)}
+func newIncludeTraversal(seen includeSnapshot) *includeTraversal {
+	return &includeTraversal{active: make(map[string]bool), seen: seen, envConditions: make(envConditionSets)}
 }
 
 type configSource struct {
@@ -124,8 +123,8 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 		return document{}, err
 	}
 	canonical, err := canonicalPath(path)
+	traversal.seen.targets[path] = canonical
 	if err != nil {
-		traversal.files[path] = nil
 		traversal.unreadable = true
 		if errors.Is(err, os.ErrNotExist) {
 			return document{}, doc.includeError(field, "include %q does not exist", name)
@@ -135,7 +134,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if traversal.active[canonical] {
 		return document{}, doc.includeError(field, "include cycle through %q", path)
 	}
-	traversal.files[path] = nil
+	traversal.seen.files[path] = nil
 	if err := doc.checkRegularFile(field, path, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
 		traversal.unreadable = true
 		return document{}, err
@@ -145,7 +144,7 @@ func (doc document) loadInclude(field, name string, traversal *includeTraversal,
 	if err != nil {
 		return document{}, err
 	}
-	traversal.files[path] = data
+	traversal.seen.files[path] = data
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
 	return loadDocument(path, data, traversal, lookup)

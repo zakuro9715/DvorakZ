@@ -178,8 +178,8 @@ type issueKey struct {
 
 // validateEnvStates validates the configuration as it resolves in other environments.
 // Each issue is reported once, naming the first state that causes it.
-// Included files are recorded in read.
-func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool), read map[string][]byte) []error {
+// Included files are recorded in seenIncludes.
+func validateEnvStates(path string, data []byte, files envConditionSets, current func(string) (string, bool), seenIncludes includeSnapshot) []error {
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.key(): true}
 	reported := make(map[issueKey]bool)
@@ -197,7 +197,7 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 				continue
 			}
 			seen[key] = true
-			found, stateIssues := validateEnvState(path, data, state.lookup(current), read)
+			found, stateIssues := validateEnvState(path, data, state.lookup(current), seenIncludes)
 			for _, issue := range stateIssues {
 				key := issueKey{at: issueLocation(issue), message: issue.Error()}
 				if !reported[key] {
@@ -219,8 +219,8 @@ func validateEnvStates(path string, data []byte, files envConditionSets, current
 	return issues
 }
 
-func validateEnvState(path string, data []byte, lookup func(string) (string, bool), read map[string][]byte) (envConditionSets, []error) {
-	traversal := newIncludeTraversal(read)
+func validateEnvState(path string, data []byte, lookup func(string) (string, bool), seenIncludes includeSnapshot) (envConditionSets, []error) {
+	traversal := newIncludeTraversal(seenIncludes)
 	doc, err := loadDocument(path, data, traversal, lookup)
 	if err != nil {
 		// The file may exist only on machines where the condition matches.

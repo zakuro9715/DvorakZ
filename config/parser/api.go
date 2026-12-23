@@ -25,10 +25,10 @@ func WithWarnings(fn func(error)) Option {
 // includes changes. The zero value is ready to use. It must not be shared between
 // different environments or used concurrently.
 type WarningCache struct {
-	path   string
-	data   []byte
-	files  map[string][]byte
-	issues []error
+	path     string
+	data     []byte
+	includes includeSnapshot
+	issues   []error
 }
 
 // WithWarningCache makes WithWarnings reuse the result in cache while no file has changed.

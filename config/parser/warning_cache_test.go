@@ -108,3 +108,43 @@ func TestWarningCacheDetectsReusedBuffer(t *testing.T) {
 		t.Fatalf("stale warnings after the buffer changed: %v", warnings)
 	}
 }
+
+func TestWarningCacheDetectsRetargetedLink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const source = "'include:env:X=1' = 'sub/child.toml'\n"
+	root := writeIncludeFixture(t, dir, "config.toml", source)
+	copied := writeIncludeFixture(t, dir, "copy.toml", source)
+	link := filepath.Join(dir, "sub", "child.toml")
+	if err := os.Mkdir(filepath.Dir(link), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(copied, link); err != nil {
+		t.Skipf("symbolic links unavailable: %v", err)
+	}
+	var cache WarningCache
+	load := func() error {
+		t.Helper()
+		var warnings error
+		_, err := LoadFile(root, lookupEnvOption(nil), WithWarningCache(&cache), WithWarnings(func(found error) { warnings = found }))
+		if err != nil {
+			t.Fatalf("LoadFile() error = %v", err)
+		}
+		return warnings
+	}
+	if warnings := load(); warnings != nil {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+	if !cache.fresh(root, []byte(source)) {
+		t.Fatal("cache is stale although nothing changed")
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, link); err != nil {
+		t.Fatal(err)
+	}
+	if warnings := load(); warnings == nil || !strings.Contains(warnings.Error(), "include cycle") {
+		t.Fatalf("warnings = %v, want an include cycle", warnings)
+	}
+}
