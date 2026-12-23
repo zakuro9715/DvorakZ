@@ -40,6 +40,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 }
 
 func TestConfigWarningsDoNotStopLoading(t *testing.T) {
+	t.Setenv("DVORAKZ_TEST_UNSET", "")
 	path := filepath.Join(t.TempDir(), "config.toml")
 	write := func(destination string) {
 		t.Helper()
