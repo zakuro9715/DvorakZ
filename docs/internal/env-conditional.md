@@ -25,6 +25,7 @@ When several definitions of a setting match, `envPriority` picks the one with mo
 
 - Down to the `remaps`, `actions`, `taps`, and `tap-dance` tables, tables are merged.
 - Entries below them are replaced as a whole. Conditions inside an entry are resolved separately and do not raise its priority.
+- A layer exists when the conditions up to its name match, even if everything in it is inactive.
 - An entry left empty because none of its conditions match is dropped. Array elements are kept, since dropping one would shift the others.
 
 [/config/parser/env_aliases.go](/config/parser/env_aliases.go) then handles different spellings of the same key, such as `esc` and `escape`. The spelling with fewer conditions is dropped, and ties are left for the validator to report as duplicates.

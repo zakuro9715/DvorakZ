@@ -1,0 +1,37 @@
+# A layer exists when the conditions up to its name match, even if its settings do not.
+[meta]
+default = "table"
+
+[table.remaps."env:X=1"]
+a = "b"
+
+[direct."env:X=1"]
+remaps = { a = "b" }
+
+["env:ON=1".nested.remaps."env:X=1"]
+a = "b"
+
+["env:X=1".dropped.remaps]
+a = "b"
+
+# Reserved sections are not layers.
+[src."env:X=1"]
+def = "1"
+
+[global.actions]
+to-table = { layer-switch = "table" }
+to-direct = { layer-switch = "direct" }
+
+# Env:
+# ON=1
+
+# Expected:
+# default: table
+# global:
+#   actions:
+#     to-direct: layer-switch(direct)
+#     to-table: layer-switch(table)
+# layers:
+#   direct: {}
+#   nested: {}
+#   table: {}
