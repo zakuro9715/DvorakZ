@@ -96,6 +96,9 @@ func (w *foregroundWatcher) syncWindow() {
 	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
 	switch {
 	case window == 0:
+		if w.retryTimer == nil {
+			w.scheduleRetry()
+		}
 	case window != w.window:
 		w.focus(window)
 	case w.hosted || windowTitle(window) != w.title:
@@ -140,6 +143,7 @@ func (w *foregroundWatcher) unwatchTitle() {
 func (w *foregroundWatcher) retry() {
 	if w.retries > 0 {
 		w.retries--
+		w.stopRetry()
 		// The window may have closed since the retry was scheduled.
 		w.syncWindow()
 	}
@@ -168,6 +172,10 @@ func (w *foregroundWatcher) update() {
 	if !hosted {
 		w.retries = 0
 	}
+	w.scheduleRetry()
+}
+
+func (w *foregroundWatcher) scheduleRetry() {
 	if w.retries > 0 {
 		threadID := w.timer.threadID
 		w.retryTimer = time.AfterFunc(foregroundRetryInterval, func() {

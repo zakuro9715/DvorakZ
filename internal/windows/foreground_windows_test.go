@@ -383,7 +383,8 @@ func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
 
 func TestForegroundRetryStops(t *testing.T) {
 	stubNoForeground(t)
-	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return frameWindow })
+	foreground := uintptr(frameWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return foreground })
 	attached := false
 	stubFrameHost(t, &attached)
 	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
@@ -394,6 +395,19 @@ func TestForegroundRetryStops(t *testing.T) {
 	}
 	defer watcher.stop()
 
+	foreground = 0
+	watcher.retry()
+	if watcher.retryTimer == nil || watcher.retries != maxForegroundRetries-1 {
+		t.Fatal("temporary loss of focus did not reschedule the retry")
+	}
+	foreground = frameWindow
+	attached = true
+	watcher.retry()
+	if got := simulated.State().ActiveLayer; got != "calculator" {
+		t.Errorf("layer after focus returned = %q, want calculator", got)
+	}
+
+	attached = false
 	watcher.focus(frameWindow)
 	for range maxForegroundRetries {
 		if watcher.retryTimer == nil {
