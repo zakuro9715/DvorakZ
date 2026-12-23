@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 src { a b }
 
@@ -17,12 +15,12 @@ other {
 }
 
 // Expected:
-// [invalid-inactive-layer.dvk:10, 7]: source and layer definitions have different lengths: 2 and 1
-//   10 |   def { unknown }
+// [invalid-inactive-layer.dvk:8, 7]: source and layer definitions have different lengths: 2 and 1
+//    8 |   def { unknown }
 //      |       ^^^^^^^^^^^
-// [invalid-inactive-layer.dvk:10, 9]: unsupported layer key "unknown"
-//   10 |   def { unknown }
+// [invalid-inactive-layer.dvk:8, 9]: unsupported layer key "unknown"
+//    8 |   def { unknown }
 //      |         ^^^^^^^
-// [invalid-inactive-layer.dvk:15, 5]: unsupported remap source key "invalid"
-//   15 |     invalid: ctrl
+// [invalid-inactive-layer.dvk:13, 5]: unsupported remap source key "invalid"
+//   13 |     invalid: ctrl
 //      |     ^^^^^^^

@@ -1,6 +1,4 @@
-meta {
-  default: "layer#name"
-}
+default: "layer#name"
 
 global {
   actions {

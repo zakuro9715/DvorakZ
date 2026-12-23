@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 src { a }
 
@@ -16,9 +14,9 @@ other {
 }
 
 // Expected:
-// [invalid-source-reference.dvk:8, 7]: base.def must contain at least one key
-//    8 |   def { //src
+// [invalid-source-reference.dvk:6, 7]: base.def must contain at least one key
+//    6 |   def { //src
 //      |       ^^^^^^^
-// [invalid-source-reference.dvk:13, 7]: other.def must contain at least one key
-//   13 |   def {
+// [invalid-source-reference.dvk:11, 7]: other.def must contain at least one key
+//   11 |   def {
 //      |       ^

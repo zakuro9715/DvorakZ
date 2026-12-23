@@ -1,5 +1,4 @@
 # Omitting def inherits [src].def and still runs global and layer remaps in order.
-[meta]
 default = "plain"
 
 [global.actions]

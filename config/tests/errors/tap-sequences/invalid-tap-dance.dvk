@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 base {
   tap-dance: bad
@@ -48,81 +46,81 @@ global {
 }
 
 // Expected:
-// [invalid-tap-dance.dvk:6, 14]: base.tap-dance must be a block
-//    6 |   tap-dance: bad
+// [invalid-tap-dance.dvk:4, 14]: base.tap-dance must be a block
+//    4 |   tap-dance: bad
 //      |              ^^^
-// [invalid-tap-dance.dvk:10, 14]: other.tap-dance must be a block
-//   10 |   tap-dance: (a, b)
+// [invalid-tap-dance.dvk:8, 14]: other.tap-dance must be a block
+//    8 |   tap-dance: (a, b)
 //      |              ^^^^^^
-// [invalid-tap-dance.dvk:18, 10]: action "z z" must specify an action
-//   18 |     z z: ()
+// [invalid-tap-dance.dvk:16, 10]: action "z z" must specify an action
+//   16 |     z z: ()
 //      |          ^^
-// [invalid-tap-dance.dvk:21, 5]: tap-dance sequence "" must contain at least 1 key
-//   21 |     "": a b
+// [invalid-tap-dance.dvk:19, 5]: tap-dance sequence "" must contain at least 1 key
+//   19 |     "": a b
 //      |     ^^
-// [invalid-tap-dance.dvk:22, 5]: unsupported tap-dance sequence key "{a"
-//   22 |     "{a": a b
+// [invalid-tap-dance.dvk:20, 5]: unsupported tap-dance sequence key "{a"
+//   20 |     "{a": a b
 //      |     ^^^^
-// [invalid-tap-dance.dvk:23, 7]: unsupported tap-dance sequence key "unknown"
-//   23 |     a unknown: a b
+// [invalid-tap-dance.dvk:21, 7]: unsupported tap-dance sequence key "unknown"
+//   21 |     a unknown: a b
 //      |       ^^^^^^^
-// [invalid-tap-dance.dvk:24, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   24 |     a: x
+// [invalid-tap-dance.dvk:22, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   22 |     a: x
 //      |        ^
-// [invalid-tap-dance.dvk:25, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   25 |     b: ()
+// [invalid-tap-dance.dvk:23, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   23 |     b: ()
 //      |        ^^
-// [invalid-tap-dance.dvk:26, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   26 |     c: (x,)
+// [invalid-tap-dance.dvk:24, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   24 |     c: (x,)
 //      |        ^^^^
-// [invalid-tap-dance.dvk:27, 10]: tap-dance sequence and target list have different lengths: 2 and 3
-//   27 |     d e: 1 2 3
+// [invalid-tap-dance.dvk:25, 10]: tap-dance sequence and target list have different lengths: 2 and 3
+//   25 |     d e: 1 2 3
 //      |          ^^^^^
-// [invalid-tap-dance.dvk:28, 7]: tap-dance entry "f" requires a "to" field
-//   28 |     f { timeout: 100ms }
+// [invalid-tap-dance.dvk:26, 7]: tap-dance entry "f" requires a "to" field
+//   26 |     f { timeout: 100ms }
 //      |       ^^^^^^^^^^^^^^^^^^
-// [invalid-tap-dance.dvk:29, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   29 |     g { to: x }
+// [invalid-tap-dance.dvk:27, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   27 |     g { to: x }
 //      |             ^
-// [invalid-tap-dance.dvk:30, 18]: unsupported tap-dance option "mute"
-//   30 |     h { to: 1 2, mute: bad }
+// [invalid-tap-dance.dvk:28, 18]: unsupported tap-dance option "mute"
+//   28 |     h { to: 1 2, mute: bad }
 //      |                  ^^^^
-// [invalid-tap-dance.dvk:31, 18]: unsupported tap-dance option "foo"
-//   31 |     i { to: 1 2, foo: bar }
+// [invalid-tap-dance.dvk:29, 18]: unsupported tap-dance option "foo"
+//   29 |     i { to: 1 2, foo: bar }
 //      |                  ^^^
-// [invalid-tap-dance.dvk:32, 27]: tap-dance timeout must be a string, got list
-//   32 |     j { to: 1 2, timeout: (a, b) }
+// [invalid-tap-dance.dvk:30, 27]: tap-dance timeout must be a string, got list
+//   30 |     j { to: 1 2, timeout: (a, b) }
 //      |                           ^^^^^^
-// [invalid-tap-dance.dvk:33, 27]: invalid tap-dance timeout duration "bad"
-//   33 |     k { to: 1 2, timeout: bad }
+// [invalid-tap-dance.dvk:31, 27]: invalid tap-dance timeout duration "bad"
+//   31 |     k { to: 1 2, timeout: bad }
 //      |                           ^^^
-// [invalid-tap-dance.dvk:34, 27]: tap-dance timeout must be greater than 0
-//   34 |     l { to: 1 2, timeout: 0ms }
+// [invalid-tap-dance.dvk:32, 27]: tap-dance timeout must be greater than 0
+//   32 |     l { to: 1 2, timeout: 0ms }
 //      |                           ^^^
-// [invalid-tap-dance.dvk:35, 27]: tap-dance timeout must be greater than 0
-//   35 |     m { to: 1 2, timeout: -5ms }
+// [invalid-tap-dance.dvk:33, 27]: tap-dance timeout must be greater than 0
+//   33 |     m { to: 1 2, timeout: -5ms }
 //      |                           ^^^^
-// [invalid-tap-dance.dvk:36, 10]: unsupported remap destination key "unknown"
-//   36 |     n: 1 unknown
+// [invalid-tap-dance.dvk:34, 10]: unsupported remap destination key "unknown"
+//   34 |     n: 1 unknown
 //      |          ^^^^^^^
-// [invalid-tap-dance.dvk:37, 10]: action "o" must specify an action
-//   37 |     o: 1 ()
+// [invalid-tap-dance.dvk:35, 10]: action "o" must specify an action
+//   35 |     o: 1 ()
 //      |          ^^
-// [invalid-tap-dance.dvk:39, 5]: duplicate tap-dance sequence "p p"
-//   39 |     p p: 3 4
+// [invalid-tap-dance.dvk:37, 5]: duplicate tap-dance sequence "p p"
+//   37 |     p p: 3 4
 //      |     ^^^
-// [invalid-tap-dance.dvk:41, 5]: tap-dance sequence "q s" conflicts with tap-dance sequence "q r"
-//   41 |     q s: 3 4
+// [invalid-tap-dance.dvk:39, 5]: tap-dance sequence "q s" conflicts with tap-dance sequence "q r"
+//   39 |     q s: 3 4
 //      |     ^^^
-// [invalid-tap-dance.dvk:42, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   42 |     r { to: (1,) }
+// [invalid-tap-dance.dvk:40, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   40 |     r { to: (1,) }
 //      |             ^^^^
-// [invalid-tap-dance.dvk:43, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   43 |     s: (1, 2)
+// [invalid-tap-dance.dvk:41, 8]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   41 |     s: (1, 2)
 //      |        ^^^^^^
-// [invalid-tap-dance.dvk:44, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
-//   44 |     t { to: ((1, 2), 3) }
+// [invalid-tap-dance.dvk:42, 13]: tap-dance requires at least 2 targets; separate targets with spaces, e.g. "x y"
+//   42 |     t { to: ((1, 2), 3) }
 //      |             ^^^^^^^^^^^
-// [invalid-tap-dance.dvk:45, 5]: tap-dance sequence "x" conflicts with tap sequence "x y"
-//   45 |     x: 2 3
+// [invalid-tap-dance.dvk:43, 5]: tap-dance sequence "x" conflicts with tap sequence "x y"
+//   43 |     x: 2 3
 //      |     ^

@@ -1,6 +1,4 @@
-meta {
-  default: main
-}
+default: main
 
 global {
   actions {

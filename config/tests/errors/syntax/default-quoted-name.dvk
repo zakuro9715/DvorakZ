@@ -1,0 +1,6 @@
+"default": a
+
+// Expected:
+// [default-quoted-name.dvk:1, 10]: expected "{"
+//    1 | "default": a
+//      |          ^

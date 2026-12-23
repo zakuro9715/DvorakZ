@@ -1,12 +1,10 @@
-meta {
-  default: (base, other)
-}
+default: (base, other)
 
 src { a b }
 
 base {}
 
 // Expected:
-// [invalid-default.dvk:2, 12]: meta.default must be a non-empty string layer name
-//    2 |   default: (base, other)
-//      |            ^^^^^^^^^^^^^
+// [invalid-default.dvk:1, 10]: default must be a non-empty string layer name
+//    1 | default: (base, other)
+//      |          ^^^^^^^^^^^^^

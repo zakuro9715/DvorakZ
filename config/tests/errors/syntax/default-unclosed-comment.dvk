@@ -1,0 +1,6 @@
+default: /* a
+
+// Expected:
+// [default-unclosed-comment.dvk:1, 10]: unclosed block comment
+//    1 | default: /* a
+//      |          ^^

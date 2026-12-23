@@ -1,6 +1,4 @@
-meta {
-  default: main
-}
+default: main
 
 src { 1 2 3 4 }
 

@@ -1,19 +1,18 @@
-[meta]
-default = 'default'
+default = 'base'
 [src]
 def = ['invalid']
-[default]
+[base]
 def = ['also-invalid']
 [other]
 extra = true
 
 # Expected:
-# [independent-layer-errors.toml:4, 8]: unsupported source layer key "invalid"
-#    4 | def = ['invalid']
+# [independent-layer-errors.toml:3, 8]: unsupported source layer key "invalid"
+#    3 | def = ['invalid']
 #      |        ^^^^^^^^^
-# [independent-layer-errors.toml:6, 8]: unsupported layer key "also-invalid"
-#    6 | def = ['also-invalid']
+# [independent-layer-errors.toml:5, 8]: unsupported layer key "also-invalid"
+#    5 | def = ['also-invalid']
 #      |        ^^^^^^^^^^^^^^
-# [independent-layer-errors.toml:8, 1]: unsupported other field "extra"
-#    8 | extra = true
+# [independent-layer-errors.toml:7, 1]: unsupported other field "extra"
+#    7 | extra = true
 #      | ^^^^^

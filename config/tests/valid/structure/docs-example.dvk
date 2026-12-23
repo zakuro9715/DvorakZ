@@ -1,6 +1,4 @@
-meta {
-    default: qwerty
-}
+default: qwerty
 
 global {
     remaps {

@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 src { 1 2 3 4 5 6 7 8 }
 
@@ -51,75 +49,75 @@ mismatch {
 }
 
 // Expected:
-// [invalid-inline-actions.dvk:9, 5]: action "base.def[0]" must specify an action
+// [invalid-inline-actions.dvk:7, 5]: action "base.def[0]" must specify an action
+//    7 |     ()
+//      |     ^^
+// [invalid-inline-actions.dvk:8, 6]: unsupported key "unknown"
+//    8 |     (unknown)
+//      |      ^^^^^^^
+// [invalid-inline-actions.dvk:9, 5]: action "base.def[2]" must specify an action
 //    9 |     ()
 //      |     ^^
-// [invalid-inline-actions.dvk:10, 6]: unsupported key "unknown"
-//   10 |     (unknown)
-//      |      ^^^^^^^
-// [invalid-inline-actions.dvk:11, 5]: action "base.def[2]" must specify an action
-//   11 |     ()
-//      |     ^^
-// [invalid-inline-actions.dvk:12, 6]: undefined action "missing"
-//   12 |     (@missing, @local-pass)
+// [invalid-inline-actions.dvk:10, 6]: undefined action "missing"
+//   10 |     (@missing, @local-pass)
 //      |      ^^^^^^^^
-// [invalid-inline-actions.dvk:13, 5]: delay must be greater than 0
-//   13 |     0ms
+// [invalid-inline-actions.dvk:11, 5]: delay must be greater than 0
+//   11 |     0ms
 //      |     ^^^
-// [invalid-inline-actions.dvk:14, 16]: unsupported key "unknown"
-//   14 |     (keys ctrl unknown)
+// [invalid-inline-actions.dvk:12, 16]: unsupported key "unknown"
+//   12 |     (keys ctrl unknown)
 //      |                ^^^^^^^
-// [invalid-inline-actions.dvk:15, 5]: multi-action can contain only one passthrough step
-//   15 |     (_, passthrough)
+// [invalid-inline-actions.dvk:13, 5]: multi-action can contain only one passthrough step
+//   13 |     (_, passthrough)
 //      |     ^^^^^^^^^^^^^^^^
-// [invalid-inline-actions.dvk:16, 5]: unsupported layer key "bad"
-//   16 |     {bad}
+// [invalid-inline-actions.dvk:14, 5]: unsupported layer key "bad"
+//   14 |     {bad}
 //      |     ^^^^^
-// [invalid-inline-actions.dvk:22, 9]: undefined action "missing"
-//   22 |     x: (@missing,)
+// [invalid-inline-actions.dvk:20, 9]: undefined action "missing"
+//   20 |     x: (@missing,)
 //      |         ^^^^^^^^
-// [invalid-inline-actions.dvk:23, 22]: layer-switch references undefined layer "missing"
-//   23 |     y: (layer-switch missing)
+// [invalid-inline-actions.dvk:21, 22]: layer-switch references undefined layer "missing"
+//   21 |     y: (layer-switch missing)
 //      |                      ^^^^^^^
-// [invalid-inline-actions.dvk:28, 9]: delay must be greater than 0
-//   28 |   def { 0ms a b c d e f g }
+// [invalid-inline-actions.dvk:26, 9]: delay must be greater than 0
+//   26 |   def { 0ms a b c d e f g }
 //      |         ^^^
-// [invalid-inline-actions.dvk:32, 9]: undefined action "local-pass"
-//   32 |   def { @local-pass _ _ _ _ _ _ _ }
+// [invalid-inline-actions.dvk:30, 9]: undefined action "local-pass"
+//   30 |   def { @local-pass _ _ _ _ _ _ _ }
 //      |         ^^^^^^^^^^^
-// [invalid-inline-actions.dvk:34, 8]: action "a" must specify an action
-//   34 |     a: ()
+// [invalid-inline-actions.dvk:32, 8]: action "a" must specify an action
+//   32 |     a: ()
 //      |        ^^
-// [invalid-inline-actions.dvk:35, 9]: action tables are not supported in .dvk; use "action args" or "(action args)"
-//   35 |     b { noop: a }
+// [invalid-inline-actions.dvk:33, 9]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//   33 |     b { noop: a }
 //      |         ^^^^^^^
-// [invalid-inline-actions.dvk:36, 9]: unsupported key "unknown"
-//   36 |     c: (unknown)
+// [invalid-inline-actions.dvk:34, 9]: unsupported key "unknown"
+//   34 |     c: (unknown)
 //      |         ^^^^^^^
-// [invalid-inline-actions.dvk:37, 8]: action "d" must specify an action
-//   37 |     d: ()
+// [invalid-inline-actions.dvk:35, 8]: action "d" must specify an action
+//   35 |     d: ()
 //      |        ^^
-// [invalid-inline-actions.dvk:38, 9]: action "e" element at position 0 must be a single action
-//   38 |     e: ((a, b), @local-pass)
+// [invalid-inline-actions.dvk:36, 9]: action "e" element at position 0 must be a single action
+//   36 |     e: ((a, b), @local-pass)
 //      |         ^^^^^^
-// [invalid-inline-actions.dvk:38, 17]: undefined action "local-pass"
-//   38 |     e: ((a, b), @local-pass)
+// [invalid-inline-actions.dvk:36, 17]: undefined action "local-pass"
+//   36 |     e: ((a, b), @local-pass)
 //      |                 ^^^^^^^^^^^
-// [invalid-inline-actions.dvk:39, 8]: delay must be greater than 0
-//   39 |     f: 0ms
+// [invalid-inline-actions.dvk:37, 8]: delay must be greater than 0
+//   37 |     f: 0ms
 //      |        ^^^
-// [invalid-inline-actions.dvk:40, 14]: unsupported key "unknown"
-//   40 |     g: (ctrl unknown)
+// [invalid-inline-actions.dvk:38, 14]: unsupported key "unknown"
+//   38 |     g: (ctrl unknown)
 //      |              ^^^^^^^
-// [invalid-inline-actions.dvk:41, 8]: multi-action can contain only one passthrough step
-//   41 |     h: (_, passthrough)
+// [invalid-inline-actions.dvk:39, 8]: multi-action can contain only one passthrough step
+//   39 |     h: (_, passthrough)
 //      |        ^^^^^^^^^^^^^^^^
-// [invalid-inline-actions.dvk:46, 9]: duplicate modifier in layer key "C-C-a"
-//   46 |   def { C-C-a a b c d e f g }
+// [invalid-inline-actions.dvk:44, 9]: duplicate modifier in layer key "C-C-a"
+//   44 |   def { C-C-a a b c d e f g }
 //      |         ^^^^^
-// [invalid-inline-actions.dvk:50, 7]: source and layer definitions have different lengths: 8 and 1
-//   50 |   def { (unknown) }
+// [invalid-inline-actions.dvk:48, 7]: source and layer definitions have different lengths: 8 and 1
+//   48 |   def { (unknown) }
 //      |       ^^^^^^^^^^^^^
-// [invalid-inline-actions.dvk:50, 10]: unsupported key "unknown"
-//   50 |   def { (unknown) }
+// [invalid-inline-actions.dvk:48, 10]: unsupported key "unknown"
+//   48 |   def { (unknown) }
 //      |          ^^^^^^^

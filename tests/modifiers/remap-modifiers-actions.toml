@@ -1,5 +1,4 @@
 # Modifier chords support action targets, keep shared held modifiers, strip self-targets, and repeat cleanly.
-[meta]
 default = "base"
 
 [global.actions]

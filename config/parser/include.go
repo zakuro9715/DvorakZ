@@ -185,7 +185,13 @@ func includeValidationError(sp span, message string) error {
 }
 
 func mergeDocument(target *document, incoming document) {
-	mergeOptionalEntry(&target.meta, incoming.meta)
+	if incoming.startup != nil {
+		target.startup = cloneEntry(incoming.startup)
+		delete(target.layers, defaultName)
+	}
+	if incoming.layers[defaultName] != nil {
+		target.startup = nil
+	}
 	mergeOptionalEntry(&target.src, incoming.src)
 	alignLayerKeys(target.global, incoming.global)
 	mergeOptionalEntry(&target.global, incoming.global)

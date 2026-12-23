@@ -17,8 +17,8 @@ type dvkWriter struct {
 // writeDVK writes a validated document. Nodes from TOML are converted to equivalent DVK syntax.
 func (doc document) writeDVK(w io.Writer, defaultLayer string) error {
 	var d dvkWriter
-	if defaultLayer != "" {
-		d.section(metaSection, func() { d.line("default: " + dvkToken(defaultLayer, false)) })
+	if defaultLayer != "" && defaultLayer != defaultName {
+		d.line(defaultName + ": " + dvkLayerName(defaultLayer))
 	}
 	if doc.src != nil {
 		node := doc.src.value
@@ -231,7 +231,7 @@ func dvkToken(value string, quoted bool) string {
 }
 
 func dvkLayerName(name string) string {
-	reserved := []string{metaSection, srcSection, globalSection, includeSection, layerKeyword}
+	reserved := []string{srcSection, globalSection, includeSection, layerKeyword}
 	if name == "" || !isBareDVK(name) || slices.Contains(reserved, name) {
 		return quoteDVK(name)
 	}

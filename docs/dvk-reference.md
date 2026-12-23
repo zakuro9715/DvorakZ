@@ -58,9 +58,7 @@ Quoted forms such as `"["` and `","` also work on both sides.
 ```dvk
 include { base.dvk }         // Optional, at most once per file (comma or newline separated)
 
-meta {
-  default: main              // Optional when 0 or 1 layer is defined; required when >= 2
-}
+default: main                // Optional when 0 or 1 layer is defined, or a layer is named `default`
 
 src {
   <key> <key> ...
@@ -71,12 +69,13 @@ global {
 }
 
 <layer-name> { ... }
-"layer:name" { ... }         // Quotes allow special chars or reserved names ("meta", "src", ...)
-layer <name> { ... }         // Allows unquoted reserved names (e.g. `layer meta {}`)
+"layer:name" { ... }         // Quotes allow special chars or reserved names ("src", "global", ...)
+layer <name> { ... }         // Allows unquoted reserved names (e.g. `layer src {}`)
 layer {}                     // Defines a layer literally named "layer"
 ```
 
-- Reserved section names (`meta`, `src`, `global`, `include`) and layer names must be unique within a file.
+- Reserved section names (`src`, `global`, `include`) and layer names must be unique within a file.
+- `default: <layer>` is the only top-level setting. A layer named `default` is the starting layer and cannot be combined with it.
 
 ## Blocks, Tables & Multi-Actions
 

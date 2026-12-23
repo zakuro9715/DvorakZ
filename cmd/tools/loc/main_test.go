@@ -95,7 +95,8 @@ esac
 			}
 			want := "Package                     Code  Test  Fixture\n" +
 				"example.com/project         12    7     5\n" +
-				"example.com/project/nested  3     0     11\n"
+				"example.com/project/nested  3     0     11\n" +
+				"Total                       15    7     16\n"
 			if got := out.String(); got != want {
 				t.Errorf("report output:\n%s\nwant:\n%s", got, want)
 			}

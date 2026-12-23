@@ -1,8 +1,8 @@
-meta: {
-  default: main
+global: {
+  def { a }
 }
 
 // Expected:
-// [colon-top-level-block.dvk:1, 5]: expected "{"
-//    1 | meta: {
-//      |     ^
+// [colon-top-level-block.dvk:1, 7]: expected "{"
+//    1 | global: {
+//      |       ^

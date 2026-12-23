@@ -1,8 +1,6 @@
 include { base.toml, include-layer.toml }
 
-meta {
-  default: main
-}
+default: main
 
 main {
   remaps {

@@ -1,6 +1,4 @@
-meta {
-  default: &alt
-}
+default: &alt
 
 global {
   actions {

@@ -1,27 +1,25 @@
-meta {
-  default: meta
-}
+default: src
 
-layer meta {
+layer src {
   remaps {
     a: b
   }
 }
 
-layer src {}
+layer meta {}
 layer global {}
 layer include {}
 layer {}
 "layer#name" {}
 
 // Expected:
-// default: meta
+// default: src
 // layers:
 //   global: {}
 //   include: {}
 //   layer: {}
 //   layer#name: {}
-//   meta:
+//   meta: {}
+//   src:
 //     remaps:
 //       a -> b
-//   src: {}

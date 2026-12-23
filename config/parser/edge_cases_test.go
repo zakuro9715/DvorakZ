@@ -280,7 +280,7 @@ def = ["{a", "{_}"]
 		require.Error(t, err)
 
 		// Valid TOML escapes, multiline text, and {,} escape in def string
-		validToml := "[meta]\ndefault = 'l1'\n[src]\ndef = ['1', '2', '3', '4', '5', '6', '7', '8']\n[l1]\ndef = \"\"\"\r\n\\x61 \\u0062 \\U00000063 \\\\ \\\r\n  d\n{,} _ e\"\"\"\n[l2]\ndef = ['_', '%', '!', '?', '{', '}', '@', 'g']\n[l2.remaps]\n'{' = 'a'\n'C-{' = 'b'\n"
+		validToml := "default = 'l1'\n[src]\ndef = ['1', '2', '3', '4', '5', '6', '7', '8']\n[l1]\ndef = \"\"\"\r\n\\x61 \\u0062 \\U00000063 \\\\ \\\r\n  d\n{,} _ e\"\"\"\n[l2]\ndef = ['_', '%', '!', '?', '{', '}', '@', 'g']\n[l2.remaps]\n'{' = 'a'\n'C-{' = 'b'\n"
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "valid_esc.toml"), []byte(validToml), 0o600))
 		require.NoError(t, os.WriteFile(root, []byte("include { valid_esc.toml }\n"), 0o600))
 		cfg, err := LoadFile(root)
@@ -344,7 +344,6 @@ def = ["{a", "{_}"]
 		root := filepath.Join(dir, "config.dvk")
 
 		validTOML := `
-[meta]
 default = 'base'
 [src]
 def = ['a', 'b']
@@ -416,7 +415,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"include { a.dvk /* c */ b.dvk }\n",
 		"include: /* bad",
 		"include:\n",
-		"meta {} \nmeta {}\n",
+		"default: a\ndefault: a\n",
 		"src {} \nsrc {}\n",
 		"global {} \nglobal {}\n",
 		"l1 {} \nl1 {}\n",
@@ -479,7 +478,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"src { \"a\"",
 		"global { remaps { a: b } extra }\n",
 		"global { remaps { /* unclosed",
-		"meta: {}\n",
+		"global: {}\n",
 		"src: {}\n",
 		"global: {}\n",
 		"main: {}\n",
@@ -599,7 +598,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"global { tap-dance { a: { b: 1 } } }\n",
 		"global { tap-dance { a { /* unclosed",
 		"global { tap-dance { a {\n",
-		"meta { a /* unclosed",
+		"global { a /* unclosed",
 		"global { remaps { ,: a } }\n",
 		"global { remaps { C-,: a } }\n",
 		"global { remaps { a: , } }\n",
@@ -622,7 +621,7 @@ func TestLexerSyntaxErrorsAndEdgeCases(t *testing.T) {
 		"include {\n  \"base.dvk\" // comment\n  base.dvk /* c */\n}\n",
 		"src { // line\n a /* c */ b }\n",
 		"src { {'} {,} }\n",
-		"src { 1 2 }\nl1 { def-ctrl { a | (_) } }\nl2 { def-a { b _ } }\nl3 { def { {[} /* c */ {]} } }\nl4 { def { [/* c */ ] } }\nl5 { def { [|] } }\nl6 { def { [// c\n ] } }\nmeta { default: l1 }\n",
+		"src { 1 2 }\nl1 { def-ctrl { a | (_) } }\nl2 { def-a { b _ } }\nl3 { def { {[} /* c */ {]} } }\nl4 { def { [/* c */ ] } }\nl5 { def { [|] } }\nl6 { def { [// c\n ] } }\ndefault: l1\n",
 		"global {\n  actions {\n    a: (noop)\n    b: (\"@a\",\n      (send-keys y)\n    )\n    c: (send-keys \"a\",\n      10ms\n    )\n    d: (send-keys x,\n      pause)\n    e: (send-keys x // c\n      , pause)\n    f: (send-keys x/* c */ // line\n    )\n    g: (send-keys /* c */ a)\n    h: (\"b\",\n      10ms\n    )\n    i: (send-keys x // line\n      y)\n    j: (a,)\n    k: ((ctrl c), 25ms, _)\n  }\n  remaps {\n    a: [\n    b: ]\n    c: ([, ])\n  }\n  taps {\n    a b { to: c, }\n  }\n}\n",
 		"global {\n  actions {\n    a: noop\n  }\n  remaps {\n    a: (@a, 10ms)\n  }\n}\n",
 		"global { remaps { a: ] } }\n",
@@ -664,9 +663,9 @@ func TestValidationAndActionLimits(t *testing.T) {
 			"src { 1 }\nl1 { def { ((ctrl unknown),) } }\n",
 			"src { 1 }\nl1 { def { \"@missing\" } }\n",
 			"l1 {}\nl2 {}\n",
-			"meta {}\nl1 {}\nl2 {}\n",
-			"meta { default: (l1, l2) }\nl1 {}\n",
-			"meta { default: \"\" }\nl1 {}\n",
+			"l1 {}\nl2 {}\n",
+			"default: (l1, l2)\nl1 {}\n",
+			"default: \"\"\nl1 {}\n",
 			"global { actions: bad\n remaps: bad\n taps: bad\n tap-dance: bad }\n",
 			"global { def-ctrl-shift { a }\n def-shift-ctrl { b } }\nsrc { 1 }\n",
 			"global {\n  actions {\n    a: (_ x)\n    b: _ x\n    c: ++1s\n    d: .s\n    e: -5ms\n    f: +0ms\n    g: (send-keys \"\")\n    h: (send-keys \"   \")\n    i: send-keys {bad\n    j: (keys a unknown)\n    k: (layer-toggle missing)\n    l: ()\n    m: \"ctrl unknown\"\n    n: (delay 0ms)\n    o: \"{pause}\"\n    p: (send-keys \"{pause}\")\n  }\n}\n",

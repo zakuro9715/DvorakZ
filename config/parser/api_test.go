@@ -119,13 +119,13 @@ func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
 }
 
 func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
-	input := "[meta]\r\ndefault = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
+	input := "default = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
 	_, err := parser.Parse([]byte(input), parser.FormatTOML)
 	field, ok := errors.AsType[*diag.FieldError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want field error", err)
 	}
-	want := diag.Location{Line: 8, Column: 2, Length: 11, Text: " invalid-key"}
+	want := diag.Location{Line: 7, Column: 2, Length: 11, Text: " invalid-key"}
 	if got := field.Location(); got != want {
 		t.Errorf("Location() = %#v, want %#v", got, want)
 	}
@@ -148,16 +148,60 @@ func TestWriteResolvedFile(t *testing.T) {
 	if err := parser.WriteResolvedFile(&output, path); err != nil {
 		t.Fatal(err)
 	}
-	const want = `[base]
+	const want = `default = 'base'
+
+[base]
 [base.remaps]
 a = 'c'
 z = 'x'
-
-[meta]
-default = 'base'
 `
 	if got := output.String(); got != want {
 		t.Fatalf("output = %q, want %q", got, want)
+	}
+}
+
+func TestWriteResolvedFileDefaultLayer(t *testing.T) {
+	t.Parallel()
+	type fixture struct{ defaultLayer, moreDefault, namedLayer string }
+	fixtures := map[string]fixture{
+		"toml": {"[default.remaps]\na = 'b'\n", "[default.remaps]\nb = 'c'\n", "default = 'base'\n[base.remaps]\na = 'c'\n"},
+		"dvk":  {"default { remaps { a: b } }\n", "default { remaps { b: c } }\n", "default: base\nbase { remaps { a: c } }\n"},
+	}
+	for includedExt, included := range fixtures {
+		for rootExt, root := range fixtures {
+			for _, test := range []struct {
+				name           string
+				included, root string
+				wantLayer      string
+				wantRemaps     int
+			}{
+				{"merge layers", included.defaultLayer, root.moreDefault, "default", 2},
+				{"layer overrides name", included.namedLayer, root.defaultLayer, "default", 1},
+				{"name overrides layer", included.defaultLayer, root.namedLayer, "base", 1},
+			} {
+				t.Run(includedExt+" in "+rootExt+"/"+test.name, func(t *testing.T) {
+					t.Parallel()
+					dir := t.TempDir()
+					writeIncludeFixture(t, dir, "included."+includedExt, test.included)
+					include := "include = 'included." + includedExt + "'\n"
+					if rootExt == "dvk" {
+						include = "include { included." + includedExt + " }\n"
+					}
+					path := writeIncludeFixture(t, dir, "config."+rootExt, include+test.root)
+
+					for _, format := range []parser.Format{parser.FormatTOML, parser.FormatDVK} {
+						var output strings.Builder
+						require.NoError(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, format))
+						parsed, err := parser.Parse([]byte(output.String()), format)
+						require.NoError(t, err, output.String())
+						assert.Equal(t, test.wantLayer, parsed.DefaultLayer)
+						assert.Len(t, parsed.Layers[test.wantLayer].Remaps, test.wantRemaps)
+						_, hasDefault := parsed.Layers["default"]
+						assert.Equal(t, test.wantLayer == "default", hasDefault, output.String())
+					}
+				})
+			}
+		}
 	}
 }
 
@@ -236,7 +280,7 @@ base {
   remaps { a: C-c, b: send-keys C-d }
 }
 layer global {}
-meta { default: base }
+default: base
 `)
 	var output strings.Builder
 	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
@@ -499,10 +543,11 @@ func TestWriteResolvedDVK(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeIncludeFixture(t, dir, "base.toml", `
+default = 'base'
 [src]
 def = """
 a b
-{,} d
+, d
 """
 [base]
 def = ['noop', '{pause}', { send-keys = ['a', '{'] }, ['10ms', '_']]
@@ -519,8 +564,6 @@ a = { keys = 'ctrl c' }
 [base.tap-dance]
 '{,} b' = ['x', 'ctrl c']
 ["x:y"]
-[meta]
-default = 'base'
 `)
 	path := writeIncludeFixture(t, dir, "config.dvk", `include { base.toml }
 // comment
@@ -535,13 +578,11 @@ layer global {}
 `)
 	var out strings.Builder
 	require.NoError(t, parser.WriteResolvedFile(&out, path))
-	assert.Equal(t, `meta {
-  default: base
-}
+	assert.Equal(t, `default: base
 
 src {
   a b
-  {,} d
+  "," d
 }
 
 base {

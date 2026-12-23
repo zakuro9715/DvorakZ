@@ -20,7 +20,7 @@ func TestPrintConfigTTY(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[base]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	const want = "[base]\n[meta]\ndefault = 'base'\n"
+	const want = "default = 'base'\n\n[base]\n"
 	ansi := regexp.MustCompile("\x1b\\[[0-9;]*m")
 	for _, test := range []struct {
 		name, term, noColor string

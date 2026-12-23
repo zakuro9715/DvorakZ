@@ -1,5 +1,4 @@
 # Four-stage resolution with shifting def: '_' non-fallback, multi-stage consumption, dedicated/logical shift keys, and remapped keys.
-[meta]
 default = "base"
 
 [src]

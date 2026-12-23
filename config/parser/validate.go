@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	metaSection    = "meta"
+	defaultName    = "default"
 	srcSection     = "src"
 	globalSection  = "global"
 	includeSection = "include"
@@ -48,7 +48,7 @@ func (v *validator) resolve(doc document) config.Config {
 		}
 	}
 
-	loaded.DefaultLayer = v.defaultLayer(doc.meta, loaded.Layers)
+	loaded.DefaultLayer = v.defaultLayer(doc.startup, loaded.Layers)
 	return loaded
 }
 
@@ -171,22 +171,13 @@ func (v *validator) shiftedDefinitions(table map[string]*entryNode, path string)
 	return shifted
 }
 
-func (v *validator) defaultLayer(metaEntry *entryNode, layers map[string]config.Layer) string {
-	var meta map[string]*entryNode
-	if metaEntry != nil {
-		meta = v.layerTable(metaEntry.value, metaSection, false, "default")
-		if meta == nil {
-			return ""
-		}
+func (v *validator) defaultLayer(entry *entryNode, layers map[string]config.Layer) string {
+	if _, ok := layers[defaultName]; ok {
+		return defaultName
 	}
-	defEntry, exists := meta["default"]
-	if !exists {
+	if entry == nil {
 		if len(layers) > 1 {
-			sp := span{source: v.rootSource, offset: 0, length: 1}
-			if metaEntry != nil {
-				sp = metaEntry.keySpan
-			}
-			v.addError("meta.default", sp, "meta.default is required when multiple layers are defined")
+			v.addError(defaultName, span{source: v.rootSource, offset: 0, length: 1}, "default is required when multiple layers are defined")
 			return ""
 		}
 		for name := range layers {
@@ -194,13 +185,13 @@ func (v *validator) defaultLayer(metaEntry *entryNode, layers map[string]config.
 		}
 		return ""
 	}
-	if defEntry.value.kind != valueScalar || defEntry.value.scalar == "" {
-		v.addError("meta.default", defEntry.value.contentSpan(), "meta.default must be a non-empty string layer name")
+	name := entry.value.scalar
+	if entry.value.kind != valueScalar || name == "" {
+		v.addError(defaultName, entry.value.contentSpan(), "default must be a non-empty string layer name")
 		return ""
 	}
-	name := defEntry.value.scalar
 	if _, ok := layers[name]; !ok {
-		v.addError("meta.default", defEntry.value.contentSpan(), fmt.Sprintf("meta.default references undefined layer %q", name))
+		v.addError(defaultName, entry.value.contentSpan(), fmt.Sprintf("default references undefined layer %q", name))
 		return ""
 	}
 	return name

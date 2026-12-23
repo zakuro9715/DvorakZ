@@ -7,7 +7,7 @@ def = ["a", "b", "c"]
 [swap]
 def = """
 # The separators below are all accepted.
-b | _ , a
+b | _ a
 """
 
 # Expected:

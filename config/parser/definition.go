@@ -170,7 +170,7 @@ func splitTOMLDefString(definition string) ([]defToken, *splitDefError) {
 			escaped = true
 		case r == '}':
 			return fail("unexpected }", i, i+1)
-		case unicode.IsSpace(r) || r == ',' || r == '|':
+		case unicode.IsSpace(r) || r == '|':
 			if tok.Len() != 0 {
 				emit(i)
 			}

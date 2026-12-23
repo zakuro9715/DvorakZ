@@ -18,9 +18,7 @@ base {
   def-shift { a badkey }
 }
 
-meta {
-  default: base
-}
+default: base
 
 // Expected:
 // [invalid-shifting-definitions.dvk:4, 3]: unsupported shifting definition key "def-"

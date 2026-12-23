@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 src { a b }
 
@@ -19,15 +17,15 @@ mixed {
 }
 
 // Expected:
-// [invalid-definition-shapes.dvk:10, 7]: empty-block.def must contain at least one key
-//   10 |   def { }
+// [invalid-definition-shapes.dvk:8, 7]: empty-block.def must contain at least one key
+//    8 |   def { }
 //      |       ^^^
-// [invalid-definition-shapes.dvk:14, 7]: source and layer definitions have different lengths: 2 and 1
-//   14 |   def { (unknown) }
+// [invalid-definition-shapes.dvk:12, 7]: source and layer definitions have different lengths: 2 and 1
+//   12 |   def { (unknown) }
 //      |       ^^^^^^^^^^^^^
-// [invalid-definition-shapes.dvk:14, 10]: unsupported key "unknown"
-//   14 |   def { (unknown) }
+// [invalid-definition-shapes.dvk:12, 10]: unsupported key "unknown"
+//   12 |   def { (unknown) }
 //      |          ^^^^^^^
-// [invalid-definition-shapes.dvk:18, 11]: action "mixed.def[1]" must specify an action
-//   18 |   def { a () }
+// [invalid-definition-shapes.dvk:16, 11]: action "mixed.def[1]" must specify an action
+//   16 |   def { a () }
 //      |           ^^

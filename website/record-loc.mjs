@@ -14,6 +14,7 @@ if (!/^Package\s+Code\s+Test\s+Fixture$/.test(header)) {
   throw new Error('Unexpected loc report header')
 }
 
+if (/^Total\s+\d+\s+\d+\s+\d+$/.test(rows.at(-1))) rows.pop()
 if (!rows.length) throw new Error('The loc report contains no packages')
 
 const packages = rows.map((row) => {

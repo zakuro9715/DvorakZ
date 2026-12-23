@@ -1,4 +1,4 @@
-meta { default: layer1 }
+default: layer1
 global {
   remaps {
     [: a

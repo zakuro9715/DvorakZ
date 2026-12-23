@@ -145,7 +145,8 @@ type entryNode struct {
 type document struct {
 	source  *configSource
 	include *entryNode
-	meta    *entryNode
+	// startup is the "default: name" setting. It is nil if layers has a "default" layer, which is the startup layer.
+	startup *entryNode
 	src     *entryNode
 	global  *entryNode
 	layers  map[string]*entryNode

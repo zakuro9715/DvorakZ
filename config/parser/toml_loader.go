@@ -47,8 +47,12 @@ func parseTOMLDocument(source *configSource) (document, error) {
 			} else {
 				doc.include = entry
 			}
-		case metaSection:
-			doc.meta = entry
+		case defaultName:
+			if entry.value.kind == valueTable {
+				doc.layers[key] = entry
+			} else {
+				doc.startup = entry
+			}
 		case srcSection:
 			doc.src = entry
 		case globalSection:

@@ -133,7 +133,6 @@ Put cases that load a second configuration file in a subdirectory under [/config
 Place the expected formatted `config.Config` output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for `.dvk`).
 
 ```toml
-[meta]
 default = "base"
 
 [global.remaps]

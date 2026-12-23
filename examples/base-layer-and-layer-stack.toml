@@ -1,6 +1,5 @@
 # Verify stacked layer-toggle behavior: LIFO release, out-of-order release,
 # multiple keys toggling the same layer, and layer-switch updating the base layer underneath.
-[meta]
 default = "base"
 
 [global.actions]

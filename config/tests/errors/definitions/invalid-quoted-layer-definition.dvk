@@ -1,6 +1,4 @@
-meta {
-  default: my.layer
-}
+default: my.layer
 
 src { 1 2 }
 
@@ -14,12 +12,12 @@ src { 1 2 }
 }
 
 // Expected:
-// [invalid-quoted-layer-definition.dvk:8, 11]: unsupported layer key "badkey"
-//    8 |   def { a badkey }
+// [invalid-quoted-layer-definition.dvk:6, 11]: unsupported layer key "badkey"
+//    6 |   def { a badkey }
 //      |           ^^^^^^
-// [invalid-quoted-layer-definition.dvk:9, 17]: unsupported layer key "badkey"
-//    9 |   def-shift { a badkey }
+// [invalid-quoted-layer-definition.dvk:7, 17]: unsupported layer key "badkey"
+//    7 |   def-shift { a badkey }
 //      |                 ^^^^^^
-// [invalid-quoted-layer-definition.dvk:13, 11]: unsupported layer key "badkey"
-//   13 |   def { a badkey }
+// [invalid-quoted-layer-definition.dvk:11, 11]: unsupported layer key "badkey"
+//   11 |   def { a badkey }
 //      |           ^^^^^^

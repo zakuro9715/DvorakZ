@@ -18,9 +18,7 @@ other {
   def-ctrl { badkey (send-keys a) _ }
 }
 
-meta {
-  default: base
-}
+default: base
 
 // Expected:
 // [definition-errors.dvk:6, 7]: source and layer definitions have different lengths: 3 and 1

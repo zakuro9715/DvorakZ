@@ -166,6 +166,10 @@ func (p *dvkParser) parseTopLevelItem(doc *document) error {
 	if p.eof() {
 		return p.syntaxError(p.pos, 1, `expected "{"`)
 	}
+	if name == defaultName && !quoted && !isLayer && p.src[p.pos] == ':' {
+		p.pos++
+		return p.parseStartup(doc, nameSpan)
+	}
 	if p.src[p.pos] != '{' {
 		return p.syntaxError(p.pos, 1, `expected "{"`)
 	}
@@ -174,16 +178,34 @@ func (p *dvkParser) parseTopLevelItem(doc *document) error {
 	return p.parseTopLevelSection(doc, name, quoted, nameSpan, isLayer, openOffset)
 }
 
+func (p *dvkParser) parseStartup(doc *document, nameSpan span) error {
+	if doc.layers[defaultName] != nil {
+		return p.startupConflict(nameSpan)
+	}
+	if doc.startup != nil {
+		return p.syntaxErrorf(nameSpan.offset, nameSpan.length, "duplicate %q", defaultName)
+	}
+	if err := p.skipHSpaceAndComments(); err != nil {
+		return err
+	}
+	value, err := p.parseValue()
+	if err != nil {
+		return err
+	}
+	doc.startup = &entryNode{key: defaultName, keySpan: nameSpan, value: value}
+	return nil
+}
+
+func (p *dvkParser) startupConflict(nameSpan span) error {
+	return p.syntaxError(nameSpan.offset, nameSpan.length, `cannot use "default: <layer>" with a layer named "default"`)
+}
+
 func (p *dvkParser) parseTopLevelSection(doc *document, name string, quoted bool, nameSpan span, isLayer bool, openOffset int) error {
 	if isLayer {
 		return p.addLayerSection(doc, name, nameSpan, openOffset)
 	}
 	if !quoted {
 		switch name {
-		case metaSection:
-			return p.setUniqueSection(&doc.meta, metaSection, nameSpan, func() (*valueNode, error) {
-				return p.parseTableEntries(openOffset)
-			})
 		case srcSection:
 			return p.setUniqueSection(&doc.src, srcSection, nameSpan, func() (*valueNode, error) {
 				return p.parseDefBlock(openOffset, false)
@@ -240,6 +262,9 @@ func (p *dvkParser) setUniqueSection(target **entryNode, name string, nameSpan s
 func (p *dvkParser) addLayerSection(doc *document, name string, nameSpan span, openOffset int) error {
 	if _, exists := doc.layers[name]; exists {
 		return p.syntaxErrorf(nameSpan.offset, nameSpan.length, "duplicate layer %q", name)
+	}
+	if name == defaultName && doc.startup != nil {
+		return p.startupConflict(nameSpan)
 	}
 	val, err := p.parseLayerBlock(openOffset)
 	if err != nil {

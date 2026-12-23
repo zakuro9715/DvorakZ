@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 src { a b }
 
@@ -11,6 +9,6 @@ block {
 }
 
 // Expected:
-// [invalid-definition-escapes.dvk:10, 10]: nested { is not allowed
-//   10 |   def { {{b}} }
+// [invalid-definition-escapes.dvk:8, 10]: nested { is not allowed
+//    8 |   def { {{b}} }
 //      |          ^

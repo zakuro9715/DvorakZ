@@ -17,7 +17,7 @@ func (doc document) writeTOML(w io.Writer, defaultLayer string) error {
 	var t tomlWriter
 	raw := make(map[string]any)
 	for name, entry := range doc.layers {
-		if name == metaSection || name == srcSection || name == globalSection {
+		if name == srcSection || name == globalSection {
 			t.unsupported(entry.keySpan, fmt.Sprintf("layer name %q is reserved in TOML", name))
 		}
 		raw[name] = t.layer(entry.value.entries)
@@ -32,8 +32,8 @@ func (doc document) writeTOML(w io.Writer, defaultLayer string) error {
 	if doc.global != nil {
 		raw[globalSection] = t.layer(doc.global.value.entries)
 	}
-	if defaultLayer != "" {
-		raw[metaSection] = map[string]any{"default": defaultLayer}
+	if defaultLayer != "" && defaultLayer != defaultName {
+		raw[defaultName] = defaultLayer
 	}
 	if len(t.issues) > 0 {
 		return newValidationError(t.issues)

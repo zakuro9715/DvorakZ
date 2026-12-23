@@ -20,7 +20,7 @@ func TestLoadFileErrorsAndCRLF(t *testing.T) {
 
 	dir := t.TempDir()
 	crlfPath := filepath.Join(dir, "crlf.dvk")
-	require.NoError(t, os.WriteFile(crlfPath, []byte("meta {\r\n  default: missing\r\n}\r\nbase {}\r\n"), 0o600))
+	require.NoError(t, os.WriteFile(crlfPath, []byte("default: missing\r\nbase {}\r\n"), 0o600))
 	_, err = parser.LoadFile(crlfPath)
 	require.Error(t, err)
 	assert.Contains(t, diag.FormatError(err, false), "undefined layer")

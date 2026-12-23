@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 base {
   taps: bad
@@ -34,63 +32,63 @@ global {
 }
 
 // Expected:
-// [invalid-taps.dvk:6, 9]: base.taps must be a block
-//    6 |   taps: bad
+// [invalid-taps.dvk:4, 9]: base.taps must be a block
+//    4 |   taps: bad
 //      |         ^^^
-// [invalid-taps.dvk:10, 9]: other.taps must be a block
-//   10 |   taps: (a, b)
+// [invalid-taps.dvk:8, 9]: other.taps must be a block
+//    8 |   taps: (a, b)
 //      |         ^^^^^^
-// [invalid-taps.dvk:15, 5]: tap sequence "" must contain at least 2 keys
-//   15 |     "": a
+// [invalid-taps.dvk:13, 5]: tap sequence "" must contain at least 2 keys
+//   13 |     "": a
 //      |     ^^
-// [invalid-taps.dvk:16, 5]: tap sequence "a" must contain at least 2 keys
-//   16 |     a: b
+// [invalid-taps.dvk:14, 5]: tap sequence "a" must contain at least 2 keys
+//   14 |     a: b
 //      |     ^
-// [invalid-taps.dvk:17, 5]: unsupported tap sequence key "{a"
-//   17 |     "{a b": c
+// [invalid-taps.dvk:15, 5]: unsupported tap sequence key "{a"
+//   15 |     "{a b": c
 //      |     ^^^^^^
-// [invalid-taps.dvk:18, 7]: unsupported tap sequence key "unknown"
-//   18 |     a unknown: d
+// [invalid-taps.dvk:16, 7]: unsupported tap sequence key "unknown"
+//   16 |     a unknown: d
 //      |       ^^^^^^^
-// [invalid-taps.dvk:19, 5]: duplicate tap sequence "a S-b"
-//   19 |     a S-b: 1
+// [invalid-taps.dvk:17, 5]: duplicate tap sequence "a S-b"
+//   17 |     a S-b: 1
 //      |     ^^^^^
-// [invalid-taps.dvk:21, 9]: action tables are not supported in .dvk; use "action args" or "(action args)"
-//   21 |     d d { unknown: x }
+// [invalid-taps.dvk:19, 9]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//   19 |     d d { unknown: x }
 //      |         ^^^^^^^^^^^^^^
-// [invalid-taps.dvk:22, 10]: action "e e" must specify an action
-//   22 |     e e: ()
+// [invalid-taps.dvk:20, 10]: action "e e" must specify an action
+//   20 |     e e: ()
 //      |          ^^
-// [invalid-taps.dvk:23, 9]: tap entry "f f" requires a "to" field
-//   23 |     f f { timeout: 100ms }
+// [invalid-taps.dvk:21, 9]: tap entry "f f" requires a "to" field
+//   21 |     f f { timeout: 100ms }
 //      |         ^^^^^^^^^^^^^^^^^^
-// [invalid-taps.dvk:24, 18]: unsupported tap option "foo"
-//   24 |     g g { to: 1, foo: bar }
+// [invalid-taps.dvk:22, 18]: unsupported tap option "foo"
+//   22 |     g g { to: 1, foo: bar }
 //      |                  ^^^
-// [invalid-taps.dvk:25, 9]: tap entry "h h" requires a "to" field
-//   25 |     h h { send-keys: a, timeout: 100ms }
+// [invalid-taps.dvk:23, 9]: tap entry "h h" requires a "to" field
+//   23 |     h h { send-keys: a, timeout: 100ms }
 //      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-// [invalid-taps.dvk:25, 11]: unsupported tap option "send-keys"
-//   25 |     h h { send-keys: a, timeout: 100ms }
+// [invalid-taps.dvk:23, 11]: unsupported tap option "send-keys"
+//   23 |     h h { send-keys: a, timeout: 100ms }
 //      |           ^^^^^^^^^
-// [invalid-taps.dvk:26, 15]: action "i i" must specify an action
-//   26 |     i i { to: () }
+// [invalid-taps.dvk:24, 15]: action "i i" must specify an action
+//   24 |     i i { to: () }
 //      |               ^^
-// [invalid-taps.dvk:27, 18]: unsupported tap option "mute"
-//   27 |     j j { to: 1, mute: false }
+// [invalid-taps.dvk:25, 18]: unsupported tap option "mute"
+//   25 |     j j { to: 1, mute: false }
 //      |                  ^^^^
-// [invalid-taps.dvk:28, 27]: tap timeout must be a string, got list
-//   28 |     k k { to: 1, timeout: (a, b) }
+// [invalid-taps.dvk:26, 27]: tap timeout must be a string, got list
+//   26 |     k k { to: 1, timeout: (a, b) }
 //      |                           ^^^^^^
-// [invalid-taps.dvk:29, 27]: invalid tap timeout duration "bad"
-//   29 |     l l { to: 1, timeout: bad }
+// [invalid-taps.dvk:27, 27]: invalid tap timeout duration "bad"
+//   27 |     l l { to: 1, timeout: bad }
 //      |                           ^^^
-// [invalid-taps.dvk:30, 27]: tap timeout must be greater than 0
-//   30 |     m m { to: 1, timeout: 0ms }
+// [invalid-taps.dvk:28, 27]: tap timeout must be greater than 0
+//   28 |     m m { to: 1, timeout: 0ms }
 //      |                           ^^^
-// [invalid-taps.dvk:31, 27]: tap timeout must be greater than 0
-//   31 |     n n { to: 1, timeout: -5ms }
+// [invalid-taps.dvk:29, 27]: tap timeout must be greater than 0
+//   29 |     n n { to: 1, timeout: -5ms }
 //      |                           ^^^^
-// [invalid-taps.dvk:32, 10]: unsupported remap destination key "unknown"
-//   32 |     o o: unknown
+// [invalid-taps.dvk:30, 10]: unsupported remap destination key "unknown"
+//   30 |     o o: unknown
 //      |          ^^^^^^^

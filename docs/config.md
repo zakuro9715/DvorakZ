@@ -7,7 +7,7 @@ same configuration concepts and remapping behavior.
 
 | Purpose | TOML | DVK |
 | --- | --- | --- |
-| Settings | `[meta]` with `default = "base"` | `meta { default: base }` |
+| Startup layer | `default = "base"` | `default: base` |
 | Source keys | `[src]` with `def = "h j k l"` | `src { h j k l }` |
 | Layer | `[nav]` | `nav { ... }` |
 | Remap | `[nav.remaps]` with `h = "left"` | `nav { remaps { h: left } }` |
@@ -24,8 +24,7 @@ escaped keys, and separators.
 ### TOML
 
 ```toml
-[meta]
-default="qwerty"
+default = "qwerty"
 
 [global]
 remaps={ caps = 'ctrl', "0" = "@dv" }
@@ -48,7 +47,7 @@ def=[
 [dvorak]
 def = '''
 _ 1 2 3 4 5 6 7 8 9 0 [ ] _
-_|'|{,}|.|p|y|f|g|c|r|l|/|=|\
+_|'|,|.|p|y|f|g|c|r|l|/|=|\
 _|a|o|e|u|i|d|h|t|n|s|-|_
 _|;|q|j|k|x|b|m|w|v|z|_
 _|_|_|_|_|_|_
@@ -58,9 +57,7 @@ _|_|_|_|_|_|_
 ### DVK
 
 ```dvk
-meta {
-    default: qwerty
-}
+default: qwerty
 
 global {
     remaps {
@@ -242,28 +239,46 @@ With this configuration, `1` is remapped to `0`.
 
 See also [/tests/remaps/remaps-flow.toml](/tests/remaps/remaps-flow.toml).
 
-## meta
+## default
 
-Use `meta` for configuration-wide settings.
-
-### Default
-
-`default` is the default layer name.
+Set `default` to the name of the starting layer. In TOML, write it before the
+first table header.
 
 ```toml
-[meta]
 default = "base"
 
 [base]
 ```
 
 ```dvk
-meta {
-    default: base
-}
+default: base
 
 base {}
 ```
+
+To define the starting layer directly, name the layer `default`. Actions can
+switch to it by that name.
+
+```toml
+[default.remaps]
+caps = "ctrl"
+
+[nav.remaps]
+h = "left"
+```
+
+```dvk
+default {
+    remaps { caps: ctrl }
+}
+
+nav {
+    remaps { h: left }
+}
+```
+
+A file cannot use both forms. If included files use different forms, the later
+one wins, and a name replaces the included `default` layer.
 
 You can omit `default` if you define zero or one layer.
 If you define only one layer and omit `default`, that layer becomes the default.
@@ -466,7 +481,8 @@ corresponding key. TOML definitions also support these symbols. For example,
 `def = '% ! ?'` emits Shift+5, Shift+1, and Shift+Slash.
 
 The supported symbols are `! @ # $ % ^ & * ( ) ~ _ + { } | : " < > ?`.
-In TOML string definitions, escape `#` as `{#}` and `|` as `{|}`. In DVK,
+TOML string definitions separate keys with whitespace or `|`, so escape `|` as
+`{|}`, and `#` as `{#}`. In DVK,
 `#` is a regular symbol and can be written directly in definitions and remaps.
 Use `{_}` for an underscore, since `_` is a placeholder in either form.
 Use `lbrace` and `rbrace` for braces in TOML definitions. TOML arrays also accept
@@ -653,7 +669,6 @@ Both `remaps` and definition blocks accept inline multi-actions such as
 `_` is a placeholder and `passthrough` or `(_)` ends remapping.
 
 ```toml
-[meta]
 default = 'nav'
 
 [src]
@@ -784,7 +799,6 @@ Nested DVK sequences are invalid.
 
 
 ```toml
-[meta]
 default = "main"
 
 [nav]
@@ -796,7 +810,7 @@ copy-and-nav = ["ctrl c", { layer-switch = "nav" }]
 ```
 
 ```dvk
-meta { default: main }
+default: main
 nav {}
 
 main {
@@ -1126,7 +1140,6 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 Combine a key output step with [`layer-switch`](#layer-switch) in a [multi-action](#multi) to return to the base layer automatically after one press:
 
 ```toml
-[meta]
 default = 'symbols'
 
 [base]
@@ -1141,9 +1154,7 @@ c = '@copy'
 ```
 
 ```dvk
-meta {
-    default: symbols
-}
+default: symbols
 
 base {}
 
@@ -1168,7 +1179,6 @@ See also [/tests/actions/multi-action.toml](/tests/actions/multi-action.toml).
 Combine [`layer-toggle`](#layer-toggle) with `_` ([`passthrough`](#passthrough)) in a multi-action to keep the trigger key's normal behavior while also activating a layer for as long as the key is held:
 
 ```toml
-[meta]
 default = 'base'
 
 [base]
@@ -1184,9 +1194,7 @@ lctl = '@nav-while-held'
 ```
 
 ```dvk
-meta {
-    default: base
-}
+default: base
 
 base {}
 
@@ -1295,7 +1303,6 @@ See also [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-mo
 Use [`delay`](#delay) in a multi-action to pause between `send-keys` sequences, or place a delay before [`layer-toggle`](#layer-toggle) so the layer only activates when the key is held longer than the delay (releasing early skips the toggle):
 
 ```toml
-[meta]
 default = 'base'
 
 [base]
@@ -1314,9 +1321,7 @@ f14 = '@nav-after-hold'
 ```
 
 ```dvk
-meta {
-    default: base
-}
+default: base
 
 base {}
 

@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 src { a b }
 
@@ -15,9 +13,9 @@ another {
 }
 
 // Expected:
-// [invalid-remap-shapes.dvk:10, 11]: other.remaps must be a block
-//   10 |   remaps: bad
+// [invalid-remap-shapes.dvk:8, 11]: other.remaps must be a block
+//    8 |   remaps: bad
 //      |           ^^^
-// [invalid-remap-shapes.dvk:14, 11]: another.remaps must be a block
-//   14 |   remaps: (a, b)
+// [invalid-remap-shapes.dvk:12, 11]: another.remaps must be a block
+//   12 |   remaps: (a, b)
 //      |           ^^^^^^

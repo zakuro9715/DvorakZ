@@ -1,7 +1,4 @@
-meta {
-  default: missing
-  extra: 1
-}
+default: missing
 
 l1 {
   unknown: 1
@@ -9,12 +6,9 @@ l1 {
 l2 {}
 
 // Expected:
-// [layer-errors.dvk:2, 12]: meta.default references undefined layer "missing"
-//    2 |   default: missing
-//      |            ^^^^^^^
-// [layer-errors.dvk:3, 3]: unsupported meta field "extra"
-//    3 |   extra: 1
-//      |   ^^^^^
-// [layer-errors.dvk:7, 3]: unsupported l1 field "unknown"
-//    7 |   unknown: 1
+// [layer-errors.dvk:1, 10]: default references undefined layer "missing"
+//    1 | default: missing
+//      |          ^^^^^^^
+// [layer-errors.dvk:4, 3]: unsupported l1 field "unknown"
+//    4 |   unknown: 1
 //      |   ^^^^^^^

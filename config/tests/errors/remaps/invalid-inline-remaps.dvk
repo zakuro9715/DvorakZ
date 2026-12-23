@@ -1,6 +1,4 @@
-meta {
-  default: base
-}
+default: base
 
 base {
   actions {
@@ -16,9 +14,9 @@ global {
 }
 
 // Expected:
-// [invalid-inline-remaps.dvk:13, 9]: unsupported remap destination key "   "
-//   13 |     a: "   "
+// [invalid-inline-remaps.dvk:11, 9]: unsupported remap destination key "   "
+//   11 |     a: "   "
 //      |         ^^^
-// [invalid-inline-remaps.dvk:14, 9]: undefined action "local"
-//   14 |     b: (@local,)
+// [invalid-inline-remaps.dvk:12, 9]: undefined action "local"
+//   12 |     b: (@local,)
 //      |         ^^^^^^

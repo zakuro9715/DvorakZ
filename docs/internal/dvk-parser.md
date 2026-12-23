@@ -15,7 +15,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
 ## Parsing Pipeline
 
 1. **Format-Independent AST (`ast.go`)**:
-   - `document` keeps reserved top-level declarations (`include`, `meta`, `src`, `global`) separate from `layers`, allowing `layer <name> { ... }` to declare layers whose names match reserved sections.
+   - `document` keeps reserved top-level declarations (`include`, `src`, `global`) and the `default: <layer>` setting (`startup`) separate from `layers`, allowing `layer <name> { ... }` to declare layers whose names match reserved sections.
    - `valueNode` represents scalars (`valueScalar`), arrays (`valueArray`), key-value tables (`valueTable`), definition blocks (`valueDefBlock`), parenthesized action calls (`valueCall`), and non-string TOML primitives (`valueOther`), with `fromTOML` tracking nodes loaded from TOML. `syntaxTerm` uses it to word diagnostics for the source format.
    - Every node, key, command argument, and definition token carries a `span` pointing into its originating `configSource`.
 
@@ -35,10 +35,10 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
 
 3. **Includes & TOML Loading (`include.go`, `toml_loader.go`, `definition.go`)**:
    - Dispatches included files by extension (`.toml` via `parseTOMLDocument`, all others via `parseDVKDocument`, except extensions listed in `[/config/ext/ext.go](/config/ext/ext.go)`, which are errors for both root and included files), enforcing the 256-include cap, symlink-resolved cycle detection, regular-file checks, and Windows namespace prefix rejection.
-   - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's `,`/`|`/` ` definition string splitting in `splitTOMLDefString`.
-   - `mergeDocument` recursively merges `meta`, `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `alignLayerKeys` first removes shifting definitions whose condition is redefined under another spelling, and renames `remaps`, `taps`, and `tap-dance` keys to the overriding spelling.
+   - `parseTOMLDocument` converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the same `document` AST, preserving TOML's whitespace/`|` definition string splitting in `splitTOMLDefString`.
+   - `mergeDocument` recursively merges `global`, `layers`, and table `src` entries, replacing scalars, arrays, and block nodes on conflict. `startup` and a layer named `default` replace each other. `alignLayerKeys` first removes shifting definitions whose condition is redefined under another spelling, and renames `remaps`, `taps`, and `tap-dance` keys to the overriding spelling.
 
 4. **Validation & Resolution (`validate.go`, `actions.go`, `taps.go`)**:
-   - Resolves `src`, `global`, layers, and `meta.default`.
+   - Resolves `src`, `global`, layers, and the startup layer.
    - Recognizes command-style unquoted actions (`noop`, `passthrough`, `_`, `pause`, `resume`, `exit`, `layer-switch`, `layer-toggle`, `delay`, `send-keys`, `keys`), parenthesized `(action args)` calls and `(k1 k2 ...)` multi-key `keys` shorthands (`valueCall`), string shorthands (`@action`, positive durations), and multi-actions (`valueArray`), while rejecting `.dvk` action tables (`valueTable` without `fromTOML`) and unparenthesized multi-key `keys` strings while keeping TOML action tables and `'ctrl c'` strings for TOML. Enforces action scope lookup, circular reference checks, passthrough uniqueness, and reference expansion limits (4,096 steps per action, 65,536 total steps and keys).
    - Validates `taps` and `tap-dance` sequences, option tables, target lists (built by `parseTargetListValue`, or arrays in TOML), and first-key conflicts.

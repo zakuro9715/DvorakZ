@@ -225,7 +225,6 @@ func TestMultiActionCompoundStepsAndLayers(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "first"
 [src]
 def = ["a"]
@@ -471,7 +470,6 @@ func TestDelayKeysHoldAndLayersWithTapAndReload(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 
 [global.actions]
@@ -549,7 +547,6 @@ a = "c"
 	// 5. Delayed layer-switch removed by ReplaceConfig mid-delay does not activate removed layer.
 	_, _ = k.Handle(pressEvent(y), now)
 	k.ReplaceConfig(parseConfig(t, `
-[meta]
 default = "base"
 [base.remaps]
 a = "b"
@@ -693,7 +690,6 @@ func TestDelayAsyncErrorHandling(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 
 [global.actions]
@@ -941,7 +937,6 @@ func TestDelayRepeatPrioritizesLayerToggle(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "base"
 
 [global.actions]
@@ -996,7 +991,6 @@ func TestToggleRepeatReportsTapFlushError(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
-[meta]
 default = "first"
 
 [global.remaps]
@@ -1222,7 +1216,6 @@ p = "pause"
 
 func TestPauseRetainsBaseLayerAndUsesReloadedControls(t *testing.T) {
 	const settings = `
-[meta]
 default = "base"
 
 [global.remaps]

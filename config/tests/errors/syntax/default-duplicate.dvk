@@ -1,0 +1,10 @@
+default: a
+default: b
+
+a {}
+b {}
+
+// Expected:
+// [default-duplicate.dvk:2, 1]: duplicate "default"
+//    2 | default: b
+//      | ^^^^^^^
