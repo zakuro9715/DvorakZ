@@ -305,6 +305,15 @@ func unescapeRemapKey(name string) (string, error) {
 	return unescapeKeyName(name)
 }
 
+func (p *validator) remapSource(name, entry string) (keys.Chord, bool) {
+	keyName, err := unescapeRemapKey(name)
+	if err != nil {
+		p.reportf(entry, "%v", err)
+		return keys.Chord{}, false
+	}
+	return p.parseChordToken(definitionToken{value: keyName, escaped: keyName != name}, entry, "remap source", true, false)
+}
+
 func (p *validator) remaps(value any, path string) config.Remaps {
 	bindings := make(config.Remaps)
 	table := p.sectionTable(value, path, "remaps")
@@ -315,12 +324,7 @@ func (p *validator) remaps(value any, path string) config.Remaps {
 	seen := make(map[keys.Chord]bool)
 	for _, name := range slices.Sorted(maps.Keys(table)) {
 		entry := joinPath(path, name)
-		keyName, err := unescapeRemapKey(name)
-		if err != nil {
-			p.reportf(entry, "%v", err)
-			continue
-		}
-		chord, ok := p.parseChordToken(definitionToken{value: keyName, escaped: keyName != name}, entry, "remap source", true, false)
+		chord, ok := p.remapSource(name, entry)
 		if !ok {
 			continue
 		}

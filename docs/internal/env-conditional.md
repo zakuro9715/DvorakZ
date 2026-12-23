@@ -43,6 +43,8 @@ Each leaf assignment records `envPriority{condCount, offset}`:
 1. Higher `condCount` (more nested or chained `env:` conditions) always beats lower `condCount`, regardless of file order.
 2. When `condCount` is equal, a larger byte `offset` in the source file wins (later declaration wins).
 
+Priorities are compared by TOML key. `dropOverriddenAliases` then removes entries that name the same remap source, tap sequence, or shifting definition with fewer conditions than another spelling. Equal condition counts are left for the validator to report as duplicates.
+
 ### Depth Rules (`applyEntry`)
 
 - **Logical depths 0–2** (root, sections/layers, and `remaps` / `actions` / `taps` / `tap-dance` tables): tables merge recursively. Implicit parent tables whose conditional children all fail to match are pruned, while explicitly declared tables tracked via `explicitTables` are preserved when active.

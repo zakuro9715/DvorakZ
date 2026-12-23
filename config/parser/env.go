@@ -143,6 +143,9 @@ func resolveEnvDocument(doc document, explicitTables map[string]bool, lookup fun
 		priorities:     make(map[string]envPriority),
 	}
 	resolver.resolveMap(doc.raw, "", nil, 0)
+	if len(scanner.sets) > 0 {
+		resolver.dropOverriddenAliases(doc.source)
+	}
 	return document{
 		raw:           resolver.outRaw,
 		positions:     resolver.outPos,

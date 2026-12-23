@@ -1,0 +1,37 @@
+# A conditional entry overrides a different spelling of the same key.
+[src]
+def = "1"
+
+[global]
+"def:shift" = "a"
+"def-shift:env:X=1" = "b"
+
+[global.remaps]
+esc = "a"
+"escape:env:X=1" = "b"
+"C-x" = "c"
+"ctrl-x:env:X=1" = "d"
+
+[global.taps]
+"esc  q" = "a"
+"escape q:env:X=1" = "b"
+
+[global.tap-dance]
+"tab" = ["a", "b"]
+" tab:env:X=1" = ["c", "d"]
+
+# Env:
+# X=1
+
+# Expected:
+# global:
+#   shifted-def:
+#     S:
+#       1 -> b
+#   remaps:
+#     C-x -> d
+#     esc -> b
+#   taps:
+#     [esc, q] (200ms) -> b
+#   tap-dance:
+#     [tab, tab] (200ms) -> [c, d]
