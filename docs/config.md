@@ -98,6 +98,17 @@ dvorak {
 }
 ```
 
+## Specify the format
+
+The format is selected from the file extension. Pass `--format dvk` or
+`--format toml` to read the root file in that format regardless of its extension:
+
+```powershell
+.\dvorakz.exe --config config.txt --format toml
+```
+
+Included files still use their own extensions.
+
 ## Print the resolved configuration
 
 Run `dvorakz --print-config` to print the configuration with its includes merged.

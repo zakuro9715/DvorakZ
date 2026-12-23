@@ -12,6 +12,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 func TestPrintConfig(t *testing.T) {
@@ -68,7 +69,7 @@ default = 'base'
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := errors.Join(printConfig(file, path), file.Close()); err != nil {
+		if err := errors.Join(printConfig(file, path, parser.FormatAuto), file.Close()); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(file.Name())
@@ -80,7 +81,7 @@ default = 'base'
 		}
 	})
 	output.Reset()
-	if err := printHighlightedConfig(&output, path); err != nil {
+	if err := printHighlightedConfig(&output, path, parser.FormatAuto); err != nil {
 		t.Fatal(err)
 	}
 	colored := output.String()
@@ -100,7 +101,7 @@ func TestPrintHighlightedDVK(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output strings.Builder
-	if err := printHighlightedConfig(&output, path); err != nil {
+	if err := printHighlightedConfig(&output, path, parser.FormatAuto); err != nil {
 		t.Fatal(err)
 	}
 	colored := output.String()
@@ -111,6 +112,33 @@ func TestPrintHighlightedDVK(t *testing.T) {
 	}
 	if got := regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(colored, ""); got != want {
 		t.Fatalf("highlighted DVK = %q, want %q", got, want)
+	}
+}
+
+func TestFormatFlag(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	printAs := func(format string) (string, error) {
+		var output strings.Builder
+		command := newCommand(nil)
+		command.Writer = &output
+		err := command.Run(t.Context(), []string{"dvorakz", "--config", path, "--format", format, "--print-config"})
+		return output.String(), err
+	}
+	for format, want := range map[string]string{
+		"dvk":  "global {\n  remaps {\n    a: b\n  }\n}\n",
+		"toml": "[global]\n[global.remaps]\na = 'b'\n",
+	} {
+		if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := printAs(format); err != nil || got != want {
+			t.Errorf("--format %s = %q, %v, want %q", format, got, err, want)
+		}
+	}
+	for _, format := range []string{"", "yaml"} {
+		if _, err := printAs(format); err == nil || !strings.Contains(err.Error(), "unsupported config format") {
+			t.Errorf("--format %q error = %v, want unsupported format", format, err)
+		}
 	}
 }
 
@@ -138,7 +166,7 @@ func TestPrintHighlightedConfigInvalid(t *testing.T) {
 	}
 
 	var output strings.Builder
-	err := printHighlightedConfig(&output, path)
+	err := printHighlightedConfig(&output, path, parser.FormatAuto)
 	if _, ok := errors.AsType[*diag.ValidationError](err); !ok {
 		t.Fatalf("error = %v, want validation error", err)
 	}
@@ -160,7 +188,7 @@ func TestPrintHighlightedConfigWriteError(t *testing.T) {
 	if err := output.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := printHighlightedConfig(output, path); !errors.Is(err, os.ErrClosed) {
+	if err := printHighlightedConfig(output, path, parser.FormatAuto); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("error = %v, want %v", err, os.ErrClosed)
 	}
 }

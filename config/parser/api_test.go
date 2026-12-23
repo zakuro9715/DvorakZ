@@ -388,6 +388,28 @@ func TestUnsupportedFormats(t *testing.T) {
 	}
 }
 
+func TestLoadFileAs(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	for format, source := range map[parser.Format]string{
+		parser.FormatDVK:  "include { child.toml }\n",
+		parser.FormatTOML: "include = 'child.toml'\n",
+	} {
+		writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\na = 'b'\n")
+		path := writeIncludeFixture(t, dir, "config.json", source)
+		cfg, err := parser.LoadFileAs(path, format)
+		require.NoError(t, err)
+		assertDestination(t, cfg, "a", "b")
+	}
+
+	path := writeIncludeFixture(t, dir, "config.json", "include { child.yaml }\n")
+	_, err := parser.LoadFileAs(path, parser.FormatDVK)
+	require.ErrorContains(t, err, `unsupported config format ".yaml"`)
+	_, err = parser.LoadFileAs(path, "json")
+	require.ErrorContains(t, err, `unsupported config format "json"`)
+}
+
 func TestWriteResolvedFileFormat(t *testing.T) {
 	t.Parallel()
 

@@ -35,7 +35,11 @@ func newCommand(runner Runner) *urfavecli.Command {
 		Flags: []urfavecli.Flag{
 			&urfavecli.StringFlag{
 				Name:  "config",
-				Usage: "path to TOML configuration file",
+				Usage: "path to configuration file",
+			},
+			&urfavecli.StringFlag{
+				Name:  "format",
+				Usage: "configuration file format (dvk or toml), ignoring its extension",
 			},
 			&urfavecli.BoolFlag{
 				Name:  "debug",
@@ -66,10 +70,12 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	if err != nil {
 		return err
 	}
+	format := parser.Format(command.String("format"))
 	if command.Bool("print-config") {
-		return diag.WithDisplayPath(printConfig(command.Writer, configPath), configPath, displayPath)
+		return diag.WithDisplayPath(printConfig(command.Writer, configPath, format), configPath, displayPath)
 	}
-	loaded, err := loadConfig(configPath, displayPath)
+	load := func() (config.Config, error) { return loadConfig(configPath, displayPath, format) }
+	loaded, err := load()
 	if err != nil {
 		return err
 	}
@@ -87,7 +93,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log)
+		watchConfig(ctx, configPath, load, loaded, updates, ticker.C, log)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
@@ -95,7 +101,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	return runner(ctx, loaded, updates, log)
 }
 
-func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
+func watchConfig(ctx context.Context, path string, load func() (config.Config, error), previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer) {
 	lastFailure := ""
 	for {
 		select {
@@ -103,7 +109,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 			return
 		case <-ticks:
 		}
-		cfg, err := loadConfig(path, displayPath)
+		cfg, err := load()
 		if err != nil {
 			reportReloadFailure(path, err, &lastFailure)
 			continue
@@ -134,8 +140,8 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 	}
 }
 
-func loadConfig(path, displayPath string) (config.Config, error) {
-	loaded, err := parser.LoadFile(path)
+func loadConfig(path, displayPath string, format parser.Format) (config.Config, error) {
+	loaded, err := parser.LoadFileAs(path, format)
 	return loaded, diag.WithDisplayPath(err, path, displayPath)
 }
 

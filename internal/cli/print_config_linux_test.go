@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 func TestPrintConfigTTY(t *testing.T) {
@@ -32,7 +34,7 @@ func TestPrintConfigTTY(t *testing.T) {
 			t.Setenv("TERM", test.term)
 			t.Setenv("NO_COLOR", test.noColor)
 			master, slave := openPrintConfigPTY(t)
-			printErr := printConfig(slave, path)
+			printErr := printConfig(slave, path, parser.FormatAuto)
 			closeErr := slave.Close()
 			if err := errors.Join(printErr, closeErr); err != nil {
 				t.Fatal(err)

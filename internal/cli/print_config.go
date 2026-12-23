@@ -18,25 +18,25 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
-func printConfig(w io.Writer, path string) error {
+func printConfig(w io.Writer, path string, format parser.Format) error {
 	file, ok := w.(*os.File)
 	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return parser.WriteResolvedFile(w, path)
+		return parser.WriteResolvedFileAs(w, path, format)
 	}
 	fd := file.Fd()
 	if !isatty.IsTerminal(fd) && !isatty.IsCygwinTerminal(fd) {
-		return parser.WriteResolvedFile(w, path)
+		return parser.WriteResolvedFileAs(w, path, format)
 	}
-	return printHighlightedConfig(colorable.NewColorable(file), path)
+	return printHighlightedConfig(colorable.NewColorable(file), path, format)
 }
 
-func printHighlightedConfig(w io.Writer, path string) error {
+func printHighlightedConfig(w io.Writer, path string, format parser.Format) error {
 	var plain bytes.Buffer
-	if err := parser.WriteResolvedFile(&plain, path); err != nil {
+	if err := parser.WriteResolvedFileAs(&plain, path, format); err != nil {
 		return err
 	}
 	syntax := dvkHighlight
-	if ext.IsTOML(filepath.Ext(path)) {
+	if format == parser.FormatTOML || (format == parser.FormatAuto && ext.IsTOML(filepath.Ext(path))) {
 		syntax = tomlHighlight
 	}
 	if _, err := io.WriteString(w, highlightConfig(plain.String(), syntax)); err != nil {

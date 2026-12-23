@@ -23,7 +23,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := loadConfig(configPath, "config.toml")
+	_, err := loadConfig(configPath, "config.toml", parser.FormatAuto)
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -73,7 +73,8 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		if err := os.WriteFile(included, []byte("[global.remaps]\na='a'"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		initial, err := loadConfig(path, "")
+		load := func() (config.Config, error) { return loadConfig(path, "", parser.FormatAuto) }
+		initial, err := load()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +82,7 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		updates := make(chan config.Config, 2)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { defer close(done); watchConfig(ctx, path, "", initial, updates, ticks, nil) }()
+		go func() { defer close(done); watchConfig(ctx, path, load, initial, updates, ticks, nil) }()
 		defer func() { cancel(); <-done }()
 		stamp := time.Now().Add(-time.Hour)
 		write := func(destination string) {
@@ -141,7 +142,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadConfig(path, "config.toml")
+	_, err := loadConfig(path, "config.toml", parser.FormatAuto)
 	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)

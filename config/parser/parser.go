@@ -15,19 +15,17 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func loadFile(path string) (config.Config, error) {
-	_, loaded, err := loadConfig(path)
+func loadFile(path string, format Format) (config.Config, error) {
+	_, loaded, _, err := loadConfig(path, format)
 	return loaded, err
 }
 
 func parse(data []byte, format Format) (config.Config, error) {
-	switch format {
-	case FormatDVK, FormatTOML:
-		_, loaded, err := parseConfig("", data, format)
-		return loaded, err
-	default:
+	if format != FormatDVK && format != FormatTOML {
 		return config.Config{}, fmt.Errorf("unsupported config format %q", format)
 	}
+	_, loaded, err := parseConfig("", data, format)
+	return loaded, err
 }
 
 func parseFile(path string, data []byte) (config.Config, error) {
@@ -39,12 +37,12 @@ func parseFile(path string, data []byte) (config.Config, error) {
 	return loaded, err
 }
 
-func writeResolvedFile(w io.Writer, path string) error {
-	doc, loaded, err := loadConfig(path)
+func writeResolvedFile(w io.Writer, path string, format Format) error {
+	doc, loaded, format, err := loadConfig(path, format)
 	if err != nil {
 		return err
 	}
-	if ext.IsTOML(filepath.Ext(path)) {
+	if format == FormatTOML {
 		return doc.writeTOML(w, loaded.DefaultLayer)
 	}
 	return doc.writeDVK(w, loaded.DefaultLayer)
@@ -62,16 +60,25 @@ func formatForPath(path string) (Format, error) {
 	}
 }
 
-func loadConfig(path string) (document, config.Config, error) {
-	format, err := formatForPath(path)
+// loadConfig also returns the format that was used, which differs from format for FormatAuto.
+func loadConfig(path string, format Format) (document, config.Config, Format, error) {
+	var err error
+	switch format {
+	case FormatAuto:
+		format, err = formatForPath(path)
+	case FormatDVK, FormatTOML:
+	default:
+		err = fmt.Errorf("unsupported config format %q", format)
+	}
 	if err != nil {
-		return document{}, config.Config{}, fmt.Errorf("load config %q: %w", path, err)
+		return document{}, config.Config{}, "", fmt.Errorf("load config %q: %w", path, err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return document{}, config.Config{}, fmt.Errorf("read config %q: %w", path, err)
+		return document{}, config.Config{}, "", fmt.Errorf("read config %q: %w", path, err)
 	}
-	return parseConfig(path, data, format)
+	doc, loaded, err := parseConfig(path, data, format)
+	return doc, loaded, format, err
 }
 
 func parseConfig(path string, data []byte, format Format) (document, config.Config, error) {
