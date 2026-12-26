@@ -93,8 +93,9 @@ type uiRegions struct {
 }
 
 type model struct {
-	session *simulator.Session
-	styles  uiStyles
+	session    *simulator.Session
+	styles     uiStyles
+	configPath string
 
 	logView viewport.Model
 
@@ -127,9 +128,14 @@ func newModel(configPath, configSource string) (model, error) {
 	sess := simulator.NewSession()
 	update := sess.SetPreviewKeys(allPreviewKeys())
 
+	if configPath == "" && configSource != "" {
+		configPath = "config.toml"
+	}
+
 	m := model{
 		session:         sess,
 		styles:          newUIStyles(),
+		configPath:      configPath,
 		logView:         lv,
 		bindings:        make(map[string]simulator.BindingInfo),
 		physicalPressed: make(map[string]bool),
@@ -635,6 +641,10 @@ func (m model) renderHeader(regions *uiRegions, startY int) string {
 }
 
 func (m model) renderStatusBar() string {
+	configLabel := m.configPath
+	if configLabel == "" {
+		configLabel = "(none)"
+	}
 	activeLayer := m.state.ActiveLayer
 	if activeLayer == "" {
 		activeLayer = "(default)"
@@ -645,6 +655,7 @@ func (m model) renderStatusBar() string {
 	}
 
 	badges := []string{
+		m.styles.badge.Render("Config: " + configLabel),
 		m.styles.badge.Render("Active: " + activeLayer),
 		m.styles.badge.Render("Base: " + baseLayer),
 	}

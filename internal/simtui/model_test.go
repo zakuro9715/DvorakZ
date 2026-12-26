@@ -153,6 +153,7 @@ func TestTextBuffer(t *testing.T) {
 func TestModelNormalAndCaptureModes(t *testing.T) {
 	emptyModel := mustNewModel(t, "", "")
 	assert.Empty(t, emptyModel.state.Layers)
+	assert.Contains(t, emptyModel.View().Content, "Config: (none)")
 
 	m := mustNewModel(t, "test.toml", "[global.remaps]\ns = 'o'\nd = 'e'\ncaps = 'ctrl'\n")
 	assert.Nil(t, m.Init())
@@ -161,6 +162,7 @@ func TestModelNormalAndCaptureModes(t *testing.T) {
 	view := m.View()
 	assert.True(t, view.AltScreen)
 	assert.Contains(t, view.Content, "DvorakZ Simulator")
+	assert.Contains(t, view.Content, "Config: test.toml")
 	assert.Equal(t, 48, lipgloss.Height(view.Content))
 
 	// Keyboard is rendered above Event Log, and Capture input box is pinned below Event Log.
