@@ -52,8 +52,12 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
+	return parseInputStepsWithHandle(t, text, new(uintptr))
+}
+
+func parseInputStepsWithHandle(t testingT, text string, handle *uintptr) []inputStep {
+	t.Helper()
 	var steps []inputStep
-	var handle uintptr
 	for token := range strings.FieldsSeq(stripComments(text)) {
 		if wait, isDuration, ok := parseDurationToken(token); isDuration {
 			if !ok {
@@ -66,7 +70,7 @@ func parseInputSteps(t testingT, text string) []inputStep {
 		started, isStarted := strings.CutPrefix(token, startedPrefix)
 		if isFocus || isStarted {
 			if isFocus {
-				handle++
+				*handle++
 			} else {
 				target = started
 			}
@@ -79,7 +83,7 @@ func parseInputSteps(t testingT, text string) []inputStep {
 			if focus == (config.Window{}) {
 				t.Fatalf("invalid focus %q", token)
 			}
-			focus.Handle = handle
+			focus.Handle = *handle
 			steps = append(steps, inputStep{focus: focus, token: token})
 			continue
 		}

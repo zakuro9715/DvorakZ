@@ -19,18 +19,19 @@ import (
 
 // Environment applies keyboard events to a simulated keyboard and records its output.
 type Environment struct {
-	t           testingT
-	now         time.Duration
-	output      *recordingOutput
-	keyboard    *keyboard.SimulatedKeyboard
-	config      config.Config
-	formatter   *diff.Formatter
-	color       bool
-	exited      bool
-	hasEnv      bool
-	envVars     map[string]string
-	inputEvents []keyboard.Event
-	inputTokens []sourceToken
+	t            testingT
+	now          time.Duration
+	output       *recordingOutput
+	keyboard     *keyboard.SimulatedKeyboard
+	config       config.Config
+	formatter    *diff.Formatter
+	color        bool
+	exited       bool
+	hasEnv       bool
+	envVars      map[string]string
+	inputEvents  []keyboard.Event
+	inputTokens  []sourceToken
+	windowHandle uintptr
 }
 
 type testingT interface {
@@ -110,7 +111,7 @@ func (environment *Environment) Simulate(text string) *Environment {
 	if environment.exited {
 		return environment
 	}
-	for _, step := range parseInputSteps(environment.t, text) {
+	for _, step := range parseInputStepsWithHandle(environment.t, text, &environment.windowHandle) {
 		if step.wait > 0 {
 			environment.Advance(step.wait)
 			if environment.exited {

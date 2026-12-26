@@ -260,3 +260,34 @@ default = 'base'
 exe = 'firefox.exe'
 layer = 'firefox'
 `
+
+func TestEnvironmentPreservesWindowHandleAcrossSimulate(t *testing.T) {
+	const cfg = `
+default = "base"
+
+[[app]]
+exe = "calc.exe"
+layer = "calc"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+
+[base.remaps]
+a = "1"
+
+[calc.remaps]
+a = "2"
+
+[other.remaps]
+a = "4"
+`
+	New(t).Config(cfg).
+		Simulate("focus:? 0").
+		Simulate("started:calc.exe a").
+		Expect("4")
+
+	New(t).Config(cfg).
+		Simulate("focus:? 0").
+		Simulate("focus:calc.exe a").
+		Expect("2")
+}
