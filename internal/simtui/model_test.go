@@ -874,6 +874,39 @@ func TestModelQuitConfirm(t *testing.T) {
 	assert.Contains(t, rendered, "Unsaved Configuration Changes")
 	assert.Contains(t, rendered, "Save & Quit")
 	assert.Contains(t, rendered, "Discard & Quit")
+	assert.Equal(t, btnQuitSave, m.quitFocus)
+
+	// Tab and Shift+Tab cycle focus through Save & Quit -> Discard & Quit -> Cancel.
+	m, _ = updateModel(m, keyPress(tea.KeyTab))
+	assert.Equal(t, btnQuitDiscard, m.quitFocus)
+	m, _ = updateModel(m, keyPress(tea.KeyTab))
+	assert.Equal(t, btnQuitCancel, m.quitFocus)
+	m, _ = updateModel(m, keyPress(tea.KeyTab))
+	assert.Equal(t, btnQuitSave, m.quitFocus)
+	m, _ = updateModel(m, keyPress(tea.KeyTab, tea.ModShift))
+	assert.Equal(t, btnQuitCancel, m.quitFocus)
+
+	// Enter activates focused Cancel; re-open, Tab to Discard, Enter quits.
+	m, cmd = updateModel(m, keyPress(tea.KeyEnter))
+	assert.Nil(t, cmd)
+	assert.False(t, m.quitConfirmOpen)
+
+	m, _ = updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.Equal(t, btnQuitSave, m.quitFocus)
+	m, _ = updateModel(m, keyPress(tea.KeyTab))
+	_, enterDiscardCmd := updateModel(m, keyPress(tea.KeyEnter))
+	require.NotNil(t, enterDiscardCmd)
+	assert.IsType(t, tea.QuitMsg{}, enterDiscardCmd())
+	m.quitConfirmOpen = true
+
+	// Hover rendering and unknown quitFocus fallback.
+	m.hoveredBtn = btnQuitDiscard
+	assert.NotEmpty(t, m.View().Content)
+	m.hoveredBtn = btnNone
+	m.quitFocus = btnNone
+	assert.Nil(t, m.activateQuitFocus())
+	m.moveQuitFocus(1)
+	assert.Equal(t, btnQuitSave, m.quitFocus)
 
 	// Unknown key and non-key msg in quit confirm keep dialog open.
 	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
@@ -999,6 +1032,11 @@ func TestModelQuitConfirm(t *testing.T) {
 	noPath, cmd = updateModel(noPath, keyPress('q', tea.ModCtrl))
 	assert.Nil(t, cmd)
 	assert.True(t, noPath.quitConfirmOpen)
+	assert.Equal(t, btnQuitDiscard, noPath.quitFocus)
+	noPath, _ = updateModel(noPath, keyPress(tea.KeyTab))
+	assert.Equal(t, btnQuitCancel, noPath.quitFocus)
+	noPath, _ = updateModel(noPath, keyPress(tea.KeyTab))
+	assert.Equal(t, btnQuitDiscard, noPath.quitFocus)
 	assert.Nil(t, noPath.saveAndQuit())
 	noPathView := noPath.View().Content
 	assert.NotContains(t, noPathView, "Save & Quit")

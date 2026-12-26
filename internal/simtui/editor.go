@@ -237,11 +237,43 @@ func (m model) canSaveOnQuit() bool {
 	return m.configPath != "" && (m.editorOpen || m.canSaveDraft())
 }
 
+func (m model) quitConfirmButtons() []buttonID {
+	if m.canSaveOnQuit() {
+		return []buttonID{btnQuitSave, btnQuitDiscard, btnQuitCancel}
+	}
+	return []buttonID{btnQuitDiscard, btnQuitCancel}
+}
+
+func (m *model) moveQuitFocus(delta int) {
+	btns := m.quitConfirmButtons()
+	for i, id := range btns {
+		if id == m.quitFocus {
+			m.quitFocus = btns[(i+delta+len(btns))%len(btns)]
+			return
+		}
+	}
+	m.quitFocus = btns[0]
+}
+
+func (m *model) activateQuitFocus() tea.Cmd {
+	if m.quitFocus == btnQuitSave {
+		return m.saveAndQuit()
+	}
+	if m.quitFocus == btnQuitDiscard {
+		return tea.Quit
+	}
+	if m.quitFocus == btnQuitCancel {
+		m.quitConfirmOpen = false
+	}
+	return nil
+}
+
 func (m *model) requestQuit() tea.Cmd {
 	if !m.hasUnsavedChanges() {
 		return tea.Quit
 	}
 	m.quitConfirmOpen = true
+	m.quitFocus = m.quitConfirmButtons()[0]
 	return nil
 }
 

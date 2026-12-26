@@ -154,6 +154,7 @@ type model struct {
 	editorOpen      bool
 	editorErr       string
 	quitConfirmOpen bool
+	quitFocus       buttonID
 
 	logView viewport.Model
 
@@ -321,6 +322,14 @@ func (m model) updateQuitConfirm(msg tea.Msg) (model, tea.Cmd) {
 
 func (m model) handleQuitConfirmKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
+	case "tab", "right":
+		m.moveQuitFocus(1)
+		return m, nil
+	case "shift+tab", "left":
+		m.moveQuitFocus(-1)
+		return m, nil
+	case "enter", "space", " ":
+		return m, m.activateQuitFocus()
 	case "s", "S":
 		if m.canSaveOnQuit() {
 			return m, m.saveAndQuit()
@@ -882,9 +891,9 @@ func (m model) renderLayout() (string, uiRegions) {
 	statusBar := m.renderStatusBar(&regions, lipgloss.Height(header))
 	if m.quitConfirmOpen {
 		quitPanel := m.renderQuitConfirmPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
-		quitHelp := "d / y / Ctrl+Q: discard & quit  |  Esc / n: cancel"
+		quitHelp := "Tab / Shift+Tab: move  |  Enter: select  |  d / y / Ctrl+Q: discard & quit  |  Esc / n: cancel"
 		if m.canSaveOnQuit() {
-			quitHelp = "s: save & quit  |  " + quitHelp
+			quitHelp = "Tab / Shift+Tab: move  |  Enter: select  |  s: save & quit  |  d / y / Ctrl+Q: discard & quit  |  Esc / n: cancel"
 		}
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
 	}
@@ -966,6 +975,19 @@ func (m model) renderHeader(regions *uiRegions, startY int) string {
 	return row
 }
 
+func (m model) quitButtonStyle(id buttonID) lipgloss.Style {
+	if m.activeBtn == id {
+		return m.styles.buttonActive
+	}
+	if m.quitFocus == id {
+		return m.styles.buttonPrimary
+	}
+	if m.hoveredBtn == id {
+		return m.styles.buttonHover
+	}
+	return m.styles.button
+}
+
 func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	title := m.styles.badgeWarn.Render("WARNING") + " " + m.styles.panelTitle.Render("Unsaved Configuration Changes")
 	body := "You have unsaved configuration changes. Save before quitting?"
@@ -976,11 +998,11 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	var buttons []string
 	var saveBtn string
 	if m.canSaveOnQuit() {
-		saveBtn = m.buttonStyle(btnQuitSave, true).Render("Save & Quit")
+		saveBtn = m.quitButtonStyle(btnQuitSave).Render("Save & Quit")
 		buttons = append(buttons, saveBtn, " ")
 	}
-	discardBtn := m.buttonStyle(btnQuitDiscard, false).Render("Discard & Quit")
-	cancelBtn := m.buttonStyle(btnQuitCancel, false).Render("Cancel")
+	discardBtn := m.quitButtonStyle(btnQuitDiscard).Render("Discard & Quit")
+	cancelBtn := m.quitButtonStyle(btnQuitCancel).Render("Cancel")
 	buttons = append(buttons, discardBtn, " ", cancelBtn)
 	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, buttons...)
 
