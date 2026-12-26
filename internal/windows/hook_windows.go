@@ -238,12 +238,14 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, fo
 	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, time.Now())
 	timer.sync(simulated.NextDeadline())
 	if err != nil {
-		debugf(debugOutput, "SendInput failed for sc=0x%02X: %v", event.ScanCode, err)
+		debugf(debugOutput, "SendInput failed for sc=0x%02X key=%s: %v", event.ScanCode, keys.Name(key), err)
 	}
 	if handled == keyboard.PassThrough {
 		return callNext(code, wParam, event)
 	}
-	debugf(debugOutput, "remap sc=0x%02X (%s)", event.ScanCode, eventType)
+	if debugOutput != nil {
+		debugf(debugOutput, "remap sc=0x%02X key=%s (%s)", event.ScanCode, keys.Name(key), eventType)
+	}
 	return 1
 }
 
