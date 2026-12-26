@@ -1,0 +1,91 @@
+# Configuration AST (`config/ast`)
+
+`[/config/ast](/config/ast)` defines the format-independent Abstract Syntax Tree, source span tracking, and shared helper functions used across `[/config/parser/dvk](/config/parser/dvk)`, `[/config/parser/toml](/config/parser/toml)`, and `[/config/parser](/config/parser)`.
+
+## Overview
+
+Both `.dvk` and `.toml` frontends parse configuration files into `ast.Document` trees whose nodes retain exact byte ranges (`Span`) into their originating `Source`. Downstream include merging, cross-format writing, and semantic validation operate solely on this AST without depending on format-specific syntax details, while still tailoring diagnostic phrasing to the source format via `FromTOML`.
+
+---
+
+## Source and Spans ([/config/ast/ast.go](/config/ast/ast.go))
+
+- **`Source`**: Holds `Path`, raw `Data []byte`, and a lazily split line slice (`Lines()`), stripping trailing `\r` from each line.
+  - `Location(offset, length)` converts a byte range into a `diag.Location` (`[/config/diag](/config/diag)`) with 1-indexed line/column numbers, clamped length (`>= 1`), and source line text.
+- **`Span`**: Identifies a byte range (`Source *Source`, `Offset`, `Length`).
+  - `Valid()` checks `Source != nil`.
+  - `Location()` delegates to `Source.Location(Offset, Length)`.
+
+---
+
+## AST Nodes ([/config/ast/ast.go](/config/ast/ast.go))
+
+### `Document`
+
+Represents a single parsed configuration file prior to include expansion and merging:
+
+- `Source *Source`: The originating source buffer.
+- `Include *EntryNode`, `Startup *EntryNode`, `Src *EntryNode`, `Global *EntryNode`: Reserved top-level entries.
+- `Layers map[string]*EntryNode`: Declared layers. Separating `Layers` from the reserved fields allows `.dvk` configs to declare layers named after reserved sections via `layer <name> { ... }`.
+- `Startup` stores the `default: <layer>` setting and is `nil` if `Layers` defines a layer named `default` (which becomes the startup layer).
+
+### `EntryNode`
+
+Represents a key-value entry in a table or top-level section:
+
+- `Key string`, `KeySpan Span`, `KeyQuoted bool`
+- `KeyTokens []CommandToken`: Tokenized multi-word sequence keys (used by `taps` and `tap-dance`).
+- `Value *ValueNode`
+
+### `ValueNode` and `ValueKind`
+
+`ValueNode` represents any parsed configuration value:
+
+| `ValueKind` | Meaning |
+| --- | --- |
+| `ValueScalar` | Single string / unquoted scalar value |
+| `ValueArray` | List / array / multi-action sequence (`Items`) |
+| `ValueTable` | Key-value table or block (`Entries`) |
+| `ValueDefBlock` | `.dvk` key definition block (`src { ... }`, `def { ... }`, `def-* { ... }`) |
+| `ValueCall` | Parenthesized action call or multi-key shorthand (`CmdTokens`) |
+| `ValueOther` | Non-string TOML primitive (number, boolean, datetime, etc.) |
+
+Key fields and methods on `ValueNode`:
+
+- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`.
+- **Payloads**: `Scalar`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`.
+  - When validating a TOML string definition (`ValueScalar` with `FromTOML`), the validator caches tokenized definitions in `DefTokens` so writers (`[/config/parser/dvk](/config/parser/dvk)`) can emit formatted tokens without importing the TOML package.
+- **`ContentSpan()`**: Returns `Content` if valid, otherwise `Span`.
+- **`SyntaxTerm(toml, dvk string)`**: Returns `toml` when `FromTOML` is true, or `dvk` otherwise, keeping error messages aligned with the user's source syntax.
+- **`DescribeType()`**: Returns a human-readable type name (`"string"`, `"array"`/`"list"`, `"table"`/`"block"`, `"action"`, `TypeName`, or `"unknown"`).
+
+### Token Types
+
+- **`CommandToken`** (`Value`, `Quoted`, `Span`): A single token inside an unquoted command, parenthesized call, or key sequence.
+- **`DefToken`** (`Value`, `Escaped`, `Span`): A key token inside a key definition block or TOML definition string.
+
+---
+
+## Constants and Shared Helpers ([/config/ast/api.go](/config/ast/api.go), [/config/ast/helpers.go](/config/ast/helpers.go))
+
+- **Shared Identifiers**:
+  - Sections & keywords: `DefaultName` (`"default"`), `SrcSection` (`"src"`), `GlobalSection` (`"global"`), `IncludeSection` (`"include"`), `LayerKeyword` (`"layer"`).
+  - Layer fields (`LayerFields`): `DefField` (`"def"`), `ActionsField` (`"actions"`), `RemapsField` (`"remaps"`), `TapsField` (`"taps"`), `TapDanceField` (`"tap-dance"`).
+  - Tap options: `TapOptionTo` (`"to"`), `TapOptionTimeout` (`"timeout"`).
+  - Action names: `KeysActionName`, `SendKeysActionName`, `DelayActionName`, `LayerSwitchActionName`, `LayerToggleActionName`, `PassthroughActionName`.
+- **Constructors & Diagnostic Path Formatting**:
+  - `NewDocument(source *Source) Document`: Initializes `Document` with an empty `Layers` map.
+  - `LineText(lines []string, line int) string`: 1-indexed safe line lookup.
+  - `JoinPath(parent, key string) string`: Appends `.key` (quoting `key` if empty or containing `.`, `[`, `]`, or `"`).
+  - `IndexPath(path string, index int) string`: Formats `path[index]`.
+- **Syntax Predicates**:
+  - `IsShiftingDefinitionField(name string) bool`: Matches `def-*` and `def:*`.
+  - `IsTapOptionsTable(entries map[string]*EntryNode) bool`: Reports whether a table has `to` or `timeout`.
+  - `IsNoArgAction(name string) bool`: Matches `noop`, `exit`, `pause`, `resume`, `passthrough`, and `_`.
+  - `IsDelayShorthand(s string) bool`: Checks compact positive/signed duration shorthands ending in `s`, `m`, or `h` (e.g. `10ms`, `.5s`).
+  - `IsActionWord(word string) bool`: Matches no-arg actions, delay shorthands, and `@<name>` references.
+- **Key Unescaping**:
+  - `UnescapeKeyName(name string) (string, error)`: Strips a single enclosing `{...}` pair and rejects malformed or nested braces.
+  - `UnescapeRemapKey(name string) (string, error)`: Like `UnescapeKeyName`, but preserves a trailing literal `{` or `}` such as `{` or `C-{`.
+- **Validation Error Aggregation**:
+  - `NewValidationError(fields []*diag.FieldError) error`: Stably sorts `FieldError` entries by `(Path, Line, Column)` and wraps them in `*diag.ValidationError`.

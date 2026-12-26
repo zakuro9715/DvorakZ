@@ -1,0 +1,109 @@
+# Configuration Parser (`config/parser`)
+
+`[/config/parser](/config/parser)` loads, merges, validates, resolves, and formats DvorakZ configurations in `.dvk` and `.toml` formats. Format-specific lexing/loading and writing live in `[/config/parser/dvk](/config/parser/dvk)` and `[/config/parser/toml](/config/parser/toml)`, connected through the shared AST in `[/config/ast](/config/ast)` (see `[/docs/internal/config-ast.md](/docs/internal/config-ast.md)` and `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)`).
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    Input["File or Bytes"] --> Dispatch["Format Dispatch\n(ext.go / Format)"]
+    Dispatch -->|"DVK"| DVK["dvk.Parse"]
+    Dispatch -->|"TOML"| TOML["toml.Parse"]
+    DVK --> AST["ast.Document"]
+    TOML --> AST
+    AST --> Include["include.go\nExpand & Merge"]
+    Include --> Validate["validate.go / definition.go\nactions.go / taps.go"]
+    Validate -->|"Loaded"| Config["config.Config"]
+    Validate -->|"Errors"| Diag["diag.ValidationError"]
+    Include -->|"WriteResolvedFile*"| Writer["dvk.Write / toml.Write"]
+```
+
+---
+
+## Package API ([/config/parser/api.go](/config/parser/api.go), [/config/parser/parser.go](/config/parser/parser.go))
+
+- **`Format`**: `FormatAuto` (`""`), `FormatDVK` (`"dvk"`), `FormatTOML` (`"toml"`).
+  - `formatForPath` selects `FormatTOML` for `.toml` (case-insensitive via `[/config/ext/ext.go](/config/ext/ext.go)`), rejects known unsupported extensions (e.g. `.yaml`), and defaults all other extensions to `FormatDVK`.
+- **`LoadFile(path string) (config.Config, error)`** / **`LoadFileAs(path string, format Format) (config.Config, error)`**: Read from disk and parse/validate into `config.Config` (`[/config](/config)`). `LoadFileAs` overrides only the root file's format; included files still dispatch by extension.
+- **`Parse(data []byte, format Format) (config.Config, error)`**: Parses in-memory bytes without a file path (disallowing `include`).
+- **`ParseFile(path string, data []byte) (config.Config, error)`**: Parses in-memory bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
+- **`WriteResolvedFile(w io.Writer, path string) error`** / **`WriteResolvedFileAs(w io.Writer, path string, input, output Format) error`**: Load, expand includes, validate, and write the merged `ast.Document` in the target format (`dvk.Write` or `toml.Write`). Writing as TOML reports settings that TOML cannot express (such as action chords or reserved layer names) with source locations.
+
+---
+
+## Include Resolution & Merging ([/config/parser/include.go](/config/parser/include.go))
+
+### Loading and Security Guards
+
+`loadDocument` strips any leading UTF-8 BOM (`\uFEFF`), dispatches to `toml.Parse` or `dvk.Parse`, and expands `include` if present:
+
+- `extractIncludePaths` accepts a non-empty scalar string or an array of non-empty strings.
+- Including from `Parse` (no file path) fails with an `include` validation error.
+- `resolveAndLoadInclude` enforces:
+  - A total include read limit of `maxIncludeReads` (`256`).
+  - Relative path resolution against `filepath.Dir(basePath)`.
+  - Rejection of Windows namespace prefixes (`//` or `\\`) when `runtime.GOOS == "windows"`.
+  - Extension validation via `formatForPath`.
+  - Symlink resolution (`canonicalPath` via `filepath.EvalSymlinks` + `filepath.Abs`) for cycle detection (`traversal.active`).
+  - Regular-file checks (`os.Stat` and `file.Stat` on the opened descriptor) before reading.
+
+### Document Merging
+
+Included documents are merged in order, followed by the including document so the parent overrides included entries:
+
+- `mergeDocument` merges `Src`, `Global`, and `Layers`. `Startup` (`default: <name>`) and a `default` layer replace each other.
+- `mergeTableEntries` merges nested `ValueTable` nodes recursively, while scalars, arrays, and block nodes replace prior definitions.
+- `alignLayerKeys` normalizes keys in `Global` and each layer before merging so overrides work across equivalent spellings:
+  - `dropOverriddenShifts` removes shifting definitions from the target if the incoming layer redefines the same modifier chord under another field name (e.g., `def:ctrl` in TOML vs `def-ctrl` in DVK).
+  - `alignKeySpellings` renames `remaps`, `taps`, and `tap-dance` entries whose parsed key identity matches an incoming entry under a different spelling (e.g., `comma` vs `{,}`), carrying over the incoming `FromTOML` flag for value interpretation.
+
+---
+
+## Validation & Resolution
+
+`validator` collects all `*diag.FieldError` issues across the merged `ast.Document` and returns `ast.NewValidationError(v.issues)` when non-empty.
+
+### Layer & Startup Resolution ([/config/parser/validate.go](/config/parser/validate.go))
+
+`resolve` executes in this order:
+
+1. Collect valid layer names (`validLayerNames`, checking entries whose value is `ValueTable`).
+2. Parse `src` if `doc.Src != nil` or any layer/`global` defines `def` or `def-*`/`def:*`.
+3. Parse `global` (`layerTable` + `parseLayer`).
+4. Parse each layer in sorted key order, passing `global.Actions` as the parent action scope.
+5. Resolve `DefaultLayer` (`defaultLayer`): a layer named `default` takes precedence; otherwise an explicit `default: <name>` is validated; if omitted, a single defined layer is chosen automatically (multiple layers without `default` produce an error).
+
+### Source & Layer Definitions ([/config/parser/definition.go](/config/parser/definition.go), [/config/parser/validate.go](/config/parser/validate.go))
+
+- `parseSource` accepts `ValueDefBlock` (`.dvk` `src { ... }`) or a `ValueTable` with `def` (`.toml` `[src] def = ...`), rejecting unsupported or duplicate `keys.Lookup` keys.
+- `definitionTokens` normalizes `ValueDefBlock`, `ValueArray`, and TOML `ValueScalar` (via `toml.SplitDefinition`, caching tokens on `node.DefTokens`).
+- `layerDefinition` checks length alignment against `v.source`, treats unescaped `_` as a skip/passthrough placeholder, and parses each element as a binding (`defEntryBinding`, supporting key chords, `@action` references, inline actions, and multi-actions). When `def` is omitted on a layer (except `global`), keys default to identity mappings of `src`.
+- `shiftedDefinitions` validates `def-*` / `def:*` fields with `keys.ParseShift`, rejecting invalid, duplicate-modifier, or duplicate shift conditions.
+
+### Actions ([/config/parser/actions.go](/config/parser/actions.go))
+
+- Supports named actions (`actions`) and inline actions across `def`, `remaps`, `taps`, and `tap-dance`:
+  - **No-arg actions**: `noop`, `exit`, `pause`, `resume`, `passthrough`, `_`.
+  - **Command / call actions**: `keys`, `send-keys`, `delay`, `layer-switch`, `layer-toggle` in unquoted command scalars, parenthesized `ValueCall` (including `(k1 k2 ...)` multi-key shorthands and `(x)` single-step unwrapping), or TOML `ValueTable` entries (`.dvk` action tables are rejected).
+  - **Shorthands & references**: `@<name>` action references, positive duration strings (`IsDelayShorthand`, parsed with `time.ParseDuration`), and `ValueArray` multi-actions (array / list / step block).
+- `resolveRawActions` resolves `@<name>` references across local and `global` `ActionScope`:
+  - Detects undefined actions and circular references.
+  - Enforces that `passthrough` (`_`) cannot be combined with other steps in a multi-action.
+  - Bounds reference expansion (`maxReferencedActionSteps = 4096` steps per action, `maxConfigReferenceCost = 65536` total steps and keys across the config).
+
+### Remaps, Taps & Tap-Dance ([/config/parser/validate.go](/config/parser/validate.go), [/config/parser/taps.go](/config/parser/taps.go))
+
+- **`remaps`**: Parses source chords (`remapSource`, detecting duplicates) and resolves destinations via `parseTargetBinding` / `parseTokenBinding` / `parseChordToken`.
+- **`taps`**: Parses chord sequences of length `>= 2` (`parseChordSequence`), supports either a direct target binding or a `{ to, timeout }` option table, detects duplicate sequences, and records first-key prefixes.
+- **`tap-dance`**: Parses sequences of length `>= 1` (single-key sequences are repeated to match target count; multi-key sequences must match target count), requires `>= 2` targets (direct target list or `{ to, timeout }` option table), and rejects duplicate sequences or first-key conflicts with `taps` or other `tap-dance` entries.
+
+---
+
+## Format Subpackages
+
+- **`[/config/parser/dvk](/config/parser/dvk)`**:
+  - `Parse` (`[/config/parser/dvk/lexer.go](/config/parser/dvk/lexer.go)`) and `Write` (`[/config/parser/dvk/writer.go](/config/parser/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
+- **`[/config/parser/toml](/config/parser/toml)`**:
+  - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
+  - `SplitDefinition` (`[/config/parser/toml/definition.go](/config/parser/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
+  - `Write` (`[/config/parser/toml/writer.go](/config/parser/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (such as reserved layer names `src`/`global`, or modifier chords inside `keys`/`send-keys` actions) via `ast.NewValidationError`.
