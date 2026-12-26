@@ -37,10 +37,10 @@ type uiStyles struct {
 func newUIStyles() uiStyles {
 	return uiStyles{
 		title:         lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("39")),
-		button:        lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")),
-		buttonPrimary: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("39")).Foreground(lipgloss.Color("39")).Bold(true),
-		buttonHover:   lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("75")).Foreground(lipgloss.Color("255")),
-		buttonActive:  lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("42")).Background(lipgloss.Color("39")).Foreground(lipgloss.Color("0")).Bold(true),
+		button:        lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("240")).Padding(0, 1),
+		buttonPrimary: lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("39")).Foreground(lipgloss.Color("39")).Bold(true).Padding(0, 1),
+		buttonHover:   lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("75")).Foreground(lipgloss.Color("255")).Padding(0, 1),
+		buttonActive:  lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("42")).Background(lipgloss.Color("39")).Foreground(lipgloss.Color("0")).Bold(true).Padding(0, 1),
 		panel:         lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("238")).Padding(0, 1),
 		panelFocused:  lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("39")).Padding(0, 1),
 		panelTitle:    lipgloss.NewStyle().Bold(true),

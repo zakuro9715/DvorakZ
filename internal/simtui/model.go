@@ -1043,7 +1043,7 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 	if m.logFilter == logFilterOutput {
 		filterLabel = "Filter: Output & Control"
 	}
-	filterBtn := m.buttonStyle(btnLogFilter, false).Width(26).Render(filterLabel)
+	filterBtn := m.buttonStyle(btnLogFilter, false).Width(28).Render(filterLabel)
 	clearBtn := m.buttonStyle(btnClearLog, false).Render("Clear Log")
 	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", filterBtn, " ", clearBtn)
 
