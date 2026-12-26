@@ -17,6 +17,7 @@ type uiStyles struct {
 	badgeBlue     lipgloss.Style
 	badgeWarn     lipgloss.Style
 	badgeErr      lipgloss.Style
+	errorText     lipgloss.Style
 	hint          lipgloss.Style
 	caret         lipgloss.Style
 	logIn         lipgloss.Style
@@ -49,6 +50,7 @@ func newUIStyles() uiStyles {
 		badgeBlue:     lipgloss.NewStyle().Background(lipgloss.Color("24")).Foreground(lipgloss.Color("159")).Padding(0, 1),
 		badgeWarn:     lipgloss.NewStyle().Background(lipgloss.Color("172")).Foreground(lipgloss.Color("0")).Bold(true).Padding(0, 1),
 		badgeErr:      lipgloss.NewStyle().Background(lipgloss.Color("160")).Foreground(lipgloss.Color("255")).Bold(true).Padding(0, 1),
+		errorText:     lipgloss.NewStyle().Foreground(lipgloss.Color("196")),
 		hint:          lipgloss.NewStyle().Foreground(lipgloss.Color("244")),
 		caret:         lipgloss.NewStyle().Background(lipgloss.Color("39")).Foreground(lipgloss.Color("0")),
 		logIn:         lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Bold(true),

@@ -1,6 +1,8 @@
 package simtui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -233,6 +235,70 @@ func TestModelInvalidInitialConfig(t *testing.T) {
 	_, err := newModel("bad.toml", "[global]\nunknown = true\n")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bad.toml")
+}
+
+func TestModelConfigFileSwitcher(t *testing.T) {
+	dir := t.TempDir()
+	badPath := filepath.Join(dir, "01-bad.toml")
+	goodPath := filepath.Join(dir, "02-good.toml")
+	initPath := filepath.Join(dir, "03-init.toml")
+	require.NoError(t, os.WriteFile(badPath, []byte("[global]\nunknown = true\n"), 0o600))
+	require.NoError(t, os.WriteFile(goodPath, []byte("[global.remaps]\na = 'z'\n"), 0o600))
+	require.NoError(t, os.WriteFile(initPath, []byte("[global.remaps]\n"), 0o600))
+
+	m := mustNewModel(t, initPath, "[global.remaps]\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	// Open picker via Ctrl+O.
+	var cmd tea.Cmd
+	m, cmd = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.True(t, m.pickerOpen)
+	require.NotNil(t, cmd)
+	assert.Contains(t, m.View().Content, "Select Configuration (.toml)")
+
+	// Feed readDirMsg from Init() command.
+	m, _ = updateModel(m, cmd())
+
+	// Selecting 01-bad.toml (first alphabetically) displays error and keeps picker open.
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.True(t, m.pickerOpen)
+	assert.Contains(t, m.pickerErr, "01-bad.toml")
+	assert.Contains(t, m.View().Content, "01-bad.toml")
+
+	// Move down to 02-good.toml and select it.
+	m, _ = updateModel(m, keyPress(tea.KeyDown))
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.False(t, m.pickerOpen)
+	assert.Equal(t, goodPath, m.configPath)
+	assert.Equal(t, "z", m.bindings["a"].Label)
+
+	// Open and close via Config button click, Esc, and Ctrl+O.
+	_, regions := m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.configBtn.x1 + 1, Y: regions.configBtn.y1, Button: tea.MouseLeft})
+	assert.True(t, m.pickerOpen)
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.configBtn.x1 + 1, Y: regions.configBtn.y1, Button: tea.MouseLeft})
+	assert.False(t, m.pickerOpen)
+
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.True(t, m.pickerOpen)
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	assert.False(t, m.pickerOpen)
+
+	// Other picker events: WindowSizeMsg, MouseMotionMsg, flash msgs, missing file error, Ctrl+C quit.
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 100, Height: 40})
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{})
+	m, _ = updateModel(m, asyncUpdateMsg{})
+	m, _ = updateModel(m, keyFlashExpireMsg{})
+	m, _ = updateModel(m, buttonFlashExpireMsg{})
+	m, _ = updateModel(m, tea.MouseMotionMsg{X: 1, Y: 1})
+	err := m.loadConfigFile(filepath.Join(dir, "missing.toml"))
+	require.Error(t, err)
+
+	_, quitCmd := updateModel(m, keyPress('c', tea.ModCtrl))
+	require.NotNil(t, quitCmd)
+	assert.IsType(t, tea.QuitMsg{}, quitCmd())
 }
 
 func TestModelMouseAndVirtualKeyboard(t *testing.T) {

@@ -19,7 +19,7 @@ flowchart LR
 | Package / Directory | Role |
 | --- | --- |
 | [/internal/simulator](/internal/simulator) | Platform-independent simulation session managing config loading, physical/output key tracking, event logging, binding previews, and structured diagnostics without importing `syscall/js`, `internal/cli`, or Bubble Tea. |
-| [/internal/simtui](/internal/simtui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
+| [/internal/simtui](/internal/simtui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, interactive `.toml` switching (`Config: <path>` button / `Ctrl+O`), layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
 | [/cmd/simulator](/cmd/simulator) | `//go:build js && wasm` entrypoint registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
 | [/website/build-wasm.mjs](/website/build-wasm.mjs) | Copies `wasm_exec.js` from `GOROOT` and builds `website/public/simulator/dvorakz.wasm`. |
 | [/website/simulator](/website/simulator) | VitePress/Vue 3 frontend: singleton SSR-safe WASM loader, ANSI TKL virtual keyboard, output text preview, TOML editor with live diagnostics, and event log. |

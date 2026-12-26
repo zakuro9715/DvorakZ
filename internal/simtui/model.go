@@ -2,12 +2,17 @@ package simtui
 
 import (
 	"errors"
+	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/filepicker"
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -40,6 +45,7 @@ type buttonID int
 
 const (
 	btnNone buttonID = iota
+	btnConfig
 	btnReleaseAll
 	btnReset
 	btnQuit
@@ -64,6 +70,8 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 	switch {
 	case r.quit.contains(x, y):
 		return btnQuit
+	case r.configBtn.contains(x, y):
+		return btnConfig
 	case r.releaseAll.contains(x, y):
 		return btnReleaseAll
 	case r.reset.contains(x, y):
@@ -80,6 +88,7 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 }
 
 type uiRegions struct {
+	configBtn   rectRegion
 	releaseAll  rectRegion
 	reset       rectRegion
 	quit        rectRegion
@@ -112,9 +121,12 @@ type model struct {
 	activeBtn       buttonID
 	btnFlashSeq     uint64
 
-	textBuf   textBuffer
-	events    []simulator.LogEvent
-	logFilter logFilterMode
+	textBuf    textBuffer
+	events     []simulator.LogEvent
+	logFilter  logFilterMode
+	picker     filepicker.Model
+	pickerOpen bool
+	pickerErr  string
 
 	supportsEventTypes bool
 	width              int
@@ -166,6 +178,9 @@ func (m model) Init() tea.Cmd {
 
 //nolint:ireturn // implements tea.Model
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.pickerOpen {
+		return m.updatePicker(msg)
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.handleWindowSize(msg)
@@ -203,6 +218,61 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.handleWindowSize(msg)
+		return m, nil
+	case tea.KeyboardEnhancementsMsg:
+		m.supportsEventTypes = msg.SupportsEventTypes()
+		return m, nil
+	case asyncUpdateMsg:
+		return m, m.applyUpdate(msg.update)
+	case keyFlashExpireMsg:
+		m.expireFlash(msg.seq)
+		return m, nil
+	case buttonFlashExpireMsg:
+		if msg.seq == m.btnFlashSeq {
+			m.activeBtn = btnNone
+		}
+		return m, nil
+	case tea.MouseMotionMsg:
+		mouse := msg.Mouse()
+		_, regions := m.renderLayout()
+		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
+		return m, nil
+	case tea.MouseClickMsg:
+		return m.handleMouseClick(msg)
+	case tea.KeyPressMsg:
+		return m.handlePickerKeyPress(msg)
+	}
+	var cmd tea.Cmd
+	m.picker, cmd = m.picker.Update(msg)
+	return m, cmd
+}
+
+func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c", "ctrl+q":
+		return m, tea.Quit
+	case keyEsc, "ctrl+o":
+		m.pickerOpen = false
+		m.pickerErr = ""
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.picker, cmd = m.picker.Update(msg)
+	if didSelect, path := m.picker.DidSelectFile(msg); didSelect {
+		if err := m.loadConfigFile(path); err != nil {
+			m.pickerErr = err.Error()
+		} else {
+			m.pickerOpen = false
+			m.pickerErr = ""
+		}
+	}
+	return m, cmd
+}
+
 func (m model) View() tea.View {
 	content, _ := m.renderLayout()
 	v := tea.NewView(content)
@@ -218,6 +288,7 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	innerWidth := max(msg.Width-4, 20)
 	m.logView.SetWidth(innerWidth)
 	m.logView.SetHeight(m.computeLogViewHeight())
+	m.picker.SetHeight(max(msg.Height-12, 6))
 	m.syncLogViewportContent(false)
 }
 
@@ -225,6 +296,8 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c", "ctrl+q":
 		return m, tea.Quit
+	case "ctrl+o":
+		return m, m.openConfigPicker()
 	}
 	key := msg.Key()
 	if m.supportsEventTypes {
@@ -291,6 +364,13 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	switch regions.buttonAt(x, y) {
 	case btnQuit:
 		return true, tea.Quit
+	case btnConfig:
+		if m.pickerOpen {
+			m.pickerOpen = false
+			m.pickerErr = ""
+			return true, m.flashButton(btnConfig)
+		}
+		return true, tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
 	case btnReleaseAll:
 		m.releaseAllKeys()
 		return true, m.flashButton(btnReleaseAll)
@@ -311,6 +391,49 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	default:
 		return false, nil
 	}
+}
+
+func (m *model) openConfigPicker() tea.Cmd {
+	m.pickerOpen = true
+	m.pickerErr = ""
+	m.picker = newConfigPicker(m.configPath, m.height)
+	return m.picker.Init()
+}
+
+func newConfigPicker(configPath string, height int) filepicker.Model {
+	fp := filepicker.New()
+	fp.AllowedTypes = []string{".toml"}
+	fp.AutoHeight = false
+	fp.SetHeight(max(height-12, 6))
+	fp.KeyMap.Back = key.NewBinding(key.WithKeys("h", "backspace", "left"))
+	dir := "."
+	if configPath != "" {
+		dir = filepath.Dir(configPath)
+	} else if wd, err := os.Getwd(); err == nil {
+		dir = wd
+	}
+	fp.CurrentDirectory = dir
+	return fp
+}
+
+func (m *model) loadConfigFile(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read config %q: %w", path, err)
+	}
+	res := m.session.LoadConfigWithPath(path, string(data))
+	if !res.OK {
+		return errors.New(res.Error)
+	}
+	clear(m.latchedKeys)
+	clear(m.mouseHeld)
+	clear(m.flashPhysical)
+	clear(m.flashOutput)
+	m.events = nil
+	m.configPath = path
+	m.applyUpdate(m.session.Reset())
+	m.syncLogViewportContent(false)
+	return nil
 }
 
 func (m *model) flashButton(id buttonID) tea.Cmd {
@@ -572,7 +695,13 @@ func (m model) renderLayout() (string, uiRegions) {
 	var regions uiRegions
 
 	header := m.renderHeader(&regions, 0)
-	statusBar := m.renderStatusBar()
+	statusBar := m.renderStatusBar(&regions, lipgloss.Height(header))
+	if m.pickerOpen {
+		pickerPanel := m.renderPickerPanel()
+		pickerHelp := m.styles.hint.Render("Up/Down: move  Enter: open/select .toml  Backspace/Left: parent dir  Esc/Ctrl+O: cancel")
+		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, pickerPanel, pickerHelp), regions
+	}
+
 	kbY := lipgloss.Height(header) + lipgloss.Height(statusBar)
 	kbPanel := m.renderKeyboardPanel(&regions, kbY)
 	topHeight := kbY + lipgloss.Height(kbPanel)
@@ -603,7 +732,7 @@ func (m model) renderLayout() (string, uiRegions) {
 func (m model) computeLogViewHeight() int {
 	var regions uiRegions
 	header := m.renderHeader(&regions, 0)
-	statusBar := m.renderStatusBar()
+	statusBar := m.renderStatusBar(&regions, 0)
 	kbPanel := m.renderKeyboardPanel(&regions, 0)
 	capturePanel := m.renderCapturePanel(&regions, 0)
 	helpBar := m.renderHelpBar()
@@ -640,11 +769,30 @@ func (m model) renderHeader(regions *uiRegions, startY int) string {
 	return row
 }
 
-func (m model) renderStatusBar() string {
+func (m model) renderPickerPanel() string {
+	title := m.styles.panelTitle.Render("Select Configuration (.toml)")
+	dirLine := m.styles.hint.Render("Directory: " + m.picker.CurrentDirectory)
+	parts := []string{title, dirLine, m.picker.View()}
+	if m.pickerErr != "" {
+		parts = append(parts, m.styles.errorText.Render(m.pickerErr))
+	}
+	innerWidth := max(m.width-2, 20)
+	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
+}
+
+func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	configLabel := m.configPath
 	if configLabel == "" {
 		configLabel = "(none)"
 	}
+	cfgBtn := m.buttonStyle(btnConfig, false).Render("Config: " + configLabel)
+	regions.configBtn = rectRegion{
+		x1: 0,
+		y1: startY,
+		x2: lipgloss.Width(cfgBtn),
+		y2: startY + lipgloss.Height(cfgBtn),
+	}
+
 	activeLayer := m.state.ActiveLayer
 	if activeLayer == "" {
 		activeLayer = "(default)"
@@ -655,7 +803,6 @@ func (m model) renderStatusBar() string {
 	}
 
 	badges := []string{
-		m.styles.badge.Render("Config: " + configLabel),
 		m.styles.badge.Render("Active: " + activeLayer),
 		m.styles.badge.Render("Base: " + baseLayer),
 	}
@@ -671,7 +818,7 @@ func (m model) renderStatusBar() string {
 	if m.state.Exited {
 		badges = append(badges, m.styles.badgeErr.Render("EXITED (click Reset)"))
 	}
-	return strings.Join(badges, " ")
+	return lipgloss.JoinHorizontal(lipgloss.Center, cfgBtn, " ", strings.Join(badges, " "))
 }
 
 func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
@@ -757,7 +904,7 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 
 func (m model) renderHelpBar() string {
 	return m.styles.hint.Render(
-		"Type any key to simulate  |  Click key: press  |  Right-click key: latch  |  Ctrl+Q / Ctrl+C: quit",
+		"Type any key to simulate  |  Click key: press  |  Right-click key: latch  |  Ctrl+O: config  |  Ctrl+Q / Ctrl+C: quit",
 	)
 }
 
