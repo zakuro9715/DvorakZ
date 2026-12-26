@@ -531,14 +531,14 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 		return exec.Command("true")
 	}
 
-	// Open picker briefly to verify clicking Edit closes picker and creates temp file.
+	// Open picker briefly to verify clicking Open Editor closes picker and creates temp file.
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
 	assert.True(t, m.pickerOpen)
 	_, regions := m.renderLayout()
 	var editCmd tea.Cmd
 	m, editCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.extEditConfig.x1 + 1,
+		Y:      regions.extEditConfig.y1,
 		Button: tea.MouseLeft,
 	})
 	assert.False(t, m.pickerOpen)
@@ -559,10 +559,10 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 	assert.Equal(t, "o", m.bindings["s"].Label)
 	assert.Contains(t, m.View().Content, "unknown")
 
-	// Re-opening Edit reuses the existing temp file and writes valid remaps.
+	// Re-opening Open Editor reuses the existing temp file and writes valid remaps.
 	m, editCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.extEditConfig.x1 + 1,
+		Y:      regions.extEditConfig.y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, editCmd)
@@ -683,4 +683,166 @@ func TestModelEditEdgeCases(t *testing.T) {
 	assert.Positive(t, noticeDuration)
 	assert.NotNil(t, m.showNotice("ok"))
 	assert.Equal(t, "ok", m.statusNotice)
+}
+
+func TestModelTUIEditor(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "tui.toml")
+	initialSrc := "[global.remaps]\na = 'b'\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(initialSrc), 0o600))
+
+	m := mustNewModel(t, cfgPath, initialSrc)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	var extEditedPath string
+	m.editorCmd = func(path string) *exec.Cmd {
+		extEditedPath = path
+		return exec.Command("true")
+	}
+
+	// Click Edit button to open in-TUI editor with current config text.
+	_, regions := m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, m.editorOpen)
+	assert.Equal(t, initialSrc, m.editorArea.Value())
+	assert.Contains(t, m.View().Content, "Edit Configuration (TOML)")
+
+	// Clicking Edit again toggles TUI editor closed; Esc also closes it.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.editorOpen)
+
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, m.editorOpen)
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	assert.False(t, m.editorOpen)
+
+	// Open TUI editor, type text into textarea, resize window, and Cancel discards edits.
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 110, Height: 44})
+	m, _ = updateModel(m, tea.KeyPressMsg{Code: 'x', Text: "x"})
+	assert.NotEqual(t, initialSrc, m.editorArea.Value())
+	// Non-key messages inside editor mode pass through updateEditor.
+	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
+
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editorCancel.x1 + 1,
+		Y:      regions.editorCancel.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.editorOpen)
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	// Invalid TOML via Ctrl+S shows editorErr, keeps editor open, preserves active remapping.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	m.editorArea.SetValue("[global]\nunknown = true\n")
+	m, _ = updateModel(m, keyPress('s', tea.ModCtrl))
+	assert.True(t, m.editorOpen)
+	assert.Contains(t, m.editorErr, "unknown")
+	assert.Contains(t, m.View().Content, "unknown")
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	// Valid TOML via Apply button closes editor, reloads remapping, marks draftDirty, keeps disk untouched.
+	updatedSrc := "[global.remaps]\na = 'y'\n"
+	m.editorArea.SetValue(updatedSrc)
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editorApply.x1 + 1,
+		Y:      regions.editorApply.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.editorOpen)
+	assert.Empty(t, m.editorErr)
+	assert.True(t, m.draftDirty)
+	assert.Equal(t, "y", m.bindings["a"].Label)
+
+	diskBefore, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, initialSrc, string(diskBefore))
+
+	// Clicking Open Editor while TUI editor is open closes TUI editor and syncs textarea value to temp file.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	tuiDraft := "[global.remaps]\na = 'z'\n"
+	m.editorArea.SetValue(tuiDraft)
+	_, regions = m.renderLayout()
+	var extCmd tea.Cmd
+	m, extCmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.extEditConfig.x1 + 1,
+		Y:      regions.extEditConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.editorOpen)
+	require.NotNil(t, extCmd)
+	tempBytes, err := os.ReadFile(extEditedPath)
+	require.NoError(t, err)
+	assert.Equal(t, tuiDraft, string(tempBytes))
+
+	// Apply external edit and save to overwrite original file.
+	m, _ = updateModel(m, editorFinishedMsg{})
+	assert.Equal(t, "z", m.bindings["a"].Label)
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.saveConfig.x1 + 1,
+		Y:      regions.saveConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.draftDirty)
+	diskAfter, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, tuiDraft, string(diskAfter))
+
+	// Clicking Config closes TUI editor if open; Ctrl+Q quits from TUI editor.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, m.editorOpen)
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.configBtn.x1 + 1,
+		Y:      regions.configBtn.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.editorOpen)
+	assert.True(t, m.pickerOpen)
+
+	m.pickerOpen = false
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	_, quitCmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	require.NotNil(t, quitCmd)
+	assert.IsType(t, tea.QuitMsg{}, quitCmd())
 }

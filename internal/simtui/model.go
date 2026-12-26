@@ -14,6 +14,7 @@ import (
 
 	"charm.land/bubbles/v2/filepicker"
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -25,6 +26,8 @@ import (
 const (
 	maxLogEntries    = 300
 	keyFlashDuration = 150 * time.Millisecond
+	keyCtrlC         = "ctrl+c"
+	keyCtrlQ         = "ctrl+q"
 )
 
 type logFilterMode int
@@ -48,6 +51,9 @@ const (
 	btnNone buttonID = iota
 	btnConfig
 	btnEditConfig
+	btnExtEditConfig
+	btnEditorApply
+	btnEditorCancel
 	btnSaveConfig
 	btnReleaseAll
 	btnReset
@@ -77,6 +83,12 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 		return btnConfig
 	case r.editConfig.contains(x, y):
 		return btnEditConfig
+	case r.extEditConfig.contains(x, y):
+		return btnExtEditConfig
+	case r.editorApply.contains(x, y):
+		return btnEditorApply
+	case r.editorCancel.contains(x, y):
+		return btnEditorCancel
 	case r.saveConfig.contains(x, y):
 		return btnSaveConfig
 	case r.releaseAll.contains(x, y):
@@ -95,19 +107,22 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 }
 
 type uiRegions struct {
-	configBtn   rectRegion
-	editConfig  rectRegion
-	saveConfig  rectRegion
-	releaseAll  rectRegion
-	reset       rectRegion
-	quit        rectRegion
-	clearText   rectRegion
-	logFilter   rectRegion
-	clearLog    rectRegion
-	logPanel    rectRegion
-	keyboardX   int
-	keyboardY   int
-	keyHitboxes []keyHitbox
+	configBtn     rectRegion
+	editConfig    rectRegion
+	extEditConfig rectRegion
+	editorApply   rectRegion
+	editorCancel  rectRegion
+	saveConfig    rectRegion
+	releaseAll    rectRegion
+	reset         rectRegion
+	quit          rectRegion
+	clearText     rectRegion
+	logFilter     rectRegion
+	clearLog      rectRegion
+	logPanel      rectRegion
+	keyboardX     int
+	keyboardY     int
+	keyHitboxes   []keyHitbox
 }
 
 type model struct {
@@ -122,6 +137,9 @@ type model struct {
 	statusNotice   string
 	noticeSeq      uint64
 	editorCmd      func(string) *exec.Cmd
+	editorArea     textarea.Model
+	editorOpen     bool
+	editorErr      string
 
 	logView viewport.Model
 
@@ -201,42 +219,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.pickerOpen {
 		return m.updatePicker(msg)
 	}
+	if m.editorOpen {
+		return m.updateEditor(msg)
+	}
+	if next, cmd, ok := m.handleCommonMsg(msg); ok {
+		return next, cmd
+	}
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.handleWindowSize(msg)
-		return m, nil
-	case tea.KeyboardEnhancementsMsg:
-		m.supportsEventTypes = msg.SupportsEventTypes()
-		return m, nil
-	case asyncUpdateMsg:
-		return m, m.applyUpdate(msg.update)
-	case keyFlashExpireMsg:
-		m.expireFlash(msg.seq)
-		return m, nil
-	case buttonFlashExpireMsg:
-		if msg.seq == m.btnFlashSeq {
-			m.activeBtn = btnNone
-		}
-		return m, nil
-	case noticeExpireMsg:
-		if msg.seq == m.noticeSeq {
-			m.statusNotice = ""
-		}
-		return m, nil
-	case editorFinishedMsg:
-		m.handleEditorFinished(msg)
-		return m, nil
-	case tea.MouseMotionMsg:
-		mouse := msg.Mouse()
-		_, regions := m.renderLayout()
-		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
-		return m, nil
 	case tea.KeyPressMsg:
 		return m.handleKeyPress(msg)
 	case tea.KeyReleaseMsg:
 		return m.handleKeyRelease(msg), nil
-	case tea.MouseClickMsg:
-		return m.handleMouseClick(msg)
 	case tea.MouseReleaseMsg:
 		m.releaseMouseHeld()
 		return m, nil
@@ -246,50 +239,87 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
+func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.handleWindowSize(msg)
-		return m, nil
+		return m, nil, true
 	case tea.KeyboardEnhancementsMsg:
 		m.supportsEventTypes = msg.SupportsEventTypes()
-		return m, nil
+		return m, nil, true
 	case asyncUpdateMsg:
-		return m, m.applyUpdate(msg.update)
+		return m, m.applyUpdate(msg.update), true
 	case keyFlashExpireMsg:
 		m.expireFlash(msg.seq)
-		return m, nil
+		return m, nil, true
 	case buttonFlashExpireMsg:
 		if msg.seq == m.btnFlashSeq {
 			m.activeBtn = btnNone
 		}
-		return m, nil
+		return m, nil, true
 	case noticeExpireMsg:
 		if msg.seq == m.noticeSeq {
 			m.statusNotice = ""
 		}
-		return m, nil
+		return m, nil, true
 	case editorFinishedMsg:
 		m.handleEditorFinished(msg)
-		return m, nil
+		return m, nil, true
 	case tea.MouseMotionMsg:
 		mouse := msg.Mouse()
 		_, regions := m.renderLayout()
 		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
-		return m, nil
+		return m, nil, true
 	case tea.MouseClickMsg:
-		return m.handleMouseClick(msg)
-	case tea.KeyPressMsg:
-		return m.handlePickerKeyPress(msg)
+		next, cmd := m.handleMouseClick(msg)
+		return next, cmd, true
+	}
+	return m, nil, false
+}
+
+func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
+	if next, cmd, ok := m.handleCommonMsg(msg); ok {
+		return next, cmd
+	}
+	if kp, ok := msg.(tea.KeyPressMsg); ok {
+		return m.handlePickerKeyPress(kp)
 	}
 	var cmd tea.Cmd
 	m.picker, cmd = m.picker.Update(msg)
 	return m, cmd
 }
 
+func (m model) updateEditor(msg tea.Msg) (model, tea.Cmd) {
+	if next, cmd, ok := m.handleCommonMsg(msg); ok {
+		return next, cmd
+	}
+	if kp, ok := msg.(tea.KeyPressMsg); ok {
+		return m.handleEditorKeyPress(kp)
+	}
+	var cmd tea.Cmd
+	m.editorArea, cmd = m.editorArea.Update(msg)
+	return m, cmd
+}
+
+func (m model) handleEditorKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
+	switch msg.String() {
+	case keyCtrlC, keyCtrlQ:
+		return m, tea.Quit
+	case keyEsc:
+		m.closeTUIEditor()
+		return m, nil
+	case "ctrl+s":
+		m.applyTUIEditor()
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.editorArea, cmd = m.editorArea.Update(msg)
+	return m, cmd
+}
+
 func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
-	case "ctrl+c", "ctrl+q":
+	case keyCtrlC, keyCtrlQ:
 		return m, tea.Quit
 	case keyEsc, "ctrl+o":
 		m.pickerOpen = false
@@ -325,12 +355,16 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	m.logView.SetWidth(innerWidth)
 	m.logView.SetHeight(m.computeLogViewHeight())
 	m.picker.SetHeight(max(msg.Height-12, 6))
+	if m.editorOpen {
+		m.editorArea.SetWidth(max(msg.Width-6, 20))
+		m.editorArea.SetHeight(max(msg.Height-14, 6))
+	}
 	m.syncLogViewportContent(false)
 }
 
 func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
-	case "ctrl+c", "ctrl+q":
+	case keyCtrlC, keyCtrlQ:
 		return m, tea.Quit
 	case "ctrl+o":
 		return m, m.openConfigPicker()
@@ -401,6 +435,9 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	case btnQuit:
 		return true, tea.Quit
 	case btnConfig:
+		if m.editorOpen {
+			m.closeTUIEditor()
+		}
 		if m.pickerOpen {
 			m.pickerOpen = false
 			m.pickerErr = ""
@@ -408,11 +445,23 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		}
 		return true, tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
 	case btnEditConfig:
+		if m.editorOpen {
+			m.closeTUIEditor()
+			return true, m.flashButton(btnEditConfig)
+		}
+		return true, tea.Batch(m.openTUIEditor(), m.flashButton(btnEditConfig))
+	case btnExtEditConfig:
 		if m.pickerOpen {
 			m.pickerOpen = false
 			m.pickerErr = ""
 		}
-		return true, tea.Batch(m.openConfigEditor(), m.flashButton(btnEditConfig))
+		return true, tea.Batch(m.openConfigEditor(), m.flashButton(btnExtEditConfig))
+	case btnEditorApply:
+		m.applyTUIEditor()
+		return true, m.flashButton(btnEditorApply)
+	case btnEditorCancel:
+		m.closeTUIEditor()
+		return true, m.flashButton(btnEditorCancel)
 	case btnSaveConfig:
 		return true, tea.Batch(m.saveDraft(), m.flashButton(btnSaveConfig))
 	case btnReleaseAll:
@@ -758,6 +807,11 @@ func (m model) renderLayout() (string, uiRegions) {
 		pickerHelp := m.styles.hint.Render("Up/Down: move  Enter: open/select .toml  Backspace/Left: parent dir  Esc/Ctrl+O: cancel")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, pickerPanel, pickerHelp), regions
 	}
+	if m.editorOpen {
+		editorPanel := m.renderEditorPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
+		editorHelp := m.styles.hint.Render("Type to edit TOML  |  Ctrl+S / Apply: apply to simulator  |  Esc / Cancel: close  |  Ctrl+Q / Ctrl+C: quit")
+		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, editorPanel, editorHelp), regions
+	}
 
 	kbY := lipgloss.Height(header) + lipgloss.Height(statusBar)
 	kbPanel := m.renderKeyboardPanel(&regions, kbY)
@@ -837,6 +891,28 @@ func (m model) renderPickerPanel() string {
 	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
 }
 
+func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
+	title := m.styles.panelTitle.Render("Edit Configuration (TOML)")
+	applyBtn := m.buttonStyle(btnEditorApply, true).Render("Apply")
+	cancelBtn := m.buttonStyle(btnEditorCancel, false).Render("Cancel")
+	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", applyBtn, " ", cancelBtn)
+
+	btnHeight := lipgloss.Height(applyBtn)
+	btnY := startY + 1 + (lipgloss.Height(header)-btnHeight)/2
+	applyX := 2 + lipgloss.Width(title) + 2
+	applyW := lipgloss.Width(applyBtn)
+	regions.editorApply = rectRegion{x1: applyX, y1: btnY, x2: applyX + applyW, y2: btnY + btnHeight}
+	cancelX := applyX + applyW + 1
+	regions.editorCancel = rectRegion{x1: cancelX, y1: btnY, x2: cancelX + lipgloss.Width(cancelBtn), y2: btnY + btnHeight}
+
+	parts := []string{header, m.editorArea.View()}
+	if m.editorErr != "" {
+		parts = append(parts, m.styles.errorText.Render(m.editorErr))
+	}
+	innerWidth := max(m.width-2, 20)
+	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
+}
+
 func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	configLabel := m.configPath
 	if configLabel == "" {
@@ -847,6 +923,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	}
 	cfgBtn := m.buttonStyle(btnConfig, false).Render("Config: " + configLabel)
 	editBtn := m.buttonStyle(btnEditConfig, false).Render("Edit")
+	extEditBtn := m.buttonStyle(btnExtEditConfig, false).Render("Open Editor")
 
 	activeLayer := m.state.ActiveLayer
 	if activeLayer == "" {
@@ -874,7 +951,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 		badges = append(badges, m.styles.badgeErr.Render("EXITED (click Reset)"))
 	}
 
-	rowParts := []string{cfgBtn, " ", editBtn}
+	rowParts := []string{cfgBtn, " ", editBtn, " ", extEditBtn}
 	var saveBtn string
 	if m.canSaveDraft() {
 		saveBtn = m.buttonStyle(btnSaveConfig, true).Render("Save")
@@ -894,6 +971,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	}
 	regions.configBtn = placeBtn(cfgBtn)
 	regions.editConfig = placeBtn(editBtn)
+	regions.extEditConfig = placeBtn(extEditBtn)
 	if saveBtn != "" {
 		regions.saveConfig = placeBtn(saveBtn)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -77,6 +78,52 @@ func (m *model) cleanupTempFile() {
 	}
 }
 
+func newConfigTextarea(source string, width, height int) textarea.Model {
+	ta := textarea.New()
+	ta.ShowLineNumbers = true
+	ta.CharLimit = 0
+	ta.MaxHeight = 0
+	ta.Placeholder = "# Edit DvorakZ TOML configuration..."
+	ta.SetWidth(max(width-6, 20))
+	ta.SetHeight(max(height-14, 6))
+	ta.SetValue(source)
+	return ta
+}
+
+func (m *model) openTUIEditor() tea.Cmd {
+	m.pickerOpen = false
+	m.pickerErr = ""
+	m.configErr = ""
+	m.statusNotice = ""
+	m.editorErr = ""
+	source := m.configSource
+	if m.tempConfigPath != "" {
+		if data, err := os.ReadFile(m.tempConfigPath); err == nil {
+			if tempText := string(data); tempText != source {
+				source = tempText
+			}
+		}
+	}
+	m.editorArea = newConfigTextarea(source, m.width, m.height)
+	m.editorOpen = true
+	return m.editorArea.Focus()
+}
+
+func (m *model) closeTUIEditor() {
+	m.editorOpen = false
+	m.editorErr = ""
+	m.editorArea.Blur()
+}
+
+func (m *model) applyTUIEditor() {
+	ok, errMsg := m.applyEditedConfig(m.editorArea.Value())
+	if !ok {
+		m.editorErr = errMsg
+		return
+	}
+	m.closeTUIEditor()
+}
+
 func (m *model) openConfigEditor() tea.Cmd {
 	m.configErr = ""
 	m.statusNotice = ""
@@ -84,6 +131,13 @@ func (m *model) openConfigEditor() tea.Cmd {
 	if err != nil {
 		m.configErr = err.Error()
 		return nil
+	}
+	if m.editorOpen {
+		if err := os.WriteFile(tempPath, []byte(m.editorArea.Value()), 0o600); err != nil {
+			m.configErr = err.Error()
+			return nil
+		}
+		m.closeTUIEditor()
 	}
 	cmdBuilder := m.editorCmd
 	if cmdBuilder == nil {
@@ -93,6 +147,25 @@ func (m *model) openConfigEditor() tea.Cmd {
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return editorFinishedMsg{err: err}
 	})
+}
+
+func (m *model) applyEditedConfig(edited string) (bool, string) {
+	if edited == m.savedSource {
+		m.revertToSavedConfig()
+		return true, ""
+	}
+	res := m.session.LoadConfigWithPath(m.configPath, edited)
+	if !res.OK {
+		return false, res.Error
+	}
+	m.configSource = edited
+	m.draftDirty = true
+	m.configErr = ""
+	if m.tempConfigPath != "" {
+		_ = os.WriteFile(m.tempConfigPath, []byte(edited), 0o600)
+	}
+	m.resetAfterConfigLoad()
+	return true, ""
 }
 
 func (m *model) handleEditorFinished(msg editorFinishedMsg) {
@@ -108,20 +181,9 @@ func (m *model) handleEditorFinished(msg editorFinishedMsg) {
 		m.configErr = "Read temp config: " + err.Error()
 		return
 	}
-	edited := string(data)
-	if edited == m.savedSource {
-		m.revertToSavedConfig()
-		return
+	if ok, errMsg := m.applyEditedConfig(string(data)); !ok {
+		m.configErr = errMsg
 	}
-	res := m.session.LoadConfigWithPath(m.configPath, edited)
-	if !res.OK {
-		m.configErr = res.Error
-		return
-	}
-	m.configSource = edited
-	m.draftDirty = true
-	m.configErr = ""
-	m.resetAfterConfigLoad()
 }
 
 func (m *model) revertToSavedConfig() {
