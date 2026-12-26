@@ -987,14 +987,15 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 
 func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
 	title := m.styles.panelTitle.Render("Output Text Preview & Keyboard Capture")
-	var tools []string
+	left := title
 	if m.textBuf.capsLock {
-		tools = append(tools, m.styles.tagNeutral.Render("CAPS"), " ")
+		left = lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", m.styles.tagNeutral.Render("CAPS"))
 	}
-	clearBtn := m.buttonStyle(btnClearText, false).Render("Clear Text")
-	tools = append(tools, clearBtn)
-	toolRow := lipgloss.JoinHorizontal(lipgloss.Center, tools...)
-	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", toolRow)
+	clearBtn := m.buttonStyle(btnClearText, false).Render("Clear")
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
+	header := lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
 
 	hintText := "Type keys to simulate remapping, or click / right-click keys above."
 
@@ -1006,15 +1007,11 @@ func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
 		outputText,
 	}, "\n")
 
-	innerWidth := max(m.width-2, 20)
 	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
 
 	btnW := lipgloss.Width(clearBtn)
 	btnH := lipgloss.Height(clearBtn)
-	btnX := 2 + lipgloss.Width(title) + 2
-	if m.textBuf.capsLock {
-		btnX += lipgloss.Width(m.styles.tagNeutral.Render("CAPS")) + 1
-	}
+	btnX := 2 + lipgloss.Width(left) + gap
 	regions.clearText = rectRegion{x1: btnX, y1: startY + 1, x2: btnX + btnW, y2: startY + 1 + btnH}
 	return rendered
 }
@@ -1044,13 +1041,16 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 		filterLabel = "Filter: Output & Control"
 	}
 	filterBtn := m.buttonStyle(btnLogFilter, false).Width(28).Render(filterLabel)
-	clearBtn := m.buttonStyle(btnClearLog, false).Render("Clear Log")
-	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", filterBtn, " ", clearBtn)
+	clearBtn := m.buttonStyle(btnClearLog, false).Render("Clear")
+	left := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", filterBtn)
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
+	header := lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
 
 	lv := m.logView
 	lv.SetHeight(viewHeight)
 	content := header + "\n" + lv.View()
-	innerWidth := max(m.width-2, 20)
 	rendered := m.styles.panel.Width(innerWidth).Render(content)
 	totalW := lipgloss.Width(rendered)
 	totalH := lipgloss.Height(rendered)
@@ -1061,7 +1061,7 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 	filterW := lipgloss.Width(filterBtn)
 	btnH := lipgloss.Height(filterBtn)
 	regions.logFilter = rectRegion{x1: filterX, y1: btnY, x2: filterX + filterW, y2: btnY + btnH}
-	clearX := filterX + filterW + 1
+	clearX := 2 + lipgloss.Width(left) + gap
 	regions.clearLog = rectRegion{x1: clearX, y1: btnY, x2: clearX + lipgloss.Width(clearBtn), y2: btnY + btnH}
 	return rendered
 }
