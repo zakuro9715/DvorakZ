@@ -127,7 +127,7 @@ func saveForeground(t *testing.T) func() {
 	}
 }
 
-func startRemapper(t *testing.T, exe, configText string) {
+func startRemapper(t *testing.T, exe, configText string) *Remapper {
 	t.Helper()
 	config := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(config, []byte(configText), 0o600); err != nil {
@@ -143,6 +143,7 @@ func startRemapper(t *testing.T, exe, configText string) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	remapper := &Remapper{lines: make(chan string, 1024)}
 	ready := make(chan struct{})
 	logDone := make(chan struct{})
 	t.Cleanup(func() {
@@ -153,11 +154,16 @@ func startRemapper(t *testing.T, exe, configText string) {
 	})
 	go func() {
 		defer close(logDone)
+		defer close(remapper.lines)
 		scanner := bufio.NewScanner(stderr)
 		signaled := false
 		for scanner.Scan() {
 			line := scanner.Text()
 			t.Logf("dvorakz: %s", line)
+			select {
+			case remapper.lines <- line:
+			default: // Nobody is waiting for the output of this test.
+			}
 			if !signaled && strings.Contains(line, "keyboard hook installed") {
 				signaled = true
 				close(ready)
@@ -175,6 +181,40 @@ func startRemapper(t *testing.T, exe, configText string) {
 		t.Fatal("dvorakz exited before the keyboard hook was ready")
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for the keyboard hook")
+	}
+	return remapper
+}
+
+func (r *Remapper) waitLog(t *testing.T, text string) {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case line, ok := <-r.lines:
+			if !ok {
+				t.Fatalf("dvorakz exited before logging %q", text)
+			}
+			if strings.Contains(line, text) {
+				return
+			}
+		case <-timeout:
+			t.Fatalf("timed out waiting for dvorakz to log %q", text)
+		}
+	}
+}
+
+func (r *Remapper) waitExit(t *testing.T) {
+	t.Helper()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case _, ok := <-r.lines:
+			if !ok {
+				return
+			}
+		case <-timeout:
+			t.Fatal("timed out waiting for dvorakz to exit")
+		}
 	}
 }
 
