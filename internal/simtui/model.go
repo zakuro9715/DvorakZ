@@ -908,7 +908,7 @@ func (m model) renderLayout() (string, uiRegions) {
 	helpBar := m.renderHelpBar()
 	bottomHeight := lipgloss.Height(captureProbe) + lipgloss.Height(helpBar)
 
-	logViewHeight := max(m.height-topHeight-bottomHeight-5, 2)
+	logViewHeight := max(m.height-topHeight-bottomHeight-5, 1)
 	logPanel := m.renderLogPanel(&regions, topHeight, logViewHeight)
 
 	captureY := topHeight + lipgloss.Height(logPanel)
@@ -938,7 +938,7 @@ func (m model) computeLogViewHeight() int {
 		lipgloss.Height(kbPanel) +
 		lipgloss.Height(capturePanel) +
 		lipgloss.Height(helpBar) + 5
-	return max(m.height-used, 2)
+	return max(m.height-used, 1)
 }
 
 func (m model) renderHeader(regions *uiRegions, startY int) string {
@@ -1091,11 +1091,10 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 		saveBtn = m.buttonStyle(btnSaveConfig, true).Render("Save")
 		rowParts = append(rowParts, " ", saveBtn)
 	}
-	rowParts = append(rowParts, " ", strings.Join(badges, " "))
-	row := lipgloss.JoinHorizontal(lipgloss.Center, rowParts...)
+	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, rowParts...)
 
 	btnHeight := lipgloss.Height(cfgBtn)
-	btnY := startY + (lipgloss.Height(row)-btnHeight)/2
+	btnY := startY + (lipgloss.Height(btnRow)-btnHeight)/2
 	x := 0
 	placeBtn := func(rendered string) rectRegion {
 		w := lipgloss.Width(rendered)
@@ -1110,13 +1109,13 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 		regions.saveConfig = placeBtn(saveBtn)
 	}
 
+	lines := []string{btnRow, strings.Join(badges, " ")}
 	if m.configErr != "" {
-		return row + "\n" + m.styles.errorText.Render(m.configErr)
+		lines = append(lines, m.styles.errorText.Render(m.configErr))
+	} else if m.statusNotice != "" {
+		lines = append(lines, m.styles.badgeGreen.Render(m.statusNotice))
 	}
-	if m.statusNotice != "" {
-		return row + "\n" + m.styles.badgeGreen.Render(m.statusNotice)
-	}
-	return row
+	return strings.Join(lines, "\n")
 }
 
 func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
