@@ -1,8 +1,11 @@
 package simtui
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -468,4 +471,216 @@ func TestModelAsyncUpdateAndLogCapAndExitedState(t *testing.T) {
 	}())
 	_, ok := resolvePrintableChar("quote", true, false)
 	assert.True(t, ok)
+}
+
+func TestResolveEditorCommand(t *testing.T) {
+	noEnv := func(string) string { return "" }
+	noBin := func(string) (string, error) { return "", errors.New("not found") }
+
+	name, args := resolveEditorCommand(func(k string) string {
+		if k == "VISUAL" {
+			return "code --wait"
+		}
+		return "vim"
+	}, noBin)
+	assert.Equal(t, "code", name)
+	assert.Equal(t, []string{"--wait"}, args)
+
+	name, args = resolveEditorCommand(func(k string) string {
+		if k == "EDITOR" {
+			return "nvim -u NONE"
+		}
+		return ""
+	}, noBin)
+	assert.Equal(t, "nvim", name)
+	assert.Equal(t, []string{"-u", "NONE"}, args)
+
+	if runtime.GOOS != "windows" {
+		name, args = resolveEditorCommand(noEnv, func(candidate string) (string, error) {
+			if candidate == "nano" {
+				return "/usr/bin/nano", nil
+			}
+			return "", errors.New("not found")
+		})
+		assert.Equal(t, "nano", name)
+		assert.Nil(t, args)
+
+		name, args = resolveEditorCommand(noEnv, noBin)
+		assert.Equal(t, "vi", name)
+		assert.Nil(t, args)
+	}
+
+	t.Setenv("VISUAL", "custom-ed --flag")
+	cmd := defaultEditorCmd("/tmp/sample.toml")
+	assert.Equal(t, []string{"custom-ed", "--flag", "/tmp/sample.toml"}, cmd.Args)
+}
+
+func TestModelEditAndSaveConfig(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "test.toml")
+	initialSrc := "[global.remaps]\ns = 'o'\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(initialSrc), 0o600))
+
+	m := mustNewModel(t, cfgPath, initialSrc)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	var editedPath string
+	m.editorCmd = func(path string) *exec.Cmd {
+		editedPath = path
+		return exec.Command("true")
+	}
+
+	// Open picker briefly to verify clicking Edit closes picker and creates temp file.
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.True(t, m.pickerOpen)
+	_, regions := m.renderLayout()
+	var editCmd tea.Cmd
+	m, editCmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.pickerOpen)
+	require.NotNil(t, editCmd)
+	require.NotEmpty(t, editedPath)
+	assert.NotEqual(t, cfgPath, editedPath)
+
+	tempBytes, err := os.ReadFile(editedPath)
+	require.NoError(t, err)
+	assert.Equal(t, initialSrc, string(tempBytes))
+
+	// Simulate writing invalid TOML to the temp file: error shown, Save hidden, original untouched.
+	invalidSrc := "[global]\nunknown = true\n"
+	require.NoError(t, os.WriteFile(editedPath, []byte(invalidSrc), 0o600))
+	m, _ = updateModel(m, editorFinishedMsg{})
+	assert.Contains(t, m.configErr, "unknown")
+	assert.False(t, m.canSaveDraft())
+	assert.Equal(t, "o", m.bindings["s"].Label)
+	assert.Contains(t, m.View().Content, "unknown")
+
+	// Re-opening Edit reuses the existing temp file and writes valid remaps.
+	m, editCmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.editConfig.x1 + 1,
+		Y:      regions.editConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, editCmd)
+	assert.Equal(t, editedPath, m.tempConfigPath)
+
+	updatedSrc := "[global.remaps]\ns = 'u'\n"
+	require.NoError(t, os.WriteFile(editedPath, []byte(updatedSrc), 0o600))
+	m, _ = updateModel(m, editorFinishedMsg{})
+	assert.Empty(t, m.configErr)
+	assert.True(t, m.draftDirty)
+	assert.True(t, m.canSaveDraft())
+	assert.Equal(t, "u", m.bindings["s"].Label)
+
+	// Original file on disk is still unchanged before Save.
+	diskBefore, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, initialSrc, string(diskBefore))
+
+	// View shows dirty marker and Save button; click Save to overwrite original file.
+	rendered := m.View().Content
+	assert.Contains(t, rendered, cfgPath+" *")
+	assert.Contains(t, rendered, "Save")
+
+	_, regions = m.renderLayout()
+	var saveCmd tea.Cmd
+	m, saveCmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.saveConfig.x1 + 1,
+		Y:      regions.saveConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, saveCmd)
+	assert.False(t, m.draftDirty)
+	assert.Empty(t, m.tempConfigPath)
+	assert.Contains(t, m.statusNotice, "Saved: "+cfgPath)
+	assert.Contains(t, m.View().Content, "Saved: "+cfgPath)
+
+	_, err = os.Stat(editedPath)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	diskAfter, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, updatedSrc, string(diskAfter))
+
+	// Notice expiration hides notice unless seq is stale.
+	m, _ = updateModel(m, noticeExpireMsg{seq: m.noticeSeq - 1})
+	assert.NotEmpty(t, m.statusNotice)
+	m, _ = updateModel(m, noticeExpireMsg{seq: m.noticeSeq})
+	assert.Empty(t, m.statusNotice)
+}
+
+func TestModelEditEdgeCases(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "cfg.toml")
+	otherPath := filepath.Join(dir, "other.toml")
+	initialSrc := "[global.remaps]\na = 'b'\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(initialSrc), 0o600))
+	require.NoError(t, os.WriteFile(otherPath, []byte("[global.remaps]\na = 'c'\n"), 0o600))
+
+	m := mustNewModel(t, cfgPath, initialSrc)
+	defer m.cleanupTempFile()
+	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+
+	// Editor failure records error cleanly.
+	m, _ = updateModel(m, editorFinishedMsg{err: errors.New("exit 1")})
+	assert.Contains(t, m.configErr, "Editor failed")
+
+	// Missing temp file while finishing is a no-op; unreadable temp path surfaces error.
+	m.handleEditorFinished(editorFinishedMsg{})
+	m.tempConfigPath = filepath.Join(dir, "missing-temp.toml")
+	m.handleEditorFinished(editorFinishedMsg{})
+	assert.Contains(t, m.configErr, "Read temp config")
+	m.tempConfigPath = ""
+
+	// Edit -> dirty draft -> revert back to savedSource cleans up temp file and restores remapping.
+	require.NotNil(t, m.openConfigEditor())
+	require.NoError(t, os.WriteFile(m.tempConfigPath, []byte("[global.remaps]\na = 'x'\n"), 0o600))
+	m.handleEditorFinished(editorFinishedMsg{})
+	assert.True(t, m.draftDirty)
+	assert.Equal(t, "x", m.bindings["a"].Label)
+
+	require.NoError(t, os.WriteFile(m.tempConfigPath, []byte(initialSrc), 0o600))
+	m.handleEditorFinished(editorFinishedMsg{})
+	assert.False(t, m.draftDirty)
+	assert.Empty(t, m.tempConfigPath)
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	// Recreate temp file if removed externally, and clean it up on loadConfigFile.
+	require.NotNil(t, m.openConfigEditor())
+	firstTemp := m.tempConfigPath
+	require.NoError(t, os.Remove(firstTemp))
+	require.NotNil(t, m.openConfigEditor())
+	assert.NotEqual(t, firstTemp, m.tempConfigPath)
+	recreatedTemp := m.tempConfigPath
+	require.NoError(t, m.loadConfigFile(otherPath))
+	assert.Empty(t, m.tempConfigPath)
+	_, err := os.Stat(recreatedTemp)
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	// Save failure (target is a directory) surfaces write error.
+	m.configPath = dir
+	m.draftDirty = true
+	m.configErr = ""
+	assert.Nil(t, m.saveDraft())
+	assert.Contains(t, m.configErr, "Save config")
+
+	// Empty configPath cannot save draft directly even when dirty.
+	noPath := mustNewModel(t, "", "")
+	defer noPath.cleanupTempFile()
+	noPath.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	require.NotNil(t, noPath.openConfigEditor())
+	require.NoError(t, os.WriteFile(noPath.tempConfigPath, []byte("[global.remaps]\na = 'q'\n"), 0o600))
+	noPath.handleEditorFinished(editorFinishedMsg{})
+	assert.True(t, noPath.draftDirty)
+	assert.False(t, noPath.canSaveDraft())
+	assert.Nil(t, noPath.saveDraft())
+
+	// Notice duration sanity check.
+	assert.Positive(t, noticeDuration)
+	assert.NotNil(t, m.showNotice("ok"))
+	assert.Equal(t, "ok", m.statusNotice)
 }

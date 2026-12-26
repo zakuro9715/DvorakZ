@@ -30,7 +30,7 @@ The terminal simulator reuses `internal/simulator.Session` through `internal/sim
 
 - **Declarative View & Input Modes**: `View()` enables alt-screen, cell-motion mouse tracking, and progressive keyboard enhancements (`KeyboardEnhancements.ReportEventTypes = true`).
 - **Always-On Input Capture**: Key presses are forwarded directly to the remapping engine without needing to focus a specific panel (`Ctrl+Q` or `Ctrl+C` exits). When the terminal reports `KeyboardEnhancementsMsg.SupportsEventTypes() == true` (Kitty Keyboard Protocol), press and release events—including standalone modifiers—are forwarded individually. On terminals without release reporting, `teaKeyToTapSteps` synthesizes a press/release tap sequence (wrapping any active modifiers), virtual keys flash briefly on press, and right-clicking keys on the virtual keyboard provides latchable hold testing.
-- **Configuration Loading**: `Session.LoadConfigWithPath` preserves `--config` file paths so relative `include` directives and diagnostic locations match the edited file.
+- **Configuration Loading & Editing**: `Session.LoadConfigWithPath` preserves `--config` file paths so relative `include` directives and diagnostic locations match the edited file. Clicking `Edit` writes the active configuration to a temporary file, suspends the TUI to launch `$VISUAL` / `$EDITOR` (with platform fallbacks) via `tea.ExecProcess`, validates and reloads changes immediately on exit without touching the original file, and enables a `Save` button to overwrite the original file once satisfied.
 
 ## Concurrency and Delayed Actions
 

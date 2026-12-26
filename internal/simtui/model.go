@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -46,6 +47,8 @@ type buttonID int
 const (
 	btnNone buttonID = iota
 	btnConfig
+	btnEditConfig
+	btnSaveConfig
 	btnReleaseAll
 	btnReset
 	btnQuit
@@ -72,6 +75,10 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 		return btnQuit
 	case r.configBtn.contains(x, y):
 		return btnConfig
+	case r.editConfig.contains(x, y):
+		return btnEditConfig
+	case r.saveConfig.contains(x, y):
+		return btnSaveConfig
 	case r.releaseAll.contains(x, y):
 		return btnReleaseAll
 	case r.reset.contains(x, y):
@@ -89,6 +96,8 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 
 type uiRegions struct {
 	configBtn   rectRegion
+	editConfig  rectRegion
+	saveConfig  rectRegion
 	releaseAll  rectRegion
 	reset       rectRegion
 	quit        rectRegion
@@ -102,9 +111,17 @@ type uiRegions struct {
 }
 
 type model struct {
-	session    *simulator.Session
-	styles     uiStyles
-	configPath string
+	session        *simulator.Session
+	styles         uiStyles
+	configPath     string
+	configSource   string
+	savedSource    string
+	tempConfigPath string
+	draftDirty     bool
+	configErr      string
+	statusNotice   string
+	noticeSeq      uint64
+	editorCmd      func(string) *exec.Cmd
 
 	logView viewport.Model
 
@@ -148,6 +165,9 @@ func newModel(configPath, configSource string) (model, error) {
 		session:         sess,
 		styles:          newUIStyles(),
 		configPath:      configPath,
+		configSource:    configSource,
+		savedSource:     configSource,
+		editorCmd:       defaultEditorCmd,
 		logView:         lv,
 		bindings:        make(map[string]simulator.BindingInfo),
 		physicalPressed: make(map[string]bool),
@@ -198,6 +218,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.activeBtn = btnNone
 		}
 		return m, nil
+	case noticeExpireMsg:
+		if msg.seq == m.noticeSeq {
+			m.statusNotice = ""
+		}
+		return m, nil
+	case editorFinishedMsg:
+		m.handleEditorFinished(msg)
+		return m, nil
 	case tea.MouseMotionMsg:
 		mouse := msg.Mouse()
 		_, regions := m.renderLayout()
@@ -235,6 +263,14 @@ func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
 		if msg.seq == m.btnFlashSeq {
 			m.activeBtn = btnNone
 		}
+		return m, nil
+	case noticeExpireMsg:
+		if msg.seq == m.noticeSeq {
+			m.statusNotice = ""
+		}
+		return m, nil
+	case editorFinishedMsg:
+		m.handleEditorFinished(msg)
 		return m, nil
 	case tea.MouseMotionMsg:
 		mouse := msg.Mouse()
@@ -371,6 +407,14 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 			return true, m.flashButton(btnConfig)
 		}
 		return true, tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
+	case btnEditConfig:
+		if m.pickerOpen {
+			m.pickerOpen = false
+			m.pickerErr = ""
+		}
+		return true, tea.Batch(m.openConfigEditor(), m.flashButton(btnEditConfig))
+	case btnSaveConfig:
+		return true, tea.Batch(m.saveDraft(), m.flashButton(btnSaveConfig))
 	case btnReleaseAll:
 		m.releaseAllKeys()
 		return true, m.flashButton(btnReleaseAll)
@@ -396,6 +440,8 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 func (m *model) openConfigPicker() tea.Cmd {
 	m.pickerOpen = true
 	m.pickerErr = ""
+	m.configErr = ""
+	m.statusNotice = ""
 	m.picker = newConfigPicker(m.configPath, m.height)
 	return m.picker.Init()
 }
@@ -421,19 +467,30 @@ func (m *model) loadConfigFile(path string) error {
 	if err != nil {
 		return fmt.Errorf("read config %q: %w", path, err)
 	}
-	res := m.session.LoadConfigWithPath(path, string(data))
+	source := string(data)
+	res := m.session.LoadConfigWithPath(path, source)
 	if !res.OK {
 		return errors.New(res.Error)
 	}
+	m.cleanupTempFile()
+	m.configPath = path
+	m.configSource = source
+	m.savedSource = source
+	m.draftDirty = false
+	m.configErr = ""
+	m.statusNotice = ""
+	m.resetAfterConfigLoad()
+	return nil
+}
+
+func (m *model) resetAfterConfigLoad() {
 	clear(m.latchedKeys)
 	clear(m.mouseHeld)
 	clear(m.flashPhysical)
 	clear(m.flashOutput)
 	m.events = nil
-	m.configPath = path
 	m.applyUpdate(m.session.Reset())
 	m.syncLogViewportContent(false)
-	return nil
 }
 
 func (m *model) flashButton(id buttonID) tea.Cmd {
@@ -785,13 +842,11 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	if configLabel == "" {
 		configLabel = "(none)"
 	}
-	cfgBtn := m.buttonStyle(btnConfig, false).Render("Config: " + configLabel)
-	regions.configBtn = rectRegion{
-		x1: 0,
-		y1: startY,
-		x2: lipgloss.Width(cfgBtn),
-		y2: startY + lipgloss.Height(cfgBtn),
+	if m.draftDirty {
+		configLabel += " *"
 	}
+	cfgBtn := m.buttonStyle(btnConfig, false).Render("Config: " + configLabel)
+	editBtn := m.buttonStyle(btnEditConfig, false).Render("Edit")
 
 	activeLayer := m.state.ActiveLayer
 	if activeLayer == "" {
@@ -818,7 +873,38 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	if m.state.Exited {
 		badges = append(badges, m.styles.badgeErr.Render("EXITED (click Reset)"))
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Center, cfgBtn, " ", strings.Join(badges, " "))
+
+	rowParts := []string{cfgBtn, " ", editBtn}
+	var saveBtn string
+	if m.canSaveDraft() {
+		saveBtn = m.buttonStyle(btnSaveConfig, true).Render("Save")
+		rowParts = append(rowParts, " ", saveBtn)
+	}
+	rowParts = append(rowParts, " ", strings.Join(badges, " "))
+	row := lipgloss.JoinHorizontal(lipgloss.Center, rowParts...)
+
+	btnHeight := lipgloss.Height(cfgBtn)
+	btnY := startY + (lipgloss.Height(row)-btnHeight)/2
+	x := 0
+	placeBtn := func(rendered string) rectRegion {
+		w := lipgloss.Width(rendered)
+		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + btnHeight}
+		x += w + 1
+		return r
+	}
+	regions.configBtn = placeBtn(cfgBtn)
+	regions.editConfig = placeBtn(editBtn)
+	if saveBtn != "" {
+		regions.saveConfig = placeBtn(saveBtn)
+	}
+
+	if m.configErr != "" {
+		return row + "\n" + m.styles.errorText.Render(m.configErr)
+	}
+	if m.statusNotice != "" {
+		return row + "\n" + m.styles.badgeGreen.Render(m.statusNotice)
+	}
+	return row
 }
 
 func (m model) renderCapturePanel(regions *uiRegions, startY int) string {

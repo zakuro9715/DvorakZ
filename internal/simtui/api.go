@@ -64,7 +64,10 @@ func run(ctx context.Context, opts ...Option) error {
 		m.session.ReleaseAll()
 	}()
 
-	_, err = program.Run()
+	finalModel, err := program.Run()
+	if fm, ok := finalModel.(model); ok {
+		fm.cleanupTempFile()
+	}
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return nil
 	}
