@@ -1,0 +1,26 @@
+default: env
+
+env {
+  actions {
+    env: x
+    "env A": y
+  }
+  remaps { a: @env }
+}
+
+layer src { env A { remaps { a: b } } }
+layer global {}
+"include" {}
+
+// Expected:
+// default: env
+// layers:
+//   env:
+//     actions:
+//       env: keys(x)
+//       env A: keys(y)
+//     remaps:
+//       a -> @env
+//   global: {}
+//   include: {}
+//   src: {}

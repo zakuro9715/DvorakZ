@@ -1,0 +1,5 @@
+env A
+// Expected:
+// [dvk-syntax-eof.dvk:1, 6]: expected "{" after env conditions; quote a condition with special characters, e.g. "NAME=a:b"
+//    1 | env A
+//      |      ^

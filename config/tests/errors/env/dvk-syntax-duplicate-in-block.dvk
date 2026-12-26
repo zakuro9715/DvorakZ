@@ -1,0 +1,6 @@
+env A { main {} main {} }
+
+// Expected:
+// [dvk-syntax-duplicate-in-block.dvk:1, 17]: duplicate layer "main"
+//    1 | env A { main {} main {} }
+//      |                 ^^^^

@@ -5,11 +5,12 @@ import (
 	"io"
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 // Parse parses a .toml configuration source into its top-level table.
-// Keys with "env:" conditions are kept as written.
-func Parse(source *ast.Source) (*ast.ValueNode, error) {
+// It also returns the malformed "env:" conditions, whose settings are left out of the table.
+func Parse(source *ast.Source) (*ast.ValueNode, []*diag.FieldError, error) {
 	return parseTable(source)
 }
 

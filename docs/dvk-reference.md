@@ -77,6 +77,30 @@ layer {}                     // Defines a layer literally named "layer"
 - Reserved section names (`src`, `global`, `include`) and layer names must be unique within a file.
 - `default: <layer>` is the only top-level setting. A layer named `default` is the starting layer and cannot be combined with it.
 
+## Environment Conditions
+
+```dvk
+env LAYOUT=alt {             // Top level: any top-level setting
+  src { 4 5 6 }
+}
+
+global {
+  env LAYOUT=alt { def-ctrl { x y z } }
+
+  remaps {
+    a: b
+    env LAYOUT { a: c }                  // LAYOUT is not empty
+    env LAYOUT!=alt { a: d }
+    env LAYOUT=alt "DIR=C:\\my dir" { a: e }  // All conditions must match
+  }
+}
+```
+
+- `env` blocks may appear at the top level, in `global` and layers, and in `actions`, `remaps`, `taps`, `tap-dance`, and their option blocks, but not inside `src`, `def`, `include`, or step blocks. Wrap those blocks instead.
+- Quote the whole condition if its value is empty or contains spaces or any of `{ } : , "`, as in `"VAR="`. The opening `{` must be on the same line as `env`.
+- `env` followed by `{` or `:` is an ordinary name. Quote names that start with `env` and a space, e.g. `"env a": noop`.
+- Names must be unique within each `env` block. See [/docs/config.md](/docs/config.md#environment-conditional-configuration) for which definition wins when several match.
+
 ## Blocks, Tables & Multi-Actions
 
 Blocks open with `name { ... }` (`name: { ... }` is a syntax error) and contain settings, or keys for `src` and `def`; scalar and `(...)` values use `key: value`.

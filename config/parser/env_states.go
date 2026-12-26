@@ -12,7 +12,7 @@ import (
 )
 
 // envConditionSets lists the AND-ed conditions guarding each conditional key, by file path.
-type envConditionSets map[string][][]envCondition
+type envConditionSets map[string][][]ast.EnvCondition
 
 func conditionSets(files map[string]envFile) envConditionSets {
 	sets := make(envConditionSets, len(files))
@@ -24,8 +24,8 @@ func conditionSets(files map[string]envFile) envConditionSets {
 	return sets
 }
 
-type envKeyScanner struct {
-	validator
+// envScanner lists the conditional definitions in a file.
+type envScanner struct {
 	definitions []envDefinition
 	// includeLayer and includeSetting are the last top-level include entries.
 	includeLayer   *ast.EntryNode
@@ -34,48 +34,39 @@ type envKeyScanner struct {
 
 // envScope describes the keys enclosing a value.
 type envScope struct {
-	conds []envCondition
+	conds []ast.EnvCondition
 	keys  []*ast.EntryNode
 	path  envPath
 	// inEntry is set inside an entry, which is replaced as a whole when overridden.
 	inEntry bool
 }
 
-// scanTable reports malformed conditions. The prefix is the path of table as written.
-func (s *envKeyScanner) scanTable(table *ast.ValueNode, prefix string, scope envScope) {
-	for _, key := range slices.Sorted(maps.Keys(table.Entries)) {
-		entry := table.Entries[key]
-		path := ast.JoinPath(prefix, key)
-		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
-		if errMsg != "" {
-			s.addError(path, entry.KeySpan, errMsg)
-			continue
-		}
-		isTable := entry.Value.Kind == ast.ValueTable
-		if isTableCond && !isTable {
-			s.addError(path, entry.Value.Span, fmt.Sprintf("env condition %q must be a table", key))
-			continue
-		}
+func (s *envScanner) scan(value *ast.ValueNode, scope envScope) {
+	for entry := range value.AllEntries() {
 		inner := scope
-		if !inner.inEntry && !isTableCond {
-			inner.path = scope.path.with(entry, baseKey)
+		if !inner.inEntry && !entry.IsEnvBlock() {
+			isTable := entry.Value.Kind == ast.ValueTable
+			inner.path = scope.path.append(entry)
 			s.recordInclude(inner.path, isTable)
 			inner.inEntry = !isTable || len(inner.path) > 2
 		}
-		if len(conds) > 0 {
-			inner.conds = slices.Concat(scope.conds, conds)
+		if len(entry.Conditions) > 0 {
+			inner.conds = slices.Concat(scope.conds, entry.Conditions)
 			inner.keys = append(slices.Clip(scope.keys), entry)
 			def := envDefinition{conds: inner.conds, keys: inner.keys, path: inner.path}
-			if !inner.inEntry && isTableCond {
+			if !inner.inEntry && entry.IsEnvBlock() {
 				def.contents = entry.Value
 			}
 			s.definitions = append(s.definitions, def)
 		}
-		s.scanValue(entry.Value, path, inner)
+		s.scan(entry.Value, inner)
+	}
+	for _, item := range value.Items {
+		s.scan(item, scope)
 	}
 }
 
-func (s *envKeyScanner) recordInclude(path envPath, isTable bool) {
+func (s *envScanner) recordInclude(path envPath, isTable bool) {
 	if len(path) != 1 || path[0].Key != ast.IncludeSection {
 		return
 	}
@@ -83,15 +74,6 @@ func (s *envKeyScanner) recordInclude(path envPath, isTable bool) {
 		s.includeLayer = path[0]
 	} else {
 		s.includeSetting = path[0]
-	}
-}
-
-func (s *envKeyScanner) scanValue(value *ast.ValueNode, path string, scope envScope) {
-	if value.Kind == ast.ValueTable {
-		s.scanTable(value, path, scope)
-	}
-	for i, item := range value.Items {
-		s.scanValue(item, ast.IndexPath(path, i), scope)
 	}
 }
 
@@ -107,8 +89,8 @@ func envNameKey(goos, name string) string {
 	return name
 }
 
-func (c envCondition) nameKey() string {
-	return envNameKey(runtime.GOOS, c.name)
+func conditionNameKey(c ast.EnvCondition) string {
+	return envNameKey(runtime.GOOS, c.Name)
 }
 
 // envState overrides variables of the current environment, by envNameKey.
@@ -166,20 +148,20 @@ func envStates(files envConditionSets, current func(string) (string, bool)) []en
 
 // envValues returns one value per distinguishable outcome of each variable, current value first.
 func envValues(files envConditionSets, current func(string) (string, bool)) map[string][]string {
-	conds := make(map[string][]envCondition)
+	conds := make(map[string][]ast.EnvCondition)
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		for _, cond := range slices.Concat(files[path]...) {
-			if key := cond.nameKey(); !slices.Contains(conds[key], cond) {
+			if key := conditionNameKey(cond); !slices.Contains(conds[key], cond) {
 				conds[key] = append(conds[key], cond)
 			}
 		}
 	}
 	values := make(map[string][]string, len(conds))
 	for name, conds := range conds {
-		value, _ := current(conds[0].name)
+		value, _ := current(conds[0].Name)
 		candidates := []string{value, ""}
 		for _, cond := range conds {
-			candidates = append(candidates, cond.value)
+			candidates = append(candidates, cond.Value)
 		}
 		seen := make(map[string]bool)
 		for _, candidate := range append(candidates, unlistedValue) {
@@ -193,30 +175,30 @@ func envValues(files envConditionSets, current func(string) (string, bool)) map[
 	return values
 }
 
-func matchOutcome(conds []envCondition, value string) string {
+func matchOutcome(conds []ast.EnvCondition, value string) string {
 	outcome := make([]byte, len(conds))
 	for i, cond := range conds {
-		if cond.match(value) {
+		if cond.Match(value) {
 			outcome[i] = 1
 		}
 	}
 	return string(outcome)
 }
 
-func satisfyingState(set []envCondition, values map[string][]string) (envState, bool) {
+func satisfyingState(set []ast.EnvCondition, values map[string][]string) (envState, bool) {
 	state := make(envState)
 	for _, cond := range set {
-		candidates := values[cond.nameKey()]
+		candidates := values[conditionNameKey(cond)]
 		index := slices.IndexFunc(candidates, func(value string) bool {
-			return !slices.ContainsFunc(set, func(other envCondition) bool {
-				return other.nameKey() == cond.nameKey() && !other.match(value)
+			return !slices.ContainsFunc(set, func(other ast.EnvCondition) bool {
+				return conditionNameKey(other) == conditionNameKey(cond) && !other.Match(value)
 			})
 		})
 		if index < 0 {
 			return nil, false
 		}
 		if index > 0 {
-			state[cond.nameKey()] = candidates[index]
+			state[conditionNameKey(cond)] = candidates[index]
 		}
 	}
 	return state, true

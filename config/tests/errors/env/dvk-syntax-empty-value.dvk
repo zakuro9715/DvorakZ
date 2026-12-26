@@ -1,0 +1,6 @@
+env A= {}
+
+// Expected:
+// [dvk-syntax-empty-value.dvk:1, 5]: quote the whole condition for an empty value or spaces, e.g. "NAME=" or "NAME=a b"
+//    1 | env A= {}
+//      |     ^^

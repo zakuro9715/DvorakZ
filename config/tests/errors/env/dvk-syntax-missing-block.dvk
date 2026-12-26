@@ -1,0 +1,7 @@
+env A=1
+global {}
+
+// Expected:
+// [dvk-syntax-missing-block.dvk:1, 8]: expected "{" after env conditions; quote a condition with special characters, e.g. "NAME=a:b"
+//    1 | env A=1
+//      |        ^

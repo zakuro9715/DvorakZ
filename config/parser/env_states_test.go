@@ -14,10 +14,10 @@ import (
 
 func TestEnvStates(t *testing.T) {
 	t.Parallel()
-	a1 := envCondition{name: "A", op: envOpEqual, value: "1"}
-	a2 := envCondition{name: "A", op: envOpEqual, value: "2"}
-	notA1 := envCondition{name: "A", op: envOpNotEqual, value: "1"}
-	hasB := envCondition{name: "B"}
+	a1 := ast.EnvCondition{Name: "A", Op: ast.EnvEqual, Value: "1"}
+	a2 := ast.EnvCondition{Name: "A", Op: ast.EnvEqual, Value: "2"}
+	notA1 := ast.EnvCondition{Name: "A", Op: ast.EnvNotEqual, Value: "1"}
+	hasB := ast.EnvCondition{Name: "B"}
 	files := envConditionSets{"config.toml": {{a1}, {a1, hasB}, {notA1, hasB}, {a1, a2}}}
 	current := func(name string) (string, bool) {
 		if name == "A" {
@@ -169,11 +169,11 @@ func TestEnvStateIncludes(t *testing.T) {
 func TestEnvStatesGrowLinearly(t *testing.T) {
 	t.Parallel()
 	const pairs = 40
-	sets := make([][]envCondition, 0, pairs)
+	sets := make([][]ast.EnvCondition, 0, pairs)
 	for i := range pairs {
-		sets = append(sets, []envCondition{
-			{name: fmt.Sprintf("A%d", i), op: envOpEqual, value: "1"},
-			{name: fmt.Sprintf("B%d", i)},
+		sets = append(sets, []ast.EnvCondition{
+			{Name: fmt.Sprintf("A%d", i), Op: ast.EnvEqual, Value: "1"},
+			{Name: fmt.Sprintf("B%d", i)},
 		})
 	}
 	unset := func(string) (string, bool) { return "", false }

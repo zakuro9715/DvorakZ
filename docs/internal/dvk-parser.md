@@ -20,6 +20,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - Every node, key, command argument, and definition token carries a `Span` pointing into its originating `Source`.
 
 2. **DVK Lexer, Parser & Writer (`[/config/parser/dvk](/config/parser/dvk)`)**:
+   - `parseEnvBlock` (`env.go`) parses `env <condition>... { ... }` in the top level and in `parseTable`, storing the body in `Conditionals`. The body is parsed like the enclosing table.
    - Handles `//` line comments and nestable `/* ... */` block comments.
    - Requires `name { ... }` block syntax without `:` across all block declarations (top-level sections, `src`, `def`, shifting `def`, and child tables), rejecting `key: { ... }` and standalone `{ ... }` values.
    - Uses `parseDefBlock(openOffset, allowParens)` for both `src { ... }` (`allowParens: false`) and `def { ... }` / `def-* { ... }` (`allowParens: true`), tokenizing by Unicode whitespace and `|` while keeping `,`, `'`, `\`, `[`, and `]` as literal key characters, supporting `"..."` quoted tokens and `{...}` escaped keys with strict trailing token boundaries.
@@ -35,7 +36,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
    - `Write` (`writer.go`) formats a validated `ast.Document` back to `.dvk`, consuming `DefTokens` on TOML scalar definitions without depending on the TOML package.
 
 3. **TOML Loader, Definition Splitter & Writer (`[/config/parser/toml](/config/parser/toml)`)**:
-   - `Parse` (`loader.go`) converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into the shared `ast.Document`.
+   - `Parse` (`loader.go`) converts decoded TOML values and `pelletier/go-toml/v2/unstable` source spans into a top-level `ast.ValueNode` table.
    - `SplitDefinition` (`definition.go`) preserves TOML's whitespace/`|` definition string splitting and exact per-token spans.
    - `Write` (`writer.go`) encodes a validated `ast.Document` to TOML and reports settings that TOML cannot express.
 

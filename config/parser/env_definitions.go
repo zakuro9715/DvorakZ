@@ -11,21 +11,19 @@ import (
 
 // envFile is a configuration file before its conditions are resolved.
 type envFile struct {
-	source *ast.Source
-	// table is nil for formats without conditions, which set doc instead.
+	source      *ast.Source
 	table       *ast.ValueNode
-	doc         ast.Document
 	issues      []*diag.FieldError
 	definitions []envDefinition
 }
 
 // envDefinition is a conditional setting, together with the entry that contains it.
 type envDefinition struct {
-	conds []envCondition
+	conds []ast.EnvCondition
 	// keys lists the conditional entries that must match.
 	keys []*ast.EntryNode
 	path envPath
-	// contents is set for an env table, whose contents belong to path itself.
+	// contents is set for an env block, whose contents belong to path itself.
 	contents *ast.ValueNode
 }
 
@@ -62,7 +60,7 @@ func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, cur
 	}
 }
 
-func definitionState(conds []envCondition, loadedIn []envState, current func(string) (string, bool), loadsFile func(envState) bool) (envState, bool) {
+func definitionState(conds []ast.EnvCondition, loadedIn []envState, current func(string) (string, bool), loadsFile func(envState) bool) (envState, bool) {
 	for _, state := range loadedIn {
 		if matchAllEnv(conds, state.lookup(current)) {
 			return state, true
@@ -87,19 +85,16 @@ func definitionState(conds []envCondition, loadedIn []envState, current func(str
 }
 
 func (f envFile) validateDefinition(def envDefinition) error {
-	doc := f.doc
-	if f.table != nil {
-		r := newEnvResolver(f.table, func(entry *ast.EntryNode, conds []envCondition) bool {
-			return len(conds) == 0 || slices.Contains(def.keys, entry)
-		})
-		if def.contents != nil {
-			r.resolveTable(def.contents, def.path, 0)
-		} else {
-			r.applyEntry(def.path, 0, envOrigin{})
-		}
-		r.applySectionValues()
-		doc = ast.DocumentFromTable(f.source, r.out)
+	r := newEnvResolver(f.table, func(entry *ast.EntryNode) bool {
+		return len(entry.Conditions) == 0 || slices.Contains(def.keys, entry)
+	})
+	if def.contents != nil {
+		r.resolveTable(def.contents, def.path, 0)
+	} else {
+		r.applyEntry(def.path, 0, envOrigin{})
 	}
+	r.applySectionValues()
+	doc := ast.DocumentFromTable(f.source, r.out)
 	v := validator{rootSource: f.source, otherEnv: true, standalone: true}
 	// Validate include values without loading files.
 	if doc.Include != nil {
@@ -108,7 +103,7 @@ func (f envFile) validateDefinition(def envDefinition) error {
 	return v.check(doc)
 }
 
-func describeConditions(conds []envCondition) string {
+func describeConditions(conds []ast.EnvCondition) string {
 	var parts []string
 	for _, cond := range conds {
 		if text := cond.String(); !slices.Contains(parts, text) {

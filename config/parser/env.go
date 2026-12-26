@@ -1,123 +1,18 @@
 package parser
 
 import (
-	"fmt"
-	"maps"
 	"slices"
-	"strings"
-	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
 )
 
-const (
-	envPrefix       = "env:"
-	envSuffixMarker = ":env:"
-)
-
-type envOp uint8
-
-const (
-	envOpNonEmpty envOp = iota
-	envOpEqual
-	envOpNotEqual
-)
-
-type envCondition struct {
-	name  string
-	op    envOp
-	value string
-}
-
-func (c envCondition) match(val string) bool {
-	if c.op == envOpEqual {
-		return val == c.value
-	}
-	if c.op == envOpNotEqual {
-		return val != c.value
-	}
-	return val != ""
-}
-
-func matchAllEnv(conds []envCondition, lookup func(string) (string, bool)) bool {
+func matchAllEnv(conds []ast.EnvCondition, lookup func(string) (string, bool)) bool {
 	for _, cond := range conds {
-		if val, _ := lookup(cond.name); !cond.match(val) {
+		if val, _ := lookup(cond.Name); !cond.Match(val) {
 			return false
 		}
 	}
 	return true
-}
-
-func (c envCondition) String() string {
-	if c.op == envOpEqual {
-		return c.name + "=" + c.value
-	}
-	if c.op == envOpNotEqual {
-		return c.name + "!=" + c.value
-	}
-	return c.name + " is set"
-}
-
-func parseEnvKey(key string) (baseKey string, isTableCond bool, conds []envCondition, errMsg string) {
-	if rest, ok := strings.CutPrefix(key, envPrefix); ok {
-		conds, errMsg = parseEnvConditions(key, rest)
-		return "", true, conds, errMsg
-	}
-	if base, suffix, ok := strings.Cut(key, envSuffixMarker); ok {
-		baseKey = strings.TrimSpace(base)
-		if baseKey == "" {
-			return "", false, nil, fmt.Sprintf("invalid env condition key %q: missing key before %q", key, envSuffixMarker)
-		}
-		conds, errMsg = parseEnvConditions(key, suffix)
-		return baseKey, false, conds, errMsg
-	}
-	return key, false, nil, ""
-}
-
-func parseEnvConditions(fullKey, rest string) ([]envCondition, string) {
-	parts := strings.Split(rest, envSuffixMarker)
-	conds := make([]envCondition, 0, len(parts))
-	for _, part := range parts {
-		cond, errMsg := parseSingleEnvCondition(fullKey, part)
-		if errMsg != "" {
-			return nil, errMsg
-		}
-		conds = append(conds, cond)
-	}
-	return conds, ""
-}
-
-func parseSingleEnvCondition(fullKey, part string) (envCondition, string) {
-	eqIdx := strings.IndexByte(part, '=')
-	if eqIdx < 0 {
-		name := strings.TrimSpace(part)
-		if errMsg := validateEnvVarName(fullKey, name); errMsg != "" {
-			return envCondition{}, errMsg
-		}
-		return envCondition{name: name, op: envOpNonEmpty}, ""
-	}
-	op := envOpEqual
-	namePart := part[:eqIdx]
-	if eqIdx > 0 && part[eqIdx-1] == '!' {
-		op = envOpNotEqual
-		namePart = part[:eqIdx-1]
-	}
-	name := strings.TrimSpace(namePart)
-	if errMsg := validateEnvVarName(fullKey, name); errMsg != "" {
-		return envCondition{}, errMsg
-	}
-	value := strings.TrimSpace(part[eqIdx+1:])
-	return envCondition{name: name, op: op, value: value}, ""
-}
-
-func validateEnvVarName(fullKey, name string) string {
-	if name == "" {
-		return fmt.Sprintf("invalid env condition in key %q: missing variable name", fullKey)
-	}
-	if strings.IndexFunc(name, unicode.IsSpace) >= 0 || strings.ContainsAny(name, "=!") {
-		return fmt.Sprintf("invalid env condition variable name %q in key %q", name, fullKey)
-	}
-	return ""
 }
 
 type envPriority struct {
@@ -132,15 +27,8 @@ func (p envPriority) beats(other envPriority) bool {
 	return p.offset > other.offset
 }
 
-// envPath lists the entries enclosing a setting and the setting itself, without the
-// conditions in their keys. Env tables are left out.
+// envPath lists the entries enclosing a setting and the setting itself. Env blocks are left out.
 type envPath []*ast.EntryNode
-
-func (p envPath) with(entry *ast.EntryNode, key string) envPath {
-	renamed := *entry
-	renamed.Key = key
-	return p.append(&renamed)
-}
 
 func (p envPath) String() string {
 	path := ""
@@ -175,7 +63,7 @@ type envValue struct {
 // resolver because their values replace each other as a whole.
 type envResolver struct {
 	// matches reports whether the conditions of the entry are met.
-	matches       func(entry *ast.EntryNode, conds []envCondition) bool
+	matches       func(entry *ast.EntryNode) bool
 	out           *ast.ValueNode
 	priorities    map[string]envPriority
 	origins       map[string]envOrigin
@@ -185,11 +73,8 @@ type envResolver struct {
 
 // resolve returns the document with only the settings whose conditions match.
 func (f envFile) resolve(lookup func(string) (string, bool)) ast.Document {
-	if f.table == nil {
-		return f.doc
-	}
-	resolver := newEnvResolver(f.table, func(_ *ast.EntryNode, conds []envCondition) bool {
-		return matchAllEnv(conds, lookup)
+	resolver := newEnvResolver(f.table, func(entry *ast.EntryNode) bool {
+		return matchAllEnv(entry.Conditions, lookup)
 	})
 	resolver.resolveTable(f.table, nil, 0)
 	resolver.applySectionValues()
@@ -199,7 +84,7 @@ func (f envFile) resolve(lookup func(string) (string, bool)) ast.Document {
 	return ast.DocumentFromTable(f.source, resolver.out)
 }
 
-func newEnvResolver(table *ast.ValueNode, matches func(*ast.EntryNode, []envCondition) bool) envResolver {
+func newEnvResolver(table *ast.ValueNode, matches func(*ast.EntryNode) bool) envResolver {
 	return envResolver{
 		matches:    matches,
 		out:        emptyTable(table),
@@ -211,27 +96,24 @@ func newEnvResolver(table *ast.ValueNode, matches func(*ast.EntryNode, []envCond
 func emptyTable(table *ast.ValueNode) *ast.ValueNode {
 	empty := *table
 	empty.Entries = make(map[string]*ast.EntryNode)
+	empty.Conditionals = nil
 	return &empty
 }
 
 func (r *envResolver) resolveTable(table *ast.ValueNode, path envPath, condCount int) {
-	for _, key := range slices.Sorted(maps.Keys(table.Entries)) {
-		entry := table.Entries[key]
-		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
-		if errMsg != "" || !r.matches(entry, conds) {
+	for entry := range table.AllEntries() {
+		if !r.matches(entry) {
 			continue
 		}
-		if !isTableCond {
-			_, suffix, _ := strings.Cut(key, envSuffixMarker)
-			r.applyEntry(path.with(entry, baseKey), condCount+len(conds), envOrigin{table: table, conds: suffix})
+		entryConds := condCount + len(entry.Conditions)
+		if !entry.IsEnvBlock() {
+			r.applyEntry(path.append(entry), entryConds, envOrigin{table: table, conds: describeConditions(entry.Conditions)})
 			continue
 		}
-		if entry.Value.Kind == ast.ValueTable {
-			if !r.nested && len(path) > 0 && definesTable(path, entry.Value) {
-				r.ensureTable(path)
-			}
-			r.resolveTable(entry.Value, path, condCount+len(conds))
+		if !r.nested && len(path) > 0 && definesTable(path, entry.Value) {
+			r.ensureTable(path)
 		}
+		r.resolveTable(entry.Value, path, entryConds)
 	}
 }
 
@@ -280,6 +162,7 @@ func (r *envResolver) assignValue(value envValue) {
 		return
 	}
 	entry.Value = resolved
+	entry.Conditions = nil
 	key := value.path.String()
 	parent := r.ensureTable(value.path[:len(value.path)-1])
 	if _, exists := parent.Entries[entry.Key]; exists && !value.priority.beats(r.priorities[key]) {
@@ -298,6 +181,7 @@ func (r *envResolver) ensureTable(path envPath) *ast.ValueNode {
 		if !exists {
 			created := *entry
 			created.Value = emptyTable(entry.Value)
+			created.Conditions = nil
 			next = &created
 			table.Entries[entry.Key] = next
 		}
@@ -309,7 +193,7 @@ func (r *envResolver) ensureTable(path envPath) *ast.ValueNode {
 // definesTable reports whether a table exists even if everything in it is inactive.
 // [src] does not, because it is optional but must not be empty.
 func definesTable(path envPath, table *ast.ValueNode) bool {
-	return table.Explicit && (path[0].Key != ast.SrcSection || len(table.Entries) == 0)
+	return table.Explicit && (path[0].Key != ast.SrcSection || table.IsEmptyTable())
 }
 
 // strongestDefinition returns the highest priority among the matching definitions in a table
@@ -319,13 +203,12 @@ func (r *envResolver) strongestDefinition(table *ast.EntryNode, depth, condCount
 	if table.Value.Explicit {
 		strongest = envPriority{condCount: condCount, offset: table.KeySpan.Offset}
 	}
-	for key, entry := range table.Value.Entries {
-		_, isTableCond, conds, errMsg := parseEnvKey(key)
-		entryDepth, entryConds := depth, condCount+len(conds)
-		if errMsg != "" || !r.matches(entry, conds) {
+	for entry := range table.Value.AllEntries() {
+		entryDepth, entryConds := depth, condCount+len(entry.Conditions)
+		if !r.matches(entry) {
 			continue
 		}
-		if !isTableCond {
+		if !entry.IsEnvBlock() {
 			entryDepth++
 		}
 		var priority envPriority
@@ -344,7 +227,7 @@ func (r *envResolver) strongestDefinition(table *ast.EntryNode, depth, condCount
 // onlyUnmatched reports whether every setting in a table was dropped by its conditions,
 // in which case the table is treated as if it were not written.
 func onlyUnmatched(value, resolved *ast.ValueNode) bool {
-	return len(value.Entries) > 0 && len(resolved.Entries) == 0
+	return value.Kind == ast.ValueTable && !value.IsEmptyTable() && resolved.IsEmptyTable()
 }
 
 // resolveValue returns a copy, so that validating it does not change the decoded file.

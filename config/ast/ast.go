@@ -105,8 +105,8 @@ type ValueNode struct {
 	Quoted   bool
 	Escaped  bool
 	FromTOML bool
-	// Explicit is set for a TOML table written with its own header or braces,
-	// rather than implied by a dotted key.
+	// Explicit is set for a table written with its own header or braces,
+	// rather than implied by a dotted TOML key.
 	Explicit  bool
 	Scalar    string
 	TypeName  string
@@ -114,6 +114,8 @@ type ValueNode struct {
 	DefTokens []DefToken
 	Items     []*ValueNode
 	Entries   map[string]*EntryNode
+	// Conditionals lists the entries of a table that have conditions, in source order.
+	Conditionals []*EntryNode
 }
 
 // ContentSpan returns Content if valid, otherwise Span.
@@ -157,7 +159,10 @@ type EntryNode struct {
 	KeySpan   Span
 	KeyQuoted bool
 	KeyTokens []CommandToken
-	Value     *ValueNode
+	// Conditions must all match for the entry to apply. An entry with conditions and
+	// an empty Key applies the contents of its table to the enclosing table.
+	Conditions []EnvCondition
+	Value      *ValueNode
 }
 
 // Document represents a parsed configuration file before include expansion and validation.
@@ -193,6 +198,11 @@ func documentFromTable(source *Source, table *ValueNode) Document {
 		case key == GlobalSection:
 			doc.Global = entry
 		default:
+			if name, reserved := strings.CutPrefix(key, reservedLayerPrefix); reserved {
+				renamed := *entry
+				renamed.Key = name
+				key, entry = name, &renamed
+			}
 			doc.Layers[key] = entry
 		}
 	}

@@ -1,0 +1,6 @@
+env A!B {}
+
+// Expected:
+// [dvk-syntax-bad-name.dvk:1, 5]: invalid env condition "A!B"; expected NAME, NAME=value, or NAME!=value
+//    1 | env A!B {}
+//      |     ^^^

@@ -1,0 +1,25 @@
+global {
+  remaps {
+    env A { a: 1 }
+    env A=1 { b: 1 }
+    env A!=1 { c: 1 }
+    env A=1 "B=x y" { d: 1 }
+    env A=1 B!=z /* comment */ "C=" { e: 1 }
+    env A=1 C { f: 1 }
+    env UNSET!=1 { env A { g: 1 } }
+  }
+}
+
+// Env:
+// A=1
+// B=x y
+// C=
+
+// Expected:
+// global:
+//   remaps:
+//     a -> 1
+//     b -> 1
+//     d -> 1
+//     e -> 1
+//     g -> 1

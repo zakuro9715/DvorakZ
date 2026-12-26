@@ -7,9 +7,9 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/ast"
 )
 
-// Parse parses a .dvk configuration source into a format-independent AST document.
-func Parse(source *ast.Source) (ast.Document, error) {
-	return parseDocument(source)
+// Parse parses a .dvk configuration source into its top-level table.
+func Parse(source *ast.Source) (*ast.ValueNode, error) {
+	return parseTopLevelTable(source)
 }
 
 // Write formats and writes a validated AST document as .dvk syntax to w.

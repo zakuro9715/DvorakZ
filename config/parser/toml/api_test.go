@@ -27,7 +27,7 @@ func TestParseAndWrite(t *testing.T) {
 		Path: "config.toml",
 		Data: []byte("default = 'base'\n[base.remaps]\na = 'b'\n"),
 	}
-	table, err := toml.Parse(src)
+	table, _, err := toml.Parse(src)
 	require.NoError(t, err)
 	doc := ast.DocumentFromTable(src, table)
 	require.NotNil(t, doc.Layers["base"])
@@ -43,7 +43,7 @@ func TestParseMarksExplicitTables(t *testing.T) {
 	t.Parallel()
 
 	src := &ast.Source{Data: []byte("[a.b]\nc.d = 1\ne = {}\nf = [{}]\n[[g]]\n")}
-	table, err := toml.Parse(src)
+	table, _, err := toml.Parse(src)
 	require.NoError(t, err)
 	a := table.Entries["a"].Value
 	b := a.Entries["b"].Value
@@ -58,7 +58,7 @@ func TestParseMarksExplicitTables(t *testing.T) {
 func TestParseSyntaxError(t *testing.T) {
 	t.Parallel()
 
-	_, err := toml.Parse(&ast.Source{Path: "bad.toml", Data: []byte("[global\n")})
+	_, _, err := toml.Parse(&ast.Source{Path: "bad.toml", Data: []byte("[global\n")})
 	_, ok := errors.AsType[*diag.SyntaxError](err)
 	require.True(t, ok)
 }

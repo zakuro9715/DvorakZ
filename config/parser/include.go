@@ -78,21 +78,24 @@ func (t *includeTraversal) decode(path string, data []byte, format Format) (envF
 }
 
 func decodeFile(source *ast.Source, format Format) (envFile, error) {
-	if format != FormatTOML {
-		doc, err := dvk.Parse(source)
-		return envFile{source: source, doc: doc}, err
+	var table *ast.ValueNode
+	var issues []*diag.FieldError
+	var err error
+	if format == FormatTOML {
+		table, issues, err = toml.Parse(source)
+	} else {
+		table, err = dvk.Parse(source)
 	}
-	table, err := toml.Parse(source)
 	if err != nil {
 		return envFile{}, err
 	}
-	scanner := envKeyScanner{rootSource: source}
-	scanner.scanTable(table, "", envScope{})
+	var scanner envScanner
+	scanner.scan(table, envScope{})
 	// Only one of them could be used, and the other would disappear silently.
 	if scanner.includeLayer != nil && scanner.includeSetting != nil {
-		scanner.addError(ast.IncludeSection, scanner.includeLayer.KeySpan, "a layer named \"include\" cannot be defined in a file that uses the include setting")
+		issues = append(issues, diag.NewFieldError(scanner.includeLayer.KeySpan.Location(), ast.IncludeSection, "a layer named \"include\" cannot be defined in a file that uses the include setting"))
 	}
-	return envFile{source: source, table: table, issues: scanner.issues, definitions: scanner.definitions}, nil
+	return envFile{source: source, table: table, issues: issues, definitions: scanner.definitions}, nil
 }
 
 func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (ast.Document, error) {

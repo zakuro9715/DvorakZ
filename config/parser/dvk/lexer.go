@@ -23,16 +23,27 @@ type dvkParser struct {
 	pos    int
 }
 
-func parseDocument(source *ast.Source) (ast.Document, error) {
+func parseTopLevelTable(source *ast.Source) (*ast.ValueNode, error) {
 	p := &dvkParser{
 		source: source,
 		src:    string(source.Data),
 	}
-	doc := ast.NewDocument(source)
-	if err := p.parseTopLevel(&doc); err != nil {
-		return ast.Document{}, err
+	table := newTable()
+	for {
+		if err := p.skipTrivia(); err != nil {
+			return nil, err
+		}
+		if p.eof() {
+			return table, nil
+		}
+		if err := p.parseTopLevelItem(table); err != nil {
+			return nil, err
+		}
 	}
-	return doc, nil
+}
+
+func newTable() *ast.ValueNode {
+	return &ast.ValueNode{Kind: ast.ValueTable, Explicit: true, Entries: make(map[string]*ast.EntryNode)}
 }
 
 func (p *dvkParser) eof() bool {
@@ -142,21 +153,31 @@ func (p *dvkParser) skipTrivia() error {
 	return nil
 }
 
-func (p *dvkParser) parseTopLevel(doc *ast.Document) error {
+// parseTopLevelEnvBody parses the top-level items inside an env block. They need no separators.
+func (p *dvkParser) parseTopLevelEnvBody(openOffset int) (*ast.ValueNode, error) {
+	table := newTable()
 	for {
 		if err := p.skipTrivia(); err != nil {
-			return err
+			return nil, err
 		}
 		if p.eof() {
-			return nil
+			return nil, p.syntaxError(openOffset, 1, `unclosed "{"`)
 		}
-		if err := p.parseTopLevelItem(doc); err != nil {
-			return err
+		if p.src[p.pos] == '}' {
+			p.pos++
+			table.Span = p.span(openOffset, p.pos-openOffset)
+			return table, nil
+		}
+		if err := p.parseTopLevelItem(table); err != nil {
+			return nil, err
 		}
 	}
 }
 
-func (p *dvkParser) parseTopLevelItem(doc *ast.Document) error {
+func (p *dvkParser) parseTopLevelItem(table *ast.ValueNode) error {
+	if matched, err := p.parseEnvBlock(table, p.parseTopLevelEnvBody); matched {
+		return err
+	}
 	name, quoted, nameSpan, isLayer, err := p.readTopLevelHeader()
 	if err != nil {
 		return err
@@ -169,21 +190,21 @@ func (p *dvkParser) parseTopLevelItem(doc *ast.Document) error {
 	}
 	if name == ast.DefaultName && !quoted && !isLayer && p.src[p.pos] == ':' {
 		p.pos++
-		return p.parseStartup(doc, nameSpan)
+		return p.parseStartup(table, nameSpan)
 	}
 	if p.src[p.pos] != '{' {
 		return p.syntaxError(p.pos, 1, `expected "{"`)
 	}
 	openOffset := p.pos
 	p.pos++
-	return p.parseTopLevelSection(doc, name, quoted, nameSpan, isLayer, openOffset)
+	return p.parseTopLevelSection(table, name, quoted, nameSpan, isLayer, openOffset)
 }
 
-func (p *dvkParser) parseStartup(doc *ast.Document, nameSpan ast.Span) error {
-	if doc.Layers[ast.DefaultName] != nil {
-		return p.startupConflict(nameSpan)
-	}
-	if doc.Startup != nil {
+func (p *dvkParser) parseStartup(table *ast.ValueNode, nameSpan ast.Span) error {
+	if existing := table.Entries[ast.DefaultName]; existing != nil {
+		if existing.Value.Kind == ast.ValueTable {
+			return p.startupConflict(nameSpan)
+		}
 		return p.syntaxErrorf(nameSpan.Offset, nameSpan.Length, "duplicate %q", ast.DefaultName)
 	}
 	if err := p.skipHSpaceAndComments(); err != nil {
@@ -193,7 +214,7 @@ func (p *dvkParser) parseStartup(doc *ast.Document, nameSpan ast.Span) error {
 	if err != nil {
 		return err
 	}
-	doc.Startup = &ast.EntryNode{Key: ast.DefaultName, KeySpan: nameSpan, Value: value}
+	table.Entries[ast.DefaultName] = &ast.EntryNode{Key: ast.DefaultName, KeySpan: nameSpan, Value: value}
 	return nil
 }
 
@@ -201,27 +222,27 @@ func (p *dvkParser) startupConflict(nameSpan ast.Span) error {
 	return p.syntaxError(nameSpan.Offset, nameSpan.Length, `cannot use "default: <layer>" with a layer named "default"`)
 }
 
-func (p *dvkParser) parseTopLevelSection(doc *ast.Document, name string, quoted bool, nameSpan ast.Span, isLayer bool, openOffset int) error {
+func (p *dvkParser) parseTopLevelSection(table *ast.ValueNode, name string, quoted bool, nameSpan ast.Span, isLayer bool, openOffset int) error {
 	if isLayer {
-		return p.addLayerSection(doc, name, nameSpan, openOffset)
+		return p.addLayerSection(table, name, nameSpan, openOffset)
 	}
 	if !quoted {
 		switch name {
 		case ast.SrcSection:
-			return p.setUniqueSection(&doc.Src, ast.SrcSection, nameSpan, func() (*ast.ValueNode, error) {
+			return p.setUniqueSection(table, ast.SrcSection, nameSpan, func() (*ast.ValueNode, error) {
 				return p.parseDefBlock(openOffset, false)
 			})
 		case ast.GlobalSection:
-			return p.setUniqueSection(&doc.Global, ast.GlobalSection, nameSpan, func() (*ast.ValueNode, error) {
+			return p.setUniqueSection(table, ast.GlobalSection, nameSpan, func() (*ast.ValueNode, error) {
 				return p.parseLayerBlock(openOffset)
 			})
 		case ast.IncludeSection:
-			return p.setUniqueSection(&doc.Include, ast.IncludeSection, nameSpan, func() (*ast.ValueNode, error) {
+			return p.setUniqueSection(table, ast.IncludeSection, nameSpan, func() (*ast.ValueNode, error) {
 				return p.parseIncludeBlock(openOffset)
 			})
 		}
 	}
-	return p.addLayerSection(doc, name, nameSpan, openOffset)
+	return p.addLayerSection(table, name, nameSpan, openOffset)
 }
 
 func (p *dvkParser) parseIncludeBlock(openOffset int) (*ast.ValueNode, error) {
@@ -248,30 +269,31 @@ func (p *dvkParser) parseIncludeItem() (*ast.ValueNode, error) {
 	return &ast.ValueNode{Kind: ast.ValueScalar, Span: sp, Content: sp, Scalar: raw}, nil
 }
 
-func (p *dvkParser) setUniqueSection(target **ast.EntryNode, name string, nameSpan ast.Span, parse func() (*ast.ValueNode, error)) error {
-	if *target != nil {
+func (p *dvkParser) setUniqueSection(table *ast.ValueNode, name string, nameSpan ast.Span, parse func() (*ast.ValueNode, error)) error {
+	if table.Entries[name] != nil {
 		return p.syntaxErrorf(nameSpan.Offset, nameSpan.Length, "duplicate %q section", name)
 	}
 	val, err := parse()
 	if err != nil {
 		return err
 	}
-	*target = &ast.EntryNode{Key: name, KeySpan: nameSpan, Value: val}
+	table.Entries[name] = &ast.EntryNode{Key: name, KeySpan: nameSpan, Value: val}
 	return nil
 }
 
-func (p *dvkParser) addLayerSection(doc *ast.Document, name string, nameSpan ast.Span, openOffset int) error {
-	if _, exists := doc.Layers[name]; exists {
+func (p *dvkParser) addLayerSection(table *ast.ValueNode, name string, nameSpan ast.Span, openOffset int) error {
+	key := ast.LayerKey(name)
+	if existing := table.Entries[key]; existing != nil {
+		if existing.Value.Kind != ast.ValueTable {
+			return p.startupConflict(nameSpan)
+		}
 		return p.syntaxErrorf(nameSpan.Offset, nameSpan.Length, "duplicate layer %q", name)
-	}
-	if name == ast.DefaultName && doc.Startup != nil {
-		return p.startupConflict(nameSpan)
 	}
 	val, err := p.parseLayerBlock(openOffset)
 	if err != nil {
 		return err
 	}
-	doc.Layers[name] = &ast.EntryNode{Key: name, KeySpan: nameSpan, Value: val}
+	table.Entries[key] = &ast.EntryNode{Key: key, KeySpan: nameSpan, Value: val}
 	return nil
 }
 
@@ -319,8 +341,7 @@ func (p *dvkParser) readHeaderToken() (string, bool, ast.Span, error) {
 }
 
 func (p *dvkParser) parseLayerBlock(openOffset int) (*ast.ValueNode, error) {
-	entries := make(map[string]*ast.EntryNode)
-	sp, err := p.parseBraceBlock(openOffset, func() error {
+	return p.parseTable(openOffset, func(entries map[string]*ast.EntryNode) error {
 		key, keySpan, keyQuoted, sep, err := p.readKeyAndSep(missingSeparator)
 		if err != nil {
 			return err
@@ -338,10 +359,6 @@ func (p *dvkParser) parseLayerBlock(openOffset int) (*ast.ValueNode, error) {
 		entries[key] = &ast.EntryNode{Key: key, KeySpan: keySpan, KeyQuoted: keyQuoted, Value: val}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &ast.ValueNode{Kind: ast.ValueTable, Span: sp, Entries: entries}, nil
 }
 
 func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*ast.ValueNode, error) {
@@ -680,6 +697,23 @@ func (p *dvkParser) parseBraceBlock(openOffset int, parseItem func() error) (ast
 	}
 }
 
+// parseTable parses a block of entries, which may be grouped in env blocks.
+func (p *dvkParser) parseTable(openOffset int, parseEntry func(map[string]*ast.EntryNode) error) (*ast.ValueNode, error) {
+	table := newTable()
+	parseEnvBody := func(envOffset int) (*ast.ValueNode, error) { return p.parseTable(envOffset, parseEntry) }
+	sp, err := p.parseBraceBlock(openOffset, func() error {
+		if matched, err := p.parseEnvBlock(table, parseEnvBody); matched {
+			return err
+		}
+		return parseEntry(table.Entries)
+	})
+	if err != nil {
+		return nil, err
+	}
+	table.Span = sp
+	return table, nil
+}
+
 func (p *dvkParser) parseBraceList(openOffset int, parseItem func() (*ast.ValueNode, error)) (*ast.ValueNode, error) {
 	var items []*ast.ValueNode
 	sp, err := p.parseBraceBlock(openOffset, func() error {
@@ -828,8 +862,7 @@ func (p *dvkParser) parseTableEntriesWith(
 	parseVal func(string) (*ast.ValueNode, error),
 	parseBlock func(string, int) (*ast.ValueNode, error),
 ) (*ast.ValueNode, error) {
-	entries := make(map[string]*ast.EntryNode)
-	sp, err := p.parseBraceBlock(openOffset, func() error {
+	return p.parseTable(openOffset, func(entries map[string]*ast.EntryNode) error {
 		var key string
 		var keySpan ast.Span
 		var keyQuoted bool
@@ -861,10 +894,6 @@ func (p *dvkParser) parseTableEntriesWith(
 		entries[key] = &ast.EntryNode{Key: key, KeySpan: keySpan, KeyQuoted: keyQuoted, KeyTokens: keyTokens, Value: val}
 		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &ast.ValueNode{Kind: ast.ValueTable, Span: sp, Entries: entries}, nil
 }
 
 func (p *dvkParser) consumeBlockSeparator() error {

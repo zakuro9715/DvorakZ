@@ -1135,9 +1135,25 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 ## Environment conditional configuration
 
-Only `.toml` files support conditions.
+Apply settings only when an environment variable matches.
 
-Add `"env:<condition>"` as a table segment, or append `:env:<condition>` to a key, to apply settings only when an environment variable matches:
+In `.dvk`, put them in an `env <condition> { ... }` block, at the top level or inside `global`, a layer, or tables such as `remaps`:
+
+```dvk
+src { 1 2 3 }
+env LAYOUT=alt {
+  src { 4 5 6 }
+}
+
+global {
+  remaps {
+    a: b
+    env LAYOUT=alt { a: c }
+  }
+}
+```
+
+In `.toml`, add `"env:<condition>"` as a table segment, or append `:env:<condition>` to a key:
 
 ```toml
 [src]
@@ -1150,15 +1166,15 @@ a = "b"
 a = "c"
 ```
 
-| Condition | Matches when |
-| --- | --- |
-| `env:VAR` | `VAR` is not empty |
-| `env:VAR=value` | `VAR` is `value` |
-| `env:VAR!=value` | `VAR` is not `value` |
+| `.dvk` | `.toml` | Matches when |
+| --- | --- | --- |
+| `env VAR` | `env:VAR` | `VAR` is not empty |
+| `env VAR=value` | `env:VAR=value` | `VAR` is `value` |
+| `env VAR!=value` | `env:VAR!=value` | `VAR` is not `value` |
 
-Unset variables are treated as empty. To require several conditions, nest the tables or chain the suffixes, as in `"a:env:A=1:env:B!=2"`.
+Unset variables are treated as empty. To require several conditions, nest the blocks or tables, or list them together, as in `env A=1 B!=2 { ... }` or `"a:env:A=1:env:B!=2"`.
 
-When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry. This applies within one file. Included files are then [merged](#include) as usual.
+When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry. A matching `include` also replaces the others instead of adding to them. This applies within one file. Included files are then [merged](#include) as usual.
 
 Problems that would occur with other values of the variables are printed as warnings. Run `dvorakz --print-config` to see the resolved configuration.
 

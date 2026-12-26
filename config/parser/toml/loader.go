@@ -2,8 +2,10 @@ package toml
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,12 +31,14 @@ type positionCollector struct {
 	spans  map[string]spanPair
 }
 
-func parseTable(source *ast.Source) (*ast.ValueNode, error) {
+func parseTable(source *ast.Source) (*ast.ValueNode, []*diag.FieldError, error) {
 	var raw map[string]any
 	if err := gotoml.Unmarshal(source.Data, &raw); err != nil {
-		return nil, syntaxError(source, err)
+		return nil, nil, syntaxError(source, err)
 	}
-	return valueToNode(raw, "", collectSpans(source)), nil
+	b := nodeBuilder{spans: collectSpans(source)}
+	table := b.valueToNode(raw, "")
+	return table, b.issues, nil
 }
 
 func syntaxError(source *ast.Source, err error) error {
@@ -181,8 +185,17 @@ func skipContainerTrivia(data []byte, offset int) int {
 	}
 }
 
-func valueToNode(raw any, path string, spans map[string]spanPair) *ast.ValueNode {
-	pair := spans[path]
+type nodeBuilder struct {
+	spans  map[string]spanPair
+	issues []*diag.FieldError
+}
+
+func (b *nodeBuilder) addError(path string, sp ast.Span, message string) {
+	b.issues = append(b.issues, diag.NewFieldError(sp.Location(), path, message))
+}
+
+func (b *nodeBuilder) valueToNode(raw any, path string) *ast.ValueNode {
+	pair := b.spans[path]
 	sp := pair.value
 	if !sp.Valid() {
 		sp = pair.key
@@ -200,22 +213,40 @@ func valueToNode(raw any, path string, spans map[string]spanPair) *ast.ValueNode
 	case []any:
 		items := make([]*ast.ValueNode, len(v))
 		for i, elem := range v {
-			items[i] = valueToNode(elem, ast.IndexPath(path, i), spans)
+			items[i] = b.valueToNode(elem, ast.IndexPath(path, i))
 		}
 		return &ast.ValueNode{Kind: ast.ValueArray, Span: sp, FromTOML: true, Items: items}
 	case map[string]any:
-		entries := make(map[string]*ast.EntryNode, len(v))
+		table := &ast.ValueNode{Kind: ast.ValueTable, Span: sp, FromTOML: true, Explicit: pair.explicit, Entries: make(map[string]*ast.EntryNode, len(v))}
 		for k, elem := range v {
-			childPath := ast.JoinPath(path, k)
-			entries[k] = &ast.EntryNode{
-				Key:     k,
-				KeySpan: spans[childPath].key,
-				Value:   valueToNode(elem, childPath, spans),
-			}
+			b.addEntry(table, k, elem, ast.JoinPath(path, k))
 		}
-		return &ast.ValueNode{Kind: ast.ValueTable, Span: sp, FromTOML: true, Explicit: pair.explicit, Entries: entries}
+		slices.SortFunc(table.Conditionals, func(x, y *ast.EntryNode) int {
+			return cmp.Compare(x.KeySpan.Offset, y.KeySpan.Offset)
+		})
+		return table
 	default:
 		return &ast.ValueNode{Kind: ast.ValueOther, Span: sp, FromTOML: true, TypeName: typeName(v)}
+	}
+}
+
+func (b *nodeBuilder) addEntry(table *ast.ValueNode, key string, raw any, path string) {
+	baseKey, conds, errMsg := parseEnvKey(key)
+	pair := b.spans[path]
+	if errMsg != "" {
+		b.addError(path, pair.key, errMsg)
+		return
+	}
+	entry := &ast.EntryNode{Key: baseKey, KeySpan: pair.key, Conditions: conds}
+	if _, isTable := raw.(map[string]any); entry.IsEnvBlock() && !isTable {
+		b.addError(path, pair.value, fmt.Sprintf("env condition %q must be a table", key))
+		return
+	}
+	entry.Value = b.valueToNode(raw, path)
+	if len(conds) > 0 {
+		table.Conditionals = append(table.Conditionals, entry)
+	} else {
+		table.Entries[key] = entry
 	}
 }
 

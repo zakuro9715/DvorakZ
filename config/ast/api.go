@@ -8,7 +8,20 @@ func NewDocument(source *Source) Document {
 	return newDocument(source)
 }
 
+// ParseEnvCondition parses "NAME", "NAME=value", or "NAME!=value".
+// It reports false if the variable name is missing or invalid.
+func ParseEnvCondition(text string) (EnvCondition, bool) {
+	return parseEnvCondition(text)
+}
+
+// LayerKey returns the key for a layer in a top-level table. It differs from name if name is
+// reserved for a section, and DocumentFromTable restores it.
+func LayerKey(name string) string {
+	return layerKey(name)
+}
+
 // DocumentFromTable creates a Document from the top-level table of source.
+// The conditions in table must be resolved.
 func DocumentFromTable(source *Source, table *ValueNode) Document {
 	return documentFromTable(source, table)
 }

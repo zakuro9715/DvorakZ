@@ -9,9 +9,9 @@ flowchart LR
     Input["File or Bytes"] --> Dispatch["Format Dispatch\n(ext.go / Format)"]
     Dispatch -->|"DVK"| DVK["dvk.Parse"]
     Dispatch -->|"TOML"| TOML["toml.Parse"]
-    DVK --> AST["ast.Document"]
-    TOML --> Env["env.go\nResolve env: conditions"]
-    Env --> AST
+    DVK --> Env
+    TOML --> Env["env.go\nResolve env conditions"]
+    Env --> AST["ast.Document"]
     AST --> Include["include.go\nExpand & Merge"]
     Include --> Validate["validate.go / definition.go\nactions.go / taps.go"]
     Validate -->|"Loaded"| Config["config.Config"]
@@ -37,7 +37,7 @@ flowchart LR
 
 ### Loading and Security Guards
 
-`loadDocument` strips any leading UTF-8 BOM (`\uFEFF`), dispatches to `toml.Parse` or `dvk.Parse`, resolves `env:` conditions in TOML files, and expands `include` if present:
+`loadDocument` strips any leading UTF-8 BOM (`\uFEFF`), dispatches to `toml.Parse` or `dvk.Parse`, resolves environment conditions, and expands `include` if present:
 
 - `includePaths` accepts a non-empty scalar string or an array of non-empty strings.
 - Including from `Parse` (no file path) fails with an `include` validation error.
@@ -106,6 +106,6 @@ Included documents are merged in order, followed by the including document so th
 - **`[/config/parser/dvk](/config/parser/dvk)`**:
   - `Parse` (`[/config/parser/dvk/lexer.go](/config/parser/dvk/lexer.go)`) and `Write` (`[/config/parser/dvk/writer.go](/config/parser/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
 - **`[/config/parser/toml](/config/parser/toml)`**:
-  - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) returns the top-level table with its `env:` keys. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
+  - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) returns the top-level table with its conditions unresolved. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
   - `SplitDefinition` (`[/config/parser/toml/definition.go](/config/parser/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
   - `Write` (`[/config/parser/toml/writer.go](/config/parser/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (such as reserved layer names `src`/`global`, or modifier chords inside `keys`/`send-keys` actions) via `ast.NewValidationError`.

@@ -35,6 +35,7 @@ Represents a key-value entry in a table or top-level section:
 
 - `Key string`, `KeySpan Span`, `KeyQuoted bool`
 - `KeyTokens []CommandToken`: Tokenized multi-word sequence keys (used by `taps` and `tap-dance`).
+- `Conditions []EnvCondition`: Environment conditions that must all match. An entry with conditions and an empty `Key` is an env block.
 - `Value *ValueNode`
 
 ### `ValueNode` and `ValueKind`
@@ -52,8 +53,8 @@ Represents a key-value entry in a table or top-level section:
 
 Key fields and methods on `ValueNode`:
 
-- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`, `Explicit` (a TOML table with its own header or braces, rather than implied by a dotted key).
-- **Payloads**: `Scalar`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`.
+- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`, `Explicit` (a table with its own header or braces, rather than implied by a dotted TOML key).
+- **Payloads**: `Scalar`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`, `Conditionals []*EntryNode` (entries with conditions). Conditions only exist before they are resolved; see [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
   - When validating a TOML string definition (`ValueScalar` with `FromTOML`), the validator caches tokenized definitions in `DefTokens` so writers (`[/config/parser/dvk](/config/parser/dvk)`) can emit formatted tokens without importing the TOML package.
 - **`ContentSpan()`**: Returns `Content` if valid, otherwise `Span`.
 - **`SyntaxTerm(toml, dvk string)`**: Returns `toml` when `FromTOML` is true, or `dvk` otherwise, keeping error messages aligned with the user's source syntax.
@@ -76,6 +77,7 @@ Key fields and methods on `ValueNode`:
 - **Constructors & Diagnostic Path Formatting**:
   - `NewDocument(source *Source) Document`: Initializes `Document` with an empty `Layers` map.
   - `DocumentFromTable(source *Source, table *ValueNode) Document`: Assigns the entries of a top-level table to the reserved fields and `Layers`. `include` and `default` are layers if they are tables.
+  - `LayerKey(name string) string`: Key of a layer in a top-level table, kept apart from the sections if the name is reserved (`layer src { ... }`).
   - `LineText(lines []string, line int) string`: 1-indexed safe line lookup.
   - `JoinPath(parent, key string) string`: Appends `.key` (quoting `key` if empty or containing `.`, `[`, `]`, or `"`).
   - `IndexPath(path string, index int) string`: Formats `path[index]`.

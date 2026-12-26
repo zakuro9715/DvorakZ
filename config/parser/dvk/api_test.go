@@ -27,8 +27,9 @@ func TestParseAndWrite(t *testing.T) {
 		Path: "config.dvk",
 		Data: []byte("default: base\nsrc { a b }\nbase {\n  def { c d }\n  remaps { a: b }\n}\n"),
 	}
-	doc, err := dvk.Parse(src)
+	table, err := dvk.Parse(src)
 	require.NoError(t, err)
+	doc := ast.DocumentFromTable(src, table)
 	require.NotNil(t, doc.Src)
 	require.NotNil(t, doc.Layers["base"])
 
