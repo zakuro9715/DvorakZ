@@ -1081,3 +1081,30 @@ default = "base"
 		t.Fatalf("warnings = %v, want undefined layer", warnings)
 	}
 }
+
+func TestEnvConditionalAppDefaultRequired(t *testing.T) {
+	t.Parallel()
+	const validSrc = `
+default = "base"
+[base]
+
+["env:X=1"]
+app = [{ exe = "a.exe", layer = "base" }]
+
+["env:X=1".base]
+`
+	if _, err := parseWithWarnings([]byte(validSrc), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
+		t.Fatalf("Parse(X=1) error = %v", err)
+	}
+	if _, err := parseWithWarnings([]byte(validSrc), lookupEnvOption(nil)); err != nil {
+		t.Fatalf("Parse(unset) error = %v", err)
+	}
+
+	const missingDefaultSrc = `
+app = [{ exe = "a.exe", layer = "base" }]
+[base]
+`
+	if _, err := Parse([]byte(missingDefaultSrc)); err == nil || !strings.Contains(err.Error(), "default is required when app is defined") {
+		t.Fatalf("Parse(missing default) error = %v, want default required", err)
+	}
+}

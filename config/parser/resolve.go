@@ -151,7 +151,7 @@ func (p *validator) defaultLayer(value any, layers map[string]config.Layer, hasA
 			return ""
 		}
 		if len(layers) == 1 && hasApps {
-			p.reportf(defaultField, "default is required when app is defined")
+			p.reportRequiredf(defaultField, "default is required when app is defined")
 			return ""
 		}
 		for name := range layers {
