@@ -40,9 +40,9 @@ The focus hook is always installed because a config reload can add `app` entries
 ## Layer selection
 
 `SimulatedKeyboard.SetApplication` uses the first matching entry. `compileApps` ([/keyboard/apps.go](/keyboard/apps.go))
-compiles every condition to a regular expression, quoting and anchoring those with
-`regex = false`, and sorts the entries by the number of conditions, then by title,
-exe, and class. Exact conditions precede regular expressions for exe and class, and
+compiles every condition to a regular expression, quoting those with `regex = false`
+and anchoring `exe` and `class`, and sorts the entries by the number of conditions,
+then by title, exe, and class. Exact conditions precede regular expressions for exe and class, and
 a full path precedes a file name. Equal entries keep their configuration order. The
 parser resolves the default flags of each condition. An entry whose `not`
 matches is skipped, so the search continues with less specific entries.
