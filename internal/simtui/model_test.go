@@ -1004,3 +1004,38 @@ func TestModelQuitConfirm(t *testing.T) {
 	assert.NotContains(t, noPathView, "Save & Quit")
 	assert.Contains(t, noPathView, "Discard & Quit")
 }
+
+func TestModelTUIEditorMouseCursor(t *testing.T) {
+	initialSrc := "[global.remaps]\na = '1'\nb = '2'\nc = '3'\nd = '4'\ne = '5'\n"
+	m := mustNewModel(t, "mouse.toml", initialSrc)
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	_ = m.openTUIEditor()
+	m.editorArea.MoveToBegin()
+
+	_, regions := m.renderLayout()
+	require.Positive(t, regions.editorArea.x2-regions.editorArea.x1)
+	require.Positive(t, regions.editorArea.y2-regions.editorArea.y1)
+
+	// Left-click inside textarea moves cursor to the clicked line/column without selecting.
+	clickX := regions.editorArea.x1 + 8
+	clickY := regions.editorArea.y1 + 1
+	m, _ = updateModel(m, tea.MouseClickMsg{X: clickX, Y: clickY, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
+	assert.Equal(t, 1, m.editorArea.Line())
+	assert.Positive(t, m.editorArea.Column())
+	assert.False(t, m.editorArea.HasSelection())
+
+	// Dragging with MouseMotionMsg selects text across lines.
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.editorArea.x1 + 5, Y: regions.editorArea.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.editorArea.x1 + 10, Y: regions.editorArea.y1 + 1})
+	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
+	assert.True(t, m.editorArea.HasSelection())
+	assert.NotEmpty(t, m.editorArea.SelectedText())
+
+	// Wheel down and up move cursor vertically.
+	m.editorArea.MoveToBegin()
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: clickX, Y: clickY, Button: tea.MouseWheelDown})
+	assert.Equal(t, 3, m.editorArea.Line())
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: clickX, Y: clickY, Button: tea.MouseWheelUp})
+	assert.Equal(t, 0, m.editorArea.Line())
+}

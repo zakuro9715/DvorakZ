@@ -121,6 +121,7 @@ type uiRegions struct {
 	extEditConfig rectRegion
 	editorApply   rectRegion
 	editorCancel  rectRegion
+	editorArea    rectRegion
 	saveConfig    rectRegion
 	releaseAll    rectRegion
 	reset         rectRegion
@@ -285,6 +286,9 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		mouse := msg.Mouse()
 		_, regions := m.renderLayout()
 		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
+		if m.editorOpen && !m.quitConfirmOpen {
+			m.editorArea.ExtendSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
+		}
 		return m, nil, true
 	case tea.MouseClickMsg:
 		next, cmd := m.handleMouseClick(msg)
@@ -334,8 +338,26 @@ func (m model) updateEditor(msg tea.Msg) (model, tea.Cmd) {
 	if next, cmd, ok := m.handleCommonMsg(msg); ok {
 		return next, cmd
 	}
-	if kp, ok := msg.(tea.KeyPressMsg); ok {
-		return m.handleEditorKeyPress(kp)
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return m.handleEditorKeyPress(msg)
+	case tea.MouseReleaseMsg:
+		m.editorArea.EndSelection()
+		return m, nil
+	case tea.MouseWheelMsg:
+		mouse := msg.Mouse()
+		if mouse.Button == tea.MouseWheelUp {
+			for range 3 {
+				m.editorArea.CursorUp()
+			}
+			return m, nil
+		}
+		if mouse.Button == tea.MouseWheelDown {
+			for range 3 {
+				m.editorArea.CursorDown()
+			}
+		}
+		return m, nil
 	}
 	var cmd tea.Cmd
 	m.editorArea, cmd = m.editorArea.Update(msg)
@@ -445,6 +467,10 @@ func (m model) handleMouseClick(msg tea.MouseClickMsg) (model, tea.Cmd) {
 	if mouse.Button == tea.MouseLeft {
 		if handled, cmd := m.handleButtonClick(mouse.X, mouse.Y, regions); handled {
 			return m, cmd
+		}
+		if m.editorOpen && !m.quitConfirmOpen && regions.editorArea.contains(mouse.X, mouse.Y) {
+			m.editorArea.BeginSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
+			return m, nil
 		}
 	}
 
@@ -1004,7 +1030,16 @@ func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 	cancelX := applyX + applyW + 1
 	regions.editorCancel = rectRegion{x1: cancelX, y1: btnY, x2: cancelX + lipgloss.Width(cancelBtn), y2: btnY + btnHeight}
 
-	parts := []string{header, m.editorArea.View()}
+	editorView := m.editorArea.View()
+	editorY := startY + 1 + lipgloss.Height(header)
+	regions.editorArea = rectRegion{
+		x1: 2,
+		y1: editorY,
+		x2: 2 + lipgloss.Width(editorView),
+		y2: editorY + lipgloss.Height(editorView),
+	}
+
+	parts := []string{header, editorView}
 	if m.editorErr != "" {
 		parts = append(parts, m.styles.errorText.Render(m.editorErr))
 	}
