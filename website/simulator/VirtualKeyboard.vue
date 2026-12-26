@@ -261,8 +261,8 @@ function onContextMenu(spec: KeySpec) {
   flex: 0 0 auto;
   transition:
     transform 0.05s ease,
-    border-color 0.1s ease,
-    background-color 0.1s ease;
+    border-color 0.4s ease,
+    background-color 0.4s ease;
   overflow: hidden;
 }
 
@@ -325,21 +325,23 @@ function onContextMenu(spec: KeySpec) {
   color: #fbbf24;
 }
 
-.vk-key.is-physical {
-  border-color: #2563eb;
-  box-shadow: inset 0 0 0 2px #2563eb;
-  transform: translateY(1px);
-}
-
 .vk-key.is-output {
   background: rgba(16, 185, 129, 0.28);
   border-color: #10b981;
 }
 
-.vk-key.is-physical.is-output {
-  box-shadow:
-    inset 0 0 0 2px #2563eb,
-    0 0 0 1px #10b981;
+/* Light up instantly; the base transition fades out so quick taps stay visible. */
+.vk-key.is-physical {
+  background: #2563eb;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.4);
+  transform: translateY(1px);
+  transition: none;
+}
+
+.vk-key.is-physical .vk-cap-phys,
+.vk-key.is-physical .vk-cap-bind {
+  color: #fff;
 }
 
 .vk-key.is-latched {
@@ -370,7 +372,8 @@ function onContextMenu(spec: KeySpec) {
 }
 
 .swatch-physical {
-  box-shadow: inset 0 0 0 2px #2563eb;
+  background: #2563eb;
+  border-color: #2563eb;
 }
 
 .swatch-output {
