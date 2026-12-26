@@ -17,3 +17,9 @@ func TestConfigErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConfigWarnings(t *testing.T) {
+	if err := configtest.RunWarnings(t, "warnings"); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,7 @@
+"include:env:A=1" = "child.toml"
+"include:env:C=1" = "child.toml"
+
+# Expected:
+# [warnings/env/conditional-include-routes/child.toml:2, 16]: unsupported remap destination key "badkey" (when A=3 and C=1)
+#    2 | "a:env:A=3" = "badkey"
+#      |                ^^^^^^

@@ -1,0 +1,11 @@
+[global.remaps]
+'.:env:DIR=C:\' = 'a'
+'period:env:DIR=C:\' = 'b'
+
+# Env:
+# DIR=C:\
+
+# Expected:
+# [key-alias-backslash.toml:3, 1]: duplicate remap source key "period"
+#    3 | 'period:env:DIR=C:\' = 'b'
+#      | ^^^^^^^^^^^^^^^^^^^^

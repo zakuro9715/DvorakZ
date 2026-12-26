@@ -47,21 +47,21 @@ func (f *printFlag) String() string { return string(f.format) }
 // IsBoolFlag makes the value optional.
 func (f *printFlag) IsBoolFlag() bool { return true }
 
-func printConfig(w io.Writer, path string, input, output parser.Format) error {
+func printConfig(w io.Writer, path string, input, output parser.Format, opts ...parser.Option) error {
 	file, ok := w.(*os.File)
 	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return parser.WriteResolvedFileAs(w, path, input, output)
+		return parser.WriteResolvedFileAs(w, path, input, output, opts...)
 	}
 	fd := file.Fd()
 	if !isatty.IsTerminal(fd) && !isatty.IsCygwinTerminal(fd) {
-		return parser.WriteResolvedFileAs(w, path, input, output)
+		return parser.WriteResolvedFileAs(w, path, input, output, opts...)
 	}
-	return printHighlightedConfig(colorable.NewColorable(file), path, input, output)
+	return printHighlightedConfig(colorable.NewColorable(file), path, input, output, opts...)
 }
 
-func printHighlightedConfig(w io.Writer, path string, input, output parser.Format) error {
+func printHighlightedConfig(w io.Writer, path string, input, output parser.Format, opts ...parser.Option) error {
 	var plain bytes.Buffer
-	if err := parser.WriteResolvedFileAs(&plain, path, input, output); err != nil {
+	if err := parser.WriteResolvedFileAs(&plain, path, input, output, opts...); err != nil {
 		return err
 	}
 	syntax := dvkHighlight

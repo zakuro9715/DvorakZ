@@ -7,9 +7,10 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/ast"
 )
 
-// Parse parses a .toml configuration source into a format-independent AST document.
-func Parse(source *ast.Source) (ast.Document, error) {
-	return parseDocument(source)
+// Parse parses a .toml configuration source into its top-level table.
+// Keys with "env:" conditions are kept as written.
+func Parse(source *ast.Source) (*ast.ValueNode, error) {
+	return parseTable(source)
 }
 
 // Write formats and writes a validated AST document as .toml syntax to w.

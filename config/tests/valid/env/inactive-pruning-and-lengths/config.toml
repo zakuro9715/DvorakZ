@@ -1,0 +1,46 @@
+default = "base"
+
+[src]
+def = "1 2 3"
+[src."env:LAYOUT=jis"]
+def = "1 2 3 4"
+
+[base]
+def = "a b c"
+[base."env:LAYOUT=jis"]
+def = "a b c d"
+
+[global.actions]
+shared = { send-keys = "s" }
+
+# Explicit empty conditional layer is preserved when matched; inactive implicit parent is pruned.
+["env:LAYOUT=jis".extra]
+["env:UNSET=1".pruned.remaps]
+p = "q"
+
+# Cross-branch symbols in inactive branches are accepted.
+["env:LAYOUT=jis".global.actions]
+act = { send-keys = "z" }
+
+["env:OTHER=1".global.remaps]
+k = "@act"
+m = "@shared"
+s = { layer-switch = "extra" }
+
+["env:OTHER=1"]
+include = "unused.toml"
+
+["env:OTHER=1".extra.remaps]
+n = "@from-unused-include"
+
+# Expected:
+# default: base
+# global:
+#   actions:
+#     shared: send-keys(s)
+# layers:
+#   base:
+#     def:
+#       1 -> a
+#       2 -> b
+#       3 -> c

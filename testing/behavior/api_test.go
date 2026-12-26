@@ -104,6 +104,12 @@ a = "c"
 				"empty.toml": &fstest.MapFile{Data: []byte("# Input:\n# Output:\n")},
 			},
 		},
+		{
+			name: "env",
+			fixtures: fstest.MapFS{
+				"env.toml": &fstest.MapFile{Data: []byte("[global.remaps.\"env:MODE=1\"]\na = 'b'\n\n# Env:\n# MODE=1\n\n# Input:\n# a\n\n# Output:\n# b\n")},
+			},
+		},
 	}
 
 	for _, tt := range tests {

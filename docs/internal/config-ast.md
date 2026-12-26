@@ -52,7 +52,7 @@ Represents a key-value entry in a table or top-level section:
 
 Key fields and methods on `ValueNode`:
 
-- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`.
+- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`, `Explicit` (a TOML table with its own header or braces, rather than implied by a dotted key).
 - **Payloads**: `Scalar`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`.
   - When validating a TOML string definition (`ValueScalar` with `FromTOML`), the validator caches tokenized definitions in `DefTokens` so writers (`[/config/parser/dvk](/config/parser/dvk)`) can emit formatted tokens without importing the TOML package.
 - **`ContentSpan()`**: Returns `Content` if valid, otherwise `Span`.
@@ -75,6 +75,7 @@ Key fields and methods on `ValueNode`:
   - Action names: `KeysActionName`, `SendKeysActionName`, `DelayActionName`, `LayerSwitchActionName`, `LayerToggleActionName`, `PassthroughActionName`.
 - **Constructors & Diagnostic Path Formatting**:
   - `NewDocument(source *Source) Document`: Initializes `Document` with an empty `Layers` map.
+  - `DocumentFromTable(source *Source, table *ValueNode) Document`: Assigns the entries of a top-level table to the reserved fields and `Layers`. `include` and `default` are layers if they are tables.
   - `LineText(lines []string, line int) string`: 1-indexed safe line lookup.
   - `JoinPath(parent, key string) string`: Appends `.key` (quoting `key` if empty or containing `.`, `[`, `]`, or `"`).
   - `IndexPath(path string, index int) string`: Formats `path[index]`.

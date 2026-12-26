@@ -1,0 +1,18 @@
+include = "base.toml"
+
+[global.remaps]
+a = "4"
+
+[global.actions.act]
+send-keys = "x"
+
+# Env:
+# MODE=alt
+
+# Expected:
+# global:
+#   actions:
+#     act: send-keys(x)
+#   remaps:
+#     a -> 4
+#     b -> 3

@@ -1,0 +1,65 @@
+# A conditional entry overrides a different spelling of the same key.
+[src]
+def = "1"
+
+[global]
+"def:shift" = "a"
+"def-shift:env:X=1" = "b"
+# With equally many conditions, the later one wins.
+"def:ctrl:env:X=1" = "a"
+"def-ctrl:env:Y=1" = "b"
+
+[global.remaps]
+esc = "a"
+"escape:env:X=1" = "b"
+"C-x" = "c"
+"ctrl-x:env:X=1" = "d"
+"return:env:Y=1" = "a"
+"enter:env:X=1" = "b"
+
+[global.taps]
+"esc  q" = "a"
+"escape q:env:X=1" = "b"
+"C-u q:env:X=1" = "a"
+"ctrl-u q:env:Y=1" = "b"
+
+[global.tap-dance]
+"tab" = ["a", "b"]
+" tab:env:X=1" = ["c", "d"]
+"m" = ["a", "b"]
+"m m:env:X=1" = ["c", "d"]
+"n n n" = ["a", "b", "c"]
+"n:env:X=1" = { to = ["d", "e", "f"] }
+# The number of targets may differ.
+"enter" = ["a", "b"]
+"return:env:X=1" = ["c", "d", "e"]
+"o o" = ["a", "b"]
+"o:env:X=1" = ["c", "d", "e"]
+"r r:env:X=1" = ["a", "b"]
+"r:env:Y=1" = ["c", "d", "e"]
+
+# Env:
+# X=1
+# Y=1
+
+# Expected:
+# global:
+#   shifted-def:
+#     C:
+#       1 -> b
+#     S:
+#       1 -> b
+#   remaps:
+#     C-x -> d
+#     enter -> b
+#     esc -> b
+#   taps:
+#     [C-u, q] (200ms) -> b
+#     [esc, q] (200ms) -> b
+#   tap-dance:
+#     [m, m] (200ms) -> [c, d]
+#     [n, n, n] (200ms) -> [d, e, f]
+#     [o, o, o] (200ms) -> [c, d, e]
+#     [r, r, r] (200ms) -> [c, d, e]
+#     [enter, enter, enter] (200ms) -> [c, d, e]
+#     [tab, tab] (200ms) -> [c, d]

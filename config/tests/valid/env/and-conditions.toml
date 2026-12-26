@@ -1,0 +1,24 @@
+[src]
+def = "1 2 3"
+
+[global]
+"def:env:A=1:env:B!=2" = "a b c"
+
+[global."env:A=1"."env:B=3"]
+remaps = { x = "y" }
+
+[global."env:A=1"."env:B=2"]
+remaps = { x = "z" }
+
+# Env:
+# A=1
+# B=3
+
+# Expected:
+# global:
+#   def:
+#     1 -> a
+#     2 -> b
+#     3 -> c
+#   remaps:
+#     x -> y

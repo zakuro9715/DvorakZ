@@ -30,7 +30,7 @@ func (v *validator) taps(entry *ast.EntryNode, path string) (config.Taps, map[ke
 			continue
 		}
 		key := tapSequenceKey(seq)
-		if seen[key] {
+		if !v.standalone && seen[key] {
 			v.addError(itemPath, item.KeySpan, fmt.Sprintf("duplicate tap sequence %q", name))
 			continue
 		}
@@ -68,6 +68,9 @@ func (v *validator) tapDances(entry *ast.EntryNode, path string, tapPrefixes map
 		}
 		seq, ok := v.expandTapDanceSequence(rawSeq, len(targets), targetsPath, targetsSpan)
 		if !ok {
+			continue
+		}
+		if v.standalone {
 			continue
 		}
 		if tapName, conflict := tapPrefixes[seq[0]]; conflict {
@@ -277,7 +280,7 @@ func (v *validator) parseTapOptionHeader(node *ast.ValueNode, entryPath, name, l
 	}
 	toEntry, hasTo := node.Entries[ast.TapOptionTo]
 	if !hasTo {
-		v.addError(entryPath, node.Span, fmt.Sprintf("%s entry %q requires a %q field", label, name, ast.TapOptionTo))
+		v.addRequiredError(entryPath, node.Span, fmt.Sprintf("%s entry %q requires a %q field", label, name, ast.TapOptionTo))
 		valid = false
 	}
 	timeout := config.DefaultTapTimeout

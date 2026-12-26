@@ -19,6 +19,8 @@ type spanPair struct {
 	key     ast.Span
 	value   ast.Span
 	content ast.Span
+	// explicit marks a table written with its own header or braces.
+	explicit bool
 }
 
 type positionCollector struct {
@@ -27,42 +29,12 @@ type positionCollector struct {
 	spans  map[string]spanPair
 }
 
-func parseDocument(source *ast.Source) (ast.Document, error) {
+func parseTable(source *ast.Source) (*ast.ValueNode, error) {
 	var raw map[string]any
 	if err := gotoml.Unmarshal(source.Data, &raw); err != nil {
-		return ast.Document{}, syntaxError(source, err)
+		return nil, syntaxError(source, err)
 	}
-	spans := collectSpans(source)
-	doc := ast.NewDocument(source)
-	for key, val := range raw {
-		entryPath := ast.JoinPath("", key)
-		entry := &ast.EntryNode{
-			Key:     key,
-			KeySpan: spans[entryPath].key,
-			Value:   valueToNode(val, entryPath, spans),
-		}
-		switch key {
-		case ast.IncludeSection:
-			if entry.Value.Kind == ast.ValueTable {
-				doc.Layers[key] = entry
-			} else {
-				doc.Include = entry
-			}
-		case ast.DefaultName:
-			if entry.Value.Kind == ast.ValueTable {
-				doc.Layers[key] = entry
-			} else {
-				doc.Startup = entry
-			}
-		case ast.SrcSection:
-			doc.Src = entry
-		case ast.GlobalSection:
-			doc.Global = entry
-		default:
-			doc.Layers[key] = entry
-		}
-	}
-	return doc, nil
+	return valueToNode(raw, "", collectSpans(source)), nil
 }
 
 func syntaxError(source *ast.Source, err error) error {
@@ -116,6 +88,9 @@ func (c *positionCollector) recordHeader(expr *unstable.Node, arrayCounts map[st
 			path = ast.IndexPath(path, count-1)
 		}
 	}
+	pair := c.spans[path]
+	pair.explicit = true
+	c.spans[path] = pair
 	return path
 }
 
@@ -139,6 +114,8 @@ func (c *positionCollector) recordKeyValue(expr *unstable.Node, parent string, k
 	pair := spanPair{
 		key:   firstSpan,
 		value: c.makeSpan(start, end-start),
+		// Only read for tables.
+		explicit: true,
 	}
 	if valNode.Kind == unstable.String {
 		q := quoteWidth(data[start:end])
@@ -159,7 +136,7 @@ func (c *positionCollector) recordValue(node *unstable.Node, path string, start 
 			childPath := ast.IndexPath(path, idx)
 			first := skipContainerTrivia(data, end)
 			end = c.recordValue(child, childPath, first)
-			c.spans[childPath] = spanPair{key: c.makeSpan(first, end-first), value: c.makeSpan(first, end-first)}
+			c.spans[childPath] = spanPair{key: c.makeSpan(first, end-first), value: c.makeSpan(first, end-first), explicit: true}
 			idx++
 		}
 		return skipContainerTrivia(data, end) + 1
@@ -236,7 +213,7 @@ func valueToNode(raw any, path string, spans map[string]spanPair) *ast.ValueNode
 				Value:   valueToNode(elem, childPath, spans),
 			}
 		}
-		return &ast.ValueNode{Kind: ast.ValueTable, Span: sp, FromTOML: true, Entries: entries}
+		return &ast.ValueNode{Kind: ast.ValueTable, Span: sp, FromTOML: true, Explicit: pair.explicit, Entries: entries}
 	default:
 		return &ast.ValueNode{Kind: ast.ValueOther, Span: sp, FromTOML: true, TypeName: typeName(v)}
 	}

@@ -1,0 +1,6 @@
+"include:env:MODE=on" = "child.dvk"
+
+# Expected:
+# [warnings/includes/env-dvk-from-toml/child.dvk:1, 22]: unsupported remap destination key "badkey" (when MODE=on)
+#    1 | global { remaps { a: badkey } }
+#      |                      ^^^^^^

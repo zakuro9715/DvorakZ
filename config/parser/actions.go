@@ -63,6 +63,14 @@ func (v *validator) addError(path string, sp ast.Span, message string) {
 	v.issues = append(v.issues, diag.NewFieldError(at, path, message))
 }
 
+// addRequiredError reports a missing setting. Other environments may never occur in
+// practice, so settings missing only there are ignored.
+func (v *validator) addRequiredError(path string, sp ast.Span, message string) {
+	if !v.otherEnv {
+		v.addError(path, sp, message)
+	}
+}
+
 func (v *validator) parseActions(entry *ast.EntryNode, path string, global config.Actions) config.Actions {
 	if entry == nil {
 		return make(config.Actions)
@@ -305,6 +313,11 @@ func (v *validator) parseStringAction(value string, sp ast.Span, path string, al
 }
 
 func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName string) (config.Action, bool) {
+	if len(node.Entries) == 0 {
+		v.addRequiredError(path, node.Span, fmt.Sprintf("action %q must contain exactly one action", actionName))
+		// Keep the name defined in other environments so references to it stay valid.
+		return noArgActions["noop"], v.otherEnv
+	}
 	if len(node.Entries) != 1 {
 		v.addError(path, node.Span, fmt.Sprintf("action %q must contain exactly one action", actionName))
 		return config.Action{}, false
@@ -392,6 +405,9 @@ func (v *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		raw := rawActions[name]
 		visiting[name] = true
 		flat, ok := v.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+			if v.standalone {
+				return nil, true
+			}
 			if _, inLocal := rawActions[step.ref]; inLocal {
 				if visiting[step.ref] {
 					v.addError(step.refPath, step.refSpan, fmt.Sprintf("circular action reference %q", step.ref))
@@ -490,6 +506,9 @@ func (v *validator) validateMultiPassthrough(steps []config.Action, path string,
 func (v *validator) resolveInlineMultiAction(node *ast.ValueNode, path, name string) (config.Action, bool) {
 	raw := v.parseMultiAction(node.Items, node.Span, path, name)
 	flat, ok := v.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+		if v.standalone {
+			return nil, true
+		}
 		target, ok := v.scope.Lookup(step.ref)
 		if !ok {
 			v.addError(step.refPath, step.refSpan, fmt.Sprintf("undefined action %q", step.ref))
@@ -593,7 +612,7 @@ func (v *validator) validateLayerName(name string, sp ast.Span, path, actionName
 		v.addError(path, sp, actionName+" must specify a layer name")
 		return "", false
 	}
-	if !v.layers[name] {
+	if !v.standalone && !v.layers[name] {
 		v.addError(path, sp, fmt.Sprintf("%s references undefined layer %q", actionName, name))
 		return "", false
 	}

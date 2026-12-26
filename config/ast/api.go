@@ -8,6 +8,11 @@ func NewDocument(source *Source) Document {
 	return newDocument(source)
 }
 
+// DocumentFromTable creates a Document from the top-level table of source.
+func DocumentFromTable(source *Source, table *ValueNode) Document {
+	return documentFromTable(source, table)
+}
+
 // LineText returns the 1-indexed line from lines, or an empty string if out of range.
 func LineText(lines []string, line int) string {
 	return lineText(lines, line)

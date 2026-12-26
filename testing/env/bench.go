@@ -73,11 +73,11 @@ func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, steps []inpu
 	}
 }
 
-func benchConfig(b *testing.B, path string, data []byte) {
+func benchConfig(b *testing.B, path string, data []byte, opts ...parser.Option) {
 	b.Helper()
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := parser.ParseFile(path, data); err != nil {
+		if _, err := parser.ParseFile(path, data, opts...); err != nil {
 			b.Fatalf("\n%s", diag.FormatError(err, true))
 		}
 	}

@@ -1,0 +1,21 @@
+[global.remaps]
+a = "b"
+[global.remaps."env:MODE=work"]
+a = "c"
+
+[global.actions]
+act = { send-keys = "x" }
+[global."env:MODE=work".actions]
+act = { send-keys = "y" }
+
+[global."env:MODE=work".remaps]
+k = "@act"
+
+# Env:
+# MODE=work
+
+# Input:
+# a k
+
+# Output:
+# c y

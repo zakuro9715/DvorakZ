@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/testing/env"
 )
 
@@ -24,6 +25,7 @@ const (
 type fixture struct {
 	path   string
 	config string
+	env    map[string]string
 	input  string
 	output string
 }
@@ -38,18 +40,18 @@ func run(t *testing.T, fixtures fs.FS, directories ...string) error {
 
 	for _, f := range loaded {
 		t.Run(f.path, func(t *testing.T) {
-			runFixture(env.New(t), f.path, f.config, f.input, f.output)
+			runFixture(env.New(t), f.path, f.config, f.env, f.input, f.output)
 			if t.Failed() {
 				return
 			}
 			random := rand.New(rand.NewPCG(1, 2))
 			t.Run("mutate-input", func(t *testing.T) {
-				runMutation(t, f.path, f.config, func() (string, string) {
+				runMutation(t, f.path, f.config, f.env, func() (string, string) {
 					return mutateEvents(f.input, random), f.output
 				})
 			})
 			t.Run("mutate-output", func(t *testing.T) {
-				runMutation(t, f.path, f.config, func() (string, string) {
+				runMutation(t, f.path, f.config, f.env, func() (string, string) {
 					return f.input, mutateEvents(f.output, random)
 				})
 			})
@@ -69,10 +71,14 @@ func bench(b *testing.B, fixtures fs.FS, directories ...string) error {
 	for _, f := range loaded {
 		b.Run(f.path, func(b *testing.B) {
 			b.Run("config", func(b *testing.B) {
-				env.BenchConfig(b, f.path, []byte(f.config))
+				envMap := f.env
+				env.BenchConfig(b, f.path, []byte(f.config), parser.WithLookupEnv(func(key string) (string, bool) {
+					val, ok := envMap[key]
+					return val, ok
+				}))
 			})
 			b.Run("keyboard", func(b *testing.B) {
-				env.New(b).ConfigSource(f.path, f.config).Bench(f.input)
+				env.New(b).EnvMap(f.env).ConfigSource(f.path, f.config).Bench(f.input)
 			})
 		})
 	}
@@ -105,13 +111,14 @@ func loadFixtures(fixtures fs.FS, directories []string) ([]fixture, error) {
 		if err != nil {
 			return nil, fmt.Errorf("read behavior fixture %q: %w", path, err)
 		}
-		configText, input, output, err := parseFixture(string(data))
+		configText, envVars, input, output, err := parseFixture(string(data))
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		loaded = append(loaded, fixture{
 			path:   path,
 			config: configText,
+			env:    envVars,
 			input:  input,
 			output: output,
 		})
@@ -119,17 +126,17 @@ func loadFixtures(fixtures fs.FS, directories []string) ([]fixture, error) {
 	return loaded, nil
 }
 
-func runFixture(environment *env.Environment, path, configText, input, output string) {
-	environment.ConfigSource(path, configText).Test(input, output)
+func runFixture(environment *env.Environment, path, configText string, envVars map[string]string, input, output string) {
+	environment.EnvMap(envVars).ConfigSource(path, configText).Test(input, output)
 }
 
-func runMutation(t *testing.T, path, configText string, mutate func() (input, output string)) {
+func runMutation(t *testing.T, path, configText string, envVars map[string]string, mutate func() (input, output string)) {
 	t.Helper()
 	var input, output string
 	for range mutationAttempts {
 		input, output = mutate()
 		recorder := &mismatchRecorder{T: t}
-		runFixture(env.New(recorder), path, configText, input, output)
+		runFixture(env.New(recorder), path, configText, envVars, input, output)
 		if recorder.mismatch {
 			return
 		}
@@ -166,34 +173,88 @@ func mutateEvents(events string, random *rand.Rand) string {
 	return strings.Join(tokens, " ")
 }
 
-func parseFixture(text string) (config, input, output string, err error) {
+func parseFixture(text string) (config string, envVars map[string]string, input, output string, err error) {
 	const (
+		envMarker    = "# Env:"
 		inputMarker  = "# Input:"
 		outputMarker = "# Output:"
 	)
-	var sections [3]strings.Builder
+	var configBuf, inputBuf, outputBuf strings.Builder
+	envVars = make(map[string]string)
 	section := 0
+	seenEnv := false
 	for index, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		switch line {
-		case inputMarker, outputMarker:
-			if (section == 0 && line == inputMarker) || (section == 1 && line == outputMarker) {
-				section++
-				continue
+		case envMarker:
+			if section != 0 || seenEnv {
+				return "", nil, "", "", fmt.Errorf("line %d: unexpected %s marker", index+1, line)
 			}
-			return "", "", "", fmt.Errorf("line %d: unexpected %s marker", index+1, line)
-		}
-		if section > 0 && strings.TrimSpace(line) != "" {
-			var ok bool
-			line, ok = strings.CutPrefix(line, "# ")
-			if !ok {
-				return "", "", "", fmt.Errorf("line %d: event DSL lines must start with %q", index+1, "# ")
+			section, seenEnv = 1, true
+			continue
+		case inputMarker:
+			if section > 1 {
+				return "", nil, "", "", fmt.Errorf("line %d: unexpected %s marker", index+1, line)
 			}
+			section = 2
+			continue
+		case outputMarker:
+			if section != 2 {
+				return "", nil, "", "", fmt.Errorf("line %d: unexpected %s marker", index+1, line)
+			}
+			section = 3
+			continue
 		}
-		sections[section].WriteString(line)
-		sections[section].WriteByte('\n')
+		if err := appendFixtureLine(index+1, section, line, envVars, &configBuf, &inputBuf, &outputBuf); err != nil {
+			return "", nil, "", "", err
+		}
 	}
-	if section < 2 {
-		return "", "", "", fmt.Errorf("expected %q followed by %q", inputMarker, outputMarker)
+	if section < 3 {
+		return "", nil, "", "", fmt.Errorf("expected %q followed by %q", inputMarker, outputMarker)
 	}
-	return sections[0].String(), sections[1].String(), sections[2].String(), nil
+	if !seenEnv {
+		envVars = nil
+	}
+	return configBuf.String(), envVars, inputBuf.String(), outputBuf.String(), nil
+}
+
+func appendFixtureLine(lineNum, section int, line string, envVars map[string]string, configBuf, inputBuf, outputBuf *strings.Builder) error {
+	if section == 1 {
+		return parseBehaviorEnvLine(lineNum, line, envVars)
+	}
+	if section >= 2 && strings.TrimSpace(line) != "" {
+		var ok bool
+		line, ok = strings.CutPrefix(line, "# ")
+		if !ok {
+			return fmt.Errorf("line %d: event DSL lines must start with %q", lineNum, "# ")
+		}
+	}
+	switch section {
+	case 0:
+		configBuf.WriteString(line)
+		configBuf.WriteByte('\n')
+	case 2:
+		inputBuf.WriteString(line)
+		inputBuf.WriteByte('\n')
+	case 3:
+		outputBuf.WriteString(line)
+		outputBuf.WriteByte('\n')
+	}
+	return nil
+}
+
+func parseBehaviorEnvLine(lineNum int, line string, envVars map[string]string) error {
+	if strings.TrimSpace(line) == "" {
+		return nil
+	}
+	comment, ok := strings.CutPrefix(line, "# ")
+	if !ok {
+		return fmt.Errorf("line %d: env lines must start with %q", lineNum, "# ")
+	}
+	key, val, ok := strings.Cut(comment, "=")
+	key = strings.TrimSpace(key)
+	if !ok || key == "" {
+		return fmt.Errorf("line %d: env lines must be KEY=VALUE", lineNum)
+	}
+	envVars[key] = val
+	return nil
 }

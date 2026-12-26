@@ -1,0 +1,51 @@
+[src]
+def = "1 2"
+
+[global]
+def = [
+  { "send-keys:env:MODE=on" = "a", "send-keys:env:OTHER=1" = "b" },
+  [{ "keys:env:MODE=on" = "b" }, "10ms"],
+]
+
+[global.actions]
+act = [
+  { "send-keys:env:MODE=on" = "a", "send-keys:env:OTHER=1" = "b" },
+  "10ms",
+  { "env:MODE=on" = { keys = "c" }, keys = "d" },
+]
+
+[global.remaps]
+x = [{ "send-keys:env:MODE=on" = "y" }]
+
+[global.taps."a b"]
+to = [{ "send-keys:env:MODE=on" = "x" }]
+
+[global.tap-dance.q]
+to = [
+  { "send-keys:env:MODE=on" = "r" },
+  [{ "keys:env:MODE=on" = "s" }, "10ms"],
+]
+
+# Inactive branch containing array-element env conditions.
+["env:OTHER=1".global.actions]
+inactive_act = [
+  { "env:X=1" = { send-keys = "z" } },
+  { "send-keys:env:X=1" = "w", "send-keys" = "v" },
+]
+
+# Env:
+# MODE=on
+
+# Expected:
+# global:
+#   actions:
+#     act: multi(send-keys(a), delay(10ms), keys(c))
+#   def:
+#     1 -> inline(send-keys(a))
+#     2 -> inline(multi(keys(b), delay(10ms)))
+#   remaps:
+#     x -> inline(multi(send-keys(y)))
+#   taps:
+#     [a, b] (200ms) -> inline(multi(send-keys(x)))
+#   tap-dance:
+#     [q, q] (200ms) -> [inline(send-keys(r)), inline(multi(keys(s), delay(10ms)))]

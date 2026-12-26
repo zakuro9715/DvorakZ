@@ -139,7 +139,7 @@ func (v *validator) shiftedDefinitions(table map[string]*ast.EntryNode, path str
 			}
 			continue
 		}
-		if seen[cond] {
+		if !v.standalone && seen[cond] {
 			v.addError(entryPath, entry.KeySpan, fmt.Sprintf("duplicate shifting definition key %q", field))
 			continue
 		}
@@ -160,7 +160,7 @@ func (v *validator) defaultLayer(entry *ast.EntryNode, layers map[string]config.
 	}
 	if entry == nil {
 		if len(layers) > 1 {
-			v.addError(ast.DefaultName, ast.Span{Source: v.rootSource, Offset: 0, Length: 1}, "default is required when multiple layers are defined")
+			v.addRequiredError(ast.DefaultName, ast.Span{Source: v.rootSource, Offset: 0, Length: 1}, "default is required when multiple layers are defined")
 			return ""
 		}
 		for name := range layers {
@@ -173,7 +173,7 @@ func (v *validator) defaultLayer(entry *ast.EntryNode, layers map[string]config.
 		v.addError(ast.DefaultName, entry.Value.ContentSpan(), "default must be a non-empty string layer name")
 		return ""
 	}
-	if _, ok := layers[name]; !ok {
+	if _, ok := layers[name]; !ok && !v.standalone {
 		v.addError(ast.DefaultName, entry.Value.ContentSpan(), fmt.Sprintf("default references undefined layer %q", name))
 		return ""
 	}
@@ -182,7 +182,7 @@ func (v *validator) defaultLayer(entry *ast.EntryNode, layers map[string]config.
 
 func (v *validator) parseSource(srcEntry *ast.EntryNode) []keys.Key {
 	if srcEntry == nil {
-		v.addError(ast.SrcSection, ast.Span{Source: v.rootSource, Offset: 0, Length: 1}, "layer definition requires src")
+		v.addRequiredError(ast.SrcSection, ast.Span{Source: v.rootSource, Offset: 0, Length: 1}, "layer definition requires src")
 		return nil
 	}
 	var tokens []ast.DefToken
@@ -193,7 +193,7 @@ func (v *validator) parseSource(srcEntry *ast.EntryNode) []keys.Key {
 		table := v.layerTable(srcEntry.Value, ast.SrcSection, false, ast.DefField)
 		defEntry, ok := table[ast.DefField]
 		if !ok {
-			v.addError("src.def", srcEntry.KeySpan, "src.def is required")
+			v.addRequiredError("src.def", srcEntry.KeySpan, "src.def is required")
 			return nil
 		}
 		tokens = v.definitionTokens(defEntry.Value, "src.def")
@@ -271,7 +271,7 @@ func (v *validator) layerDefinition(node *ast.ValueNode, path string) config.Bin
 
 func (v *validator) checkDefinitionLength(path string, sp ast.Span, count int) bool {
 	aligned := v.source != nil && len(v.source) == count
-	if v.source != nil && !aligned {
+	if v.source != nil && !aligned && !v.standalone {
 		v.addError(path, sp, fmt.Sprintf("source and layer definitions have different lengths: %d and %d", len(v.source), count))
 	}
 	return aligned
@@ -322,7 +322,7 @@ func (v *validator) remaps(entry *ast.EntryNode, path string) config.Remaps {
 		if !ok {
 			continue
 		}
-		if seen[chord] {
+		if !v.standalone && seen[chord] {
 			v.addError(itemPath, item.KeySpan, fmt.Sprintf("duplicate remap source key %q", name))
 			continue
 		}
@@ -377,7 +377,7 @@ func (v *validator) parseSingleStepBinding(node *ast.ValueNode, path, name strin
 	if !ok || step.ref == "" {
 		return config.NewInlineActionBinding(step.action), ok, matched
 	}
-	if _, found := v.scope.Lookup(step.ref); !found {
+	if _, found := v.scope.Lookup(step.ref); !found && !v.standalone {
 		v.addError(path, step.refSpan, fmt.Sprintf("undefined action %q", step.ref))
 		return config.Binding{}, false, true
 	}
@@ -424,7 +424,7 @@ func (v *validator) parseTokenBinding(tok ast.DefToken, path, context string, al
 		return config.NewChordBinding(chord), ok
 	}
 	if name, isRef := strings.CutPrefix(tok.Value, "@"); isRef && tok.Value != "@" {
-		if _, ok := v.scope.Lookup(name); !ok || name == "" {
+		if _, ok := v.scope.Lookup(name); name == "" || (!ok && !v.standalone) {
 			v.addError(path, tok.Span, fmt.Sprintf("undefined action %q", name))
 			return config.Binding{}, false
 		}

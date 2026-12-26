@@ -5,6 +5,7 @@
 package env
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -26,6 +27,8 @@ type Environment struct {
 	formatter   *diff.Formatter
 	color       bool
 	exited      bool
+	hasEnv      bool
+	envVars     map[string]string
 	inputEvents []keyboard.Event
 	inputTokens []sourceToken
 }
@@ -79,6 +82,25 @@ func (environment *Environment) DisableColor() *Environment {
 	environment.t.Helper()
 	environment.formatter.DisableColor()
 	environment.color = false
+	return environment
+}
+
+// Env sets a single environment variable for subsequent configuration parsing.
+func (environment *Environment) Env(key, value string) *Environment {
+	environment.t.Helper()
+	environment.hasEnv = true
+	if environment.envVars == nil {
+		environment.envVars = make(map[string]string)
+	}
+	environment.envVars[key] = value
+	return environment
+}
+
+// EnvMap replaces the simulated environment variables for subsequent configuration parsing.
+func (environment *Environment) EnvMap(vars map[string]string) *Environment {
+	environment.t.Helper()
+	environment.hasEnv = true
+	environment.envVars = maps.Clone(vars)
 	return environment
 }
 

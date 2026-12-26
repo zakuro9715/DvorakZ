@@ -1,0 +1,11 @@
+# The same applies to [src] with a matching condition of its own.
+[src."env:X!=1"]
+"def:env:Y" = "1 2"
+
+[global.remaps]
+a = "b"
+
+# Expected:
+# global:
+#   remaps:
+#     a -> b

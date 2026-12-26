@@ -1,0 +1,10 @@
+# TOML rejects this without conditions. It is an error even if the include is inactive.
+"include:env:X=1" = "missing.toml"
+
+[include.remaps]
+a = "b"
+
+# Expected:
+# [include-layer-conflict.toml:4, 2]: a layer named "include" cannot be defined in a file that uses the include setting
+#    4 | [include.remaps]
+#      |  ^^^^^^^

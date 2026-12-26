@@ -1,0 +1,7 @@
+["env:OTHER=1"]
+include = 123
+
+# Expected:
+# [include-type.toml:2, 11]: include must be a string or an array of strings (when OTHER=1)
+#    2 | include = 123
+#      |           ^^^

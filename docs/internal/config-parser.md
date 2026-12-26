@@ -10,7 +10,8 @@ flowchart LR
     Dispatch -->|"DVK"| DVK["dvk.Parse"]
     Dispatch -->|"TOML"| TOML["toml.Parse"]
     DVK --> AST["ast.Document"]
-    TOML --> AST
+    TOML --> Env["env.go\nResolve env: conditions"]
+    Env --> AST
     AST --> Include["include.go\nExpand & Merge"]
     Include --> Validate["validate.go / definition.go\nactions.go / taps.go"]
     Validate -->|"Loaded"| Config["config.Config"]
@@ -24,10 +25,11 @@ flowchart LR
 
 - **`Format`**: `FormatAuto` (`""`), `FormatDVK` (`"dvk"`), `FormatTOML` (`"toml"`).
   - `formatForPath` selects `FormatTOML` for `.toml` (case-insensitive via `[/config/ext/ext.go](/config/ext/ext.go)`), rejects known unsupported extensions (e.g. `.yaml`), and defaults all other extensions to `FormatDVK`.
-- **`LoadFile(path string) (config.Config, error)`** / **`LoadFileAs(path string, format Format) (config.Config, error)`**: Read from disk and parse/validate into `config.Config` (`[/config](/config)`). `LoadFileAs` overrides only the root file's format; included files still dispatch by extension.
-- **`Parse(data []byte, format Format) (config.Config, error)`**: Parses in-memory bytes without a file path (disallowing `include`).
-- **`ParseFile(path string, data []byte) (config.Config, error)`**: Parses in-memory bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
-- **`WriteResolvedFile(w io.Writer, path string) error`** / **`WriteResolvedFileAs(w io.Writer, path string, input, output Format) error`**: Load, expand includes, validate, and write the merged `ast.Document` in the target format (`dvk.Write` or `toml.Write`). Writing as TOML reports settings that TOML cannot express (such as action chords or reserved layer names) with source locations.
+- **`LoadFile(path string, opts ...Option) (config.Config, error)`** / **`LoadFileAs(path string, format Format, opts ...Option) (config.Config, error)`**: Read from disk and parse/validate into `config.Config` (`[/config](/config)`). `LoadFileAs` overrides only the root file's format; included files still dispatch by extension.
+- **`Parse(data []byte, format Format, opts ...Option) (config.Config, error)`**: Parses in-memory bytes without a file path (disallowing `include`).
+- **`ParseFile(path string, data []byte, opts ...Option) (config.Config, error)`**: Parses in-memory bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
+- **`WriteResolvedFile(w io.Writer, path string, opts ...Option) error`** / **`WriteResolvedFileAs(w io.Writer, path string, input, output Format, opts ...Option) error`**: Load, expand includes, validate, and write the merged `ast.Document` in the target format (`dvk.Write` or `toml.Write`). Writing as TOML reports settings that TOML cannot express (such as action chords or reserved layer names) with source locations.
+- **`Option`**: `WithLookupEnv` replaces `os.LookupEnv`, and `WithWarnings` / `WithWarningCheck` report problems in other environments. See [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
 
 ---
 
@@ -35,9 +37,9 @@ flowchart LR
 
 ### Loading and Security Guards
 
-`loadDocument` strips any leading UTF-8 BOM (`\uFEFF`), dispatches to `toml.Parse` or `dvk.Parse`, and expands `include` if present:
+`loadDocument` strips any leading UTF-8 BOM (`\uFEFF`), dispatches to `toml.Parse` or `dvk.Parse`, resolves `env:` conditions in TOML files, and expands `include` if present:
 
-- `extractIncludePaths` accepts a non-empty scalar string or an array of non-empty strings.
+- `includePaths` accepts a non-empty scalar string or an array of non-empty strings.
 - Including from `Parse` (no file path) fails with an `include` validation error.
 - `resolveAndLoadInclude` enforces:
   - A total include read limit of `maxIncludeReads` (`256`).
@@ -104,6 +106,6 @@ Included documents are merged in order, followed by the including document so th
 - **`[/config/parser/dvk](/config/parser/dvk)`**:
   - `Parse` (`[/config/parser/dvk/lexer.go](/config/parser/dvk/lexer.go)`) and `Write` (`[/config/parser/dvk/writer.go](/config/parser/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
 - **`[/config/parser/toml](/config/parser/toml)`**:
-  - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
+  - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) returns the top-level table with its `env:` keys. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
   - `SplitDefinition` (`[/config/parser/toml/definition.go](/config/parser/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
   - `Write` (`[/config/parser/toml/writer.go](/config/parser/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (such as reserved layer names `src`/`global`, or modifier chords inside `keys`/`send-keys` actions) via `ast.NewValidationError`.

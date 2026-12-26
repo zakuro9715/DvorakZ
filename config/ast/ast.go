@@ -99,12 +99,15 @@ type DefToken struct {
 
 // ValueNode represents any parsed configuration value in the format-independent AST.
 type ValueNode struct {
-	Kind      ValueKind
-	Span      Span
-	Content   Span
-	Quoted    bool
-	Escaped   bool
-	FromTOML  bool
+	Kind     ValueKind
+	Span     Span
+	Content  Span
+	Quoted   bool
+	Escaped  bool
+	FromTOML bool
+	// Explicit is set for a TOML table written with its own header or braces,
+	// rather than implied by a dotted key.
+	Explicit  bool
 	Scalar    string
 	TypeName  string
 	CmdTokens []CommandToken
@@ -173,6 +176,27 @@ func newDocument(source *Source) Document {
 		Source: source,
 		Layers: make(map[string]*EntryNode),
 	}
+}
+
+// documentFromTable reads "include" and "default" as layers if they are tables.
+func documentFromTable(source *Source, table *ValueNode) Document {
+	doc := newDocument(source)
+	for key, entry := range table.Entries {
+		isTable := entry.Value.Kind == ValueTable
+		switch {
+		case key == IncludeSection && !isTable:
+			doc.Include = entry
+		case key == DefaultName && !isTable:
+			doc.Startup = entry
+		case key == SrcSection:
+			doc.Src = entry
+		case key == GlobalSection:
+			doc.Global = entry
+		default:
+			doc.Layers[key] = entry
+		}
+	}
+	return doc
 }
 
 func joinPath(parent, key string) string {

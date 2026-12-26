@@ -60,6 +60,33 @@ func TestDocumentAndNodes(t *testing.T) {
 	assert.Equal(t, "unknown", (&ast.ValueNode{Kind: ast.ValueOther}).DescribeType())
 }
 
+func TestDocumentFromTable(t *testing.T) {
+	t.Parallel()
+
+	entries := func(kind ast.ValueKind) *ast.ValueNode {
+		table := &ast.ValueNode{Kind: ast.ValueTable, Entries: make(map[string]*ast.EntryNode)}
+		for _, key := range []string{"include", "default", "src", "global", "base"} {
+			table.Entries[key] = &ast.EntryNode{Key: key, Value: &ast.ValueNode{Kind: kind}}
+		}
+		return table
+	}
+	src := &ast.Source{Path: "cfg.toml"}
+
+	doc := ast.DocumentFromTable(src, entries(ast.ValueScalar))
+	assert.Equal(t, src, doc.Source)
+	assert.NotNil(t, doc.Include)
+	assert.NotNil(t, doc.Startup)
+	assert.NotNil(t, doc.Src)
+	assert.NotNil(t, doc.Global)
+	assert.Len(t, doc.Layers, 1)
+
+	doc = ast.DocumentFromTable(src, entries(ast.ValueTable))
+	assert.Nil(t, doc.Include)
+	assert.Nil(t, doc.Startup)
+	assert.Contains(t, doc.Layers, "include")
+	assert.Contains(t, doc.Layers, "default")
+}
+
 func TestPathAndFieldHelpers(t *testing.T) {
 	t.Parallel()
 

@@ -1,0 +1,32 @@
+[global.remaps]
+"a:env:SET_VAR" = "1"
+"b:env:EMPTY_VAR" = "2"
+"c:env:UNSET_VAR" = "3"
+"d:env:SET_VAR = foo" = "4"
+"e:env:SET_VAR != bar" = "5"
+"f:env:UNSET_VAR != bar" = "6"
+"g:env:EMPTY_VAR =" = "7"
+"h:env:UNSET_VAR=" = "8"
+"i:env:COLON_VAR = host:8080" = "9"
+"j:env:EQ_VAR = a=b" = "0"
+"k:env:ProgramFiles(x86)=C:\\Program Files" = "x"
+
+# Env:
+# SET_VAR=foo
+# EMPTY_VAR=
+# COLON_VAR=host:8080
+# EQ_VAR=a=b
+# ProgramFiles(x86)=C:\Program Files
+
+# Expected:
+# global:
+#   remaps:
+#     a -> 1
+#     d -> 4
+#     e -> 5
+#     f -> 6
+#     g -> 7
+#     h -> 8
+#     i -> 9
+#     j -> 0
+#     k -> x

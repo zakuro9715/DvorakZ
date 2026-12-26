@@ -21,44 +21,115 @@ import (
 
 const maxIncludeReads = 256
 
+type loadedInclude struct {
+	canonical string
+	data      []byte
+}
+
 type includeTraversal struct {
-	active map[string]bool
-	reads  int
+	lookup        func(string) (string, bool)
+	active        map[string]bool
+	reads         int
+	canonicalRoot string
+	// includes holds the files read during the initial load. Warning checks only read this map.
+	includes map[string]loadedInclude
+	// skipUnreadable continues without includes that cannot be read and sets unreadable.
+	skipUnreadable bool
+	unreadable     bool
+	// envFiles holds the files loaded so far, even if a later include fails.
+	envFiles map[string]envFile
+	// issues lists the malformed conditions in envFiles.
+	issues []*diag.FieldError
+	// decoded is shared by the traversals of all environment states.
+	decoded map[string]envFile
+}
+
+func newIncludeTraversal(lookup func(string) (string, bool), decoded map[string]envFile) *includeTraversal {
+	return &includeTraversal{lookup: lookup, active: make(map[string]bool), envFiles: make(map[string]envFile), decoded: decoded}
+}
+
+var errSkipInclude = errors.New("skip unreadable include")
+
+func (t *includeTraversal) unreadableInclude(err error) error {
+	if !t.skipUnreadable {
+		return err
+	}
+	t.unreadable = true
+	return errSkipInclude
+}
+
+// decode reuses the result for a file that was already decoded with the same contents.
+func (t *includeTraversal) decode(path string, data []byte, format Format) (envFile, error) {
+	data = bytes.TrimPrefix(data, []byte("\uFEFF"))
+	file, ok := t.decoded[path]
+	if !ok || !bytes.Equal(file.source.Data, data) {
+		var err error
+		if file, err = decodeFile(&ast.Source{Path: path, Data: data}, format); err != nil {
+			return envFile{}, err
+		}
+		t.decoded[path] = file
+	}
+	// A file included more than once must not report its issues again.
+	if _, loaded := t.envFiles[path]; !loaded {
+		t.issues = append(t.issues, file.issues...)
+	}
+	t.envFiles[path] = file
+	return file, nil
+}
+
+func decodeFile(source *ast.Source, format Format) (envFile, error) {
+	if format != FormatTOML {
+		doc, err := dvk.Parse(source)
+		return envFile{source: source, doc: doc}, err
+	}
+	table, err := toml.Parse(source)
+	if err != nil {
+		return envFile{}, err
+	}
+	scanner := envKeyScanner{rootSource: source}
+	scanner.scanTable(table, "", envScope{})
+	// Only one of them could be used, and the other would disappear silently.
+	if scanner.includeLayer != nil && scanner.includeSetting != nil {
+		scanner.addError(ast.IncludeSection, scanner.includeLayer.KeySpan, "a layer named \"include\" cannot be defined in a file that uses the include setting")
+	}
+	return envFile{source: source, table: table, issues: scanner.issues, definitions: scanner.definitions}, nil
 }
 
 func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (ast.Document, error) {
-	source := &ast.Source{Path: path, Data: bytes.TrimPrefix(data, []byte("\uFEFF"))}
-	var local ast.Document
-	var err error
-	if format == FormatTOML {
-		local, err = toml.Parse(source)
-	} else {
-		local, err = dvk.Parse(source)
-	}
+	file, err := traversal.decode(path, data, format)
 	if err != nil {
 		return ast.Document{}, err
 	}
+	local := file.resolve(traversal.lookup)
 	if local.Include == nil {
 		return local, nil
 	}
 
-	paths, pathSpans, err := extractIncludePaths(local.Include.Value)
-	if err != nil {
-		return ast.Document{}, err
+	v := validator{rootSource: file.source}
+	paths, pathSpans := v.includePaths(local.Include.Value)
+	if len(v.issues) != 0 {
+		return ast.Document{}, ast.NewValidationError(v.issues)
 	}
 	if len(paths) > 0 && path == "" {
 		return ast.Document{}, includeValidationError(local.Include.Value.Span, "include requires a configuration file path")
 	}
 	if len(traversal.active) == 0 && len(paths) > 0 {
-		if canonical, err := canonicalPath(path); err == nil {
+		canonical := traversal.canonicalRoot
+		if canonical == "" && !traversal.skipUnreadable {
+			canonical, _ = canonicalPath(path)
+		}
+		if canonical != "" {
 			traversal.active[canonical] = true
 			defer delete(traversal.active, canonical)
 		}
 	}
 
-	merged := ast.NewDocument(source)
+	merged := ast.NewDocument(file.source)
 	for i, incPath := range paths {
-		child, err := resolveAndLoadInclude(source.Path, incPath, pathSpans[i], traversal)
+		child, err := resolveAndLoadInclude(path, incPath, pathSpans[i], traversal)
+		if errors.Is(err, errSkipInclude) {
+			continue
+		}
 		if err != nil {
 			return ast.Document{}, err
 		}
@@ -69,27 +140,25 @@ func loadDocument(path string, data []byte, format Format, traversal *includeTra
 	return merged, nil
 }
 
-func extractIncludePaths(node *ast.ValueNode) ([]string, []ast.Span, error) {
+func (v *validator) includePaths(node *ast.ValueNode) ([]string, []ast.Span) {
+	items := []*ast.ValueNode{node}
 	switch node.Kind {
 	case ast.ValueScalar:
-		if node.Scalar == "" {
-			return nil, nil, includeValidationError(node.Span, "include path must be a non-empty string")
-		}
-		return []string{node.Scalar}, []ast.Span{node.Span}, nil
 	case ast.ValueArray:
-		paths := make([]string, len(node.Items))
-		spans := make([]ast.Span, len(node.Items))
-		for i, item := range node.Items {
-			if item.Kind != ast.ValueScalar || item.Scalar == "" {
-				return nil, nil, includeValidationError(item.Span, "include path must be a non-empty string")
-			}
-			paths[i] = item.Scalar
-			spans[i] = item.Span
-		}
-		return paths, spans, nil
+		items = node.Items
 	case ast.ValueTable, ast.ValueDefBlock, ast.ValueCall, ast.ValueOther:
+		v.addError(ast.IncludeSection, node.Span, "include must be a string or an array of strings")
+		return nil, nil
 	}
-	return nil, nil, includeValidationError(node.Span, "include must be a string or an array of strings")
+	paths := make([]string, len(items))
+	spans := make([]ast.Span, len(items))
+	for i, item := range items {
+		if item.Kind != ast.ValueScalar || item.Scalar == "" {
+			v.addError(ast.IncludeSection, item.Span, "include path must be a non-empty string")
+		}
+		paths[i], spans[i] = item.Scalar, item.Span
+	}
+	return paths, spans
 }
 
 func resolveAndLoadInclude(basePath, name string, sp ast.Span, traversal *includeTraversal) (ast.Document, error) {
@@ -112,26 +181,34 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp ast.Span, trave
 	if err != nil {
 		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include %q: %v", name, err))
 	}
-	canonical, err := canonicalPath(target)
-	if err != nil {
+	include, captured := traversal.includes[target]
+	if !captured {
+		include.canonical, err = canonicalPath(target)
 		if errors.Is(err, os.ErrNotExist) {
-			return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include %q does not exist", name))
+			return ast.Document{}, traversal.unreadableInclude(includeValidationError(sp, fmt.Sprintf("include %q does not exist", name)))
 		}
-		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("resolve include %q: %v", target, err))
+		if err != nil {
+			return ast.Document{}, traversal.unreadableInclude(includeValidationError(sp, fmt.Sprintf("resolve include %q: %v", target, err)))
+		}
 	}
-	if traversal.active[canonical] {
+	if traversal.active[include.canonical] {
 		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include cycle through %q", target))
 	}
-	if err := checkRegularIncludeFile(target, sp, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
-		return ast.Document{}, err
+	if !captured {
+		if err := checkRegularIncludeFile(target, sp, func() (os.FileInfo, error) { return os.Stat(include.canonical) }); err != nil {
+			return ast.Document{}, traversal.unreadableInclude(err)
+		}
+		include.data, err = readRegularIncludeFile(target, include.canonical, sp, readAll)
+		if err != nil {
+			return ast.Document{}, traversal.unreadableInclude(err)
+		}
+		if !traversal.skipUnreadable && traversal.includes != nil {
+			traversal.includes[target] = include
+		}
 	}
-	data, err := readRegularIncludeFile(target, canonical, sp, readAll)
-	if err != nil {
-		return ast.Document{}, err
-	}
-	traversal.active[canonical] = true
-	defer delete(traversal.active, canonical)
-	return loadDocument(target, data, format, traversal)
+	traversal.active[include.canonical] = true
+	defer delete(traversal.active, include.canonical)
+	return loadDocument(target, include.data, format, traversal)
 }
 
 func canonicalPath(path string) (string, error) {

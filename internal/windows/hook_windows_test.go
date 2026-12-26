@@ -247,7 +247,15 @@ func checkHookEvents(t *testing.T, events *hookEvents, log string) {
 	if events.sends != 3 || events.forwards != 4 {
 		t.Errorf("got %d sends and %d forwards, want 3 and 4", events.sends, events.forwards)
 	}
-	for _, line := range []string{"keyboard hook installed", "remap sc=0x4D (down)", "remap sc=0x4D (up)", "SendInput failed", "keyboard hook stopped"} {
+	for _, line := range []string{
+		"keyboard hook installed",
+		"remap sc=0x4D key=right (down)",
+		"remap sc=0x4D key=right (up)",
+		"send key=b (down)",
+		"send key=b (up)",
+		"SendInput failed for sc=0x2E key=c:",
+		"keyboard hook stopped",
+	} {
 		if !strings.Contains(log, line) {
 			t.Errorf("missing %q in log:\n%s", line, log)
 		}
