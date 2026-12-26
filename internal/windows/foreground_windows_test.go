@@ -185,6 +185,60 @@ func TestForegroundKeepsManualLayer(t *testing.T) {
 	}
 }
 
+func TestTaskSwitcherKeepsManualLayer(t *testing.T) {
+	for _, class := range []string{"XamlExplorerHostIslandWindow", "MultitaskingViewFrame", "ForegroundStaging"} {
+		t.Run(class, func(t *testing.T) {
+			stubNoForeground(t)
+			stubWindowProcess(t)
+			const switcherWindow = 55
+			stubProcedure(t, &procGetClassNameW, func(window uintptr, buffer *uint16, size uintptr) uintptr {
+				name := "Test"
+				if window == switcherWindow {
+					name = class
+				}
+				encoded, err := syscall.UTF16FromString(name)
+				if err != nil {
+					t.Error(err)
+				}
+				return uintptr(copy(unsafe.Slice(buffer, size), encoded) - 1)
+			})
+			currentWindow := uintptr(ownWindow)
+			stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
+
+			cfg := applicationConfig(t)
+			cfg.Layers["manual"] = config.Layer{}
+			a := keys.Key{ScanCode: keys.A}
+			cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
+			simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+			watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer watcher.stop()
+			if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, tc := range []struct {
+				window uintptr
+				want   string
+			}{
+				{switcherWindow, "manual"},
+				{ownWindow, "manual"},
+				{switcherWindow, "manual"},
+				{unknownWindow, "manual"},
+				{ownWindow, "own"},
+			} {
+				currentWindow = tc.window
+				watcher.syncWindow()
+				if got := simulated.State().ActiveLayer; got != tc.want {
+					t.Errorf("layer for window %d = %q, want %q", tc.window, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 type failingOutput struct{}
 
 func (failingOutput) Send(keyboard.Event) error { return errors.New("send failed") }

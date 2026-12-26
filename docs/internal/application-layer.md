@@ -9,6 +9,9 @@ also serves the keyboard hook. An event only signals a change: the current windo
 is always read with `GetForegroundWindow`, because a key press synchronizes the
 window before handling the key and queued events may be older. While no window has
 the focus, which happens briefly during activation, the last window is kept.
+The last window is also kept while the task switcher (Alt+Tab) has the focus, so
+switching between windows of one entry keeps a manual layer. The switcher is
+recognized by its window class, which depends on the Windows version.
 
 The window is resolved to the executable path of its process. If this fails,
 the error is written to the debug log and the application is treated as

@@ -91,11 +91,12 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 }
 
 // syncWindow applies changes whose events have not arrived yet.
-// It keeps the last window while none has the focus, which happens briefly during activation.
+// It keeps the last window while none has the focus, which happens briefly during activation,
+// and while the user is choosing the next window in the task switcher.
 func (w *foregroundWatcher) syncWindow() {
 	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
 	switch {
-	case window == 0:
+	case window == 0, window != w.window && isTaskSwitcher(window):
 		w.scheduleRetry()
 	case window != w.window:
 		w.focus(window)
@@ -195,6 +196,18 @@ func (w *foregroundWatcher) stop() {
 	w.stopRetry()
 	w.unwatchTitle()
 	_, _, _ = syscall.SyscallN(procUnhookWinEvent.Addr(), w.hook)
+}
+
+// isTaskSwitcher reports whether window is a shell window shown while switching windows.
+func isTaskSwitcher(window uintptr) bool {
+	class, _ := windowClass(window)
+	switch class {
+	case "XamlExplorerHostIslandWindow", // Windows 11
+		"MultitaskingViewFrame", // Windows 10
+		"ForegroundStaging":     // Takes the focus briefly before the task switcher opens.
+		return true
+	}
+	return false
 }
 
 // windowTitle returns the title of window, or an empty title when it has none.
