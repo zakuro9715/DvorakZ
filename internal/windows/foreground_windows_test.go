@@ -525,7 +525,7 @@ func TestTitleEventIgnoresClosedWindow(t *testing.T) {
 	}
 }
 
-func TestSyncWindowReadsTitleBeforeEvent(t *testing.T) {
+func TestHookUsesNewTitleBeforeTitleEvent(t *testing.T) {
 	stubNoForeground(t)
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
 	stubWindowProcess(t)
@@ -537,19 +537,35 @@ func TestSyncWindowReadsTitleBeforeEvent(t *testing.T) {
 		}
 		return uintptr(copy(unsafe.Slice(buffer, size), encoded) - 1)
 	})
-	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "github": {}})
+	a := keys.Key{ScanCode: keys.A}
+	b := keys.Key{ScanCode: keys.B}
+	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{
+		"base":   {},
+		"github": {Remaps: config.Remaps{keys.NewChord(a): config.NewKeyBinding(b)}},
+	})
 	cfg.Apps = []config.App{{Title: config.Condition{Pattern: "GitHub", Regex: true}, Layer: "github"}}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	output := new(recordingOutput)
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output)
+	timer := &hookTimer{threadID: threadID}
+	watcher, err := watchForeground(simulated, timer, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer watcher.stop()
 
 	title = "GitHub"
-	watcher.syncWindow()
+	stubProcedure(t, &procCallNextHookEx, func(_, _, _, _ uintptr) uintptr {
+		t.Error("key passed through before the title was synchronized")
+		return 0
+	})
+	if got := handleHookEvent(simulated, timer, watcher, nil, 0, 0, &keyboardHook{ScanCode: keys.A}); got != 1 {
+		t.Errorf("hook returned %d, want 1", got)
+	}
 	if got := simulated.State().ActiveLayer; got != "github" {
 		t.Errorf("layer = %q, want github", got)
+	}
+	if want := []keyboard.Event{{Key: b, Kind: keyboard.Press}}; !slices.Equal(output.events, want) {
+		t.Errorf("output = %v, want %v", output.events, want)
 	}
 }
 
