@@ -152,6 +152,8 @@ func (w *foregroundWatcher) retry() {
 func (w *foregroundWatcher) update() {
 	path, hosted, err := applicationPath(w.window)
 	w.hosted = hosted
+	// An application that still cannot be identified after the retries is unknown, not starting.
+	pending := hosted && (err == nil || w.retries > 0)
 	if err != nil {
 		debugf(w.debugOutput, "identify focused application: %v", err)
 	}
@@ -164,7 +166,7 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "focused window: exe=%q class=%q title=%q", path, class, w.title)
 		w.logged = focused
 	}
-	if err := w.simulated.SetApplication(config.Window{Handle: w.window, Exe: path, Class: class, Title: w.title, Pending: hosted}, time.Now()); err != nil {
+	if err := w.simulated.SetApplication(config.Window{Handle: w.window, Exe: path, Class: class, Title: w.title, Pending: pending}, time.Now()); err != nil {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())
@@ -229,7 +231,7 @@ func windowClass(window uintptr) (string, error) {
 
 // applicationPath returns the executable path of the application shown in window.
 // Hosted reports that the path is empty because window is a UWP frame and the window
-// of the application is not attached yet.
+// of the application is not attached yet or cannot be identified.
 func applicationPath(window uintptr) (path string, hosted bool, err error) {
 	path, err = processPath(window)
 	if err != nil || !strings.HasSuffix(strings.ToLower(path), frameHostSuffix) {
@@ -240,7 +242,7 @@ func applicationPath(window uintptr) (path string, hosted bool, err error) {
 		return "", true, nil
 	}
 	path, err = processPath(child)
-	return path, false, err
+	return path, err != nil, err
 }
 
 // processPath returns the executable path of the process that owns window.

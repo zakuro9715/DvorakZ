@@ -499,6 +499,66 @@ func TestForegroundRetryStops(t *testing.T) {
 	}
 }
 
+func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
+	stubNoForeground(t)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return frameWindow })
+	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
+	attached := true
+	stubFrameHost(t, &attached)
+	processOf := procGetWindowThreadProcessID
+	failing := true
+	stubProcedure(t, &procGetWindowThreadProcessID, func(window uintptr, processID *uint32) uintptr {
+		if failing && window == coreWindow {
+			return 0
+		}
+		thread, _, _ := syscall.SyscallN(processOf.Addr(), window, uintptr(unsafe.Pointer(processID)))
+		return thread
+	})
+	cfg := frameHostConfig()
+	cfg.Layers["manual"] = config.Layer{}
+	a := keys.Key{ScanCode: keys.A}
+	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+	expectLayer := func(when, want string) {
+		t.Helper()
+		if got := simulated.State().ActiveLayer; got != want {
+			t.Errorf("layer %s = %q, want %q", when, got, want)
+		}
+	}
+
+	expectLayer("before identification", "base")
+	failing = false
+	watcher.retry()
+	expectLayer("after identification", "calculator")
+
+	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	failing = true
+	watcher.focus(frameWindow)
+	failing = false
+	watcher.retry()
+	expectLayer("after a temporary failure", "manual")
+
+	failing = true
+	watcher.focus(frameWindow)
+	for range maxForegroundRetries {
+		watcher.retry()
+	}
+	if watcher.retryTimer != nil {
+		t.Error("retry continued past the limit")
+	}
+	// The application became unknown at the limit, so its entry is selected again.
+	failing = false
+	watcher.syncWindow()
+	expectLayer("after a late identification", "calculator")
+}
+
 func TestWatchForegroundMatchesWindowClass(t *testing.T) {
 	stubNoForeground(t)
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
