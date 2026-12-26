@@ -228,3 +228,41 @@ func (m *model) showNotice(text string) tea.Cmd {
 		return noticeExpireMsg{seq: seq}
 	})
 }
+
+func (m model) hasUnsavedChanges() bool {
+	return m.draftDirty || (m.editorOpen && m.editorArea.Value() != m.savedSource)
+}
+
+func (m model) canSaveOnQuit() bool {
+	return m.configPath != "" && (m.editorOpen || m.canSaveDraft())
+}
+
+func (m *model) requestQuit() tea.Cmd {
+	if !m.hasUnsavedChanges() {
+		return tea.Quit
+	}
+	m.quitConfirmOpen = true
+	return nil
+}
+
+func (m *model) saveAndQuit() tea.Cmd {
+	if !m.canSaveOnQuit() {
+		return nil
+	}
+	if m.editorOpen {
+		m.applyTUIEditor()
+		if m.editorErr != "" {
+			m.quitConfirmOpen = false
+			return nil
+		}
+		if !m.draftDirty {
+			return tea.Quit
+		}
+	}
+	m.saveDraft()
+	if m.configErr != "" {
+		m.quitConfirmOpen = false
+		return nil
+	}
+	return tea.Quit
+}

@@ -58,6 +58,9 @@ const (
 	btnReleaseAll
 	btnReset
 	btnQuit
+	btnQuitSave
+	btnQuitDiscard
+	btnQuitCancel
 	btnClearText
 	btnLogFilter
 	btnClearLog
@@ -79,6 +82,12 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 	switch {
 	case r.quit.contains(x, y):
 		return btnQuit
+	case r.quitSave.contains(x, y):
+		return btnQuitSave
+	case r.quitDiscard.contains(x, y):
+		return btnQuitDiscard
+	case r.quitCancel.contains(x, y):
+		return btnQuitCancel
 	case r.configBtn.contains(x, y):
 		return btnConfig
 	case r.editConfig.contains(x, y):
@@ -116,6 +125,9 @@ type uiRegions struct {
 	releaseAll    rectRegion
 	reset         rectRegion
 	quit          rectRegion
+	quitSave      rectRegion
+	quitDiscard   rectRegion
+	quitCancel    rectRegion
 	clearText     rectRegion
 	logFilter     rectRegion
 	clearLog      rectRegion
@@ -126,20 +138,21 @@ type uiRegions struct {
 }
 
 type model struct {
-	session        *simulator.Session
-	styles         uiStyles
-	configPath     string
-	configSource   string
-	savedSource    string
-	tempConfigPath string
-	draftDirty     bool
-	configErr      string
-	statusNotice   string
-	noticeSeq      uint64
-	editorCmd      func(string) *exec.Cmd
-	editorArea     textarea.Model
-	editorOpen     bool
-	editorErr      string
+	session         *simulator.Session
+	styles          uiStyles
+	configPath      string
+	configSource    string
+	savedSource     string
+	tempConfigPath  string
+	draftDirty      bool
+	configErr       string
+	statusNotice    string
+	noticeSeq       uint64
+	editorCmd       func(string) *exec.Cmd
+	editorArea      textarea.Model
+	editorOpen      bool
+	editorErr       string
+	quitConfirmOpen bool
 
 	logView viewport.Model
 
@@ -216,6 +229,9 @@ func (m model) Init() tea.Cmd {
 
 //nolint:ireturn // implements tea.Model
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.quitConfirmOpen {
+		return m.updateQuitConfirm(msg)
+	}
 	if m.pickerOpen {
 		return m.updatePicker(msg)
 	}
@@ -289,6 +305,31 @@ func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m model) updateQuitConfirm(msg tea.Msg) (model, tea.Cmd) {
+	if next, cmd, ok := m.handleCommonMsg(msg); ok {
+		return next, cmd
+	}
+	if kp, ok := msg.(tea.KeyPressMsg); ok {
+		return m.handleQuitConfirmKeyPress(kp)
+	}
+	return m, nil
+}
+
+func (m model) handleQuitConfirmKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
+	switch msg.String() {
+	case "s", "S":
+		if m.canSaveOnQuit() {
+			return m, m.saveAndQuit()
+		}
+	case "d", "D", "y", "Y", keyCtrlC, keyCtrlQ:
+		return m, tea.Quit
+	case keyEsc, "n", "N":
+		m.quitConfirmOpen = false
+		return m, nil
+	}
+	return m, nil
+}
+
 func (m model) updateEditor(msg tea.Msg) (model, tea.Cmd) {
 	if next, cmd, ok := m.handleCommonMsg(msg); ok {
 		return next, cmd
@@ -304,7 +345,7 @@ func (m model) updateEditor(msg tea.Msg) (model, tea.Cmd) {
 func (m model) handleEditorKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
 	case keyCtrlC, keyCtrlQ:
-		return m, tea.Quit
+		return m, m.requestQuit()
 	case keyEsc:
 		m.closeTUIEditor()
 		return m, nil
@@ -320,7 +361,7 @@ func (m model) handleEditorKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
 	case keyCtrlC, keyCtrlQ:
-		return m, tea.Quit
+		return m, m.requestQuit()
 	case keyEsc, "ctrl+o":
 		m.pickerOpen = false
 		m.pickerErr = ""
@@ -365,7 +406,7 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	switch msg.String() {
 	case keyCtrlC, keyCtrlQ:
-		return m, tea.Quit
+		return m, m.requestQuit()
 	case "ctrl+o":
 		return m, m.openConfigPicker()
 	}
@@ -433,8 +474,16 @@ func (m *model) handleVirtualKeyClick(keyName string, button tea.MouseButton) te
 func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	switch regions.buttonAt(x, y) {
 	case btnQuit:
+		return true, m.requestQuit()
+	case btnQuitSave:
+		return true, m.saveAndQuit()
+	case btnQuitDiscard:
 		return true, tea.Quit
+	case btnQuitCancel:
+		m.quitConfirmOpen = false
+		return true, m.flashButton(btnQuitCancel)
 	case btnConfig:
+		m.quitConfirmOpen = false
 		if m.editorOpen {
 			m.closeTUIEditor()
 		}
@@ -445,12 +494,14 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		}
 		return true, tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
 	case btnEditConfig:
+		m.quitConfirmOpen = false
 		if m.editorOpen {
 			m.closeTUIEditor()
 			return true, m.flashButton(btnEditConfig)
 		}
 		return true, tea.Batch(m.openTUIEditor(), m.flashButton(btnEditConfig))
 	case btnExtEditConfig:
+		m.quitConfirmOpen = false
 		if m.pickerOpen {
 			m.pickerOpen = false
 			m.pickerErr = ""
@@ -463,6 +514,7 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.closeTUIEditor()
 		return true, m.flashButton(btnEditorCancel)
 	case btnSaveConfig:
+		m.quitConfirmOpen = false
 		return true, tea.Batch(m.saveDraft(), m.flashButton(btnSaveConfig))
 	case btnReleaseAll:
 		m.releaseAllKeys()
@@ -802,6 +854,14 @@ func (m model) renderLayout() (string, uiRegions) {
 
 	header := m.renderHeader(&regions, 0)
 	statusBar := m.renderStatusBar(&regions, lipgloss.Height(header))
+	if m.quitConfirmOpen {
+		quitPanel := m.renderQuitConfirmPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
+		quitHelp := "d / y / Ctrl+Q: discard & quit  |  Esc / n: cancel"
+		if m.canSaveOnQuit() {
+			quitHelp = "s: save & quit  |  " + quitHelp
+		}
+		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
+	}
 	if m.pickerOpen {
 		pickerPanel := m.renderPickerPanel()
 		pickerHelp := m.styles.hint.Render("Up/Down: move  Enter: open/select .toml  Backspace/Left: parent dir  Esc/Ctrl+O: cancel")
@@ -878,6 +938,45 @@ func (m model) renderHeader(regions *uiRegions, startY int) string {
 	regions.quit = placeBtn(quitBtn)
 
 	return row
+}
+
+func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
+	title := m.styles.badgeWarn.Render("WARNING") + " " + m.styles.panelTitle.Render("Unsaved Configuration Changes")
+	body := "You have unsaved configuration changes. Save before quitting?"
+	if m.configPath != "" {
+		body = "You have unsaved changes for " + m.configPath + ". Save before quitting?"
+	}
+
+	var buttons []string
+	var saveBtn string
+	if m.canSaveOnQuit() {
+		saveBtn = m.buttonStyle(btnQuitSave, true).Render("Save & Quit")
+		buttons = append(buttons, saveBtn, " ")
+	}
+	discardBtn := m.buttonStyle(btnQuitDiscard, false).Render("Discard & Quit")
+	cancelBtn := m.buttonStyle(btnQuitCancel, false).Render("Cancel")
+	buttons = append(buttons, discardBtn, " ", cancelBtn)
+	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, buttons...)
+
+	content := strings.Join([]string{title, "", body, "", btnRow}, "\n")
+	innerWidth := max(m.width-2, 20)
+	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
+
+	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(body) + 1
+	x := 2
+	placeBtn := func(btn string) rectRegion {
+		w := lipgloss.Width(btn)
+		h := lipgloss.Height(btn)
+		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + h}
+		x += w + 1
+		return r
+	}
+	if saveBtn != "" {
+		regions.quitSave = placeBtn(saveBtn)
+	}
+	regions.quitDiscard = placeBtn(discardBtn)
+	regions.quitCancel = placeBtn(cancelBtn)
+	return rendered
 }
 
 func (m model) renderPickerPanel() string {

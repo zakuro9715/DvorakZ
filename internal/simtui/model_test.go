@@ -846,3 +846,161 @@ func TestModelTUIEditor(t *testing.T) {
 	require.NotNil(t, quitCmd)
 	assert.IsType(t, tea.QuitMsg{}, quitCmd())
 }
+
+func TestModelQuitConfirm(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "quit.toml")
+	initialSrc := "[global.remaps]\na = 'b'\n"
+	updatedSrc := "[global.remaps]\na = 'z'\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(initialSrc), 0o600))
+
+	m := mustNewModel(t, cfgPath, initialSrc)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	// Apply draft changes without saving.
+	ok, errMsg := m.applyEditedConfig(updatedSrc)
+	require.True(t, ok)
+	require.Empty(t, errMsg)
+	assert.True(t, m.draftDirty)
+
+	// Ctrl+Q shows warning instead of quitting immediately.
+	var cmd tea.Cmd
+	m, cmd = updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, cmd)
+	assert.True(t, m.quitConfirmOpen)
+	rendered := m.View().Content
+	assert.Contains(t, rendered, "WARNING")
+	assert.Contains(t, rendered, "Unsaved Configuration Changes")
+	assert.Contains(t, rendered, "Save & Quit")
+	assert.Contains(t, rendered, "Discard & Quit")
+
+	// Unknown key and non-key msg in quit confirm keep dialog open.
+	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
+	m, _ = updateModel(m, keyPress('x'))
+	assert.True(t, m.quitConfirmOpen)
+
+	// Cancel button closes warning; Quit button re-opens it; Esc / n also cancel.
+	_, regions := m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.quitCancel.x1 + 1,
+		Y:      regions.quitCancel.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.quitConfirmOpen)
+
+	_, regions = m.renderLayout()
+	m, cmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.quit.x1 + 1,
+		Y:      regions.quit.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.Nil(t, cmd)
+	assert.True(t, m.quitConfirmOpen)
+
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	assert.False(t, m.quitConfirmOpen)
+
+	// Discard & Quit button and d / Ctrl+Q confirm keys return tea.Quit without touching disk.
+	m, _ = updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.True(t, m.quitConfirmOpen)
+	_, regions = m.renderLayout()
+	_, discardCmd := updateModel(m, tea.MouseClickMsg{
+		X:      regions.quitDiscard.x1 + 1,
+		Y:      regions.quitDiscard.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, discardCmd)
+	assert.IsType(t, tea.QuitMsg{}, discardCmd())
+
+	diskBefore, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, initialSrc, string(diskBefore))
+
+	_, keyDiscardCmd := updateModel(m, keyPress('d'))
+	require.NotNil(t, keyDiscardCmd)
+	assert.IsType(t, tea.QuitMsg{}, keyDiscardCmd())
+
+	_, ctrlQDiscardCmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	require.NotNil(t, ctrlQDiscardCmd)
+	assert.IsType(t, tea.QuitMsg{}, ctrlQDiscardCmd())
+
+	// Save & Quit button overwrites disk and returns tea.Quit.
+	_, regions = m.renderLayout()
+	var saveQuitCmd tea.Cmd
+	_, saveQuitCmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.quitSave.x1 + 1,
+		Y:      regions.quitSave.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, saveQuitCmd)
+	assert.IsType(t, tea.QuitMsg{}, saveQuitCmd())
+	diskSaved, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, updatedSrc, string(diskSaved))
+
+	// Reset disk and test unsaved edits inside open TUI editor.
+	require.NoError(t, os.WriteFile(cfgPath, []byte(initialSrc), 0o600))
+	edModel := mustNewModel(t, cfgPath, initialSrc)
+	defer edModel.cleanupTempFile()
+	edModel, _ = updateModel(edModel, tea.WindowSizeMsg{Width: 120, Height: 48})
+	_ = edModel.openTUIEditor()
+	edModel.editorArea.SetValue("[global]\nunknown = true\n")
+
+	edModel, cmd = updateModel(edModel, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, cmd)
+	assert.True(t, edModel.quitConfirmOpen)
+
+	// Invalid TOML on Save & Quit returns to TUI editor showing editorErr.
+	edModel, cmd = updateModel(edModel, keyPress('s'))
+	assert.Nil(t, cmd)
+	assert.False(t, edModel.quitConfirmOpen)
+	assert.True(t, edModel.editorOpen)
+	assert.Contains(t, edModel.editorErr, "unknown")
+
+	// Valid TOML on Save & Quit applies, saves to disk, and quits.
+	tuiFinal := "[global.remaps]\na = 'y'\n"
+	edModel.editorArea.SetValue(tuiFinal)
+	edModel, _ = updateModel(edModel, keyPress('q', tea.ModCtrl))
+	assert.True(t, edModel.quitConfirmOpen)
+	edModel, cmd = updateModel(edModel, keyPress('s'))
+	require.NotNil(t, cmd)
+	assert.IsType(t, tea.QuitMsg{}, cmd())
+	diskFromEditor, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, tuiFinal, string(diskFromEditor))
+
+	// Editing back to savedSource inside TUI editor and pressing Save & Quit quits cleanly.
+	revertModel := mustNewModel(t, cfgPath, tuiFinal)
+	defer revertModel.cleanupTempFile()
+	_ = revertModel.openTUIEditor()
+	revertModel.draftDirty = true
+	revertModel.editorArea.SetValue(tuiFinal)
+	revertModel.quitConfirmOpen = true
+	cmd = revertModel.saveAndQuit()
+	require.NotNil(t, cmd)
+	assert.IsType(t, tea.QuitMsg{}, cmd())
+
+	// Save write error during Save & Quit returns to main UI with configErr.
+	errModel := mustNewModel(t, dir, initialSrc)
+	defer errModel.cleanupTempFile()
+	errModel.draftDirty = true
+	errModel.quitConfirmOpen = true
+	assert.Nil(t, errModel.saveAndQuit())
+	assert.False(t, errModel.quitConfirmOpen)
+	assert.Contains(t, errModel.configErr, "Save config")
+
+	// Dirty draft without configPath hides Save & Quit and allows Discard & Quit.
+	noPath := mustNewModel(t, "", "")
+	defer noPath.cleanupTempFile()
+	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 120, Height: 48})
+	ok, _ = noPath.applyEditedConfig(updatedSrc)
+	require.True(t, ok)
+	noPath, cmd = updateModel(noPath, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, cmd)
+	assert.True(t, noPath.quitConfirmOpen)
+	assert.Nil(t, noPath.saveAndQuit())
+	noPathView := noPath.View().Content
+	assert.NotContains(t, noPathView, "Save & Quit")
+	assert.Contains(t, noPathView, "Discard & Quit")
+}
