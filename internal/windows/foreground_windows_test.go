@@ -584,15 +584,15 @@ func TestWatchForegroundFollowsConsoleTitle(t *testing.T) {
 func TestWatchForegroundFollowsTitle(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	text := func(value string) uintptr {
+	text := func(value string) *uint16 {
 		encoded, err := syscall.UTF16PtrFromString(value)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return uintptr(unsafe.Pointer(encoded))
+		return encoded
 	}
 	// "#32770" is the dialog class. Unlike STATIC and EDIT, it raises title events.
-	window, _, err := user32.NewProc("CreateWindowExW").Call(0, text("#32770"), text("Inbox"), 0, 0, 0, 0, 0, 0, 0, 0, 0)
+	window, _, err := user32.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(text("#32770"))), uintptr(unsafe.Pointer(text("Inbox"))), 0, 0, 0, 0, 0, 0, 0, 0, 0)
 	if window == 0 {
 		t.Fatalf("create window: %v", err)
 	}
@@ -612,7 +612,7 @@ func TestWatchForegroundFollowsTitle(t *testing.T) {
 		t.Errorf("initial layer = %q, want base", got)
 	}
 	for _, tc := range []struct{ title, want string }{{"Issue #12", "issues"}, {"Inbox", "base"}} {
-		if ok, _, err := user32.NewProc("SetWindowTextW").Call(window, text(tc.title)); ok == 0 {
+		if ok, _, err := user32.NewProc("SetWindowTextW").Call(window, uintptr(unsafe.Pointer(text(tc.title)))); ok == 0 {
 			t.Fatalf("set title: %v", err)
 		}
 		deadline := time.Now().Add(3 * time.Second)
