@@ -74,7 +74,8 @@ before the focus change are resolved in the previous layer. Focus is also tracke
 
 `ReplaceConfig` updates `app` only when the layer configured for the focused
 application changes or the manually selected layer no longer exists, so unrelated
-reloads keep a manual switch.
+reloads keep a manual switch. Removing a base layer that `app` hides does not
+select `app` again, so switches that are still delayed take effect.
 
 ### Starting applications
 

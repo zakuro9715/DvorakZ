@@ -699,6 +699,87 @@ layer = "note"
 	}
 }
 
+func TestReloadRemovingHiddenBaseKeepsDelayedLayerSwitch(t *testing.T) {
+	t.Parallel()
+
+	const cfg = `
+default = "base"
+[global.remaps]
+1 = [{ delay = "100ms" }, { layer-switch = "manual" }]
+[base]
+[note]
+[frame]
+[manual]
+[[app]]
+exe = "note.exe"
+layer = "note"
+[[app]]
+class = "Frame"
+layer = "frame"
+`
+	for _, tc := range []struct {
+		name       string
+		window     config.Window
+		wantBefore string
+	}{
+		{"identified application", config.Window{Handle: 1, Exe: "note.exe"}, "note"},
+		{"pending application", config.Window{Handle: 1, Class: "Frame", Pending: true}, "frame"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			initial := strings.Replace(cfg, "[base]\n", "2 = { layer-switch = \"old\" }\n[base]\n[old]\n", 1)
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, initial), new(recordingOutput))
+			var now time.Time
+			if _, err := k.Handle(pressEvent(key(keys.Digit2)), now); err != nil {
+				t.Fatal(err)
+			}
+			if err := k.SetApplication(tc.window, now); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := k.Handle(pressEvent(key(keys.Digit1)), now); err != nil {
+				t.Fatal(err)
+			}
+			k.ReplaceConfig(parseConfig(t, cfg))
+			if got := k.State().ActiveLayer; got != tc.wantBefore {
+				t.Errorf("active layer before the delay = %q, want %q", got, tc.wantBefore)
+			}
+			if err := k.Tick(now.Add(100 * time.Millisecond)); err != nil {
+				t.Fatal(err)
+			}
+			if got := k.State().ActiveLayer; got != "manual" {
+				t.Errorf("active layer after the delay = %q, want manual", got)
+			}
+		})
+	}
+}
+
+func TestReloadRemovingManualLayerOfPending(t *testing.T) {
+	t.Parallel()
+
+	const cfg = `
+default = "base"
+[base]
+[frame]
+[[app]]
+class = "Frame"
+layer = "frame"
+`
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, cfg+"[old]\n[global.remaps]\n1 = { layer-switch = \"old\" }\n"), new(recordingOutput))
+	if err := k.SetApplication(config.Window{Handle: 1, Class: "Frame", Pending: true}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Handle(pressEvent(key(keys.Digit1)), time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.State().ActiveLayer; got != "old" {
+		t.Errorf("active layer before the reload = %q, want old", got)
+	}
+	k.ReplaceConfig(parseConfig(t, cfg))
+	if got := k.State().ActiveLayer; got != "frame" {
+		t.Errorf("active layer after the reload = %q, want frame", got)
+	}
+}
+
 func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	t.Parallel()
 
