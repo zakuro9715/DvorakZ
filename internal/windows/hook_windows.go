@@ -117,6 +117,12 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
+	if debugOutput != nil {
+		w := newDebugWriter(debugOutput)
+		defer w.close()
+		debugOutput = w
+	}
+
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
 	timer := &hookTimer{threadID: threadID}
