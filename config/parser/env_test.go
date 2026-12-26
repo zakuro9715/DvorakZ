@@ -1038,3 +1038,46 @@ func TestEnvAliasDuplicates(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvConditionalAppLayer(t *testing.T) {
+	t.Parallel()
+	const validSrc = `
+default = "base"
+"app:env:X=1" = [{ exe = "a.exe", layer = "extra" }]
+
+[base]
+[extra]
+`
+	cfg, err := parseWithWarnings([]byte(validSrc), lookupEnvOption(map[string]string{"X": "1"}))
+	if err != nil {
+		t.Fatalf("Parse(X=1) error = %v", err)
+	}
+	if len(cfg.Apps) != 1 || cfg.Apps[0].Layer != "extra" {
+		t.Fatalf("Apps(X=1) = %+v, want single app with layer extra", cfg.Apps)
+	}
+
+	cfg, err = parseWithWarnings([]byte(validSrc), lookupEnvOption(nil))
+	if err != nil {
+		t.Fatalf("Parse(unset) error = %v", err)
+	}
+	if len(cfg.Apps) != 0 {
+		t.Fatalf("Apps(unset) = %+v, want empty", cfg.Apps)
+	}
+
+	const invalidSrc = `
+default = "base"
+"app:env:X=1" = [{ exe = "a.exe", layer = "missing" }]
+
+[base]
+`
+	if _, err := Parse([]byte(invalidSrc), lookupEnvOption(map[string]string{"X": "1"})); err == nil || !strings.Contains(err.Error(), `undefined layer "missing"`) {
+		t.Fatalf("Parse(X=1, undefined) error = %v, want undefined layer", err)
+	}
+	var warnings error
+	if _, err := Parse([]byte(invalidSrc), lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+		t.Fatalf("Parse(unset, undefined) error = %v", err)
+	}
+	if warnings == nil || !strings.Contains(warnings.Error(), `undefined layer "missing"`) {
+		t.Fatalf("warnings = %v, want undefined layer", warnings)
+	}
+}

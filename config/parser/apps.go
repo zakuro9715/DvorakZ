@@ -179,7 +179,7 @@ func (p *validator) appLayer(value any, path string, layers map[string]config.La
 		p.reportContentf(path, "%s must be a non-empty string layer name", path)
 		return "", false
 	}
-	if _, exists := layers[name]; !exists {
+	if _, exists := layers[name]; !exists && !p.standalone {
 		p.reportContentf(path, "%s references undefined layer %q", path, name)
 		return "", false
 	}
