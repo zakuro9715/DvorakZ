@@ -1,0 +1,163 @@
+package toml
+
+import (
+	"fmt"
+	"io"
+
+	gotoml "github.com/pelletier/go-toml/v2"
+
+	"github.com/zakuro9715/DvorakZ/config/ast"
+	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/keys"
+)
+
+// writeDocument writes a validated document. Nodes from DVK are converted to equivalent TOML values,
+// and settings that TOML cannot express are reported as errors.
+func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
+	var t tomlWriter
+	raw := make(map[string]any)
+	for name, entry := range doc.Layers {
+		if name == ast.SrcSection || name == ast.GlobalSection {
+			t.unsupported(entry.KeySpan, fmt.Sprintf("layer name %q is reserved in TOML", name))
+		}
+		raw[name] = t.layer(entry.Value.Entries)
+	}
+	if doc.Src != nil {
+		node := doc.Src.Value
+		if node.Kind == ast.ValueTable {
+			node = node.Entries[ast.DefField].Value
+		}
+		raw[ast.SrcSection] = map[string]any{ast.DefField: t.value(node, true)}
+	}
+	if doc.Global != nil {
+		raw[ast.GlobalSection] = t.layer(doc.Global.Value.Entries)
+	}
+	if defaultLayer != "" && defaultLayer != ast.DefaultName {
+		raw[ast.DefaultName] = defaultLayer
+	}
+	if len(t.issues) > 0 {
+		return ast.NewValidationError(t.issues)
+	}
+	if err := gotoml.NewEncoder(w).Encode(raw); err != nil {
+		return fmt.Errorf("write resolved config: %w", err)
+	}
+	return nil
+}
+
+type tomlWriter struct {
+	issues []*diag.FieldError
+}
+
+func (t *tomlWriter) unsupported(sp ast.Span, message string) {
+	t.issues = append(t.issues, diag.NewFieldError(sp.Location(), "", "cannot write as TOML: "+message))
+}
+
+func (t *tomlWriter) layer(fields map[string]*ast.EntryNode) map[string]any {
+	table := make(map[string]any, len(fields))
+	for name, entry := range fields {
+		if name == ast.DefField || ast.IsShiftingDefinitionField(name) {
+			table[name] = t.value(entry.Value, false)
+			continue
+		}
+		section := make(map[string]any, len(entry.Value.Entries))
+		for key, item := range entry.Value.Entries {
+			section[key] = t.binding(name, item.Value)
+		}
+		table[name] = section
+	}
+	return table
+}
+
+func (t *tomlWriter) binding(section string, node *ast.ValueNode) any {
+	allowChord := section != ast.ActionsField
+	switch {
+	case node.Kind == ast.ValueTable && ast.IsTapOptionsTable(node.Entries):
+		options := map[string]any{ast.TapOptionTo: t.binding(section, node.Entries[ast.TapOptionTo].Value)}
+		if timeout := node.Entries[ast.TapOptionTimeout]; timeout != nil {
+			options[ast.TapOptionTimeout] = timeout.Value.Scalar
+		}
+		return options
+	case section == ast.TapDanceField:
+		targets := make([]any, len(node.Items))
+		for i, item := range node.Items {
+			targets[i] = t.value(item, allowChord)
+		}
+		return targets
+	default:
+		return t.value(node, allowChord)
+	}
+}
+
+// value converts a key, action, or list. allowChord reports whether TOML accepts a modifier chord as a sole key here.
+func (t *tomlWriter) value(node *ast.ValueNode, allowChord bool) any {
+	switch node.Kind {
+	case ast.ValueArray, ast.ValueDefBlock:
+		items := make([]any, len(node.Items))
+		for i, item := range node.Items {
+			items[i] = t.value(item, false)
+		}
+		return items
+	case ast.ValueTable:
+		table := make(map[string]any, len(node.Entries))
+		for key, entry := range node.Entries {
+			table[key] = t.value(entry.Value, false)
+		}
+		return table
+	case ast.ValueCall:
+		return t.call(node.CmdTokens)
+	case ast.ValueScalar, ast.ValueOther:
+	}
+	switch {
+	case node.FromTOML:
+		return node.Scalar
+	case len(node.CmdTokens) > 1:
+		return t.call(node.CmdTokens)
+	case node.Escaped:
+		return "{" + node.Scalar + "}"
+	}
+	if !allowChord && !ast.IsActionWord(node.Scalar) {
+		t.checkKey(node.Scalar, node.Span)
+	}
+	return node.Scalar
+}
+
+// call converts the tokens of "(...)" or of an unquoted command.
+func (t *tomlWriter) call(tokens []ast.CommandToken) any {
+	name := tokens[0].Value
+	if len(tokens) == 1 {
+		if ast.IsNoArgAction(name) {
+			return map[string]any{name: []any{}}
+		}
+		if ast.IsActionWord(name) {
+			return name
+		}
+	}
+	args := tokens[1:]
+	switch {
+	case tokens[0].Quoted || len(args) == 0:
+		name, args = ast.KeysActionName, tokens
+	case name == ast.DelayActionName || name == ast.LayerSwitchActionName || name == ast.LayerToggleActionName:
+		return map[string]any{name: args[0].Value}
+	case name != ast.KeysActionName && name != ast.SendKeysActionName:
+		name, args = ast.KeysActionName, tokens
+	}
+	words := make([]any, len(args))
+	for i, arg := range args {
+		t.checkKey(arg.Value, arg.Span)
+		words[i] = arg.Value
+	}
+	return map[string]any{name: words}
+}
+
+func (t *tomlWriter) checkKey(word string, sp ast.Span) {
+	name, err := ast.UnescapeKeyName(word)
+	if err != nil {
+		name = word
+	}
+	if _, ok := keys.LookupShiftedChord(name); ok {
+		return
+	}
+	if _, ok := keys.LookupChord(name); !ok {
+		t.unsupported(sp, fmt.Sprintf("modifier chord %q is not supported in TOML definitions and actions", word))
+	}
+}

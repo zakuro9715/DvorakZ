@@ -12,7 +12,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/dvk"
+	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -23,28 +26,28 @@ type includeTraversal struct {
 	reads  int
 }
 
-func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (document, error) {
-	source := &configSource{path: path, data: bytes.TrimPrefix(data, []byte("\uFEFF"))}
-	var local document
+func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (ast.Document, error) {
+	source := &ast.Source{Path: path, Data: bytes.TrimPrefix(data, []byte("\uFEFF"))}
+	var local ast.Document
 	var err error
 	if format == FormatTOML {
-		local, err = parseTOMLDocument(source)
+		local, err = toml.Parse(source)
 	} else {
-		local, err = parseDVKDocument(source)
+		local, err = dvk.Parse(source)
 	}
 	if err != nil {
-		return document{}, err
+		return ast.Document{}, err
 	}
-	if local.include == nil {
+	if local.Include == nil {
 		return local, nil
 	}
 
-	paths, pathSpans, err := extractIncludePaths(local.include.value)
+	paths, pathSpans, err := extractIncludePaths(local.Include.Value)
 	if err != nil {
-		return document{}, err
+		return ast.Document{}, err
 	}
 	if len(paths) > 0 && path == "" {
-		return document{}, includeValidationError(local.include.value.span, "include requires a configuration file path")
+		return ast.Document{}, includeValidationError(local.Include.Value.Span, "include requires a configuration file path")
 	}
 	if len(traversal.active) == 0 && len(paths) > 0 {
 		if canonical, err := canonicalPath(path); err == nil {
@@ -53,49 +56,49 @@ func loadDocument(path string, data []byte, format Format, traversal *includeTra
 		}
 	}
 
-	merged := newDocument(source)
+	merged := ast.NewDocument(source)
 	for i, incPath := range paths {
-		child, err := resolveAndLoadInclude(source.path, incPath, pathSpans[i], traversal)
+		child, err := resolveAndLoadInclude(source.Path, incPath, pathSpans[i], traversal)
 		if err != nil {
-			return document{}, err
+			return ast.Document{}, err
 		}
 		mergeDocument(&merged, child)
 	}
-	local.include = nil
+	local.Include = nil
 	mergeDocument(&merged, local)
 	return merged, nil
 }
 
-func extractIncludePaths(node *valueNode) ([]string, []span, error) {
-	switch node.kind {
-	case valueScalar:
-		if node.scalar == "" {
-			return nil, nil, includeValidationError(node.span, "include path must be a non-empty string")
+func extractIncludePaths(node *ast.ValueNode) ([]string, []ast.Span, error) {
+	switch node.Kind {
+	case ast.ValueScalar:
+		if node.Scalar == "" {
+			return nil, nil, includeValidationError(node.Span, "include path must be a non-empty string")
 		}
-		return []string{node.scalar}, []span{node.span}, nil
-	case valueArray:
-		paths := make([]string, len(node.items))
-		spans := make([]span, len(node.items))
-		for i, item := range node.items {
-			if item.kind != valueScalar || item.scalar == "" {
-				return nil, nil, includeValidationError(item.span, "include path must be a non-empty string")
+		return []string{node.Scalar}, []ast.Span{node.Span}, nil
+	case ast.ValueArray:
+		paths := make([]string, len(node.Items))
+		spans := make([]ast.Span, len(node.Items))
+		for i, item := range node.Items {
+			if item.Kind != ast.ValueScalar || item.Scalar == "" {
+				return nil, nil, includeValidationError(item.Span, "include path must be a non-empty string")
 			}
-			paths[i] = item.scalar
-			spans[i] = item.span
+			paths[i] = item.Scalar
+			spans[i] = item.Span
 		}
 		return paths, spans, nil
-	case valueTable, valueDefBlock, valueCall, valueOther:
+	case ast.ValueTable, ast.ValueDefBlock, ast.ValueCall, ast.ValueOther:
 	}
-	return nil, nil, includeValidationError(node.span, "include must be a string or an array of strings")
+	return nil, nil, includeValidationError(node.Span, "include must be a string or an array of strings")
 }
 
-func resolveAndLoadInclude(basePath, name string, sp span, traversal *includeTraversal) (document, error) {
+func resolveAndLoadInclude(basePath, name string, sp ast.Span, traversal *includeTraversal) (ast.Document, error) {
 	return resolveAndLoadIncludeWithOS(runtime.GOOS, basePath, name, sp, traversal, io.ReadAll)
 }
 
-func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal *includeTraversal, readAll func(io.Reader) ([]byte, error)) (document, error) {
+func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp ast.Span, traversal *includeTraversal, readAll func(io.Reader) ([]byte, error)) (ast.Document, error) {
 	if traversal.reads >= maxIncludeReads {
-		return document{}, includeValidationError(sp, fmt.Sprintf("configuration exceeds the limit of %d includes", maxIncludeReads))
+		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("configuration exceeds the limit of %d includes", maxIncludeReads))
 	}
 	traversal.reads++
 	target := name
@@ -103,28 +106,28 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp span, traversal
 		target = filepath.Join(filepath.Dir(basePath), target)
 	}
 	if err := checkWindowsNamespacePath(goos, name, target, sp); err != nil {
-		return document{}, err
+		return ast.Document{}, err
 	}
 	format, err := formatForPath(target)
 	if err != nil {
-		return document{}, includeValidationError(sp, fmt.Sprintf("include %q: %v", name, err))
+		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include %q: %v", name, err))
 	}
 	canonical, err := canonicalPath(target)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return document{}, includeValidationError(sp, fmt.Sprintf("include %q does not exist", name))
+			return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include %q does not exist", name))
 		}
-		return document{}, includeValidationError(sp, fmt.Sprintf("resolve include %q: %v", target, err))
+		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("resolve include %q: %v", target, err))
 	}
 	if traversal.active[canonical] {
-		return document{}, includeValidationError(sp, fmt.Sprintf("include cycle through %q", target))
+		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include cycle through %q", target))
 	}
 	if err := checkRegularIncludeFile(target, sp, func() (os.FileInfo, error) { return os.Stat(canonical) }); err != nil {
-		return document{}, err
+		return ast.Document{}, err
 	}
 	data, err := readRegularIncludeFile(target, canonical, sp, readAll)
 	if err != nil {
-		return document{}, err
+		return ast.Document{}, err
 	}
 	traversal.active[canonical] = true
 	defer delete(traversal.active, canonical)
@@ -139,7 +142,7 @@ func canonicalPath(path string) (string, error) {
 	return filepath.Abs(resolved)
 }
 
-func checkWindowsNamespacePath(goos, name, target string, sp span) error {
+func checkWindowsNamespacePath(goos, name, target string, sp ast.Span) error {
 	if goos == "windows" {
 		for _, candidate := range []string{name, target} {
 			if strings.HasPrefix(strings.ReplaceAll(candidate, `\`, "/"), "//") {
@@ -150,7 +153,7 @@ func checkWindowsNamespacePath(goos, name, target string, sp span) error {
 	return nil
 }
 
-func checkRegularIncludeFile(path string, sp span, stat func() (os.FileInfo, error)) error {
+func checkRegularIncludeFile(path string, sp ast.Span, stat func() (os.FileInfo, error)) error {
 	info, err := stat()
 	if err != nil {
 		return includeValidationError(sp, fmt.Sprintf("stat include %q: %v", path, err))
@@ -161,7 +164,7 @@ func checkRegularIncludeFile(path string, sp span, stat func() (os.FileInfo, err
 	return nil
 }
 
-func readRegularIncludeFile(path, canonical string, sp span, readAll func(io.Reader) ([]byte, error)) ([]byte, error) {
+func readRegularIncludeFile(path, canonical string, sp ast.Span, readAll func(io.Reader) ([]byte, error)) ([]byte, error) {
 	file, err := os.Open(canonical)
 	if err != nil {
 		return nil, includeValidationError(sp, fmt.Sprintf("open include %q: %v", path, err))
@@ -178,77 +181,77 @@ func readRegularIncludeFile(path, canonical string, sp span, readAll func(io.Rea
 	return data, nil
 }
 
-func includeValidationError(sp span, message string) error {
+func includeValidationError(sp ast.Span, message string) error {
 	return diag.NewValidationError([]error{
-		diag.NewFieldError(sp.location(), "include", message),
+		diag.NewFieldError(sp.Location(), "include", message),
 	})
 }
 
-func mergeDocument(target *document, incoming document) {
-	if incoming.startup != nil {
-		target.startup = cloneEntry(incoming.startup)
-		delete(target.layers, defaultName)
+func mergeDocument(target *ast.Document, incoming ast.Document) {
+	if incoming.Startup != nil {
+		target.Startup = cloneEntry(incoming.Startup)
+		delete(target.Layers, ast.DefaultName)
 	}
-	if incoming.layers[defaultName] != nil {
-		target.startup = nil
+	if incoming.Layers[ast.DefaultName] != nil {
+		target.Startup = nil
 	}
-	mergeOptionalEntry(&target.src, incoming.src)
-	alignLayerKeys(target.global, incoming.global)
-	mergeOptionalEntry(&target.global, incoming.global)
-	for name, layer := range incoming.layers {
-		if existing, ok := target.layers[name]; ok {
+	mergeOptionalEntry(&target.Src, incoming.Src)
+	alignLayerKeys(target.Global, incoming.Global)
+	mergeOptionalEntry(&target.Global, incoming.Global)
+	for name, layer := range incoming.Layers {
+		if existing, ok := target.Layers[name]; ok {
 			alignLayerKeys(existing, layer)
 			mergeEntry(existing, layer)
 		} else {
-			target.layers[name] = cloneEntry(layer)
+			target.Layers[name] = cloneEntry(layer)
 		}
 	}
 }
 
 // alignLayerKeys makes entries that incoming overrides under another spelling mergeable by name.
-func alignLayerKeys(target, incoming *entryNode) {
+func alignLayerKeys(target, incoming *ast.EntryNode) {
 	if target == nil || incoming == nil {
 		return
 	}
 	dropOverriddenShifts(target, incoming)
-	for _, section := range []string{remapsField, tapsField, tapDanceLabel} {
-		alignKeySpellings(section, target.value.entries[section], incoming.value.entries[section])
+	for _, section := range []string{ast.RemapsField, ast.TapsField, ast.TapDanceField} {
+		alignKeySpellings(section, target.Value.Entries[section], incoming.Value.Entries[section])
 	}
 }
 
 // alignKeySpellings renames target entries to the spelling that incoming uses for the same keys,
 // such as "comma" and "{,}".
-func alignKeySpellings(section string, target, incoming *entryNode) {
+func alignKeySpellings(section string, target, incoming *ast.EntryNode) {
 	if target == nil || incoming == nil {
 		return
 	}
-	overriding := make(map[string]*entryNode, len(incoming.value.entries))
-	for _, entry := range incoming.value.entries {
+	overriding := make(map[string]*ast.EntryNode, len(incoming.Value.Entries))
+	for _, entry := range incoming.Value.Entries {
 		if id, ok := keyIdentity(section, entry); ok {
 			overriding[id] = entry
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(target.value.entries)) {
-		entry := target.value.entries[name]
+	for _, name := range slices.Sorted(maps.Keys(target.Value.Entries)) {
+		entry := target.Value.Entries[name]
 		id, ok := keyIdentity(section, entry)
 		override := overriding[id]
-		if !ok || override == nil || target.value.entries[override.key] != nil {
+		if !ok || override == nil || target.Value.Entries[override.Key] != nil {
 			continue
 		}
-		delete(target.value.entries, name)
+		delete(target.Value.Entries, name)
 		// The key is read according to the format of its value.
-		value := *entry.value
-		value.fromTOML = override.value.fromTOML
+		value := *entry.Value
+		value.FromTOML = override.Value.FromTOML
 		renamed := *override
-		renamed.value = &value
-		target.value.entries[override.key] = &renamed
+		renamed.Value = &value
+		target.Value.Entries[override.Key] = &renamed
 	}
 }
 
 // keyIdentity returns a value shared by all spellings of the same keys. Invalid keys are reported by validation.
-func keyIdentity(section string, entry *entryNode) (string, bool) {
-	v := validator{rootSource: entry.keySpan.source}
-	if section == remapsField {
+func keyIdentity(section string, entry *ast.EntryNode) (string, bool) {
+	v := validator{rootSource: entry.KeySpan.Source}
+	if section == ast.RemapsField {
 		chord, ok := v.remapSource(entry, "")
 		return tapSequenceKey([]keys.Chord{chord}), ok
 	}
@@ -258,28 +261,28 @@ func keyIdentity(section string, entry *entryNode) (string, bool) {
 
 // dropOverriddenShifts removes shifting definitions from target that incoming redefines
 // under another spelling, such as "def:ctrl" in TOML and "def-ctrl".
-func dropOverriddenShifts(target, incoming *entryNode) {
+func dropOverriddenShifts(target, incoming *ast.EntryNode) {
 	overridden := make(map[keys.Chord]bool)
-	for field := range incoming.value.entries {
+	for field := range incoming.Value.Entries {
 		if cond, ok := shiftCondition(field); ok {
 			overridden[cond] = true
 		}
 	}
-	maps.DeleteFunc(target.value.entries, func(field string, _ *entryNode) bool {
+	maps.DeleteFunc(target.Value.Entries, func(field string, _ *ast.EntryNode) bool {
 		cond, ok := shiftCondition(field)
 		return ok && overridden[cond]
 	})
 }
 
 func shiftCondition(field string) (keys.Chord, bool) {
-	if !isShiftingDefinitionField(field) {
+	if !ast.IsShiftingDefinitionField(field) {
 		return keys.Chord{}, false
 	}
 	cond, err := keys.ParseShift(field[4:])
 	return cond, err == nil
 }
 
-func mergeOptionalEntry(target **entryNode, incoming *entryNode) {
+func mergeOptionalEntry(target **ast.EntryNode, incoming *ast.EntryNode) {
 	if incoming == nil {
 		return
 	}
@@ -290,18 +293,18 @@ func mergeOptionalEntry(target **entryNode, incoming *entryNode) {
 	mergeEntry(*target, incoming)
 }
 
-func mergeEntry(target, incoming *entryNode) {
-	if target.value.kind == valueTable && incoming.value.kind == valueTable {
-		mergeTableEntries(target.value.entries, incoming.value.entries)
+func mergeEntry(target, incoming *ast.EntryNode) {
+	if target.Value.Kind == ast.ValueTable && incoming.Value.Kind == ast.ValueTable {
+		mergeTableEntries(target.Value.Entries, incoming.Value.Entries)
 		return
 	}
-	target.keySpan = incoming.keySpan
-	target.keyQuoted = incoming.keyQuoted
-	target.keyTokens = incoming.keyTokens
-	target.value = cloneValue(incoming.value)
+	target.KeySpan = incoming.KeySpan
+	target.KeyQuoted = incoming.KeyQuoted
+	target.KeyTokens = incoming.KeyTokens
+	target.Value = cloneValue(incoming.Value)
 }
 
-func mergeTableEntries(target, incoming map[string]*entryNode) {
+func mergeTableEntries(target, incoming map[string]*ast.EntryNode) {
 	for key, entry := range incoming {
 		if existing, ok := target[key]; ok {
 			mergeEntry(existing, entry)
@@ -311,36 +314,39 @@ func mergeTableEntries(target, incoming map[string]*entryNode) {
 	}
 }
 
-func cloneEntry(entry *entryNode) *entryNode {
-	var keyTokens []commandToken
-	if entry.keyTokens != nil {
-		keyTokens = append([]commandToken(nil), entry.keyTokens...)
+func cloneEntry(entry *ast.EntryNode) *ast.EntryNode {
+	var keyTokens []ast.CommandToken
+	if entry.KeyTokens != nil {
+		keyTokens = append([]ast.CommandToken(nil), entry.KeyTokens...)
 	}
-	return &entryNode{
-		key:       entry.key,
-		keySpan:   entry.keySpan,
-		keyQuoted: entry.keyQuoted,
-		keyTokens: keyTokens,
-		value:     cloneValue(entry.value),
+	return &ast.EntryNode{
+		Key:       entry.Key,
+		KeySpan:   entry.KeySpan,
+		KeyQuoted: entry.KeyQuoted,
+		KeyTokens: keyTokens,
+		Value:     cloneValue(entry.Value),
 	}
 }
 
-func cloneValue(node *valueNode) *valueNode {
+func cloneValue(node *ast.ValueNode) *ast.ValueNode {
 	cloned := *node
-	if node.entries != nil {
-		cloned.entries = make(map[string]*entryNode, len(node.entries))
-		for k, v := range node.entries {
-			cloned.entries[k] = cloneEntry(v)
+	if node.Entries != nil {
+		cloned.Entries = make(map[string]*ast.EntryNode, len(node.Entries))
+		for k, v := range node.Entries {
+			cloned.Entries[k] = cloneEntry(v)
 		}
 	}
-	if node.items != nil {
-		cloned.items = make([]*valueNode, len(node.items))
-		for i, item := range node.items {
-			cloned.items[i] = cloneValue(item)
+	if node.Items != nil {
+		cloned.Items = make([]*ast.ValueNode, len(node.Items))
+		for i, item := range node.Items {
+			cloned.Items[i] = cloneValue(item)
 		}
 	}
-	if node.cmdTokens != nil {
-		cloned.cmdTokens = append([]commandToken(nil), node.cmdTokens...)
+	if node.CmdTokens != nil {
+		cloned.CmdTokens = append([]ast.CommandToken(nil), node.CmdTokens...)
+	}
+	if node.DefTokens != nil {
+		cloned.DefTokens = append([]ast.DefToken(nil), node.DefTokens...)
 	}
 	return &cloned
 }

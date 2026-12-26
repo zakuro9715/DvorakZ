@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
@@ -51,7 +52,7 @@ func TestIncludeEdgeCases(t *testing.T) {
 		assert.Contains(t, diag.FormatConfig(cfg), "a -> b")
 
 		// readRegularIncludeFile error branches.
-		sp := span{source: &configSource{path: root, data: []byte("include { x }")}, offset: 0, length: 1}
+		sp := ast.Span{Source: &ast.Source{Path: root, Data: []byte("include { x }")}, Offset: 0, Length: 1}
 		_, err = readRegularIncludeFile("missing", filepath.Join(dir, "does-not-exist"), sp, io.ReadAll)
 		require.Error(t, err)
 		_, err = readRegularIncludeFile("dir", sub, sp, io.ReadAll)
@@ -83,7 +84,7 @@ func TestIncludeEdgeCases(t *testing.T) {
 
 	t.Run("windows namespace path check", func(t *testing.T) {
 		t.Parallel()
-		sp := span{source: &configSource{path: "a.dvk", data: []byte("include { x }")}, offset: 0, length: 1}
+		sp := ast.Span{Source: &ast.Source{Path: "a.dvk", Data: []byte("include { x }")}, Offset: 0, Length: 1}
 		trav := &includeTraversal{active: make(map[string]bool)}
 		_, err := resolveAndLoadIncludeWithOS("windows", "dir/root.dvk", `\\?\C:\foo.dvk`, sp, trav, io.ReadAll)
 		require.Error(t, err)
@@ -188,8 +189,6 @@ def = [1]
 		require.NoError(t, os.WriteFile(root, []byte("include { types.toml }\n"), 0o600))
 		_, err = LoadFile(root)
 		require.Error(t, err)
-		assert.Equal(t, `"struct {}"`, tomlTypeName(struct{}{}))
-		assert.Equal(t, "unknown", (&valueNode{kind: valueOther}).describeType())
 
 		// TOML src.def non-string array element & non-array/string src.def
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "src_arr.toml"), []byte("[src]\ndef = [1]\n[l1]\ndef = ['a']\n"), 0o600))
@@ -290,11 +289,11 @@ def = ["{a", "{_}"]
 		assert.Contains(t, diag.FormatConfig(cfg), "C-S-[ -> b")
 
 		// Synthetic mismatch span fallback in definition.go
-		v := validator{rootSource: &configSource{path: "m.toml", data: []byte(`"abc"`)}}
-		node := &valueNode{kind: valueScalar, span: span{source: v.rootSource, offset: 0, length: 5}, fromTOML: true, scalar: "xy"}
+		v := validator{rootSource: &ast.Source{Path: "m.toml", Data: []byte(`"abc"`)}}
+		node := &ast.ValueNode{Kind: ast.ValueScalar, Span: ast.Span{Source: v.rootSource, Offset: 0, Length: 5}, FromTOML: true, Scalar: "xy"}
 		tokens := v.splitTOMLDefinition(node, "l1.def")
 		require.Len(t, tokens, 1)
-		errNode := &valueNode{kind: valueScalar, span: span{source: v.rootSource, offset: 0, length: 5}, fromTOML: true, scalar: "{bad"}
+		errNode := &ast.ValueNode{Kind: ast.ValueScalar, Span: ast.Span{Source: v.rootSource, Offset: 0, Length: 5}, FromTOML: true, Scalar: "{bad"}
 		require.Nil(t, v.splitTOMLDefinition(errNode, "l1.def"))
 		require.NotEmpty(t, v.issues)
 		invalidCRLF := "[src]\ndef = ['1', '2']\n[l1]\ndef = \"\"\"a\r\n{bad\"\"\"\n"
@@ -675,8 +674,7 @@ func TestValidationAndActionLimits(t *testing.T) {
 			require.Error(t, err, input)
 		}
 
-		// Test lineText out-of-range and valid line after trailing newline error path
-		assert.Empty(t, lineText([]string{"a"}, 2))
+		// Valid line after trailing newline error path
 		_, err := parseDVK([]byte("global { remaps { a: \n"))
 		require.Error(t, err)
 		assert.Contains(t, diag.FormatError(err, false), "expected value")

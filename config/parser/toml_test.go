@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
@@ -210,7 +211,7 @@ func TestCheckWindowsNamespacePath(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			sp := span{source: &configSource{}}
+			sp := ast.Span{Source: &ast.Source{}}
 			if got := checkWindowsNamespacePath("windows", test.path, test.path, sp) != nil; got != test.want {
 				t.Errorf("checkWindowsNamespacePath(%q) rejected = %t, want %t", test.path, got, test.want)
 			}
