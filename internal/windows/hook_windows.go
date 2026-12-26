@@ -77,7 +77,9 @@ type point struct {
 	Y int32
 }
 
-type output struct{}
+type output struct {
+	debug io.Writer
+}
 
 func (o output) Send(event keyboard.Event) error {
 	flags := uint32(0)
@@ -91,7 +93,9 @@ func (o output) Send(event keyboard.Event) error {
 			flags |= keyeventfExtendedKey
 		}
 	}
+	eventType := "down"
 	if event.Kind == keyboard.Release {
+		eventType = "up"
 		flags |= keyeventfKeyUp
 	}
 	inputKey.Flags = flags
@@ -103,6 +107,9 @@ func (o output) Send(event keyboard.Event) error {
 	if sent == 0 {
 		return err
 	}
+	if o.debug != nil {
+		debugf(o.debug, "send key=%s (%s)", keys.Name(event.Key), eventType)
+	}
 	return nil
 }
 
@@ -113,7 +120,7 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
 	timer := &hookTimer{threadID: threadID}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{})
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output{debug: debugOutput})
 	defer func() {
 		timer.stop()
 		if err := simulated.ReleaseAll(); err != nil {

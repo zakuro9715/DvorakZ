@@ -26,8 +26,8 @@ By default, it loads `config.toml`. Pass a different file with `--config`:
 .\dvorakz.exe --config C:\path\to\config.toml
 ```
 
-Pass `--debug` to output configuration, hook lifecycle, and remapped scan code
-events:
+Pass `--debug` to log configuration loading, hook lifecycle, remapped input
+events, and each key event sent by the remapper.
 
 ```powershell
 .\dvorakz.exe --debug
