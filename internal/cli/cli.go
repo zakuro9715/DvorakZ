@@ -19,16 +19,23 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/simtui"
 )
 
 // Runner starts the platform-specific remapping backend.
 type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error
+
+type simulatorRunner func(ctx context.Context, opts ...simtui.Option) error
 
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
 }
 
 func newCommand(runner Runner) *urfavecli.Command {
+	return newCommandWithSimulator(runner, simtui.Run)
+}
+
+func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecli.Command {
 	return &urfavecli.Command{
 		Name:  "dvorakz",
 		Usage: "remap keyboard keys",
@@ -46,10 +53,38 @@ func newCommand(runner Runner) *urfavecli.Command {
 				Usage: "print the resolved TOML configuration and exit",
 			},
 		},
+		Commands: []*urfavecli.Command{
+			{
+				Name:  "simulator",
+				Usage: "launch interactive terminal keyboard simulator",
+				Flags: []urfavecli.Flag{
+					&urfavecli.StringFlag{
+						Name:  "config",
+						Usage: "path to TOML configuration file",
+					},
+				},
+				Action: func(ctx context.Context, command *urfavecli.Command) error {
+					return runSimulator(ctx, command, simRunner)
+				},
+			},
+		},
 		Action: func(ctx context.Context, command *urfavecli.Command) error {
 			return run(ctx, command, runner)
 		},
 	}
+}
+
+func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner simulatorRunner) error {
+	configPath := command.String("config")
+	if configPath == "" {
+		return simRunner(ctx)
+	}
+	cleanPath := filepath.Clean(configPath)
+	data, err := os.ReadFile(cleanPath)
+	if err != nil {
+		return fmt.Errorf("read config %q: %w", cleanPath, err)
+	}
+	return simRunner(ctx, simtui.WithInitialConfig(cleanPath, string(data)))
 }
 
 func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {

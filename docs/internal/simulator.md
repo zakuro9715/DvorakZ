@@ -1,13 +1,15 @@
-# Website Simulator
+# Simulator
 
 ## Overview
 
-The website simulator runs the DvorakZ configuration parser ([/config/parser](/config/parser)) and remapping engine ([/keyboard](/keyboard)) directly in the browser using Go's `js/wasm` target.
+The simulator runs the DvorakZ configuration parser ([/config/parser](/config/parser)) and remapping engine ([/keyboard](/keyboard)) in both the browser (`js/wasm`) and the terminal (`dvorakz simulator`).
 
 ```mermaid
 flowchart LR
-    UI["VitePress / Vue 3 UI\n(/website/simulator)"] <-->|"JSON + onUpdate"| WASM["cmd/simulator\n(/cmd/simulator/main_js.go)"]
+    WebUI["VitePress / Vue 3 UI\n(/website/simulator)"] <-->|"JSON + onUpdate"| WASM["cmd/simulator\n(/cmd/simulator/main_js.go)"]
+    CLI["internal/cli\n(dvorakz simulator)"] --> TUI["internal/simtui\n(Bubble Tea v2 TUI)"]
     WASM --> Session["internal/simulator\n(/internal/simulator/session.go)"]
+    TUI --> Session
     Session --> KB["keyboard.SimulatedKeyboard\n(/keyboard/simulated.go)"]
     Session --> Parser["config/parser\n(/config/parser/parser.go)"]
 ```
@@ -16,10 +18,19 @@ flowchart LR
 
 | Package / Directory | Role |
 | --- | --- |
-| [/internal/simulator](/internal/simulator) | Platform-independent simulation session managing config loading, physical/output key tracking, event logging, binding previews, and structured diagnostics without importing `syscall/js` or `internal/cli`. |
+| [/internal/simulator](/internal/simulator) | Platform-independent simulation session managing config loading, physical/output key tracking, event logging, binding previews, and structured diagnostics without importing `syscall/js`, `internal/cli`, or Bubble Tea. |
+| [/internal/simtui](/internal/simtui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
 | [/cmd/simulator](/cmd/simulator) | `//go:build js && wasm` entrypoint registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
 | [/website/build-wasm.mjs](/website/build-wasm.mjs) | Copies `wasm_exec.js` from `GOROOT` and builds `website/public/simulator/dvorakz.wasm`. |
 | [/website/simulator](/website/simulator) | VitePress/Vue 3 frontend: singleton SSR-safe WASM loader, ANSI TKL virtual keyboard, output text preview, TOML editor with live diagnostics, and event log. |
+
+## CLI Simulator (`dvorakz simulator`)
+
+The terminal simulator reuses `internal/simulator.Session` through `internal/simtui`:
+
+- **Declarative View & Input Modes**: `View()` enables alt-screen, cell-motion mouse tracking, and progressive keyboard enhancements (`KeyboardEnhancements.ReportEventTypes = true`).
+- **Always-On Input Capture**: Key presses are forwarded directly to the remapping engine without needing to focus a specific panel (`Ctrl+Q` or `Ctrl+C` exits). When the terminal reports `KeyboardEnhancementsMsg.SupportsEventTypes() == true` (Kitty Keyboard Protocol), press and release events—including standalone modifiers—are forwarded individually. On terminals without release reporting, `teaKeyToTapSteps` synthesizes a press/release tap sequence (wrapping any active modifiers), virtual keys flash briefly on press, and right-clicking keys on the virtual keyboard provides latchable hold testing.
+- **Configuration Loading**: `Session.LoadConfigWithPath` preserves `--config` file paths so relative `include` directives and diagnostic locations match the edited file.
 
 ## Concurrency and Delayed Actions
 

@@ -189,7 +189,15 @@ func (s *Session) SetPreviewKeys(names []string) Update {
 
 // LoadConfig parses and validates TOML configuration text and applies it to the engine.
 func (s *Session) LoadConfig(source string) ConfigResult {
-	cfg, err := parser.ParseFile("config.toml", []byte(source))
+	return s.LoadConfigWithPath("config.toml", source)
+}
+
+// LoadConfigWithPath parses and validates TOML configuration text using path for relative includes and diagnostics.
+func (s *Session) LoadConfigWithPath(path, source string) ConfigResult {
+	if path == "" {
+		path = "config.toml"
+	}
+	cfg, err := parser.ParseFile(path, []byte(source))
 	if err != nil {
 		msg, diags := formatConfigError(err)
 		return ConfigResult{

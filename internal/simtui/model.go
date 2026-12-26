@@ -1,0 +1,773 @@
+package simtui
+
+import (
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/zakuro9715/DvorakZ/internal/simulator"
+	"github.com/zakuro9715/DvorakZ/keyboard"
+)
+
+const (
+	maxLogEntries    = 300
+	keyFlashDuration = 150 * time.Millisecond
+)
+
+type logFilterMode int
+
+const (
+	logFilterAll logFilterMode = iota
+	logFilterOutput
+)
+
+type asyncUpdateMsg struct {
+	update simulator.Update
+}
+
+type keyFlashExpireMsg struct {
+	seq uint64
+}
+
+type buttonID int
+
+const (
+	btnNone buttonID = iota
+	btnReleaseAll
+	btnReset
+	btnQuit
+	btnClearText
+	btnLogFilter
+	btnClearLog
+)
+
+type buttonFlashExpireMsg struct {
+	seq uint64
+}
+
+type rectRegion struct {
+	x1, y1, x2, y2 int
+}
+
+func (r rectRegion) contains(x, y int) bool {
+	return x >= r.x1 && x < r.x2 && y >= r.y1 && y < r.y2
+}
+
+func (r uiRegions) buttonAt(x, y int) buttonID {
+	switch {
+	case r.quit.contains(x, y):
+		return btnQuit
+	case r.releaseAll.contains(x, y):
+		return btnReleaseAll
+	case r.reset.contains(x, y):
+		return btnReset
+	case r.clearText.contains(x, y):
+		return btnClearText
+	case r.logFilter.contains(x, y):
+		return btnLogFilter
+	case r.clearLog.contains(x, y):
+		return btnClearLog
+	default:
+		return btnNone
+	}
+}
+
+type uiRegions struct {
+	releaseAll  rectRegion
+	reset       rectRegion
+	quit        rectRegion
+	clearText   rectRegion
+	logFilter   rectRegion
+	clearLog    rectRegion
+	logPanel    rectRegion
+	keyboardX   int
+	keyboardY   int
+	keyHitboxes []keyHitbox
+}
+
+type model struct {
+	session *simulator.Session
+	styles  uiStyles
+
+	logView viewport.Model
+
+	state           simulator.StateSnapshot
+	bindings        map[string]simulator.BindingInfo
+	physicalPressed map[string]bool
+	outputPressed   map[string]bool
+	latchedKeys     map[string]bool
+	mouseHeld       map[string]bool
+	flashPhysical   map[string]uint64
+	flashOutput     map[string]uint64
+	flashSeq        uint64
+	hoveredBtn      buttonID
+	activeBtn       buttonID
+	btnFlashSeq     uint64
+
+	textBuf   textBuffer
+	events    []simulator.LogEvent
+	logFilter logFilterMode
+
+	supportsEventTypes bool
+	width              int
+	height             int
+}
+
+func newModel(configPath, configSource string) (model, error) {
+	lv := viewport.New(viewport.WithWidth(76), viewport.WithHeight(6))
+	lv.MouseWheelEnabled = true
+
+	sess := simulator.NewSession()
+	update := sess.SetPreviewKeys(allPreviewKeys())
+
+	m := model{
+		session:         sess,
+		styles:          newUIStyles(),
+		logView:         lv,
+		bindings:        make(map[string]simulator.BindingInfo),
+		physicalPressed: make(map[string]bool),
+		outputPressed:   make(map[string]bool),
+		latchedKeys:     make(map[string]bool),
+		mouseHeld:       make(map[string]bool),
+		flashPhysical:   make(map[string]uint64),
+		flashOutput:     make(map[string]uint64),
+		width:           100,
+		height:          40,
+	}
+	m.applyUpdate(update)
+	if configPath != "" || configSource != "" {
+		res := sess.LoadConfigWithPath(configPath, configSource)
+		if !res.OK {
+			return model{}, errors.New(res.Error)
+		}
+		if res.Update != nil {
+			m.applyUpdate(*res.Update)
+		}
+	}
+	return m, nil
+}
+
+func (m model) Init() tea.Cmd {
+	return nil
+}
+
+//nolint:ireturn // implements tea.Model
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.handleWindowSize(msg)
+		return m, nil
+	case tea.KeyboardEnhancementsMsg:
+		m.supportsEventTypes = msg.SupportsEventTypes()
+		return m, nil
+	case asyncUpdateMsg:
+		return m, m.applyUpdate(msg.update)
+	case keyFlashExpireMsg:
+		m.expireFlash(msg.seq)
+		return m, nil
+	case buttonFlashExpireMsg:
+		if msg.seq == m.btnFlashSeq {
+			m.activeBtn = btnNone
+		}
+		return m, nil
+	case tea.MouseMotionMsg:
+		mouse := msg.Mouse()
+		_, regions := m.renderLayout()
+		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
+		return m, nil
+	case tea.KeyPressMsg:
+		return m.handleKeyPress(msg)
+	case tea.KeyReleaseMsg:
+		return m.handleKeyRelease(msg), nil
+	case tea.MouseClickMsg:
+		return m.handleMouseClick(msg)
+	case tea.MouseReleaseMsg:
+		m.releaseMouseHeld()
+		return m, nil
+	case tea.MouseWheelMsg:
+		return m.handleMouseWheel(msg)
+	}
+	return m, nil
+}
+
+func (m model) View() tea.View {
+	content, _ := m.renderLayout()
+	v := tea.NewView(content)
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeAllMotion
+	v.KeyboardEnhancements.ReportEventTypes = true
+	return v
+}
+
+func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
+	m.width = msg.Width
+	m.height = msg.Height
+	innerWidth := max(msg.Width-4, 20)
+	m.logView.SetWidth(innerWidth)
+	m.logView.SetHeight(m.computeLogViewHeight())
+	m.syncLogViewportContent(false)
+}
+
+func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c", "ctrl+q":
+		return m, tea.Quit
+	}
+	key := msg.Key()
+	if m.supportsEventTypes {
+		if keyName, _, ok := teaKeyToName(key); ok {
+			return m, m.sendKey(keyName, keyboard.Press)
+		}
+		return m, nil
+	}
+	var cmd tea.Cmd
+	for _, step := range teaKeyToTapSteps(key) {
+		if c := m.sendKey(step.keyName, step.kind); c != nil {
+			cmd = c
+		}
+	}
+	return m, cmd
+}
+
+func (m model) handleKeyRelease(msg tea.KeyReleaseMsg) model {
+	if !m.supportsEventTypes {
+		return m
+	}
+	keyName, _, ok := teaKeyToName(msg.Key())
+	if !ok || m.latchedKeys[keyName] {
+		return m
+	}
+	m.sendKey(keyName, keyboard.Release)
+	return m
+}
+
+func (m model) handleMouseClick(msg tea.MouseClickMsg) (model, tea.Cmd) {
+	mouse := msg.Mouse()
+	_, regions := m.renderLayout()
+
+	if mouse.Button == tea.MouseLeft {
+		if handled, cmd := m.handleButtonClick(mouse.X, mouse.Y, regions); handled {
+			return m, cmd
+		}
+	}
+
+	if regions.keyboardX >= 0 && regions.keyboardY >= 0 {
+		relX := mouse.X - regions.keyboardX
+		relY := mouse.Y - regions.keyboardY
+		for _, hb := range regions.keyHitboxes {
+			if relX >= hb.x1 && relX < hb.x2 && relY >= hb.y1 && relY < hb.y2 {
+				return m, m.handleVirtualKeyClick(hb.keyName, mouse.Button)
+			}
+		}
+	}
+	return m, nil
+}
+
+func (m *model) handleVirtualKeyClick(keyName string, button tea.MouseButton) tea.Cmd {
+	if button == tea.MouseRight {
+		delete(m.mouseHeld, keyName)
+		return m.toggleLatch(keyName)
+	}
+	if button == tea.MouseLeft {
+		return m.pressVirtualKey(keyName)
+	}
+	return nil
+}
+
+func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
+	switch regions.buttonAt(x, y) {
+	case btnQuit:
+		return true, tea.Quit
+	case btnReleaseAll:
+		m.releaseAllKeys()
+		return true, m.flashButton(btnReleaseAll)
+	case btnReset:
+		m.resetEngine()
+		return true, m.flashButton(btnReset)
+	case btnClearText:
+		m.clearTextBuffer()
+		return true, m.flashButton(btnClearText)
+	case btnLogFilter:
+		m.toggleLogFilter()
+		return true, m.flashButton(btnLogFilter)
+	case btnClearLog:
+		m.clearLog()
+		return true, m.flashButton(btnClearLog)
+	case btnNone:
+		return false, nil
+	default:
+		return false, nil
+	}
+}
+
+func (m *model) flashButton(id buttonID) tea.Cmd {
+	m.activeBtn = id
+	m.btnFlashSeq++
+	seq := m.btnFlashSeq
+	return tea.Tick(keyFlashDuration, func(time.Time) tea.Msg {
+		return buttonFlashExpireMsg{seq: seq}
+	})
+}
+
+func (m model) buttonStyle(id buttonID, primary bool) lipgloss.Style {
+	if m.activeBtn == id {
+		return m.styles.buttonActive
+	}
+	if m.hoveredBtn == id {
+		return m.styles.buttonHover
+	}
+	if primary {
+		return m.styles.buttonPrimary
+	}
+	return m.styles.button
+}
+
+func (m model) handleMouseWheel(msg tea.MouseWheelMsg) (model, tea.Cmd) {
+	mouse := msg.Mouse()
+	_, regions := m.renderLayout()
+	if regions.logPanel.contains(mouse.X, mouse.Y) {
+		var cmd tea.Cmd
+		m.logView, cmd = m.logView.Update(msg)
+		return m, cmd
+	}
+	return m, nil
+}
+
+func (m *model) sendKey(keyName string, kind keyboard.EventKind) tea.Cmd {
+	update, err := m.session.HandleKey(keyName, kind)
+	if err != nil {
+		return nil
+	}
+	return m.applyUpdate(update)
+}
+
+func (m *model) pressVirtualKey(keyName string) tea.Cmd {
+	if m.latchedKeys[keyName] {
+		return m.toggleLatch(keyName)
+	}
+	if !m.mouseHeld[keyName] {
+		m.mouseHeld[keyName] = true
+		return m.sendKey(keyName, keyboard.Press)
+	}
+	return nil
+}
+
+func (m *model) releaseMouseHeld() {
+	if len(m.mouseHeld) == 0 {
+		return
+	}
+	for keyName := range m.mouseHeld {
+		delete(m.mouseHeld, keyName)
+		if !m.latchedKeys[keyName] {
+			m.sendKey(keyName, keyboard.Release)
+		}
+	}
+}
+
+func (m *model) toggleLatch(keyName string) tea.Cmd {
+	if m.latchedKeys[keyName] {
+		delete(m.latchedKeys, keyName)
+		return m.sendKey(keyName, keyboard.Release)
+	}
+	m.latchedKeys[keyName] = true
+	if !m.physicalPressed[keyName] {
+		return m.sendKey(keyName, keyboard.Press)
+	}
+	return nil
+}
+
+func (m *model) releaseAllKeys() {
+	clear(m.latchedKeys)
+	clear(m.mouseHeld)
+	clear(m.flashPhysical)
+	clear(m.flashOutput)
+	m.applyUpdate(m.session.ReleaseAll())
+}
+
+func (m *model) resetEngine() {
+	clear(m.latchedKeys)
+	clear(m.mouseHeld)
+	clear(m.flashPhysical)
+	clear(m.flashOutput)
+	m.applyUpdate(m.session.Reset())
+}
+
+func (m *model) clearTextBuffer() {
+	m.textBuf.clear()
+}
+
+func (m *model) clearLog() {
+	m.events = nil
+	m.syncLogViewportContent(false)
+}
+
+func (m *model) toggleLogFilter() {
+	if m.logFilter == logFilterAll {
+		m.logFilter = logFilterOutput
+	} else {
+		m.logFilter = logFilterAll
+	}
+	m.syncLogViewportContent(true)
+}
+
+func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
+	replayOutput := maps.Clone(m.outputPressed)
+	m.state = update.State
+	if update.Bindings != nil {
+		m.bindings = update.Bindings
+	} else {
+		m.bindings = make(map[string]simulator.BindingInfo)
+	}
+	m.physicalPressed = sliceToSet(update.PhysicalPressed)
+	m.outputPressed = sliceToSet(update.OutputPressed)
+
+	if update.State.Exited {
+		clear(m.latchedKeys)
+		clear(m.mouseHeld)
+		clear(m.flashPhysical)
+		clear(m.flashOutput)
+	}
+
+	flashed := false
+	for _, ev := range update.Events {
+		if m.recordPressFlash(ev) {
+			flashed = true
+		}
+		if (ev.Source == simulator.SourceSynthetic || ev.Source == simulator.SourcePassthrough) && ev.Key != "" {
+			switch ev.Kind {
+			case "press":
+				replayOutput[ev.Key] = true
+				m.textBuf.applyOutputKey(ev.Key, replayOutput)
+			case "release":
+				delete(replayOutput, ev.Key)
+			}
+		}
+	}
+
+	if len(update.Events) > 0 {
+		m.events = append(m.events, update.Events...)
+		if len(m.events) > maxLogEntries {
+			m.events = slices.Clone(m.events[len(m.events)-maxLogEntries:])
+		}
+		m.syncLogViewportContent(true)
+	}
+
+	if !flashed {
+		return nil
+	}
+	seq := m.flashSeq
+	return tea.Tick(keyFlashDuration, func(time.Time) tea.Msg {
+		return keyFlashExpireMsg{seq: seq}
+	})
+}
+
+func (m *model) recordPressFlash(ev simulator.LogEvent) bool {
+	if ev.Kind != "press" || ev.Key == "" {
+		return false
+	}
+	switch ev.Source {
+	case simulator.SourceInput:
+		m.flashSeq++
+		m.flashPhysical[ev.Key] = m.flashSeq
+		return true
+	case simulator.SourceSynthetic, simulator.SourcePassthrough:
+		m.flashSeq++
+		m.flashOutput[ev.Key] = m.flashSeq
+		return true
+	case simulator.SourceControl:
+		return false
+	default:
+		return false
+	}
+}
+
+func (m *model) expireFlash(seq uint64) {
+	for k, s := range m.flashPhysical {
+		if s <= seq {
+			delete(m.flashPhysical, k)
+		}
+	}
+	for k, s := range m.flashOutput {
+		if s <= seq {
+			delete(m.flashOutput, k)
+		}
+	}
+}
+
+func (m *model) syncLogViewportContent(scrollToBottom bool) {
+	filtered := m.filteredEvents()
+	if len(filtered) == 0 {
+		m.logView.SetContent(m.styles.hint.Render("No events recorded yet."))
+		return
+	}
+	lines := make([]string, len(filtered))
+	for i, ev := range filtered {
+		lines[i] = m.formatLogEvent(ev)
+	}
+	m.logView.SetContent(strings.Join(lines, "\n"))
+	if scrollToBottom {
+		m.logView.GotoBottom()
+	}
+}
+
+func (m model) filteredEvents() []simulator.LogEvent {
+	if m.logFilter == logFilterAll {
+		return m.events
+	}
+	filtered := make([]simulator.LogEvent, 0, len(m.events))
+	for _, ev := range m.events {
+		if ev.Source != simulator.SourceInput {
+			filtered = append(filtered, ev)
+		}
+	}
+	return filtered
+}
+
+func (m model) formatLogEvent(ev simulator.LogEvent) string {
+	var badge string
+	switch ev.Source {
+	case simulator.SourceInput:
+		badge = m.styles.logIn.Render("[IN]  ")
+	case simulator.SourceSynthetic:
+		badge = m.styles.logOut.Render("[OUT] ")
+	case simulator.SourcePassthrough:
+		badge = m.styles.logPass.Render("[PASS]")
+	case simulator.SourceControl:
+		badge = m.styles.logCtrl.Render("[CTRL]")
+	}
+	parts := []string{
+		m.styles.hint.Render("#" + strconv.FormatUint(ev.Seq, 10)),
+		badge,
+	}
+	if ev.Key != "" {
+		parts = append(parts, ev.Key)
+	}
+	parts = append(parts, ev.Kind)
+	if ev.Disposition != "" {
+		parts = append(parts, "("+ev.Disposition+")")
+	}
+	if ev.Repeat {
+		parts = append(parts, m.styles.hint.Render("repeat"))
+	}
+	if ev.Message != "" {
+		parts = append(parts, ev.Message)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (m model) renderLayout() (string, uiRegions) {
+	var regions uiRegions
+
+	header := m.renderHeader(&regions, 0)
+	statusBar := m.renderStatusBar()
+	kbY := lipgloss.Height(header) + lipgloss.Height(statusBar)
+	kbPanel := m.renderKeyboardPanel(&regions, kbY)
+	topHeight := kbY + lipgloss.Height(kbPanel)
+
+	var dummyRegions uiRegions
+	captureProbe := m.renderCapturePanel(&dummyRegions, 0)
+	helpBar := m.renderHelpBar()
+	bottomHeight := lipgloss.Height(captureProbe) + lipgloss.Height(helpBar)
+
+	logViewHeight := max(m.height-topHeight-bottomHeight-5, 2)
+	logPanel := m.renderLogPanel(&regions, topHeight, logViewHeight)
+
+	captureY := topHeight + lipgloss.Height(logPanel)
+	capturePanel := m.renderCapturePanel(&regions, captureY)
+
+	content := lipgloss.JoinVertical(
+		lipgloss.Left,
+		header,
+		statusBar,
+		kbPanel,
+		logPanel,
+		capturePanel,
+		helpBar,
+	)
+	return content, regions
+}
+
+func (m model) computeLogViewHeight() int {
+	var regions uiRegions
+	header := m.renderHeader(&regions, 0)
+	statusBar := m.renderStatusBar()
+	kbPanel := m.renderKeyboardPanel(&regions, 0)
+	capturePanel := m.renderCapturePanel(&regions, 0)
+	helpBar := m.renderHelpBar()
+	used := lipgloss.Height(header) +
+		lipgloss.Height(statusBar) +
+		lipgloss.Height(kbPanel) +
+		lipgloss.Height(capturePanel) +
+		lipgloss.Height(helpBar) + 5
+	return max(m.height-used, 2)
+}
+
+func (m model) renderHeader(regions *uiRegions, startY int) string {
+	title := m.styles.title.Render("DvorakZ Simulator")
+	relBtn := m.buttonStyle(btnReleaseAll, false).Render("Release All")
+	resetBtn := m.buttonStyle(btnReset, true).Render("Reset")
+	quitBtn := m.buttonStyle(btnQuit, false).Render("Quit")
+
+	row := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", relBtn, " ", resetBtn, " ", quitBtn)
+	btnHeight := lipgloss.Height(relBtn)
+	rowHeight := lipgloss.Height(row)
+	btnY := startY + (rowHeight-btnHeight)/2
+
+	x := lipgloss.Width(title) + 2
+	placeBtn := func(rendered string) rectRegion {
+		w := lipgloss.Width(rendered)
+		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + btnHeight}
+		x += w + 1
+		return r
+	}
+	regions.releaseAll = placeBtn(relBtn)
+	regions.reset = placeBtn(resetBtn)
+	regions.quit = placeBtn(quitBtn)
+
+	return row
+}
+
+func (m model) renderStatusBar() string {
+	activeLayer := m.state.ActiveLayer
+	if activeLayer == "" {
+		activeLayer = "(default)"
+	}
+	baseLayer := m.state.BaseLayer
+	if baseLayer == "" {
+		baseLayer = "(default)"
+	}
+
+	badges := []string{
+		m.styles.badge.Render("Active: " + activeLayer),
+		m.styles.badge.Render("Base: " + baseLayer),
+	}
+	if len(m.state.ToggledLayers) > 0 {
+		badges = append(badges, m.styles.badgeGreen.Render("Toggled: "+strings.Join(m.state.ToggledLayers, " -> ")))
+	}
+	if len(m.state.ActiveModifiers) > 0 {
+		badges = append(badges, m.styles.badgeBlue.Render("Mods: "+strings.Join(m.state.ActiveModifiers, " + ")))
+	}
+	if m.state.Paused {
+		badges = append(badges, m.styles.badgeWarn.Render("PAUSED"))
+	}
+	if m.state.Exited {
+		badges = append(badges, m.styles.badgeErr.Render("EXITED (click Reset)"))
+	}
+	return strings.Join(badges, " ")
+}
+
+func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
+	title := m.styles.panelTitle.Render("Output Text Preview & Keyboard Capture")
+	var tools []string
+	if m.textBuf.capsLock {
+		tools = append(tools, m.styles.tagNeutral.Render("CAPS"), " ")
+	}
+	clearBtn := m.buttonStyle(btnClearText, false).Render("Clear Text")
+	tools = append(tools, clearBtn)
+	toolRow := lipgloss.JoinHorizontal(lipgloss.Center, tools...)
+	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", toolRow)
+
+	hintText := "Type keys to simulate remapping, or click / right-click keys above."
+
+	caret := m.styles.caret.Render(" ")
+	outputText := m.textBuf.text[:m.textBuf.cursor] + caret + m.textBuf.text[m.textBuf.cursor:]
+	content := strings.Join([]string{
+		header,
+		m.styles.hint.Render(hintText),
+		outputText,
+	}, "\n")
+
+	innerWidth := max(m.width-2, 20)
+	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
+
+	btnW := lipgloss.Width(clearBtn)
+	btnH := lipgloss.Height(clearBtn)
+	btnX := 2 + lipgloss.Width(title) + 2
+	if m.textBuf.capsLock {
+		btnX += lipgloss.Width(m.styles.tagNeutral.Render("CAPS")) + 1
+	}
+	regions.clearText = rectRegion{x1: btnX, y1: startY + 1, x2: btnX + btnW, y2: startY + 1 + btnH}
+	return rendered
+}
+
+func (m model) renderKeyboardPanel(regions *uiRegions, startY int) string {
+	kbRender := renderVirtualKeyboard(keyboardRenderParams{
+		bindings:        m.bindings,
+		physicalPressed: mergePressed(m.physicalPressed, m.flashPhysical),
+		outputPressed:   mergePressed(m.outputPressed, m.flashOutput),
+		latchedKeys:     m.latchedKeys,
+		styles:          m.styles,
+		availWidth:      m.width - 6,
+		compact:         m.height < 42,
+	})
+	innerWidth := max(m.width-2, 20)
+	rendered := m.styles.panel.Width(innerWidth).Render(kbRender.content)
+	regions.keyboardX = 2
+	regions.keyboardY = startY + 1
+	regions.keyHitboxes = kbRender.hitboxes
+	return rendered
+}
+
+func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string {
+	title := m.styles.panelTitle.Render("Event Log")
+	filterLabel := "Filter: All"
+	if m.logFilter == logFilterOutput {
+		filterLabel = "Filter: Output & Control"
+	}
+	filterBtn := m.buttonStyle(btnLogFilter, false).Width(26).Render(filterLabel)
+	clearBtn := m.buttonStyle(btnClearLog, false).Render("Clear Log")
+	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", filterBtn, " ", clearBtn)
+
+	lv := m.logView
+	lv.SetHeight(viewHeight)
+	content := header + "\n" + lv.View()
+	innerWidth := max(m.width-2, 20)
+	rendered := m.styles.panel.Width(innerWidth).Render(content)
+	totalW := lipgloss.Width(rendered)
+	totalH := lipgloss.Height(rendered)
+	regions.logPanel = rectRegion{x1: 0, y1: startY, x2: totalW, y2: startY + totalH}
+
+	btnY := startY + 1
+	filterX := 2 + lipgloss.Width(title) + 2
+	filterW := lipgloss.Width(filterBtn)
+	btnH := lipgloss.Height(filterBtn)
+	regions.logFilter = rectRegion{x1: filterX, y1: btnY, x2: filterX + filterW, y2: btnY + btnH}
+	clearX := filterX + filterW + 1
+	regions.clearLog = rectRegion{x1: clearX, y1: btnY, x2: clearX + lipgloss.Width(clearBtn), y2: btnY + btnH}
+	return rendered
+}
+
+func (m model) renderHelpBar() string {
+	return m.styles.hint.Render(
+		"Type any key to simulate  |  Click key: press  |  Right-click key: latch  |  Ctrl+Q / Ctrl+C: quit",
+	)
+}
+
+func sliceToSet(items []string) map[string]bool {
+	set := make(map[string]bool, len(items))
+	for _, item := range items {
+		set[item] = true
+	}
+	return set
+}
+
+func mergePressed(held map[string]bool, flashed map[string]uint64) map[string]bool {
+	if len(flashed) == 0 {
+		return held
+	}
+	merged := maps.Clone(held)
+	if merged == nil {
+		merged = make(map[string]bool, len(flashed))
+	}
+	for k := range flashed {
+		merged[k] = true
+	}
+	return merged
+}

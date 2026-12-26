@@ -15,6 +15,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/simtui"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -309,5 +310,40 @@ func assertErrorOutput(t *testing.T, got, want string) {
 	t.Helper()
 	if got != want {
 		t.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", want, got)
+	}
+}
+
+func TestSimulatorSubcommand(t *testing.T) {
+	var gotOpts []simtui.Option
+	simRunner := func(_ context.Context, opts ...simtui.Option) error {
+		gotOpts = opts
+		return nil
+	}
+
+	command := newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator"}); err != nil {
+		t.Fatalf("simulator without config failed: %v", err)
+	}
+	if len(gotOpts) != 0 {
+		t.Fatalf("got %d options without --config, want 0", len(gotOpts))
+	}
+
+	cfgPath := filepath.Join(t.TempDir(), "custom.toml")
+	if err := os.WriteFile(cfgPath, []byte("[global.remaps]\na = 'b'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command = newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", cfgPath}); err != nil {
+		t.Fatalf("simulator with --config failed: %v", err)
+	}
+	if len(gotOpts) != 1 {
+		t.Fatalf("got %d options with --config, want 1", len(gotOpts))
+	}
+
+	missingPath := filepath.Join(t.TempDir(), "missing.toml")
+	command = newCommandWithSimulator(nil, simRunner)
+	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", missingPath})
+	if err == nil || !strings.Contains(err.Error(), missingPath) {
+		t.Fatalf("got error %v, want missing file error mentioning %q", err, missingPath)
 	}
 }

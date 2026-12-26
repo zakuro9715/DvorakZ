@@ -2,6 +2,8 @@ package simulator
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -459,4 +461,31 @@ f1 = "@delayed"
 	assert.Contains(t, u.Events[1].Message, "exit release failed")
 	// Calling handleExitIfNeeded again is a no-op because exitRecorded is true.
 	s.handleExitIfNeeded(kb2)
+}
+
+func TestLoadConfigWithPath(t *testing.T) {
+	dir := t.TempDir()
+	incPath := filepath.Join(dir, "extra.toml")
+	require.NoError(t, os.WriteFile(incPath, []byte("[global.remaps]\na = 'b'\n"), 0o600))
+
+	mainPath := filepath.Join(dir, "main.toml")
+	s := NewSession()
+	s.SetPreviewKeys([]string{"a"})
+
+	res := s.LoadConfigWithPath(mainPath, "include = ['extra.toml']\n")
+	require.True(t, res.OK, res.Error)
+	require.NotNil(t, res.Update)
+	assert.Equal(t, "b", res.Update.Bindings["a"].Label)
+
+	// Invalid config reports the supplied file path.
+	res = s.LoadConfigWithPath(mainPath, "[global]\nunknown = true\n")
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Error, mainPath)
+	require.Len(t, res.Diagnostics, 1)
+	assert.Equal(t, mainPath, res.Diagnostics[0].Path)
+
+	// Empty path falls back to config.toml.
+	res = s.LoadConfigWithPath("", "[global]\nunknown = true\n")
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Error, "config.toml")
 }

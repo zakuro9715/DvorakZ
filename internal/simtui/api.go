@@ -1,0 +1,72 @@
+// Package simtui implements the interactive terminal UI for the DvorakZ simulator.
+package simtui
+
+import (
+	"context"
+	"errors"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zakuro9715/DvorakZ/internal/simulator"
+)
+
+// Option configures the terminal simulator program.
+type Option func(*runConfig)
+
+type runConfig struct {
+	customPath   string
+	customSource string
+	programOpts  []tea.ProgramOption
+}
+
+// WithInitialConfig sets the initial configuration loaded from path.
+func WithInitialConfig(path, source string) Option {
+	return func(c *runConfig) {
+		c.customPath = path
+		c.customSource = source
+	}
+}
+
+// WithProgramOptions appends Bubble Tea program options used when running the TUI.
+func WithProgramOptions(opts ...tea.ProgramOption) Option {
+	return func(c *runConfig) {
+		c.programOpts = append(c.programOpts, opts...)
+	}
+}
+
+// Run starts the interactive Bubble Tea simulator and blocks until exit or cancellation.
+func Run(ctx context.Context, opts ...Option) error {
+	return run(ctx, opts...)
+}
+
+func run(ctx context.Context, opts ...Option) error {
+	var cfg runConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	m, err := newModel(cfg.customPath, cfg.customSource)
+	if err != nil {
+		return err
+	}
+	programOpts := make([]tea.ProgramOption, 0, len(cfg.programOpts)+1)
+	programOpts = append(programOpts, tea.WithContext(ctx))
+	programOpts = append(programOpts, cfg.programOpts...)
+
+	program := tea.NewProgram(m, programOpts...)
+	m.session.SetOnUpdate(func(u simulator.Update) {
+		program.Send(asyncUpdateMsg{update: u})
+	})
+	defer func() {
+		m.session.SetOnUpdate(nil)
+		m.session.ReleaseAll()
+	}()
+
+	_, err = program.Run()
+	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
