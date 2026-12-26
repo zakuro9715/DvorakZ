@@ -140,6 +140,43 @@ func TestWatchForeground(t *testing.T) {
 	}
 }
 
+func TestForegroundEventBeforeFocus(t *testing.T) {
+	stubNoForeground(t)
+	stubWindowProcess(t)
+	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
+	var callback uintptr
+	stubProcedure(t, &procSetWinEventHook, func(first, _, _, address, _, _, _ uintptr) uintptr {
+		if first == eventSystemForeground {
+			callback = address
+		}
+		return foregroundHookID
+	})
+	currentWindow := uintptr(unknownWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
+	simulated := keyboard.NewSimulatedKeyboard(applicationConfig(t), new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+
+	_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, ownWindow, 0, 0, 0, 0)
+	for range 2 {
+		if watcher.retryTimer == nil {
+			t.Fatal("no retry while the window of the event does not have the focus")
+		}
+		watcher.retry()
+		if got := simulated.State().ActiveLayer; got != "base" {
+			t.Errorf("layer before the focus change = %q, want base", got)
+		}
+	}
+	currentWindow = ownWindow
+	watcher.retry()
+	if got := simulated.State().ActiveLayer; got != "own" || watcher.retryTimer != nil {
+		t.Errorf("layer after the focus change = %q, retrying = %t, want own and false", got, watcher.retryTimer != nil)
+	}
+}
+
 func TestForegroundKeepsManualLayer(t *testing.T) {
 	stubNoForeground(t)
 	stubWindowProcess(t)

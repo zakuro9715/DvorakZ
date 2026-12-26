@@ -7,7 +7,9 @@ registers a `SetWinEventHook` callback for `EVENT_SYSTEM_FOREGROUND`. The hook
 runs out of context, so Windows delivers events through the message loop that
 also serves the keyboard hook. An event only signals a change: the current window
 is always read with `GetForegroundWindow`, because a key press synchronizes the
-window before handling the key and queued events may be older. While no window has
+window before handling the key and queued events may be older. An event can also
+arrive before its window gets the focus, for example when a UWP application starts,
+so the current window is read again every 100 ms for up to five seconds until they match. While no window has
 the focus, which happens briefly during activation, the last window is kept.
 The last window is also kept while the task switcher (Alt+Tab) has the focus, so
 switching between windows of one entry keeps a manual layer. The switcher is
