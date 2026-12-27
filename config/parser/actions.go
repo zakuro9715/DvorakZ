@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 

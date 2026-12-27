@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
-	"github.com/zakuro9715/DvorakZ/config/parser/dvk"
-	"github.com/zakuro9715/DvorakZ/config/parser/toml"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/dvk"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/toml"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 

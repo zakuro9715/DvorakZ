@@ -1,6 +1,6 @@
-# Configuration AST (`config/ast`)
+# Configuration AST (`config/parser/internal/ast`)
 
-`[/config/ast](/config/ast)` defines the format-independent Abstract Syntax Tree, source span tracking, and shared helper functions used across `[/config/parser/dvk](/config/parser/dvk)`, `[/config/parser/toml](/config/parser/toml)`, and `[/config/parser](/config/parser)`.
+`[/config/parser/internal/ast](/config/parser/internal/ast)` defines the format-independent Abstract Syntax Tree, source span tracking, and shared helper functions used across `[/config/parser/internal/dvk](/config/parser/internal/dvk)`, `[/config/parser/internal/toml](/config/parser/internal/toml)`, and `[/config/parser](/config/parser)`.
 
 ## Overview
 
@@ -8,7 +8,7 @@ Both `.dvk` and `.toml` frontends parse configuration files into `ast.Document` 
 
 ---
 
-## Source and Spans ([/config/ast/ast.go](/config/ast/ast.go))
+## Source and Spans ([/config/parser/internal/ast/ast.go](/config/parser/internal/ast/ast.go))
 
 - **`Source`**: Holds `Path`, raw `Data []byte`, and a lazily split line slice (`Lines()`), stripping trailing `\r` from each line.
   - `Location(offset, length)` converts a byte range into a `diag.Location` (`[/config/diag](/config/diag)`) with 1-indexed line/column numbers, clamped length (`>= 1`), and source line text.
@@ -18,7 +18,7 @@ Both `.dvk` and `.toml` frontends parse configuration files into `ast.Document` 
 
 ---
 
-## AST Nodes ([/config/ast/ast.go](/config/ast/ast.go))
+## AST Nodes ([/config/parser/internal/ast/ast.go](/config/parser/internal/ast/ast.go))
 
 ### `Document`
 
@@ -55,7 +55,7 @@ Key fields and methods on `ValueNode`:
 
 - **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`, `Explicit` (a table with its own header or braces, rather than implied by a dotted TOML key), `Unmatched` (an array element left empty because none of its conditions match).
 - **Payloads**: `Scalar`, `Bool`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`, `Conditionals []*EntryNode` (entries with conditions). Conditions only exist before they are resolved; see [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
-  - When validating a TOML string definition (`ValueScalar` with `FromTOML`), the validator caches tokenized definitions in `DefTokens` so writers (`[/config/parser/dvk](/config/parser/dvk)`) can emit formatted tokens without importing the TOML package.
+  - When validating a TOML string definition (`ValueScalar` with `FromTOML`), the validator caches tokenized definitions in `DefTokens` so writers (`[/config/parser/internal/dvk](/config/parser/internal/dvk)`) can emit formatted tokens without importing the TOML package.
 - **`ContentSpan()`**: Returns `Content` if valid, otherwise `Span`.
 - **`SyntaxTerm(toml, dvk string)`**: Returns `toml` when `FromTOML` is true, or `dvk` otherwise, keeping error messages aligned with the user's source syntax.
 - **`DescribeType()`**: Returns a human-readable type name (`"string"`, `"array"`/`"list"`, `"table"`/`"block"`, `"action"`, `TypeName`, or `"unknown"`).
@@ -67,7 +67,7 @@ Key fields and methods on `ValueNode`:
 
 ---
 
-## Constants and Shared Helpers ([/config/ast/api.go](/config/ast/api.go), [/config/ast/helpers.go](/config/ast/helpers.go))
+## Constants and Shared Helpers ([/config/parser/internal/ast/api.go](/config/parser/internal/ast/api.go), [/config/parser/internal/ast/helpers.go](/config/parser/internal/ast/helpers.go))
 
 - **Shared Identifiers**:
   - Sections & keywords: `DefaultName` (`"default"`), `SrcSection` (`"src"`), `GlobalSection` (`"global"`), `IncludeSection` (`"include"`), `AppSection` (`"app"`), `LayerKeyword` (`"layer"`).

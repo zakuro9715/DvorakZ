@@ -7,8 +7,8 @@ import (
 
 	gotoml "github.com/pelletier/go-toml/v2"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // writeDocument writes a validated document. Nodes from DVK are converted to equivalent TOML values,

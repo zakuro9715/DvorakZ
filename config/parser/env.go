@@ -3,7 +3,7 @@ package parser
 import (
 	"slices"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 func matchAllEnv(conds []ast.EnvCondition, lookup func(string) (string, bool)) bool {

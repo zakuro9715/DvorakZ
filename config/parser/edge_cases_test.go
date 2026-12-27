@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 func parseDVK(data []byte) (config.Config, error) {

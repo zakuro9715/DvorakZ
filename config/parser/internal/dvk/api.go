@@ -4,7 +4,7 @@ package dvk
 import (
 	"io"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // Parse parses a .dvk configuration source into its top-level table.

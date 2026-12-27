@@ -4,8 +4,8 @@ package toml
 import (
 	"io"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // Parse parses a .toml configuration source into its top-level table.

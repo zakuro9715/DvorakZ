@@ -7,7 +7,7 @@ import (
 	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config"
-	"github.com/zakuro9715/DvorakZ/config/ast"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 var absoluteExePattern = regexp.MustCompile(`^(?:[A-Za-z]:\\|\\\\).*[^\\]$`)

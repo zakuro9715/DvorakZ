@@ -1,8 +1,8 @@
 package parser
 
 import (
-	"github.com/zakuro9715/DvorakZ/config/ast"
-	"github.com/zakuro9715/DvorakZ/config/parser/toml"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/toml"
 )
 
 func (v *validator) unescapeToken(raw string, sp ast.Span, path string, fromTOML, quoted bool) (ast.DefToken, bool) {

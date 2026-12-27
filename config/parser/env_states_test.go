@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 func TestEnvStates(t *testing.T) {

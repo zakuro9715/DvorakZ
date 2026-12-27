@@ -1,6 +1,6 @@
 # Configuration Parser (`config/parser`)
 
-`[/config/parser](/config/parser)` loads, merges, validates, resolves, and formats DvorakZ configurations in `.dvk` and `.toml` formats. Format-specific lexing/loading and writing live in `[/config/parser/dvk](/config/parser/dvk)` and `[/config/parser/toml](/config/parser/toml)`, connected through the shared AST in `[/config/ast](/config/ast)` (see `[/docs/internal/config-ast.md](/docs/internal/config-ast.md)` and `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)`).
+`[/config/parser](/config/parser)` loads, merges, validates, resolves, and formats DvorakZ configurations in `.dvk` and `.toml` formats. Format-specific lexing/loading and writing live in `[/config/parser/internal/dvk](/config/parser/internal/dvk)` and `[/config/parser/internal/toml](/config/parser/internal/toml)`, connected through the shared AST in `[/config/parser/internal/ast](/config/parser/internal/ast)` (see `[/docs/internal/config-ast.md](/docs/internal/config-ast.md)` and `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)`).
 
 ## Architecture Overview
 
@@ -104,9 +104,9 @@ Included documents are merged in order, followed by the including document so th
 
 ## Format Subpackages
 
-- **`[/config/parser/dvk](/config/parser/dvk)`**:
-  - `Parse` (`[/config/parser/dvk/lexer.go](/config/parser/dvk/lexer.go)`) and `Write` (`[/config/parser/dvk/writer.go](/config/parser/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
-- **`[/config/parser/toml](/config/parser/toml)`**:
-  - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) returns the top-level table with its conditions unresolved. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
-  - `SplitDefinition` (`[/config/parser/toml/definition.go](/config/parser/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
-  - `Write` (`[/config/parser/toml/writer.go](/config/parser/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (reserved layer names `src`/`global`/`app`, and names read as `env:` conditions) via `ast.NewValidationError`.
+- **`[/config/parser/internal/dvk](/config/parser/internal/dvk)`**:
+  - `Parse` (`[/config/parser/internal/dvk/lexer.go](/config/parser/internal/dvk/lexer.go)`) and `Write` (`[/config/parser/internal/dvk/writer.go](/config/parser/internal/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
+- **`[/config/parser/internal/toml](/config/parser/internal/toml)`**:
+  - `Parse` (`[/config/parser/internal/toml/loader.go](/config/parser/internal/toml/loader.go)`) returns the top-level table with its conditions unresolved. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
+  - `SplitDefinition` (`[/config/parser/internal/toml/definition.go](/config/parser/internal/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
+  - `Write` (`[/config/parser/internal/toml/writer.go](/config/parser/internal/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (reserved layer names `src`/`global`/`app`, and names read as `env:` conditions) via `ast.NewValidationError`.

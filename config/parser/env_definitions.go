@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // envFile is a configuration file before its conditions are resolved.

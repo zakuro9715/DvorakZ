@@ -6,7 +6,7 @@ This document explains how environment conditions are resolved and validated in 
 
 Conditions are resolved per file, after parsing and before `include` expansion. This allows conditional `include` entries, and later steps never see conditions.
 
-`toml.Parse` and `dvk.Parse` convert `env:` keys and `env` blocks to the same form: entries with `Conditions` in the `Conditionals` of a table ([/config/ast/env.go](/config/ast/env.go)). An entry without a key is a block whose contents belong to the enclosing table. `ast.DocumentFromTable` builds the `ast.Document` once the conditions are resolved.
+`toml.Parse` and `dvk.Parse` convert `env:` keys and `env` blocks to the same form: entries with `Conditions` in the `Conditionals` of a table ([/config/parser/internal/ast/env.go](/config/parser/internal/ast/env.go)). An entry without a key is a block whose contents belong to the enclosing table. `ast.DocumentFromTable` builds the `ast.Document` once the conditions are resolved.
 
 Malformed conditions are syntax errors in `.dvk`. `toml.Parse` returns them as validation errors, so that they are reported together with other problems.
 

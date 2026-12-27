@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // envConditionSets lists the AND-ed conditions guarding each conditional key, by file path.
