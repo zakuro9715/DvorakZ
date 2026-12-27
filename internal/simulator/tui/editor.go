@@ -331,6 +331,22 @@ func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
 	return nil
 }
 
+// importTempEdit applies text that an editor saved after its command had returned.
+// It returns false if the text is invalid and was opened in the TUI editor instead.
+func (m *model) importTempEdit() (tea.Cmd, bool) {
+	if m.tempConfigPath == "" || m.externalEditorRunning || m.dialog == dialogEditor {
+		return nil, true
+	}
+	data, err := os.ReadFile(m.tempConfigPath)
+	if err != nil || string(data) == m.configSource {
+		return nil, true
+	}
+	if ok, errMsg := m.applyEditedConfig(string(data)); !ok {
+		return m.reopenRejectedEdit(errMsg), false
+	}
+	return nil, true
+}
+
 // reopenRejectedEdit shows the temp file in the TUI editor so its text counts as
 // unsaved changes.
 func (m *model) reopenRejectedEdit(reason string) tea.Cmd {
@@ -444,6 +460,9 @@ func (m *model) saveDraft() tea.Cmd {
 			return nil
 		}
 	}
+	if cmd, ok := m.importTempEdit(); !ok {
+		return cmd
+	}
 	if !m.canSaveDraft() {
 		return nil
 	}
@@ -475,6 +494,9 @@ func (m *model) openSaveAs() tea.Cmd {
 		if m.editorErr != "" {
 			return nil
 		}
+	}
+	if cmd, ok := m.importTempEdit(); !ok {
+		return cmd
 	}
 	m.closePicker()
 	m.configErr = ""
@@ -559,6 +581,9 @@ func (m *model) confirmSaveAs() tea.Cmd {
 		return nil
 	}
 	m.overwritePath = ""
+	if cmd, ok := m.importTempEdit(); !ok {
+		return cmd
+	}
 	cmd, err := m.saveToPath(input)
 	if err != nil {
 		m.saveAsErr = "Save config: " + err.Error()
@@ -630,6 +655,9 @@ func (m *model) requestConfigPicker() tea.Cmd {
 
 // confirmUnsaved runs action, asking first when there are unsaved changes.
 func (m *model) confirmUnsaved(action confirmAction) tea.Cmd {
+	if cmd, ok := m.importTempEdit(); !ok {
+		return cmd
+	}
 	m.confirmAction = action
 	if !m.hasUnsavedChanges() {
 		return m.finishConfirm()
@@ -652,6 +680,10 @@ func (m *model) finishConfirm() tea.Cmd {
 func (m *model) saveAndContinue() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
+	}
+	if cmd, ok := m.importTempEdit(); !ok {
+		m.quitConfirmOpen = false
+		return cmd
 	}
 	if !m.canSaveOnQuit() {
 		return nil

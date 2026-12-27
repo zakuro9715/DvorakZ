@@ -2789,3 +2789,94 @@ func TestConfigPickerUnit(t *testing.T) {
 	m, _ = updateModel(m, keyPress('h'))
 	assert.Equal(t, root, m.picker.dir)
 }
+
+func TestModelImportsLateEditorSave(t *testing.T) {
+	const saved, late = "[global.remaps]\na = 'b'\n", "[global.remaps]\na = 'c'\n"
+	// The editor command has returned, but its window is still open.
+	newModel := func(t *testing.T) (model, func(string)) {
+		t.Helper()
+		m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), saved)
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+		m.editorCmd = func(string) *exec.Cmd { return &exec.Cmd{Path: "code"} }
+		require.NotNil(t, m.openConfigEditor())
+		m, _ = updateModel(m, editorFinishedMsg{})
+		path := m.tempConfigPath
+		t.Cleanup(func() { _ = os.Remove(path) })
+		return m, func(source string) {
+			t.Helper()
+			require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		}
+	}
+	assertSaved := func(t *testing.T, m model, want string) {
+		t.Helper()
+		data, err := os.ReadFile(m.configPath)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(data))
+	}
+
+	for name, key := range map[string]rune{"quit": 'q', "open": 'o'} {
+		t.Run(name, func(t *testing.T) {
+			m, editorSaves := newModel(t)
+			editorSaves(late)
+			m, _ = updateModel(m, keyPress(key, tea.ModCtrl))
+			assert.True(t, m.quitConfirmOpen)
+			assert.Equal(t, late, m.configSource)
+			m, _ = updateModel(m, keyPress('s'))
+			assertSaved(t, m, late)
+		})
+	}
+
+	t.Run("save", func(t *testing.T) {
+		m, editorSaves := newModel(t)
+		ok, _ := m.applyEditedConfig("[global.remaps]\na = 'd'\n")
+		require.True(t, ok)
+		editorSaves(late)
+		require.NotNil(t, m.saveDraft())
+		assertSaved(t, m, late)
+	})
+
+	t.Run("save as", func(t *testing.T) {
+		m, editorSaves := newModel(t)
+		editorSaves(late)
+		require.NotNil(t, m.openSaveAs())
+		assert.Equal(t, late, m.configSource)
+
+		// The window can also save while the path is being entered.
+		editorSaves("bad =")
+		m.saveAsInput.SetValue(m.configPath)
+		_ = m.confirmSaveAs()
+		assert.Equal(t, dialogEditor, m.dialog)
+		assert.NoFileExists(t, m.configPath)
+		editorSaves(late)
+		m.closeTUIEditor()
+		require.NotNil(t, m.openSaveAs())
+		m.saveAsInput.SetValue(m.configPath)
+		require.NotNil(t, m.confirmSaveAs())
+		assertSaved(t, m, late)
+	})
+
+	t.Run("while confirming", func(t *testing.T) {
+		m, editorSaves := newModel(t)
+		editorSaves(late)
+		m, _ = updateModel(m, keyPress('q', tea.ModCtrl))
+		editorSaves("bad =")
+		m, _ = updateModel(m, keyPress('s'))
+		assert.False(t, m.quitConfirmOpen)
+		assert.Equal(t, dialogEditor, m.dialog)
+		assert.NoFileExists(t, m.configPath)
+	})
+
+	for name, action := range map[string]func(*model) tea.Cmd{
+		"invalid quit": (*model).requestQuit, "invalid save": (*model).saveDraft, "invalid save as": (*model).openSaveAs,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, editorSaves := newModel(t)
+			editorSaves("bad =")
+			_ = action(&m)
+			assert.Equal(t, dialogEditor, m.dialog)
+			assert.Equal(t, "bad =", m.editorArea.Value())
+			assert.NotEmpty(t, m.editorErr)
+			assert.True(t, m.hasUnsavedChanges())
+		})
+	}
+}

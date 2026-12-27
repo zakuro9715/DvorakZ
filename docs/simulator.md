@@ -33,7 +33,8 @@ the TOML and apply it to the simulator, then **Save** or **Save As** to write
 it to disk. **Open Editor** uses `VISUAL` or `EDITOR` when configured and reads
 edits when the editor command exits. Known GUI editors can run alongside the
 simulator. If the editor launcher returns immediately, use its wait option,
-such as `code --wait`.
+such as `code --wait`. Otherwise, edits are read only when you save, quit, or
+open another configuration.
 
 Set `--keyboard` to the active layout for character-based input and the text
 preview.
