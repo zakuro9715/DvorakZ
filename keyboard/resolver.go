@@ -275,7 +275,7 @@ func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modif
 		if step.delay > 0 {
 			continue
 		}
-		if len(step.taps) > 0 || step.text != "" {
+		if len(step.taps) > 0 || step.text != "" || step.wheelKey != (keys.Key{}) {
 			if heldMods == 0 {
 				heldMods = commonOutputMods(steps)
 			}

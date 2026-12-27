@@ -1,0 +1,13 @@
+[global.remaps]
+# The trigger's modifier must not turn the scroll into a zoom.
+C-n = [{ wheel = "down" }, { keys = "C-c" }]
+# A modifier held before the scroll applies to it.
+C-z = ["ctrl", { wheel = "up" }]
+
+# Input:
+# C-n
+# C-z
+
+# Output:
+# ctrl:down ctrl:up wheeldown:120 ctrl:down c:down c:up ctrl:up
+# ctrl:down wheelup:120 ctrl:up
