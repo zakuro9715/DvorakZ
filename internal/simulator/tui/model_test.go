@@ -2289,3 +2289,30 @@ func TestNumpadWithoutNumLock(t *testing.T) {
 		assert.Equal(t, want, name)
 	}
 }
+
+func TestModelQuitWhileEditorRuns(t *testing.T) {
+	m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), "")
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue("[global.remaps]\na = 'b'\n")
+	require.NotNil(t, m.openConfigEditor())
+	require.True(t, m.externalEditorRunning)
+
+	// Quitting asks first, without offering to save text the editor still holds.
+	m, cmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, cmd)
+	assert.True(t, m.quitConfirmOpen)
+	rendered := m.View().Content
+	assert.Contains(t, rendered, "external editor is still open")
+	assert.NotContains(t, rendered, "Save & Quit")
+	_, cmd = updateModel(m, keyPress('d'))
+	require.NotNil(t, cmd)
+	assert.IsType(t, tea.QuitMsg{}, cmd())
+
+	// Once the editor closes, its changes can be saved from the same prompt.
+	m, _ = updateModel(m, editorFinishedMsg{})
+	assert.True(t, m.quitConfirmOpen)
+	assert.Contains(t, m.View().Content, "Save & Quit")
+}

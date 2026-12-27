@@ -1299,6 +1299,10 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 		body = "You have unsaved changes for " + displayConfigPath(m.configPath) + ". " + question
 	}
 
+	if m.externalEditorRunning {
+		body = "The external editor is still open. Quit and discard its changes?"
+	}
+
 	innerWidth := max(m.width-2, 20)
 	contentWidth := max(innerWidth-4, 1)
 	bodyBlock := lipgloss.NewStyle().Width(contentWidth).Render(body)

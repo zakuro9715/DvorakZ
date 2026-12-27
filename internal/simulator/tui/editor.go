@@ -513,11 +513,12 @@ func (m *model) showNotice(text string) tea.Cmd {
 }
 
 func (m model) hasUnsavedChanges() bool {
-	return m.draftDirty || (m.editorOpen && m.editedSource() != m.savedSource)
+	// Text in a running editor is unknown, so assume it has changes.
+	return m.externalEditorRunning || m.draftDirty || (m.editorOpen && m.editedSource() != m.savedSource)
 }
 
 func (m model) canSaveOnQuit() bool {
-	return m.configPath != "" && (m.editorOpen || m.canSaveDraft())
+	return !m.externalEditorRunning && m.configPath != "" && (m.editorOpen || m.canSaveDraft())
 }
 
 func (m model) quitConfirmButtons() []buttonID {
