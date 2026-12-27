@@ -1,0 +1,23 @@
+main {
+  taps {
+    j k {to:esc}
+    d f{to:tab}
+    s {:} {timeout:1s,to:x}
+    {;} {:}: z
+  }
+  tap-dance {
+    f {to:x y}
+  }
+}
+
+// Expected:
+// default: main
+// layers:
+//   main:
+//     taps:
+//       [d, f] (200ms) -> tab
+//       [j, k] (200ms) -> esc
+//       [s, S-;] (1s) -> x
+//       [;, S-;] (200ms) -> z
+//     tap-dance:
+//       [f, f] (200ms) -> [x, y]

@@ -656,6 +656,20 @@ func (p *dvkParser) escapedKeyLen() int {
 	return end + 1
 }
 
+// atSequenceBlock reports whether p.pos starts a block after sequence keys. Unlike "{:}",
+// a compact block such as "{to:esc}" has text after a colon.
+func (p *dvkParser) atSequenceBlock() bool {
+	if p.src[p.pos] != '{' {
+		return false
+	}
+	length := p.escapedKeyLen()
+	if length == 0 {
+		return true
+	}
+	colon := strings.IndexByte(p.src[p.pos:p.pos+length], ':')
+	return colon > 1 && colon < length-2
+}
+
 func (p *dvkParser) takeEscapedKey() string {
 	start := p.pos
 	p.pos += p.escapedKeyLen()
@@ -1009,7 +1023,7 @@ func (p *dvkParser) readSequenceKeyTokens() ([]ast.CommandToken, error) {
 		if ch == ':' || ch == '}' || ch == ',' || ch == '\n' || p.atLineComment() {
 			break
 		}
-		if ch == '{' && p.escapedKeyLen() == 0 {
+		if p.atSequenceBlock() {
 			break
 		}
 		if ch == '"' {
@@ -1031,7 +1045,7 @@ func (p *dvkParser) readSequenceKeyTokens() ([]ast.CommandToken, error) {
 			if c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ':' || c == '}' || c == ',' || p.atComment() {
 				break
 			}
-			if c == '{' && p.escapedKeyLen() == 0 {
+			if p.atSequenceBlock() {
 				break
 			}
 			buf.WriteByte(c)
