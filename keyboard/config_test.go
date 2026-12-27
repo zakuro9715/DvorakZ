@@ -838,13 +838,18 @@ func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	}
 }
 
-func TestSetApplicationWithOnlyWindowHandle(t *testing.T) {
+func TestSetApplicationWithPartialWindowInformation(t *testing.T) {
 	t.Parallel()
 
 	cfg := parseConfig(t, `
 default = "base"
 [base]
 [typing]
+[frame]
+
+[[app]]
+class = "Frame"
+layer = "frame"
 
 [[app]]
 not = { class = "Console" }
@@ -856,6 +861,7 @@ layer = "typing"
 	}{
 		{config.Window{}, "base"},
 		{config.Window{Handle: 1}, "typing"},
+		{config.Window{Class: "Frame", Pending: true}, "frame"},
 	} {
 		k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 		if err := k.SetApplication(tc.window, time.Time{}); err != nil {
