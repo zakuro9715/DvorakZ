@@ -21,6 +21,10 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceTo
 		}
 
 		event := events[index]
+		if event.Text != "" {
+			tokens = append(tokens, unicodePrefix+event.Text)
+			continue
+		}
 		key := keys.Name(event.Key)
 		tokenLen := eventTokenLength(events, index)
 		switch {

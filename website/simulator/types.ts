@@ -5,6 +5,7 @@ export interface LogEvent {
   source: EventSource
   key?: string
   kind: string
+  text?: string
   disposition?: string
   repeat?: boolean
   message?: string

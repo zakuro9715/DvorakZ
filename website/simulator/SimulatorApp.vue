@@ -5,6 +5,7 @@ import {
   ALL_PREVIEW_KEYS,
   applyOutputKeyToText,
   codeToKeyName,
+  insertText,
   type TextBufferState,
 } from './keymap'
 import { PRESETS } from './presets'
@@ -96,7 +97,12 @@ function applyUpdate(update: Update) {
 
   let nextBuffer = textBuffer.value
   for (const ev of update.events) {
-    if ((ev.source === 'synthetic' || ev.source === 'passthrough') && ev.key) {
+    if (ev.text) {
+      nextBuffer = insertText(nextBuffer, ev.text)
+    } else if (
+      (ev.source === 'synthetic' || ev.source === 'passthrough') &&
+      ev.key
+    ) {
       if (ev.kind === 'press') {
         replayOutput.add(ev.key)
         nextBuffer = applyOutputKeyToText(nextBuffer, ev.key, replayOutput)
@@ -508,6 +514,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
           <span class="sim-log-seq">#{{ ev.seq }}</span>
           <span class="sim-log-badge">{{ sourceBadgeLabel(ev) }}</span>
           <span v-if="ev.key" class="sim-log-key">{{ ev.key }}</span>
+          <span v-if="ev.text" class="sim-log-key">{{ ev.text }}</span>
           <span class="sim-log-kind">{{ ev.kind }}</span>
           <span v-if="ev.disposition" class="sim-log-disp">
             ({{ ev.disposition }})

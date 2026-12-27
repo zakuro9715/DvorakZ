@@ -1,0 +1,25 @@
+global {
+  actions {
+    character: unicode é
+    code-point: unicode U+00E9
+    quoted: unicode "Hello, {世界} // \"x\""
+    joined: unicode na U+00EF ve
+    call: (unicode é)
+    combo: (send-keys a, unicode ✓, @character)
+  }
+  remaps {
+    a: unicode é
+  }
+}
+
+// Expected:
+// global:
+//   actions:
+//     call: unicode("é")
+//     character: unicode("é")
+//     code-point: unicode("é")
+//     combo: multi(send-keys(a), unicode("✓"), unicode("é"))
+//     joined: unicode("naïve")
+//     quoted: unicode("Hello, {世界} // \"x\"")
+//   remaps:
+//     a -> inline(unicode("é"))

@@ -25,6 +25,7 @@ var fixtureDirectories = []string{
 	"multi-tap",
 	"remaps",
 	"tap-dance",
+	"unicode",
 }
 
 func TestBehavior(t *testing.T) {

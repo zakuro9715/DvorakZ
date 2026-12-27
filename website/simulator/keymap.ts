@@ -292,7 +292,10 @@ export function applyOutputKeyToText(
   }
 }
 
-function insertText(state: TextBufferState, value: string): TextBufferState {
+export function insertText(
+  state: TextBufferState,
+  value: string,
+): TextBufferState {
   const { text, cursor } = state
   return {
     ...state,

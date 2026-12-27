@@ -301,6 +301,8 @@ func formatAction(action config.Action) string {
 		return "keys(" + formatChords(action.Keys) + ")"
 	case config.SendKeysAction:
 		return "send-keys(" + formatChords(action.Keys) + ")"
+	case config.UnicodeAction:
+		return "unicode(" + strconv.Quote(action.Text) + ")"
 	case config.LayerSwitchAction:
 		return "layer-switch(" + action.Layer + ")"
 	case config.LayerToggleAction:
