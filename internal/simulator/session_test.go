@@ -74,10 +74,11 @@ func (s *fakeScheduler) FireAll() {
 func TestSessionSyncTimerRejectsStaleSync(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
-	s := NewSession(
+	var s *Session
+	s = NewSession(
 		WithClock(sched.Now, sched.After),
-		WithOnUpdate(func(u Update) {
-			asyncUpdates = append(asyncUpdates, u)
+		WithOnUpdate(func() {
+			asyncUpdates = append(asyncUpdates, s.Drain())
 		}),
 	)
 
@@ -253,10 +254,11 @@ m = "RC-RS-RM-RW-z"
 func TestSessionKeyHandlingAsyncAndReset(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
-	s := NewSession(
+	var s *Session
+	s = NewSession(
 		WithClock(sched.Now, sched.After),
-		WithOnUpdate(func(u Update) {
-			asyncUpdates = append(asyncUpdates, u)
+		WithOnUpdate(func() {
+			asyncUpdates = append(asyncUpdates, s.Drain())
 		}),
 	)
 
@@ -344,8 +346,8 @@ f8 = "pause"
 
 	// SetOnUpdate replaces callback; delayed exit fires and sets Exited.
 	asyncUpdates = nil
-	s.SetOnUpdate(func(u Update) {
-		asyncUpdates = append(asyncUpdates, u)
+	s.SetOnUpdate(func() {
+		asyncUpdates = append(asyncUpdates, s.Drain())
 	})
 	_, err = s.HandleKey("f2", keyboard.Press)
 	require.NoError(t, err)
@@ -366,10 +368,11 @@ f8 = "pause"
 func TestSessionErrors(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
-	s := NewSession(
+	var s *Session
+	s = NewSession(
 		WithClock(sched.Now, sched.After),
-		WithOnUpdate(func(u Update) {
-			asyncUpdates = append(asyncUpdates, u)
+		WithOnUpdate(func() {
+			asyncUpdates = append(asyncUpdates, s.Drain())
 		}),
 	)
 
@@ -431,8 +434,8 @@ f1 = "@delayed"
 
 	defaultSess := NewSession()
 	done := make(chan Update, 1)
-	defaultSess.SetOnUpdate(func(u Update) {
-		done <- u
+	defaultSess.SetOnUpdate(func() {
+		done <- defaultSess.Drain()
 	})
 	res = defaultSess.LoadConfig("[global.remaps]\nf1 = ['1ms', { send-keys = 'x' }]\n")
 	require.True(t, res.OK)

@@ -1,14 +1,17 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -1825,22 +1828,41 @@ func TestModelLogFollowsHeight(t *testing.T) {
 	assert.Equal(t, 3, m.logView.YOffset())
 }
 
-func TestModelIgnoresStaleAsyncState(t *testing.T) {
-	m := mustNewModel(t, "", "[global.remaps]\ns = 'x'\n")
-	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
-	stale := m.session.Snapshot()
-	stale.Events = []simulator.LogEvent{{Seq: 99, Source: simulator.SourceSynthetic, Key: "z", Kind: "press"}}
+func TestModelDelayedOutputOrder(t *testing.T) {
+	const source = "[global.actions]\nlate = [\"1ms\", { send-keys = \"x\" }, { send-keys = \"caps\" }]\n[global.remaps]\nf1 = \"@late\"\n"
+	// The timer fires, but its message has not been handled yet.
+	newFired := func() model {
+		m := mustNewModel(t, "", source)
+		fired := make(chan struct{}, 1)
+		m.session.SetOnUpdate(func() { fired <- struct{}{} })
+		m, _ = updateModel(m, keyPress(tea.KeyF1))
+		select {
+		case <-fired:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for the delayed action")
+		}
+		assert.Empty(t, m.textBuf.text)
+		return m
+	}
 
-	// Input and a config load happen before the delayed update arrives.
-	ok, _ := m.applyEditedConfig("[global.remaps]\ns = 'y'\n")
-	require.True(t, ok)
-	_ = m.pressVirtualKey("a")
-	m, _ = updateModel(m, asyncUpdateMsg{update: stale})
+	m, _ := updateModel(newFired(), asyncUpdateMsg{})
+	assert.Equal(t, "x", m.textBuf.text)
+	assert.True(t, m.textBuf.capsLock)
 
-	assert.True(t, m.physicalPressed["a"])
-	assert.Equal(t, "y", m.bindings["s"].Label)
-	assert.Equal(t, uint64(99), m.events[len(m.events)-1].Seq)
-	assert.Equal(t, "az", m.textBuf.text)
+	// Input handled first still comes after the delayed output.
+	m, _ = updateModel(newFired(), keyPress('b'))
+	m, _ = updateModel(m, asyncUpdateMsg{})
+	assert.Equal(t, "xB", m.textBuf.text)
+	assert.True(t, slices.IsSortedFunc(m.events, func(a, b simulator.LogEvent) int {
+		return cmp.Compare(a.Seq, b.Seq)
+	}))
+
+	// A reset drops the output from before it.
+	m = newFired()
+	m.resetAfterConfigLoad()
+	m, _ = updateModel(m, asyncUpdateMsg{})
+	assert.Empty(t, m.textBuf.text)
+	assert.Empty(t, m.events)
 }
 
 func TestModelReleaseExpiresFlash(t *testing.T) {

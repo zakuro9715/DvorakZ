@@ -48,9 +48,8 @@ const (
 	confirmOpenConfig
 )
 
-type asyncUpdateMsg struct {
-	update simulator.Update
-}
+// asyncUpdateMsg reports that a delayed action left events in the session.
+type asyncUpdateMsg struct{}
 
 type keyFlashExpireMsg struct {
 	seq uint64
@@ -323,10 +322,7 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 	case tea.BlurMsg:
 		return m, m.releaseHeldKeys(), true
 	case asyncUpdateMsg:
-		// Newer input may have been handled since the update was sent.
-		current := m.session.Snapshot()
-		current.Events = msg.update.Events
-		return m, m.applyUpdate(current), true
+		return m, m.applyUpdate(m.session.Drain()), true
 	case keyFlashExpireMsg:
 		m.expireFlash(msg.seq)
 		return m, nil, true

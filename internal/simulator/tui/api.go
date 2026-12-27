@@ -7,8 +7,6 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/zakuro9715/DvorakZ/internal/simulator"
 )
 
 // Option configures the terminal simulator program.
@@ -70,8 +68,8 @@ func run(ctx context.Context, opts ...Option) error {
 	programOpts = append(programOpts, cfg.programOpts...)
 
 	program := tea.NewProgram(m, programOpts...)
-	m.session.SetOnUpdate(func(u simulator.Update) {
-		program.Send(asyncUpdateMsg{update: u})
+	m.session.SetOnUpdate(func() {
+		program.Send(asyncUpdateMsg{})
 	})
 	defer func() {
 		m.session.SetOnUpdate(nil)

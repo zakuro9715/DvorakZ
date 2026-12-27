@@ -55,8 +55,8 @@ func main() {
 		"setOnUpdate": js.FuncOf(func(_ js.Value, args []js.Value) any {
 			if len(args) > 0 && args[0].Type() == js.TypeFunction {
 				cb := args[0]
-				session.SetOnUpdate(func(u simulator.Update) {
-					cb.Invoke(mustJSON(u))
+				session.SetOnUpdate(func() {
+					cb.Invoke(mustJSON(session.Drain()))
 				})
 			} else {
 				session.SetOnUpdate(nil)

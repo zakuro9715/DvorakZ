@@ -47,7 +47,7 @@ UTF-8 byte offsets and moves across complete runes.
 `SimulatedKeyboard` invokes `Output.Send` synchronously while holding its internal mutex (`k.mu`). To prevent deadlocks:
 
 1. `Session.mu` in [/internal/simulator/session.go](/internal/simulator/session.go) is strictly a leaf lock; `Session` never calls any `SimulatedKeyboard` method while holding `Session.mu`.
-2. `Session.syncTimer` schedules at most one active timer from `kb.NextDeadline()`. When the timer fires, `Session.onTimer` runs `kb.Tick(now)`, checks exit, re-syncs the timer, and notifies `onUpdate` outside `Session.mu`.
+2. `Session.syncTimer` schedules at most one active timer from `kb.NextDeadline()`. When the timer fires, `Session.onTimer` runs `kb.Tick(now)`, checks exit, re-syncs the timer, and notifies `onUpdate` outside `Session.mu`. The events stay pending until the UI calls `Session.Drain` or handles more input, so they are always delivered in order.
 3. Every `sessionOutput` and `onTimer` callback binds its originating `*keyboard.SimulatedKeyboard` pointer (and timer generation `timerSeq`) so stale callbacks from before `Reset()` or superseded schedules are ignored cleanly.
 
 ## Build and Development

@@ -14,7 +14,8 @@ func TestNewSessionWithClockAndUpdateCallback(t *testing.T) {
 	now := time.Unix(0, 0)
 	var fire func()
 	var updates []simulator.Update
-	session := simulator.NewSession(
+	var session *simulator.Session
+	session = simulator.NewSession(
 		simulator.WithClock(func() time.Time { return now }, func(delay time.Duration, fn func()) func() {
 			fire = func() {
 				now = now.Add(delay)
@@ -22,7 +23,7 @@ func TestNewSessionWithClockAndUpdateCallback(t *testing.T) {
 			}
 			return func() {}
 		}),
-		simulator.WithOnUpdate(func(update simulator.Update) { updates = append(updates, update) }),
+		simulator.WithOnUpdate(func() { updates = append(updates, session.Drain()) }),
 	)
 
 	result := session.LoadConfig(`
