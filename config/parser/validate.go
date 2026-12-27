@@ -406,9 +406,9 @@ func (v *validator) parseTargetBinding(node *ast.ValueNode, path, name, errPrefi
 	if act, matched, ok := v.parseCommandAction(node, path); matched {
 		return config.NewInlineActionBinding(act), ok
 	}
-	if !node.Quoted && len(node.CmdTokens) > 1 {
-		act, _, ok := v.parseStringAction(node.Scalar, node.Span, path, false, node.FromTOML)
-		return config.NewInlineActionBinding(act), ok
+	if len(node.CmdTokens) > 1 {
+		v.addMultiKeyError(path, node.Span)
+		return config.Binding{}, false
 	}
 	if node.Quoted && !node.FromTOML {
 		tok := ast.DefToken{Value: node.Scalar, Span: node.ContentSpan()}

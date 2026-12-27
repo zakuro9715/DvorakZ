@@ -152,6 +152,10 @@ func (v *validator) parseActionStep(node *ast.ValueNode, path, name string) (raw
 		if act, matched, ok := v.parseCommandAction(node, path); matched {
 			return rawActionStep{action: act}, ok, true
 		}
+		if len(node.CmdTokens) > 1 {
+			v.addMultiKeyError(path, node.Span)
+			return rawActionStep{}, false, true
+		}
 		act, _, ok := v.parseStringAction(node.Scalar, node.ContentSpan(), path, true, node.FromTOML, node.Quoted)
 		return rawActionStep{action: act}, ok, true
 	case ast.ValueArray, ast.ValueDefBlock, ast.ValueOther:
@@ -288,6 +292,10 @@ func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSp
 	return config.NewKeysAction(resolved...), true
 }
 
+func (v *validator) addMultiKeyError(path string, sp ast.Span) {
+	v.addError(path, sp, `multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"`)
+}
+
 func (v *validator) parseStringAction(value string, sp ast.Span, path string, allowSingleKey, allowMultiKey bool, quoted ...bool) (config.Action, bool, bool) {
 	if act, ok := noArgActions[value]; ok {
 		return act, true, true
@@ -298,7 +306,7 @@ func (v *validator) parseStringAction(value string, sp ast.Span, path string, al
 	}
 	fields := strings.Fields(value)
 	if len(fields) >= 2 && !allowMultiKey {
-		v.addError(path, sp, `multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"`)
+		v.addMultiKeyError(path, sp)
 		return config.Action{}, true, false
 	}
 	if !allowSingleKey && len(fields) < 2 {
