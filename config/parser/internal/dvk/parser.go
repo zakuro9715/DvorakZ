@@ -445,7 +445,7 @@ func (p *dvkParser) parseTapOptionBlock(field string, childOffset int) (*ast.Val
 // parseStepBlock parses "name { step ... }", where each step has the same syntax as a value after ":".
 func (p *dvkParser) parseStepBlock(name string, openOffset int) (*ast.ValueNode, error) {
 	// Reject "a {pause}", which is most likely "a: {pause}" with a missing colon.
-	if !p.eof() && strings.IndexByte(" \t\r\n}", p.src[p.pos]) < 0 {
+	if !p.eof() && !p.atComment() && strings.IndexByte(" \t\r\n}", p.src[p.pos]) < 0 {
 		return nil, p.syntaxErrorf(openOffset, 1, `expected a space or newline after "{"; use "%s: {key}" for an escaped key`, name)
 	}
 	return p.parseBraceList(openOffset, p.parseValue)
