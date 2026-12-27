@@ -166,9 +166,13 @@ func (w *foregroundWatcher) retrying() bool {
 
 func (w *foregroundWatcher) update() {
 	path, hosted, err := applicationPath(w.window)
+	if hosted && !w.hosted {
+		// The window of an identified application can be detached for a moment.
+		w.retries = maxForegroundRetries
+	}
 	w.hosted = hosted
 	// An application that still cannot be identified after the retries is unknown, not starting.
-	pending := hosted && (err == nil || w.retries > 0)
+	pending := hosted && w.retries > 0
 	if err != nil {
 		debugf(w.debugOutput, "identify focused application: %v", err)
 	}

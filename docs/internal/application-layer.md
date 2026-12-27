@@ -29,7 +29,8 @@ five seconds, and after that on each key event. Each retry is posted to the hook
 replaces pending retries. Until the child appears, the
 application is treated as unknown and `config.Window.Pending` is set (see
 [Starting applications](#starting-applications)). The lookup is also repeated if the
-process of the child cannot be identified, but after five seconds `Pending` is cleared.
+process of the child cannot be identified. After five seconds `Pending` is cleared, so
+leaving a frame that never gets a child counts as leaving another application.
 
 A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
 frequent, so the hook covers only the thread of the focused window and is
