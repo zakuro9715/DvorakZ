@@ -23,6 +23,13 @@ type Output interface {
 	Send(Event) error
 }
 
+// Clipboard reads and writes system clipboard text.
+type Clipboard interface {
+	ReadText() (text string, ok bool, err error)
+	WriteText(text string) error
+	Clear() error
+}
+
 // Disposition tells the backend whether to deliver the original input.
 type Disposition bool
 

@@ -13,6 +13,9 @@ type actionStep struct {
 	taps           []keys.Chord
 	delay          time.Duration
 	control        config.ActionKind
+	clipboard      config.ActionKind
+	clipboardText  string
+	clipboardIDs   []string
 	passthroughKey bool
 }
 

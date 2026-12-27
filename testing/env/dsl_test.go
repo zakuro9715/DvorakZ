@@ -1,6 +1,10 @@
 package env
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/mock"
+)
 
 func TestEnvironmentSimulatesModifierDSL(t *testing.T) {
 	New(t).Test("C-a C-S-M-0x30 C-- browser-back", `
@@ -12,7 +16,7 @@ ctrl:down minus ctrl:up browser-back
 }
 
 func TestParseExpectedOutputRejectsInvalidTokens(t *testing.T) {
-	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit"} {
+	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit", "clip:foo", `clip:"\q"`, `clip:"unterminated`} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {
@@ -23,6 +27,39 @@ func TestParseExpectedOutputRejectsInvalidTokens(t *testing.T) {
 			parseExpectedOutput(&testingT, input)
 		})
 	}
+}
+
+func TestEnvironmentSimulatesClipboardDSL(t *testing.T) {
+	New(t).Config(`
+[global.actions]
+paste = ["clipboard-save", { clipboard = "hi #1\nline2" }, "ctrl v", "10ms", "clipboard-restore"]
+clr = "clipboard-clear"
+
+[global.remaps]
+a = "@paste"
+b = "@clr"
+`).Test(`clip:"orig text" a 10ms clip:"after \"quote\"" clip:clear b`, `clip:"hi #1\nline2" ctrl:down v:down clip:"orig text" v:up ctrl:up clip:clear`)
+
+	tester := new(mockTestingT)
+	tester.On("Helper").Maybe()
+	tester.On("Fatalf", mock.Anything, mock.Anything).Maybe()
+	var got string
+	tester.On("Errorf", mock.Anything, mock.Anything).Once().
+		Run(func(call mock.Arguments) {
+			got = call.String(0)
+			if args := call.Get(1).([]any); len(args) > 0 {
+				got = args[0].(string)
+			}
+		})
+	New(tester).DisableColor().Config(`
+[global.remaps]
+a = { clipboard = "hello" }
+b = "clipboard-clear"
+`).Test("a b c:down", `clip:"wrong"`)
+	if got == "" {
+		t.Fatal("expected mismatch diff")
+	}
+	tester.AssertExpectations(t)
 }
 
 func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {

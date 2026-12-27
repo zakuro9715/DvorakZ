@@ -4,6 +4,7 @@ package simulator
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -25,10 +26,11 @@ const (
 )
 
 const (
-	eventKindPress   = "press"
-	eventKindRelease = "release"
-	eventKindExit    = "exit"
-	eventKindError   = "error"
+	eventKindPress     = "press"
+	eventKindRelease   = "release"
+	eventKindExit      = "exit"
+	eventKindError     = "error"
+	eventKindClipboard = "clipboard"
 
 	dispositionConsume     = "consume"
 	dispositionPassthrough = "passthrough"
@@ -133,6 +135,31 @@ func (o *sessionOutput) Send(event keyboard.Event) error {
 	return nil
 }
 
+type sessionClipboard struct {
+	session *Session
+	owner   *keyboard.SimulatedKeyboard
+	text    string
+	has     bool
+}
+
+func (c *sessionClipboard) ReadText() (string, bool, error) {
+	return c.text, c.has, nil
+}
+
+func (c *sessionClipboard) WriteText(text string) error {
+	c.text = text
+	c.has = true
+	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(text))
+	return nil
+}
+
+func (c *sessionClipboard) Clear() error {
+	c.text = ""
+	c.has = false
+	c.session.recordClipboard(c.owner, "clipboard-clear")
+	return nil
+}
+
 func defaultAfterFunc(d time.Duration, f func()) func() {
 	t := time.AfterFunc(d, f)
 	return func() { t.Stop() }
@@ -160,8 +187,10 @@ func (s *Session) newKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
 }
 
 func (s *Session) newKeyboardWithOutput(cfg config.Config, out *sessionOutput) *keyboard.SimulatedKeyboard {
-	kb := keyboard.NewSimulatedKeyboard(cfg, out)
+	clip := &sessionClipboard{session: s}
+	kb := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithClipboard(clip))
 	out.owner = kb
+	clip.owner = kb
 	return kb
 }
 
@@ -356,6 +385,19 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 		Source: SourceSynthetic,
 		Key:    keys.Name(event.Key),
 		Kind:   eventKindString(event.Kind),
+	})
+}
+
+func (s *Session) recordClipboard(origin *keyboard.SimulatedKeyboard, message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.kb != origin {
+		return
+	}
+	s.appendEventLocked(LogEvent{
+		Source:  SourceControl,
+		Kind:    eventKindClipboard,
+		Message: message,
 	})
 }
 

@@ -27,24 +27,37 @@ const (
 	TapOptionTimeout = "timeout"
 	LayerKeyword     = "layer"
 
-	KeysActionName        = "keys"
-	SendKeysActionName    = "send-keys"
-	DelayActionName       = "delay"
-	LayerSwitchActionName = "layer-switch"
-	LayerToggleActionName = "layer-toggle"
-	NoopActionName        = "noop"
-	ExitActionName        = "exit"
-	PauseActionName       = "pause"
-	ResumeActionName      = "resume"
-	PassthroughActionName = "passthrough"
-	PassthroughShorthand  = "_"
+	KeysActionName             = "keys"
+	SendKeysActionName         = "send-keys"
+	DelayActionName            = "delay"
+	LayerSwitchActionName      = "layer-switch"
+	LayerToggleActionName      = "layer-toggle"
+	NoopActionName             = "noop"
+	ExitActionName             = "exit"
+	PauseActionName            = "pause"
+	ResumeActionName           = "resume"
+	PassthroughActionName      = "passthrough"
+	PassthroughShorthand       = "_"
+	ClipboardActionName        = "clipboard"
+	ClipboardClearActionName   = "clipboard-clear"
+	ClipboardSaveActionName    = "clipboard-save"
+	ClipboardRestoreActionName = "clipboard-restore"
+	ClipboardSwapActionName    = "clipboard-swap"
 )
 
 // LayerFields lists the supported field names within a layer or global section.
 var LayerFields = []string{DefField, ActionsField, RemapsField, TapsField, TapDanceField}
 
 // NoArgActions lists the built-in actions that take no arguments.
-var NoArgActions = []string{NoopActionName, ExitActionName, PauseActionName, ResumeActionName, PassthroughActionName, PassthroughShorthand}
+var NoArgActions = []string{
+	NoopActionName,
+	ExitActionName,
+	PauseActionName,
+	ResumeActionName,
+	PassthroughActionName,
+	PassthroughShorthand,
+	ClipboardClearActionName,
+}
 
 func isShiftingDefinitionField(name string) bool {
 	return strings.HasPrefix(name, "def-") || strings.HasPrefix(name, "def:")
@@ -79,7 +92,12 @@ func isDelayShorthand(s string) bool {
 }
 
 func isActionWord(word string) bool {
-	return isNoArgAction(word) || isDelayShorthand(word) || (strings.HasPrefix(word, "@") && word != "@")
+	return isNoArgAction(word) ||
+		word == ClipboardSaveActionName ||
+		word == ClipboardRestoreActionName ||
+		word == ClipboardSwapActionName ||
+		isDelayShorthand(word) ||
+		(strings.HasPrefix(word, "@") && word != "@")
 }
 
 func unescapeKeyName(name string) (string, error) {

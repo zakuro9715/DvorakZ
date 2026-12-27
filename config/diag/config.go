@@ -321,7 +321,28 @@ func formatAction(action config.Action) string {
 		return "pause"
 	case config.ResumeAction:
 		return "resume"
+	case config.ClipboardAction:
+		return "clipboard(" + strconv.Quote(action.Text) + ")"
+	case config.ClipboardClearAction:
+		return "clipboard-clear"
+	case config.ClipboardSaveAction:
+		return formatNamedAction("clipboard-save", action.ClipboardIDs)
+	case config.ClipboardRestoreAction:
+		return formatNamedAction("clipboard-restore", action.ClipboardIDs)
+	case config.ClipboardSwapAction:
+		return formatNamedAction("clipboard-swap", action.ClipboardIDs)
 	default:
 		return fmt.Sprintf("unknown-action(%s)", strconv.Itoa(int(action.Kind)))
 	}
+}
+
+func formatNamedAction(name string, args []string) string {
+	if len(args) == 0 {
+		return name
+	}
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = strconv.Quote(arg)
+	}
+	return name + "(" + strings.Join(quoted, ", ") + ")"
 }

@@ -1,0 +1,16 @@
+// Named clipboard slots keep independent values and restore non-destructively.
+global {
+  remaps {
+    1: clipboard-save one
+    2: clipboard-save two
+    3: clipboard-restore one
+    4: clipboard-restore two
+    5: clipboard-restore missing
+  }
+}
+
+// Input:
+// 5 clip:"first" 1 clip:"second" 2 3 4 3
+
+// Output:
+// clip:"first" clip:"second" clip:"first"

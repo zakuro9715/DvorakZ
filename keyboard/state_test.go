@@ -150,6 +150,8 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 				"do-pause":  config.NewPauseAction(),
 				"do-resume": config.NewResumeAction(),
 				"do-exit":   config.NewExitAction(),
+				"clip-set":  config.NewClipboardAction("hi"),
+				"clip-save": config.NewClipboardSaveAction("s1"),
 			},
 			nil,
 			config.Remaps{
@@ -164,6 +166,8 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 				keys.NewChord(keyF9):                 config.NewActionBinding("do-resume"),
 				keys.NewChord(keyF10):                config.NewActionBinding("do-exit"),
 				keys.NewChord(keyG, keys.ModLeftWin): config.NewKeyBinding(keyH),
+				keys.NewChord(keyH):                  config.NewActionBinding("clip-set"),
+				keys.NewChord(keyI):                  config.NewActionBinding("clip-save"),
 			},
 			nil,
 			nil,
@@ -226,6 +230,17 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	assert.Equal(t, keyboard.BindingPreview{
 		Steps: []keyboard.StepPreview{{Control: config.PauseAction}},
 	}, kb.Preview(keyF8))
+
+	// Clipboard actions preview and defensive copy of ClipboardIDs.
+	assert.Equal(t, keyboard.BindingPreview{
+		Steps: []keyboard.StepPreview{{Clipboard: config.ClipboardAction, ClipboardText: "hi"}},
+	}, kb.Preview(keyH))
+	previewI := kb.Preview(keyI)
+	assert.Equal(t, keyboard.BindingPreview{
+		Steps: []keyboard.StepPreview{{Clipboard: config.ClipboardSaveAction, ClipboardIDs: []string{"s1"}}},
+	}, previewI)
+	previewI.Steps[0].ClipboardIDs[0] = "mutated"
+	assert.Equal(t, []string{"s1"}, kb.Preview(keyI).Steps[0].ClipboardIDs)
 
 	// Pause keyboard: ordinary bindings become passthrough, control actions still resolve.
 	_, err = kb.Handle(keyboard.Event{Key: keyF8, Kind: keyboard.Press}, time.Time{})

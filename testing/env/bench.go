@@ -16,6 +16,12 @@ func (discardOutput) Send(keyboard.Event) error {
 	return nil
 }
 
+type discardClipboard struct{}
+
+func (discardClipboard) ReadText() (string, bool, error) { return "", false, nil }
+func (discardClipboard) WriteText(string) error          { return nil }
+func (discardClipboard) Clear() error                    { return nil }
+
 // Bench benchmarks simulating input events described by the DSL.
 func (environment *Environment) Bench(input string) *Environment {
 	environment.t.Helper()
@@ -38,7 +44,7 @@ func (environment *Environment) Bench(input string) *Environment {
 		if slot == 0 {
 			b.StopTimer()
 			for j := range iterations {
-				iterations[j] = keyboard.NewSimulatedKeyboard(environment.config, discardOutput{})
+				iterations[j] = keyboard.NewSimulatedKeyboard(environment.config, discardOutput{}, keyboard.WithClipboard(discardClipboard{}))
 			}
 			b.StartTimer()
 		}
@@ -51,6 +57,9 @@ func runBenchmarkSteps(b *testing.B, k *keyboard.SimulatedKeyboard, steps []inpu
 	b.Helper()
 	var now time.Duration
 	for _, step := range steps {
+		if step.clip != clipNone {
+			continue
+		}
 		if step.wait > 0 {
 			target, ok := addDuration(now, step.wait)
 			if !ok {

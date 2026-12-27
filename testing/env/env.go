@@ -22,6 +22,7 @@ type Environment struct {
 	t           testingT
 	now         time.Duration
 	output      *recordingOutput
+	clipboard   *recordingClipboard
 	keyboard    *keyboard.SimulatedKeyboard
 	config      config.Config
 	formatter   *diff.Formatter
@@ -49,12 +50,14 @@ func addDuration(base, delta time.Duration) (time.Duration, bool) {
 func newEnvironment(t testingT) *Environment {
 	t.Helper()
 	output := new(recordingOutput)
+	clip := &recordingClipboard{output: output}
 	return &Environment{
 		t:         t,
 		color:     true,
 		output:    output,
+		clipboard: clip,
 		formatter: diff.NewFormatter(),
-		keyboard:  keyboard.NewSimulatedKeyboard(config.Config{}, output),
+		keyboard:  keyboard.NewSimulatedKeyboard(config.Config{}, output, keyboard.WithClipboard(clip)),
 	}
 }
 
@@ -110,47 +113,55 @@ func (environment *Environment) Simulate(text string) *Environment {
 	if environment.exited {
 		return environment
 	}
-	for _, step := range parseInputSteps(environment.t, text) {
-		if step.wait > 0 {
-			environment.Advance(step.wait)
-			if environment.exited {
-				return environment
-			}
-			continue
-		}
-		now := time.Time{}.Add(environment.now)
-		if step.focus != (config.Window{}) {
-			if err := environment.keyboard.SetApplication(step.focus, now); err != nil {
-				environment.t.Fatalf("%s: %v", step.token, err)
-			}
-			if environment.finishIfRequested() {
-				return environment
-			}
-			continue
-		}
-		start := len(environment.inputEvents)
-		for _, event := range step.events {
-			environment.inputEvents = append(environment.inputEvents, event)
-			handled, err := environment.keyboard.Handle(event, now)
-			if err != nil {
-				environment.t.Fatalf("simulate event %#v: %v", event, err)
-			}
-			if handled == keyboard.PassThrough {
-				if err := environment.output.Send(event); err != nil {
-					environment.t.Fatalf("record passthrough event %#v: %v", event, err)
-				}
-			}
-			if environment.finishIfRequested() {
-				return environment
-			}
-		}
-		environment.inputTokens = append(environment.inputTokens, sourceToken{
-			text:  step.token,
-			start: start,
-			end:   len(environment.inputEvents),
-		})
-	}
+	_ = slices.ContainsFunc(parseInputSteps(environment.t, text), environment.simulateStep)
 	return environment
+}
+
+func (environment *Environment) simulateStep(step inputStep) bool {
+	environment.t.Helper()
+	if step.clip == clipSet {
+		environment.clipboard.text = step.clipText
+		environment.clipboard.has = true
+		return false
+	}
+	if step.clip == clipClear {
+		environment.clipboard.text = ""
+		environment.clipboard.has = false
+		return false
+	}
+	if step.wait > 0 {
+		environment.Advance(step.wait)
+		return environment.exited
+	}
+	now := time.Time{}.Add(environment.now)
+	if step.focus != (config.Window{}) {
+		if err := environment.keyboard.SetApplication(step.focus, now); err != nil {
+			environment.t.Fatalf("%s: %v", step.token, err)
+		}
+		return environment.finishIfRequested()
+	}
+	start := len(environment.inputEvents)
+	for _, event := range step.events {
+		environment.inputEvents = append(environment.inputEvents, event)
+		handled, err := environment.keyboard.Handle(event, now)
+		if err != nil {
+			environment.t.Fatalf("simulate event %#v: %v", event, err)
+		}
+		if handled == keyboard.PassThrough {
+			if err := environment.output.Send(event); err != nil {
+				environment.t.Fatalf("record passthrough event %#v: %v", event, err)
+			}
+		}
+		if environment.finishIfRequested() {
+			return true
+		}
+	}
+	environment.inputTokens = append(environment.inputTokens, sourceToken{
+		text:  step.token,
+		start: start,
+		end:   len(environment.inputEvents),
+	})
+	return false
 }
 
 func (environment *Environment) finishIfRequested() bool {
@@ -163,8 +174,8 @@ func (environment *Environment) finishIfRequested() bool {
 			environment.t.Fatalf("release keys on exit: %v", err)
 		}
 		// ReleaseAll does not guarantee an order for the remaining held keys.
-		slices.SortFunc(environment.output.events[start:], func(a, b keyboard.Event) int {
-			return strings.Compare(keys.Name(a.Key), keys.Name(b.Key))
+		slices.SortFunc(environment.output.events[start:], func(a, b recordedEvent) int {
+			return strings.Compare(keys.Name(a.keyEvent.Key), keys.Name(b.keyEvent.Key))
 		})
 		return true
 	default:
@@ -203,15 +214,41 @@ func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.config = loaded
 	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
+	environment.clipboard.text = ""
+	environment.clipboard.has = false
 	environment.inputTokens = nil
 	environment.inputEvents = nil
 }
 
 type recordingOutput struct {
-	events []keyboard.Event
+	events []recordedEvent
 }
 
 func (output *recordingOutput) Send(event keyboard.Event) error {
-	output.events = append(output.events, event)
+	output.events = append(output.events, recordedEvent{kind: recordedKey, keyEvent: event})
+	return nil
+}
+
+type recordingClipboard struct {
+	output *recordingOutput
+	text   string
+	has    bool
+}
+
+func (c *recordingClipboard) ReadText() (string, bool, error) {
+	return c.text, c.has, nil
+}
+
+func (c *recordingClipboard) WriteText(text string) error {
+	c.text = text
+	c.has = true
+	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: text})
+	return nil
+}
+
+func (c *recordingClipboard) Clear() error {
+	c.text = ""
+	c.has = false
+	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipClear})
 	return nil
 }

@@ -13,19 +13,26 @@ import (
 // SimulatedKeyboard owns input and output state. All methods are safe for
 // concurrent use.
 type SimulatedKeyboard struct {
-	mu            sync.Mutex
-	config        compiledConfig
-	layers        layerStack
-	focused       config.Window
-	focusSeq      uint64 // Set by FocusChanged until SetApplication is called.
-	pressed       map[keys.Key]*keyPress
-	inFlight      map[*keyPress]keys.Key
-	out           outputState
-	exitRequested chan struct{}
-	pauseChanged  chan struct{}
-	paused        bool
-	taps          [2]tapTracker
-	nextSeq       uint64
+	mu             sync.Mutex
+	config         compiledConfig
+	layers         layerStack
+	focused        config.Window
+	focusSeq       uint64 // Set by FocusChanged until SetApplication is called.
+	pressed        map[keys.Key]*keyPress
+	inFlight       map[*keyPress]keys.Key
+	out            outputState
+	clipboard      Clipboard
+	savedClipboard map[string]clipboardSnapshot
+	exitRequested  chan struct{}
+	pauseChanged   chan struct{}
+	paused         bool
+	taps           [2]tapTracker
+	nextSeq        uint64
+}
+
+type clipboardSnapshot struct {
+	text string
+	has  bool
 }
 
 type resolveEnv struct {
@@ -34,7 +41,13 @@ type resolveEnv struct {
 	shiftKeys map[keys.Key]bool
 }
 
-func newSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
+func withClipboard(clipboard Clipboard) Option {
+	return func(k *SimulatedKeyboard) {
+		k.clipboard = clipboard
+	}
+}
+
+func newSimulatedKeyboard(cfg config.Config, output Output, opts ...Option) *SimulatedKeyboard {
 	k := &SimulatedKeyboard{
 		pressed:       make(map[keys.Key]*keyPress),
 		inFlight:      make(map[*keyPress]keys.Key),
@@ -45,6 +58,11 @@ func newSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard {
 			{stage: tapStageGlobal},
 			{stage: tapStageLayer},
 		},
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(k)
+		}
 	}
 	k.ReplaceConfig(cfg)
 	return k
@@ -152,6 +170,7 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 	}
 	clear(k.inFlight)
 	clear(k.pressed)
+	clear(k.savedClipboard)
 	k.layers.clearToggles()
 	return k.out.releaseAll()
 }

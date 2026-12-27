@@ -129,7 +129,11 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(logOptions.Output, "keyboard hook starting on thread %d", threadID)
 	timer := &hookTimer{threadID: threadID}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{logOptions: logOptions})
+	simulated := keyboard.NewSimulatedKeyboard(
+		cfg,
+		output{logOptions: logOptions},
+		keyboard.WithClipboard(&winClipboard{logOptions: logOptions}),
+	)
 	defer func() {
 		timer.stop()
 		if err := simulated.ReleaseAll(); err != nil {

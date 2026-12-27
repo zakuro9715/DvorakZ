@@ -157,8 +157,7 @@ func (recorder *mismatchRecorder) Errorf(string, ...any) {
 func mutateEvents(events string, random *rand.Rand) string {
 	var tokens []string
 	for line := range strings.SplitSeq(events, "\n") {
-		content, _, _ := strings.Cut(line, "#")
-		tokens = append(tokens, strings.Fields(content)...)
+		tokens = append(tokens, splitDSLTokens(line)...)
 	}
 
 	if len(tokens) == 0 {
@@ -171,6 +170,46 @@ func mutateEvents(events string, random *rand.Rand) string {
 	}
 	tokens[index] = string(choices[random.IntN(len(choices))])
 	return strings.Join(tokens, " ")
+}
+
+func splitDSLTokens(line string) []string {
+	var tokens []string
+	var buf strings.Builder
+	inQuote := false
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if inQuote {
+			buf.WriteByte(ch)
+			if ch == '\\' && i+1 < len(line) {
+				i++
+				buf.WriteByte(line[i])
+				continue
+			}
+			if ch == '"' {
+				inQuote = false
+			}
+			continue
+		}
+		if ch == '#' {
+			break
+		}
+		switch ch {
+		case ' ', '\t', '\r':
+			if buf.Len() > 0 {
+				tokens = append(tokens, buf.String())
+				buf.Reset()
+			}
+		case '"':
+			inQuote = true
+			buf.WriteByte(ch)
+		default:
+			buf.WriteByte(ch)
+		}
+	}
+	if buf.Len() > 0 {
+		tokens = append(tokens, buf.String())
+	}
+	return tokens
 }
 
 func parseFixture(text, extension string) (config string, envVars map[string]string, input, output string, err error) {

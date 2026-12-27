@@ -1,0 +1,71 @@
+[src]
+def = "1 2 3 4 5"
+
+[global]
+def = [
+  { clipboard = "from-def" },
+  "clipboard-clear",
+  "clipboard-save",
+  "clipboard-restore",
+  "clipboard-swap",
+]
+
+[global.actions]
+set-text = { clipboard = "hello\nworld" }
+set-list = { clipboard = ["single"] }
+set-empty = { clipboard = "" }
+clear-act = "clipboard-clear"
+clear-tbl = { clipboard-clear = [] }
+save-default = "clipboard-save"
+save-empty-tbl = { clipboard-save = [] }
+save-id = { clipboard-save = "slot1" }
+restore-default = "clipboard-restore"
+restore-id = { clipboard-restore = ["slot1"] }
+swap-default = "clipboard-swap"
+swap-one = { clipboard-swap = "slot1" }
+swap-two = { clipboard-swap = ["slot1", "slot2"] }
+paste-macro = [
+  "clipboard-save",
+  { clipboard = "hello" },
+  "ctrl",
+  { send-keys = "v" },
+  "100ms",
+  "clipboard-restore",
+]
+
+[global.remaps]
+a = { clipboard = "inline" }
+b = "clipboard-clear"
+c = { clipboard-save = "s1" }
+d = { clipboard-restore = "s1" }
+e = { clipboard-swap = ["s1", "s2"] }
+
+# Expected:
+# global:
+#   actions:
+#     clear-act: clipboard-clear
+#     clear-tbl: clipboard-clear
+#     paste-macro: multi(clipboard-save, clipboard("hello"), keys(ctrl), send-keys(v), delay(100ms), clipboard-restore)
+#     restore-default: clipboard-restore
+#     restore-id: clipboard-restore("slot1")
+#     save-default: clipboard-save
+#     save-empty-tbl: clipboard-save
+#     save-id: clipboard-save("slot1")
+#     set-empty: clipboard-clear
+#     set-list: clipboard("single")
+#     set-text: clipboard("hello\nworld")
+#     swap-default: clipboard-swap
+#     swap-one: clipboard-swap("slot1")
+#     swap-two: clipboard-swap("slot1", "slot2")
+#   def:
+#     1 -> inline(clipboard("from-def"))
+#     2 -> inline(clipboard-clear)
+#     3 -> inline(clipboard-save)
+#     4 -> inline(clipboard-restore)
+#     5 -> inline(clipboard-swap)
+#   remaps:
+#     a -> inline(clipboard("inline"))
+#     b -> inline(clipboard-clear)
+#     c -> inline(clipboard-save("s1"))
+#     d -> inline(clipboard-restore("s1"))
+#     e -> inline(clipboard-swap("s1", "s2"))

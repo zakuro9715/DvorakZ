@@ -16,7 +16,7 @@ import (
 )
 
 func TestMutateEvents(t *testing.T) {
-	for _, input := range []string{"# comment only", "a # comment", "a:down", "9"} {
+	for _, input := range []string{"# comment only", "a # comment", "a:down", "9", `clip:"hello # \"world\""`} {
 		t.Run(input, func(t *testing.T) {
 			got := mutateEvents(input, rand.New(rand.NewPCG(1, 2)))
 			require.Regexp(t, "^[a-z0-9]$", got)

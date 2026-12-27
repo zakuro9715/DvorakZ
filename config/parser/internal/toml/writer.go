@@ -198,6 +198,10 @@ func tomlCall(tokens []ast.CommandToken) any {
 		name, args = ast.KeysActionName, tokens
 	case name == ast.DelayActionName || name == ast.LayerSwitchActionName || name == ast.LayerToggleActionName:
 		return map[string]any{name: args[0].Value}
+	case name == ast.ClipboardActionName || name == ast.ClipboardSaveActionName || name == ast.ClipboardRestoreActionName || name == ast.ClipboardSwapActionName:
+		if len(args) == 1 {
+			return map[string]any{name: args[0].Value}
+		}
 	case name != ast.KeysActionName && name != ast.SendKeysActionName:
 		name, args = ast.KeysActionName, tokens
 	}

@@ -12,10 +12,34 @@ import (
 )
 
 type inputStep struct {
-	events []keyboard.Event
-	token  string
-	wait   time.Duration
-	focus  config.Window
+	events   []keyboard.Event
+	token    string
+	wait     time.Duration
+	focus    config.Window
+	clip     clipOp
+	clipText string
+}
+
+type clipOp uint8
+
+const (
+	clipNone clipOp = iota
+	clipSet
+	clipClear
+)
+
+type recordedEventKind uint8
+
+const (
+	recordedKey recordedEventKind = iota
+	recordedClipWrite
+	recordedClipClear
+)
+
+type recordedEvent struct {
+	kind     recordedEventKind
+	keyEvent keyboard.Event
+	clipText string
 }
 
 type sourceToken struct {
@@ -24,8 +48,10 @@ type sourceToken struct {
 }
 
 const (
-	exitToken   = "exit"
-	focusPrefix = "focus:"
+	exitToken      = "exit"
+	focusPrefix    = "focus:"
+	clipPrefix     = "clip:"
+	clipClearToken = "clip:clear"
 )
 
 var modifierNames = map[string]string{
@@ -34,16 +60,26 @@ var modifierNames = map[string]string{
 	"M": "alt",
 }
 
-func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
+func parseExpectedOutput(t testingT, text string) ([]recordedEvent, bool) {
 	t.Helper()
-	tokens := strings.Fields(stripComments(text))
+	tokens := tokenizeDSL(t, stripComments(text))
 	exit := len(tokens) > 0 && tokens[len(tokens)-1] == exitToken
 	if exit {
 		tokens = tokens[:len(tokens)-1]
 	}
-	events := make([]keyboard.Event, 0, len(tokens))
+	events := make([]recordedEvent, 0, len(tokens))
 	for _, token := range tokens {
-		events = append(events, parseEventToken(t, token)...)
+		if op, clipText, ok := parseClipToken(t, token); ok {
+			if op == clipClear {
+				events = append(events, recordedEvent{kind: recordedClipClear})
+			} else {
+				events = append(events, recordedEvent{kind: recordedClipWrite, clipText: clipText})
+			}
+			continue
+		}
+		for _, ev := range parseEventToken(t, token) {
+			events = append(events, recordedEvent{kind: recordedKey, keyEvent: ev})
+		}
 	}
 	return events, exit
 }
@@ -51,7 +87,11 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
 	var steps []inputStep
-	for token := range strings.FieldsSeq(stripComments(text)) {
+	for _, token := range tokenizeDSL(t, stripComments(text)) {
+		if op, clipText, ok := parseClipToken(t, token); ok {
+			steps = append(steps, inputStep{clip: op, clipText: clipText, token: token})
+			continue
+		}
 		if wait, isDuration, ok := parseDurationToken(token); isDuration {
 			if !ok {
 				t.Fatalf("invalid delay %q", token)
@@ -75,6 +115,66 @@ func parseInputSteps(t testingT, text string) []inputStep {
 		})
 	}
 	return steps
+}
+
+func parseClipToken(t testingT, token string) (clipOp, string, bool) {
+	t.Helper()
+	rest, ok := strings.CutPrefix(token, clipPrefix)
+	if !ok {
+		return clipNone, "", false
+	}
+	if rest == "clear" {
+		return clipClear, "", true
+	}
+	if !strings.HasPrefix(rest, `"`) {
+		t.Fatalf("invalid clipboard token %q", token)
+	}
+	unquoted, err := strconv.Unquote(rest)
+	if err != nil {
+		t.Fatalf("invalid clipboard token %q: %v", token, err)
+	}
+	return clipSet, unquoted, true
+}
+
+func tokenizeDSL(t testingT, text string) []string {
+	t.Helper()
+	var tokens []string
+	var buf strings.Builder
+	inQuote := false
+	for i := 0; i < len(text); i++ {
+		ch := text[i]
+		if inQuote {
+			buf.WriteByte(ch)
+			if ch == '\\' && i+1 < len(text) {
+				i++
+				buf.WriteByte(text[i])
+				continue
+			}
+			if ch == '"' {
+				inQuote = false
+			}
+			continue
+		}
+		switch ch {
+		case ' ', '\t', '\r', '\n':
+			if buf.Len() > 0 {
+				tokens = append(tokens, buf.String())
+				buf.Reset()
+			}
+		case '"':
+			inQuote = true
+			buf.WriteByte(ch)
+		default:
+			buf.WriteByte(ch)
+		}
+	}
+	if inQuote {
+		t.Fatalf("unterminated quoted token %q", buf.String())
+	}
+	if buf.Len() > 0 {
+		tokens = append(tokens, buf.String())
+	}
+	return tokens
 }
 
 func parseDurationToken(token string) (time.Duration, bool, bool) {
@@ -155,8 +255,27 @@ func parseModifiers(name string) (string, []keys.Key) {
 func stripComments(text string) string {
 	lines := strings.Split(text, "\n")
 	for index, line := range lines {
-		if before, _, found := strings.Cut(line, "#"); found {
-			lines[index] = before
+		inQuote := false
+		for i := 0; i < len(line); i++ {
+			ch := line[i]
+			if inQuote {
+				if ch == '\\' && i+1 < len(line) {
+					i++
+					continue
+				}
+				if ch == '"' {
+					inQuote = false
+				}
+				continue
+			}
+			if ch == '"' {
+				inQuote = true
+				continue
+			}
+			if ch == '#' {
+				lines[index] = line[:i]
+				break
+			}
 		}
 	}
 	return strings.Join(lines, "\n")

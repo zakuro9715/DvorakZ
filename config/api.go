@@ -66,6 +66,31 @@ func NewResumeAction() Action {
 	return newResumeAction()
 }
 
+// NewClipboardAction constructs an action that writes text to the clipboard.
+func NewClipboardAction(text string) Action {
+	return newClipboardAction(text)
+}
+
+// NewClipboardClearAction constructs an action that clears the clipboard.
+func NewClipboardClearAction() Action {
+	return newClipboardClearAction()
+}
+
+// NewClipboardSaveAction constructs an action that saves the clipboard text to an optional slot ID.
+func NewClipboardSaveAction(id ...string) Action {
+	return newClipboardSaveAction(id...)
+}
+
+// NewClipboardRestoreAction constructs an action that restores saved clipboard text from an optional slot ID.
+func NewClipboardRestoreAction(id ...string) Action {
+	return newClipboardRestoreAction(id...)
+}
+
+// NewClipboardSwapAction constructs an action that swaps clipboard text with a slot or swaps two slots.
+func NewClipboardSwapAction(ids ...string) Action {
+	return newClipboardSwapAction(ids...)
+}
+
 // NewPassthroughAction constructs a passthrough action.
 func NewPassthroughAction() Action {
 	return newPassthroughAction()

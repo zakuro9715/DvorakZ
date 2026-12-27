@@ -44,15 +44,26 @@ var argActions = []string{
 	ast.DelayActionName,
 	ast.LayerSwitchActionName,
 	ast.LayerToggleActionName,
+	ast.ClipboardActionName,
+	ast.ClipboardSaveActionName,
+	ast.ClipboardRestoreActionName,
+	ast.ClipboardSwapActionName,
 }
 
 var noArgActions = map[string]config.Action{
-	ast.NoopActionName:        config.NewNoopAction(),
-	ast.ExitActionName:        config.NewExitAction(),
-	ast.PauseActionName:       config.NewPauseAction(),
-	ast.ResumeActionName:      config.NewResumeAction(),
-	ast.PassthroughActionName: config.NewPassthroughAction(),
-	ast.PassthroughShorthand:  config.NewPassthroughAction(),
+	ast.NoopActionName:           config.NewNoopAction(),
+	ast.ExitActionName:           config.NewExitAction(),
+	ast.PauseActionName:          config.NewPauseAction(),
+	ast.ResumeActionName:         config.NewResumeAction(),
+	ast.PassthroughActionName:    config.NewPassthroughAction(),
+	ast.PassthroughShorthand:     config.NewPassthroughAction(),
+	ast.ClipboardClearActionName: config.NewClipboardClearAction(),
+}
+
+var optionalArgClipboardActions = map[string]func(...string) config.Action{
+	ast.ClipboardSaveActionName:    config.NewClipboardSaveAction,
+	ast.ClipboardRestoreActionName: config.NewClipboardRestoreAction,
+	ast.ClipboardSwapActionName:    config.NewClipboardSwapAction,
 }
 
 func (v *validator) addError(path string, sp ast.Span, message string) {
@@ -243,6 +254,9 @@ func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan as
 		}
 		act, ok := v.buildLayerAction(cmd, args[0].Value, args[0].Span, path)
 		return act, true, ok
+	case ast.ClipboardActionName, ast.ClipboardSaveActionName, ast.ClipboardRestoreActionName, ast.ClipboardSwapActionName:
+		act, ok := v.parseCommandClipboard(cmd, args, fullSpan, path)
+		return act, true, ok
 	default:
 		return config.Action{}, false, false
 	}
@@ -314,6 +328,9 @@ func (v *validator) parseStringAction(value string, sp ast.Span, path string, al
 	if act, ok := noArgActions[value]; ok {
 		return act, true, true
 	}
+	if ctor, ok := optionalArgClipboardActions[value]; ok {
+		return ctor(), true, true
+	}
 	if ast.IsDelayShorthand(value) {
 		d, ok := v.parsePositiveDuration(value, sp, path, ast.DelayActionName)
 		return config.NewDelayAction(d), true, ok
@@ -384,6 +401,8 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 			return config.Action{}, false
 		}
 		return v.buildLayerAction(kind, name, sp, argPath)
+	case ast.ClipboardActionName, ast.ClipboardSaveActionName, ast.ClipboardRestoreActionName, ast.ClipboardSwapActionName:
+		return v.parseClipboardActionTable(kind, args, entry.Value.Span, kindPath)
 	default:
 		v.addError(kindPath, entry.KeySpan, fmt.Sprintf("unsupported action in %q", actionName))
 		return config.Action{}, false
@@ -619,4 +638,84 @@ func (v *validator) parsePositiveDuration(raw string, sp ast.Span, path, label s
 		return 0, false
 	}
 	return d, true
+}
+
+func (v *validator) parseCommandClipboard(cmd string, args []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
+	if cmd == ast.ClipboardActionName {
+		if len(args) != 1 {
+			v.addError(path, fullSpan, "clipboard must contain exactly one text")
+			return config.Action{}, false
+		}
+		if args[0].Value == "" {
+			return config.NewClipboardClearAction(), true
+		}
+		return config.NewClipboardAction(args[0].Value), true
+	}
+	maxArgs := 1
+	if cmd == ast.ClipboardSwapActionName {
+		maxArgs = 2
+	}
+	if len(args) > maxArgs {
+		v.addClipboardMaxArgsError(path, fullSpan, cmd, maxArgs)
+		return config.Action{}, false
+	}
+	ids := make([]string, len(args))
+	for i, arg := range args {
+		if arg.Value == "" {
+			v.addError(path, arg.Span, cmd+" clipboard ID must not be empty")
+			return config.Action{}, false
+		}
+		ids[i] = arg.Value
+	}
+	return optionalArgClipboardActions[cmd](ids...), true
+}
+
+func (v *validator) parseClipboardActionTable(kind string, args []actionArg, valSpan ast.Span, kindPath string) (config.Action, bool) {
+	if kind == ast.ClipboardActionName {
+		text, _, _, ok := v.singleStringArg(args, kindPath, valSpan, ast.ClipboardActionName, "text")
+		if !ok {
+			return config.Action{}, false
+		}
+		if text == "" {
+			return config.NewClipboardClearAction(), true
+		}
+		return config.NewClipboardAction(text), true
+	}
+	maxArgs := 1
+	if kind == ast.ClipboardSwapActionName {
+		maxArgs = 2
+	}
+	ids, ok := v.parseClipboardIDs(args, valSpan, kindPath, kind, maxArgs)
+	if !ok {
+		return config.Action{}, false
+	}
+	return optionalArgClipboardActions[kind](ids...), true
+}
+
+func (v *validator) parseClipboardIDs(args []actionArg, valSpan ast.Span, path, actionName string, maxArgs int) ([]string, bool) {
+	if len(args) > maxArgs {
+		v.addClipboardMaxArgsError(path, valSpan, actionName, maxArgs)
+		return nil, false
+	}
+	ids := make([]string, len(args))
+	for i, arg := range args {
+		if arg.node.Kind != ast.ValueScalar {
+			v.addError(arg.path, arg.node.Span, actionName+" argument must be a string")
+			return nil, false
+		}
+		if arg.node.Scalar == "" {
+			v.addError(arg.path, arg.node.ContentSpan(), actionName+" clipboard ID must not be empty")
+			return nil, false
+		}
+		ids[i] = arg.node.Scalar
+	}
+	return ids, true
+}
+
+func (v *validator) addClipboardMaxArgsError(path string, sp ast.Span, actionName string, maxArgs int) {
+	if maxArgs == 1 {
+		v.addError(path, sp, actionName+" accepts at most 1 clipboard ID")
+		return
+	}
+	v.addError(path, sp, fmt.Sprintf("%s accepts at most %d clipboard IDs", actionName, maxArgs))
 }

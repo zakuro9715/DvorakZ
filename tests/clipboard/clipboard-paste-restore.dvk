@@ -1,0 +1,24 @@
+// Save the current clipboard, paste temporary text, delay, and restore.
+global {
+  actions {
+    paste-hello {
+      clipboard-save
+      clipboard hello
+      ctrl
+      send-keys v
+      100ms
+      clipboard-restore
+    }
+  }
+  remaps {
+    p: @paste-hello
+  }
+}
+
+// Input:
+// clip:"original" p 100ms
+// clip:clear p 100ms
+
+// Output:
+// clip:"hello" ctrl:down v clip:"original" ctrl:up
+// clip:"hello" ctrl:down v clip:clear ctrl:up

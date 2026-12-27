@@ -7,12 +7,13 @@ import (
 	"github.com/zakuro9715/DvorakZ/testing/behavior"
 )
 
-//go:embed */*.toml multi-tap/exit/*.toml
+//go:embed */*.toml */*.dvk multi-tap/exit/*.toml
 var fixtures embed.FS
 
 var fixtureDirectories = []string{
 	"actions",
 	"app",
+	"clipboard",
 	"control",
 	"definitions",
 	"delay",
