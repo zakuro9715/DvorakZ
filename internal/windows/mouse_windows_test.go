@@ -429,6 +429,52 @@ func TestHandleHighResolutionWheel(t *testing.T) {
 	}
 }
 
+func TestWheelNotchEndsWhenBindingChanges(t *testing.T) {
+	ctrl := keys.Key{ScanCode: keys.LeftCtrl}
+	wheelUp := keys.Key{Wheel: keys.WheelUp}
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(wheelUp, keys.ModCtrl): config.NewKeyBinding(keys.Key{ScanCode: keys.A}),
+	}, nil), nil)
+	stubProcedure(t, &procCallNextHookEx, func(_, _, _ uintptr, _ *mouseHook) uintptr { return forwardResult })
+	stubProcedure(t, &procSendInput, func(_ uintptr, _ *input, _ uintptr) uintptr { return 1 })
+
+	for _, tc := range []struct {
+		name   string
+		change func(*keyboard.SimulatedKeyboard) error
+	}{
+		{"modifier release", func(k *keyboard.SimulatedKeyboard) error {
+			_, err := k.Handle(keyboard.Event{Key: ctrl, Kind: keyboard.Release}, time.Now())
+			return err
+		}},
+		{"pause", func(k *keyboard.SimulatedKeyboard) error {
+			k.SetPaused(true)
+			return nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sim := keyboard.NewSimulatedKeyboard(cfg, output{})
+			wheel := new(wheelNotches)
+			scroll := func(want uintptr) {
+				t.Helper()
+				ev := mouseHook{MouseData: 30 << 16}
+				if got := handleMouseHookEvent(sim, wheel, &hookTimer{threadID: threadID}, nil, logging.Options{}, 0, wmMouseWheel, &ev); got != want {
+					t.Errorf("got %d, want %d", got, want)
+				}
+			}
+			if _, err := sim.Handle(keyboard.Event{Key: ctrl, Kind: keyboard.Press}, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			scroll(1)
+			scroll(1)
+			if err := tc.change(sim); err != nil {
+				t.Fatal(err)
+			}
+			scroll(forwardResult)
+			scroll(forwardResult)
+		})
+	}
+}
+
 func TestMouseHookReinstallStartsNewWheelNotch(t *testing.T) {
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(keys.Key{Wheel: keys.WheelUp}): config.NewKeyBinding(keys.Key{ScanCode: keys.A}),

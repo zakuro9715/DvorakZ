@@ -5,6 +5,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -213,6 +214,7 @@ func mouseHookEvent(wParam uintptr, mouseData uint32) (keys.Key, keyboard.EventK
 type wheelNotches struct {
 	direction keys.WheelDirection
 	covered   int32 // Remaining input covered by the last counted notch.
+	binding   keyboard.BindingPreview
 }
 
 // advance returns the number of notches to press. A notch counts as soon as it starts.
@@ -273,12 +275,17 @@ func handleMouseHookEvent(
 	var handled keyboard.Disposition
 	var err error
 	if keys.IsWheel(key) {
+		// The rest of a notch belongs only to the binding that it triggered.
+		if !reflect.DeepEqual(wheel.binding, simulated.Preview(key)) {
+			*wheel = wheelNotches{}
+		}
 		delta := int32(int16(event.MouseData >> 16))
 		notches := wheel.advance(key.Wheel, max(delta, -delta))
 		if notches == 0 {
 			return 1
 		}
 		handled, err = handleWheel(simulated, key, notches, now)
+		wheel.binding = simulated.Preview(key)
 		if handled == keyboard.PassThrough {
 			// Forward every message of unmapped scrolling, including partial notches.
 			*wheel = wheelNotches{}
