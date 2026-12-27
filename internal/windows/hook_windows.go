@@ -41,6 +41,7 @@ var (
 	kernel32                          = syscall.NewLazyDLL("kernel32.dll")
 	procCallNextHookEx      procedure = user32.NewProc("CallNextHookEx")
 	procGetMessageW         procedure = user32.NewProc("GetMessageW")
+	procGetSystemMetrics    procedure = user32.NewProc("GetSystemMetrics")
 	procPeekMessageW        procedure = user32.NewProc("PeekMessageW")
 	procPostThreadMessageW  procedure = user32.NewProc("PostThreadMessageW")
 	procSendInput           procedure = user32.NewProc("SendInput")

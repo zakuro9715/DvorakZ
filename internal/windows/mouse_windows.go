@@ -21,6 +21,8 @@ const (
 
 	inputMouse = 0
 
+	smSwapButton = 23
+
 	wmLButtonDown = 0x0201
 	wmLButtonUp   = 0x0202
 	wmRButtonDown = 0x0204
@@ -66,6 +68,21 @@ type mouseHook struct {
 	ExtraInfo uintptr
 }
 
+// physicalMouseButton returns the button to inject for a logical button.
+// Windows applies the primary button setting to injected input as well.
+func physicalMouseButton(button uint16) uint16 {
+	if button != keys.VirtualKeyMouseLeft && button != keys.VirtualKeyMouseRight {
+		return button
+	}
+	if swapped, _, _ := syscall.SyscallN(procGetSystemMetrics.Addr(), smSwapButton); swapped == 0 {
+		return button
+	}
+	if button == keys.VirtualKeyMouseLeft {
+		return keys.VirtualKeyMouseRight
+	}
+	return keys.VirtualKeyMouseLeft
+}
+
 func mouseSendParams(event keyboard.Event) (flags, mouseData uint32) {
 	if keys.IsWheel(event.Key) {
 		delta := event.Delta
@@ -84,7 +101,7 @@ func mouseSendParams(event keyboard.Event) (flags, mouseData uint32) {
 		}
 	}
 	isUp := event.Kind == keyboard.Release
-	switch event.Key.VirtualKeyCode {
+	switch physicalMouseButton(event.Key.VirtualKeyCode) {
 	case keys.VirtualKeyMouseLeft:
 		if isUp {
 			return mouseeventfLeftUp, 0

@@ -18,7 +18,43 @@ import (
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
+func stubSwapButton(t *testing.T, swapped uintptr) {
+	t.Helper()
+	stubProcedure(t, &procGetSystemMetrics, func(index uintptr) uintptr {
+		if index != smSwapButton {
+			t.Errorf("GetSystemMetrics(%d), want SM_SWAPBUTTON", index)
+		}
+		return swapped
+	})
+}
+
+func TestSendMouseWithSwappedButtons(t *testing.T) {
+	stubSwapButton(t, 1)
+	var got uint32
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *mouseEventInput, _ uintptr) uintptr {
+		got = in.Mi.Flags
+		return 1
+	})
+	for _, tc := range []struct {
+		button uint16
+		kind   keyboard.EventKind
+		want   uint32
+	}{
+		{keys.VirtualKeyMouseLeft, keyboard.Press, mouseeventfRightDown},
+		{keys.VirtualKeyMouseLeft, keyboard.Release, mouseeventfRightUp},
+		{keys.VirtualKeyMouseRight, keyboard.Press, mouseeventfLeftDown},
+		{keys.VirtualKeyMouseRight, keyboard.Release, mouseeventfLeftUp},
+		{keys.VirtualKeyMouseMiddle, keyboard.Press, mouseeventfMiddleDown},
+	} {
+		event := keyboard.Event{Key: keys.Key{VirtualKeyCode: tc.button}, Kind: tc.kind}
+		if err := (output{}).Send(event); err != nil || got != tc.want {
+			t.Errorf("Send(%v) = %v with flags %#x, want %#x", event, err, got, tc.want)
+		}
+	}
+}
+
 func TestSendMouse(t *testing.T) {
+	stubSwapButton(t, 0)
 	wantSize := 28 + 3*(unsafe.Sizeof(uintptr(0))-4)
 	negDelta := func(v int32) uint32 { return uint32(-v) }
 	tests := []struct {
@@ -164,6 +200,7 @@ func TestSendMouse(t *testing.T) {
 }
 
 func TestHandleMouseHookEvent(t *testing.T) {
+	stubSwapButton(t, 0)
 	const (
 		wmMouseMove = 0x0200
 		unknownXBtn = 0x0003
