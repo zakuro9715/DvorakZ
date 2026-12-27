@@ -250,6 +250,7 @@ type clipboardJob struct {
 	press   *keyPress
 	restore *clipboardRestoreTask
 	lease   *clipboardLease // Returned when the job succeeds.
+	run     func() error
 	err     error
 }
 
@@ -283,15 +284,45 @@ func (k *SimulatedKeyboard) runClipboardJob(operation func() error) (*clipboardJ
 		}
 		return nil, nil
 	}
-	job := new(clipboardJob)
+	job := &clipboardJob{run: operation}
+	k.clipboardWaiting = append(k.clipboardWaiting, job)
+	k.startClipboardJob()
+	return job, nil
+}
+
+// startClipboardJob queues the next waiting job unless one is active. Queuing one at a time lets
+// a press send its keys before the job of another press changes the clipboard.
+func (k *SimulatedKeyboard) startClipboardJob() {
+	if k.clipboardActive != nil || len(k.clipboardWaiting) == 0 {
+		return
+	}
+	k.clipboardActive = k.clipboardWaiting[0]
+	k.clipboardWaiting = k.clipboardWaiting[1:]
+	k.queueClipboardJob(k.clipboardActive)
+}
+
+func (k *SimulatedKeyboard) queueClipboardJob(job *clipboardJob) {
 	k.clipboardQueue(func() {
-		err := operation()
+		err := job.run()
 		k.mu.Lock()
 		defer k.mu.Unlock()
 		job.err = err
 		k.clipboardDone = append(k.clipboardDone, job)
 	})
-	return job, nil
+}
+
+// resetClipboard replaces the waiting jobs with the final restore. It does not wait for the
+// active job to complete, because Tick may not be called anymore.
+func (k *SimulatedKeyboard) resetClipboard() error {
+	if k.slots.clipboard == nil {
+		return nil
+	}
+	if k.clipboardQueue == nil {
+		return k.slots.reset()
+	}
+	k.clipboardWaiting = nil
+	k.queueClipboardJob(&clipboardJob{run: k.slots.reset})
+	return nil
 }
 
 // clipboardOperation returns the operation of step index and the lease that its success returns.

@@ -18,6 +18,8 @@ A `ClipboardItem` holds the raw data of one clipboard format. The engine treats 
 Clipboard calls can wait for other applications, so they must not run on the hook thread or while `SimulatedKeyboard.mu` is held.
 
 - With `WithClipboardQueue`, a clipboard step queues a job and suspends the press like a `delay` step without a deadline. The job records its result, and the next `Tick` resumes the press. Other keys are processed in the meantime.
+- Only one job is queued at a time. `Tick` first resumes the press, which sends its keys up to the next delay, and then queues the next job. Clipboard steps of the resumed press run before waiting jobs of other presses. Thus, other presses do not change the clipboard before the keys that paste it are sent. The receiving application may still read the clipboard late, so macros need a delay before a restore.
+- `ReleaseAll()` drops the waiting jobs and queues the final restore directly.
 - Without a queue, steps run inline. The simulator and tests use this mode.
 
 A clipboard error stops the macro and consumes the trigger key.

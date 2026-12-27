@@ -13,24 +13,26 @@ import (
 // SimulatedKeyboard owns input and output state. All methods are safe for
 // concurrent use.
 type SimulatedKeyboard struct {
-	mu             sync.Mutex
-	config         compiledConfig
-	layers         layerStack
-	focused        config.Window
-	focusSeq       uint64 // Set by FocusChanged until SetApplication is called.
-	pressed        map[keys.Key]*keyPress
-	inFlight       map[*keyPress]keys.Key
-	out            outputState
-	slots          clipboardSlots
-	clipboardQueue func(job func())
-	clipboardDone  []*clipboardJob
-	restores       map[*clipboardRestoreTask]bool // True when scheduled, false while a clipboard job runs.
-	now            time.Time                      // Latest time passed to Handle, Tick, or SetApplication.
-	exitRequested  chan struct{}
-	pauseChanged   chan struct{}
-	paused         bool
-	taps           [2]tapTracker
-	nextSeq        uint64
+	mu               sync.Mutex
+	config           compiledConfig
+	layers           layerStack
+	focused          config.Window
+	focusSeq         uint64 // Set by FocusChanged until SetApplication is called.
+	pressed          map[keys.Key]*keyPress
+	inFlight         map[*keyPress]keys.Key
+	out              outputState
+	slots            clipboardSlots
+	clipboardQueue   func(job func())
+	clipboardWaiting []*clipboardJob
+	clipboardActive  *clipboardJob // Queued, or done but not completed by Tick.
+	clipboardDone    []*clipboardJob
+	restores         map[*clipboardRestoreTask]bool // True when scheduled, false while a clipboard job runs.
+	now              time.Time                      // Latest time passed to Handle, Tick, or SetApplication.
+	exitRequested    chan struct{}
+	pauseChanged     chan struct{}
+	paused           bool
+	taps             [2]tapTracker
+	nextSeq          uint64
 }
 
 type resolveEnv struct {
@@ -177,10 +179,7 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 	clear(k.inFlight)
 	clear(k.restores)
 	clear(k.pressed)
-	var clipboardErr error
-	if k.slots.clipboard != nil {
-		_, clipboardErr = k.runClipboardJob(k.slots.reset)
-	}
+	clipboardErr := k.resetClipboard()
 	k.layers.clearToggles()
 	return errors.Join(clipboardErr, k.out.releaseAll())
 }
@@ -266,32 +265,45 @@ func (k *SimulatedKeyboard) completeClipboardJobs(now time.Time) error {
 		job := k.clipboardDone[0]
 		k.clipboardDone = k.clipboardDone[1:]
 		totalErr = errors.Join(totalErr, job.err)
-		if task := job.restore; task != nil {
-			if _, active := k.restores[task]; active && !k.exiting() {
-				if job.err != nil {
-					k.retryRestores(task, restoreRetryDelay)
-				} else {
-					task.leases = withoutLease(task.leases, job.lease)
-					totalErr = errors.Join(totalErr, k.resumeRestore(task, now))
-				}
-			}
-			continue
+		// Further jobs of the resumed work go first, so that others do not run between its steps.
+		waiting := k.clipboardWaiting
+		k.clipboardWaiting = nil
+		if !k.exiting() {
+			totalErr = errors.Join(totalErr, k.completeClipboardJob(job, now))
 		}
-		p := job.press
-		if p == nil || p.clipboardJob != job || k.exiting() {
-			continue
+		k.clipboardWaiting = append(k.clipboardWaiting, waiting...)
+		if job == k.clipboardActive {
+			k.clipboardActive = nil
 		}
-		trigger := k.inFlight[p]
-		k.cancelPending(p)
-		p.clipboardJob = nil
-		if job.err != nil {
-			totalErr = errors.Join(totalErr, k.releasePress(trigger, p))
-			continue
-		}
-		p.leases = withoutLease(p.leases, job.lease)
-		totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, p, now))
+		k.startClipboardJob()
 	}
 	return totalErr
+}
+
+func (k *SimulatedKeyboard) completeClipboardJob(job *clipboardJob, now time.Time) error {
+	if task := job.restore; task != nil {
+		if _, active := k.restores[task]; !active {
+			return nil
+		}
+		if job.err != nil {
+			k.retryRestores(task, restoreRetryDelay)
+			return nil
+		}
+		task.leases = withoutLease(task.leases, job.lease)
+		return k.resumeRestore(task, now)
+	}
+	p := job.press
+	if p == nil || p.clipboardJob != job {
+		return nil
+	}
+	trigger := k.inFlight[p]
+	k.cancelPending(p)
+	p.clipboardJob = nil
+	if job.err != nil {
+		return k.releasePress(trigger, p)
+	}
+	p.leases = withoutLease(p.leases, job.lease)
+	return k.resumePressLocked(trigger, p, now)
 }
 
 // Handle processes a physical event at now and reports whether the original is consumed.

@@ -411,6 +411,117 @@ type restoreTest struct {
 	now   time.Time
 }
 
+// clipboardAtKeys records the clipboard text at each key press.
+type clipboardAtKeys struct {
+	clip  *mockClipboard
+	texts []string
+}
+
+func (o *clipboardAtKeys) Send(event keyboard.Event) error {
+	if event.Kind == keyboard.Press {
+		o.texts = append(o.texts, o.clip.text)
+	}
+	return nil
+}
+
+func newOverlapKeyboard(clip *mockClipboard, out keyboard.Output, queue *jobQueue) *keyboard.SimulatedKeyboard {
+	paste := func(text string) config.Binding {
+		return config.NewInlineActionBinding(config.NewMultiAction(
+			config.NewClipboardAction(text),
+			config.NewClipboardSaveAction(text),
+			config.NewSendKeysAction(keys.NewChord(key(keys.V))),
+		))
+	}
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(key(keys.A)): paste("a"),
+		keys.NewChord(key(keys.B)): paste("b"),
+	}, nil, nil), nil)
+	return keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithClipboard(clip), keyboard.WithClipboardQueue(queue.enqueue))
+}
+
+func TestClipboardQueueSendsKeysBeforeNextWrite(t *testing.T) {
+	t.Parallel()
+
+	clip := newMockClipboard("orig")
+	out := &clipboardAtKeys{clip: clip}
+	queue := new(jobQueue)
+	k := newOverlapKeyboard(clip, out, queue)
+	tapKey(t, k, keys.A, time.Time{})
+	tapKey(t, k, keys.B, time.Time{})
+	for len(queue.jobs) > 0 {
+		// The worker finishes everything it has before the completions are handled.
+		jobs := queue.jobs
+		queue.jobs = nil
+		for _, job := range jobs {
+			job()
+		}
+		if err := k.Tick(time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"a", "b"}; !slices.Equal(out.texts, want) {
+		t.Fatalf("clipboard at key presses = %q, want %q", out.texts, want)
+	}
+}
+
+func TestClipboardQueueDropsWaitingJobsOnRelease(t *testing.T) {
+	t.Parallel()
+
+	clip := newMockClipboard("orig")
+	out := &clipboardAtKeys{clip: clip}
+	queue := new(jobQueue)
+	k := newOverlapKeyboard(clip, out, queue)
+	tapKey(t, k, keys.A, time.Time{})
+	tapKey(t, k, keys.B, time.Time{})
+	if err := k.ReleaseAll(); err != nil {
+		t.Fatal(err)
+	}
+	if len(queue.jobs) != 2 {
+		t.Fatalf("queued jobs = %d, want the active job and the final restore", len(queue.jobs))
+	}
+	if err := queue.run(k, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if clip.text != "a" || len(out.texts) != 0 {
+		t.Fatalf("content = %q, key presses = %q", clip.text, out.texts)
+	}
+	tapKey(t, k, keys.B, time.Time{})
+	if err := queue.run(k, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"b"}; !slices.Equal(out.texts, want) {
+		t.Fatalf("clipboard at key presses = %q, want %q", out.texts, want)
+	}
+}
+
+func TestClipboardQueueReleaseDuringRestoreRetry(t *testing.T) {
+	t.Parallel()
+
+	clip := newMockClipboard("orig")
+	queue := new(jobQueue)
+	k := newPasteKeyboard(clip, new(recordingOutput), keyboard.WithClipboardQueue(queue.enqueue))
+	tapKey(t, k, keys.P, time.Time{})
+	if err := queue.run(k, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Time{}.Add(pasteDelay)
+	clip.writeErr = errors.New("busy")
+	if err := errors.Join(k.Tick(now), queue.run(k, now)); !errors.Is(err, clip.writeErr) {
+		t.Fatalf("restore error = %v, want %v", err, clip.writeErr)
+	}
+	clip.writeErr = nil
+	now = now.Add(time.Second)
+	if err := k.Tick(now); err != nil || len(queue.jobs) != 1 {
+		t.Fatalf("err = %v, jobs = %d, want a queued retry", err, len(queue.jobs))
+	}
+	if err := errors.Join(k.ReleaseAll(), queue.run(k, now)); err != nil {
+		t.Fatal(err)
+	}
+	if clip.text != "orig" {
+		t.Fatalf("content = %q, want the restored content", clip.text)
+	}
+}
+
 func forEachClipboardMode(t *testing.T, run func(t *testing.T, r *restoreTest)) {
 	t.Helper()
 	for _, queued := range []bool{false, true} {
