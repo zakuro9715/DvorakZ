@@ -319,6 +319,8 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 	case tea.KeyboardEnhancementsMsg:
 		m.reportsAllKeys = msg.SupportsEventTypes() && msg.SupportsAllKeysAsEscapeCodes()
 		return m, nil, true
+	case tea.BlurMsg:
+		return m, m.releaseHeldKeys(), true
 	case asyncUpdateMsg:
 		// Newer input may have been handled since the update was sent.
 		current := m.session.Snapshot()
@@ -522,6 +524,7 @@ func (m model) View() tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
+	v.ReportFocus = true
 	v.KeyboardEnhancements.ReportEventTypes = true
 	// Standalone modifiers need escape codes, but text inputs need plain text.
 	v.KeyboardEnhancements.ReportAllKeysAsEscapeCodes = !m.dialogOpen()

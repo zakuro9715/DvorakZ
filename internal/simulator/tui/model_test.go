@@ -2199,3 +2199,20 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 	assert.False(t, usesTerminalEditor(&exec.Cmd{Path: "emacs"}))
 	assert.True(t, usesTerminalEditor(&exec.Cmd{Path: "emacs.exe", Args: []string{"emacs", "-nw"}}))
 }
+
+func TestModelReleasesHeldKeysOnBlur(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+	assert.True(t, m.View().ReportFocus)
+	_ = m.toggleLatch("b")
+
+	// The release of Alt+Tab goes to the other window.
+	m, _ = updateModel(m, keyPress(tea.KeyLeftAlt, tea.ModAlt))
+	assert.True(t, m.physicalPressed["alt"])
+	m, _ = updateModel(m, tea.BlurMsg{})
+	assert.Equal(t, map[string]bool{"b": true}, m.physicalPressed)
+	m, _ = updateModel(m, tea.FocusMsg{})
+	m, _ = updateModel(m, keyPress('a'))
+	assert.Equal(t, "ba", m.textBuf.text)
+}
