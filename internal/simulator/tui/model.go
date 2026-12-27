@@ -217,9 +217,9 @@ type model struct {
 	pickerOpen bool
 	pickerErr  string
 
-	supportsEventTypes bool
-	width              int
-	height             int
+	reportsAllKeys bool
+	width          int
+	height         int
 }
 
 func newModel(configPath, configSource string) (model, error) {
@@ -305,7 +305,7 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		m.handleWindowSize(msg)
 		return m, nil, true
 	case tea.KeyboardEnhancementsMsg:
-		m.supportsEventTypes = msg.SupportsEventTypes()
+		m.reportsAllKeys = msg.SupportsEventTypes() && msg.SupportsAllKeysAsEscapeCodes()
 		return m, nil, true
 	case asyncUpdateMsg:
 		return m, m.applyUpdate(msg.update), true
@@ -498,12 +498,18 @@ func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m model) dialogOpen() bool {
+	return m.quitConfirmOpen || m.saveAsOpen || m.pickerOpen || m.editorOpen
+}
+
 func (m model) View() tea.View {
 	content, _ := m.renderLayout()
 	v := tea.NewView(content)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
 	v.KeyboardEnhancements.ReportEventTypes = true
+	// Standalone modifiers need escape codes, but text inputs need plain text.
+	v.KeyboardEnhancements.ReportAllKeysAsEscapeCodes = !m.dialogOpen()
 	return v
 }
 
@@ -532,7 +538,7 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 		return m, m.requestConfigPicker()
 	}
 	key := msg.Key()
-	if m.supportsEventTypes {
+	if m.reportsAllKeys {
 		if keyName, _, ok := teaKeyToName(key); ok {
 			return m, m.sendKey(keyName, keyboard.Press)
 		}
@@ -548,7 +554,7 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 }
 
 func (m model) handleKeyRelease(msg tea.KeyReleaseMsg) model {
-	if !m.supportsEventTypes {
+	if !m.reportsAllKeys {
 		return m
 	}
 	keyName, _, ok := teaKeyToName(msg.Key())

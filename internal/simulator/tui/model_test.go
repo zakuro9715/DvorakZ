@@ -209,8 +209,8 @@ func TestModelNormalAndCaptureModes(t *testing.T) {
 	m, _ = updateModel(m, keyRelease('s'))
 
 	// Enable enhanced keyboard mode.
-	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes})
-	assert.True(t, m.supportsEventTypes)
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+	assert.True(t, m.reportsAllKeys)
 
 	m, _ = updateModel(m, keyPress('d'))
 	assert.True(t, m.physicalPressed["d"])
@@ -1561,4 +1561,32 @@ func TestModelSaveAsExistingFile(t *testing.T) {
 	disk, err = os.ReadFile(otherPath)
 	require.NoError(t, err)
 	assert.Equal(t, source, string(disk))
+}
+
+func TestModelKeyboardEnhancements(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	// Without standalone modifier events, modifiers come from the key itself.
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes})
+	assert.False(t, m.reportsAllKeys)
+	m, _ = updateModel(m, keyPress('a', tea.ModShift))
+	assert.Equal(t, "A", m.textBuf.text)
+	assert.Empty(t, m.physicalPressed)
+
+	// With them, each modifier is tracked from its own press and release.
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+	assert.True(t, m.reportsAllKeys)
+	m, _ = updateModel(m, keyPress(tea.KeyLeftShift, tea.ModShift))
+	m, _ = updateModel(m, keyPress('b', tea.ModShift))
+	assert.Equal(t, "AB", m.textBuf.text)
+	assert.Len(t, m.physicalPressed, 2)
+	m, _ = updateModel(m, tea.KeyReleaseMsg{Code: 'b', Mod: tea.ModShift})
+	m, _ = updateModel(m, tea.KeyReleaseMsg{Code: tea.KeyLeftShift})
+	assert.Empty(t, m.physicalPressed)
+
+	// Dialogs request plain text input.
+	assert.True(t, m.View().KeyboardEnhancements.ReportAllKeysAsEscapeCodes)
+	_ = m.openTUIEditor()
+	assert.False(t, m.View().KeyboardEnhancements.ReportAllKeysAsEscapeCodes)
 }
