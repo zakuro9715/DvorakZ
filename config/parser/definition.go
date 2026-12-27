@@ -1,7 +1,9 @@
 package parser
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -106,19 +108,19 @@ func (v *validator) checkDefinitionLength(path string, node *ast.ValueNode, toke
 		return aligned
 	}
 
-	var targetSpans []ast.Span
+	var target []definitionEntry
 	for _, token := range tokens {
-		targetSpans = append(targetSpans, token.Span)
+		target = append(target, definitionEntry{token.Span, spanText(token.Span)})
 	}
 	for _, item := range node.Items {
-		targetSpans = append(targetSpans, item.Span)
+		target = append(target, definitionEntry{item.Span, definitionText(item)})
 	}
-	sourceSpans := make([]ast.Span, 0, len(v.sourceTokens))
+	source := make([]definitionEntry, 0, len(v.sourceTokens))
 	for _, token := range v.sourceTokens {
-		sourceSpans = append(sourceSpans, token.Span)
+		source = append(source, definitionEntry{token.Span, spanText(token.Span)})
 	}
-	sourceRows := definitionRows(sourceSpans)
-	targetRows := definitionRows(targetSpans)
+	sourceRows := definitionRows(source)
+	targetRows := definitionRows(target)
 	if !definitionRowsAligned(sourceRows, targetRows) {
 		targetRows = splitDefinitionRows(slices.Concat(targetRows...), sourceRows)
 	}
@@ -139,22 +141,48 @@ func (v *validator) checkDefinitionLength(path string, node *ast.ValueNode, toke
 	return false
 }
 
+type definitionEntry struct {
+	span ast.Span
+	text string
+}
+
+func spanText(span ast.Span) string {
+	return string(span.Source.Data[span.Offset : span.Offset+span.Length])
+}
+
+// definitionText returns the source of an entry. The span of a table written with a TOML header
+// or dotted keys covers only its key, so the table is written inline instead.
+func definitionText(node *ast.ValueNode) string {
+	text := spanText(node.Span)
+	if node.Kind != ast.ValueTable || strings.HasPrefix(text, "{") {
+		return text
+	}
+	entries := slices.SortedFunc(maps.Values(node.Entries), func(a, b *ast.EntryNode) int {
+		return cmp.Compare(a.KeySpan.Offset, b.KeySpan.Offset)
+	})
+	fields := make([]string, len(entries))
+	for i, entry := range entries {
+		fields[i] = entry.Key + " = " + definitionText(entry.Value)
+	}
+	return "{ " + strings.Join(fields, ", ") + " }"
+}
+
 // definitionRows groups entries by line. An entry spanning lines keeps the entries after it on its row.
-func definitionRows(spans []ast.Span) [][]string {
+func definitionRows(entries []definitionEntry) [][]string {
 	var rows [][]string
 	escape := strings.NewReplacer("\r", `\r`, "\t", `\t`)
 	lastLine := 0
-	for _, span := range spans {
-		raw := string(span.Source.Data[span.Offset : span.Offset+span.Length])
-		line := span.Location().Line
+	for _, entry := range entries {
+		line := entry.span.Location().Line
 		if line != lastLine {
 			rows = append(rows, nil)
 		}
-		lastLine = line + strings.Count(raw, "\n")
-		if first, _, multiline := strings.Cut(raw, "\n"); multiline {
-			raw = strings.TrimSpace(first) + " ..."
+		lastLine = line + strings.Count(spanText(entry.span), "\n")
+		text := entry.text
+		if first, _, multiline := strings.Cut(text, "\n"); multiline {
+			text = strings.TrimSpace(first) + " ..."
 		}
-		rows[len(rows)-1] = append(rows[len(rows)-1], escape.Replace(raw))
+		rows[len(rows)-1] = append(rows[len(rows)-1], escape.Replace(text))
 	}
 	return rows
 }
