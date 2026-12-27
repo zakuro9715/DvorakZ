@@ -37,6 +37,7 @@ func TestFormatConfigFull(t *testing.T) {
 			keys.NewChord(keyA, keys.ModCtrl|keys.ModShift): config.NewInlineActionBinding(
 				config.NewMultiAction(
 					config.NewKeysAction(keys.NewChord(keyC)),
+					config.NewWheelAction(keys.Key{Wheel: keys.WheelUp}, 60),
 					config.NewDelayAction(25*time.Millisecond),
 					config.NewPassthroughAction(),
 					config.NewLayerSwitchAction("base"),
@@ -98,7 +99,7 @@ global:
     LC-RC-LS-RS-M-LM-RM-W-LW-RW-a:
       a -> b
   remaps:
-    C-S-a -> inline(multi(keys(c), delay(25ms), passthrough, layer-switch(base), layer-toggle(nav), exit, pause, resume))
+    C-S-a -> inline(multi(keys(c), wheel(wheelup, 60), delay(25ms), passthrough, layer-switch(base), layer-toggle(nav), exit, pause, resume))
   taps:
     [a, b] (150ms) -> c
   tap-dance:

@@ -6,6 +6,16 @@ func New(virtualKeyCode, scanCode uint16, extended bool) Key {
 	return newKey(virtualKeyCode, scanCode, extended)
 }
 
+// IsWheel reports whether key represents a mouse wheel scroll direction.
+func IsWheel(key Key) bool {
+	return isWheel(key)
+}
+
+// IsMouse reports whether key represents a mouse button or wheel direction.
+func IsMouse(key Key) bool {
+	return isMouse(key)
+}
+
 // Lookup returns the key for a configured key name.
 // Letter key names (a-z) are case-sensitive; all other key names are case-insensitive.
 func Lookup(name string) (Key, bool) {

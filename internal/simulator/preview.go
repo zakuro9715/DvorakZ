@@ -2,6 +2,8 @@ package simulator
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
@@ -65,7 +67,7 @@ func isSingleHoldRemap(preview keyboard.BindingPreview) bool {
 		return false
 	}
 	step := preview.Steps[0]
-	return len(step.Taps) == 0 && step.Text == "" && step.Delay == 0 && step.Control == 0
+	return len(step.Taps) == 0 && step.Text == "" && step.Wheel == (keys.Key{}) && step.Delay == 0 && step.Control == 0
 }
 
 func isSingleControlStep(preview keyboard.BindingPreview) bool {
@@ -121,8 +123,17 @@ func describeStep(step keyboard.StepPreview) (string, string) {
 	if step.Text != "" {
 		return step.Text, "unicode: " + step.Text
 	}
+	if step.Wheel != (keys.Key{}) {
+		label := formatWheel(step.Wheel, step.WheelDelta)
+		return label, "wheel: " + strings.TrimPrefix(label, "wheel")
+	}
 	label := formatHoldKeys(step.Keys)
 	return label, "keys: " + formatKeyList(step.Keys)
+}
+
+func formatWheel(key keys.Key, delta int32) string {
+	notches := float64(delta) / float64(config.DefaultWheelDelta)
+	return keys.Name(key) + " " + strconv.FormatFloat(math.Round(notches*100)/100, 'f', -1, 64)
 }
 
 var controlActionLabels = map[config.ActionKind]string{

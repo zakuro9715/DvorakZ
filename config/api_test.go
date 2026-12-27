@@ -156,6 +156,16 @@ func TestNewSendKeysAction(t *testing.T) {
 	}
 }
 
+func TestNewWheelAction(t *testing.T) {
+	up := keys.Key{Wheel: keys.WheelUp}
+	if got := config.NewWheelAction(up, 60); !reflect.DeepEqual(got, config.Action{Kind: config.WheelAction, Wheel: up, WheelDelta: 60}) {
+		t.Errorf("NewWheelAction(up, 60) = %#v", got)
+	}
+	if got := config.NewWheelAction(up, 0); !reflect.DeepEqual(got, config.Action{Kind: config.WheelAction, Wheel: up, WheelDelta: config.DefaultWheelDelta}) {
+		t.Errorf("NewWheelAction(up, 0) = %#v", got)
+	}
+}
+
 func TestNewLayerSwitchAction(t *testing.T) {
 	if got := config.NewLayerSwitchAction("base"); !reflect.DeepEqual(got, config.Action{Kind: config.LayerSwitchAction, Layer: "base"}) {
 		t.Errorf("NewLayerSwitchAction() = %#v", got)

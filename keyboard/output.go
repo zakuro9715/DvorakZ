@@ -129,15 +129,14 @@ func (o *outputState) unsuppressModifiers(list []keys.Key) error {
 }
 
 func (o *outputState) acquireOutput(key keys.Key) error {
-	wasOSPressed := o.isOSPressed(key)
-	o.syntheticHeld[key]++
-	if !wasOSPressed && o.isOSPressed(key) {
+	// Each wheel press is a separate scroll, even while the key is already held.
+	if o.suppressed[key] == 0 && (!o.isOSPressed(key) || keys.IsWheel(key)) {
 		if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
-			delete(o.syntheticHeld, key)
 			return err
 		}
 		o.emitted[key] = true
 	}
+	o.syntheticHeld[key]++
 	return nil
 }
 
@@ -161,7 +160,8 @@ func (o *outputState) releaseOutput(key keys.Key) error {
 func (o *outputState) acquireKeys(target []keys.Key) ([]keys.Key, error) {
 	held := make([]keys.Key, 0, len(target))
 	for i, key := range target {
-		if slices.Contains(target[:i], key) && o.suppressed[key] == 0 {
+		// acquireOutput already sends every wheel press.
+		if slices.Contains(target[:i], key) && o.suppressed[key] == 0 && !keys.IsWheel(key) {
 			if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {
 				return held, err
 			}
@@ -186,7 +186,7 @@ func (o *outputState) releaseKeys(held []keys.Key) error {
 
 func (o *outputState) repeatKeys(target []keys.Key) error {
 	for _, key := range target {
-		if o.suppressed[key] > 0 {
+		if o.suppressed[key] > 0 || (keys.IsMouse(key) && !keys.IsWheel(key)) {
 			continue
 		}
 		if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {

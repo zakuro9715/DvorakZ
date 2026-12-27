@@ -250,7 +250,7 @@ func dvkActionTable(node *ast.ValueNode) string {
 		if entry.Value.Kind == ast.ValueArray {
 			args = entry.Value.Items
 		}
-		if len(args) == 1 && (kind == ast.KeysActionName || kind == ast.SendKeysActionName) {
+		if len(args) == 1 && (kind == ast.KeysActionName || kind == ast.SendKeysActionName || kind == ast.WheelActionName) {
 			words = append(words, strings.Fields(args[0].Scalar)...)
 			continue
 		}

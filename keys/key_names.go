@@ -182,6 +182,19 @@ var keyNames = []keyName{
 	key(vk(VirtualKeyLaunchMedia), "launchmedia", "launch-media"),
 	key(vk(VirtualKeyLaunchApp1), "launchapp1", "launch-app1"),
 	key(vk(VirtualKeyLaunchApp2), "launchapp2", "launch-app2"),
+
+	// Mouse
+	key(vk(VirtualKeyMouseLeft), "mouseleft", "mouse-left", "lclick", "leftclick", "left-click", "mlft", "lmb", "mb1", "mouse1"),
+	key(vk(VirtualKeyMouseRight), "mouseright", "mouse-right", "rclick", "rightclick", "right-click", "mrgt", "rmb", "mb2", "mouse2"),
+	key(vk(VirtualKeyMouseMiddle), "mousemiddle", "mouse-middle", "mclick", "middleclick", "middle-click", "mmid", "mmb", "mb3", "mouse3"),
+	key(vk(VirtualKeyMouseBack), "mouseback", "mouse-back", "mbck", "mb4", "mouse4", "xbutton1", "xbtn1"),
+	key(vk(VirtualKeyMouseForward), "mouseforward", "mouse-forward", "mfwd", "mb5", "mouse5", "xbutton2", "xbtn2"),
+
+	// Mouse wheel
+	key(wheel(WheelUp), "wheelup", "wheel-up", "mwu", "mwheelup", "mwheel-up", "mousewheelup", "mouse-wheel-up", "scrollup", "scroll-up"),
+	key(wheel(WheelDown), "wheeldown", "wheel-down", "mwd", "mwheeldown", "mwheel-down", "mousewheeldown", "mouse-wheel-down", "scrolldown", "scroll-down"),
+	key(wheel(WheelLeft), "wheelleft", "wheel-left", "mwl", "mwheelleft", "mwheel-left", "mousewheelleft", "mouse-wheel-left", "scrollleft", "scroll-left"),
+	key(wheel(WheelRight), "wheelright", "wheel-right", "mwr", "mwheelright", "mwheel-right", "mousewheelright", "mouse-wheel-right", "scrollright", "scroll-right"),
 }
 
 // usShiftedKeys lists the US keyboard symbols and aliases that mean Shift plus a key.

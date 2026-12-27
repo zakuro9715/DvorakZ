@@ -113,6 +113,9 @@ func compareKey(a, b keys.Key) int {
 		}
 		return 1
 	}
+	if result := cmp.Compare(a.Wheel, b.Wheel); result != 0 {
+		return result
+	}
 	return cmp.Compare(a.VirtualKeyCode, b.VirtualKeyCode)
 }
 
@@ -227,6 +230,12 @@ func appendActionSteps(layers map[string]config.Layer, action config.Action, pla
 			return false
 		}
 		plan.steps = append(plan.steps, actionStep{text: action.Text})
+		return true
+	case config.WheelAction:
+		if !keys.IsWheel(action.Wheel) || action.WheelDelta <= 0 {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{wheelKey: action.Wheel, wheelDelta: action.WheelDelta})
 		return true
 	case config.DelayAction:
 		if action.Delay <= 0 {

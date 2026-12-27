@@ -6,10 +6,22 @@ import (
 	"strings"
 )
 
-// Key identifies a keyboard scan code or a Windows virtual-key code.
+// WheelDirection identifies a mouse wheel scroll direction.
+type WheelDirection uint8
+
+// Mouse wheel direction constants.
+const (
+	WheelUp WheelDirection = iota + 1
+	WheelDown
+	WheelLeft
+	WheelRight
+)
+
+// Key identifies a keyboard scan code, mouse wheel direction, or virtual-key code.
 type Key struct {
 	ScanCode       uint16
 	Extended       bool
+	Wheel          WheelDirection
 	VirtualKeyCode uint16
 }
 
@@ -169,6 +181,11 @@ const (
 	VirtualKeyLaunchMedia      = 0xB5
 	VirtualKeyLaunchApp1       = 0xB6
 	VirtualKeyLaunchApp2       = 0xB7
+	VirtualKeyMouseLeft        = 0x01 // VK_LBUTTON
+	VirtualKeyMouseRight       = 0x02 // VK_RBUTTON
+	VirtualKeyMouseMiddle      = 0x04 // VK_MBUTTON
+	VirtualKeyMouseBack        = 0x05 // VK_XBUTTON1
+	VirtualKeyMouseForward     = 0x06 // VK_XBUTTON2
 )
 
 type keyName struct {
@@ -181,9 +198,10 @@ func key(k Key, name string, aliases ...string) keyName {
 	return keyName{key: k, name: name, aliases: aliases}
 }
 
-func sc(code uint16) Key  { return Key{ScanCode: code} }
-func ext(code uint16) Key { return Key{ScanCode: code, Extended: true} }
-func vk(code uint16) Key  { return Key{VirtualKeyCode: code} }
+func sc(code uint16) Key           { return Key{ScanCode: code} }
+func ext(code uint16) Key          { return Key{ScanCode: code, Extended: true} }
+func vk(code uint16) Key           { return Key{VirtualKeyCode: code} }
+func wheel(dir WheelDirection) Key { return Key{Wheel: dir} }
 
 var named, canonical = indexKeyNames(keyNames)
 
@@ -202,10 +220,37 @@ func indexKeyNames(entries []keyName) (map[string]Key, map[Key]string) {
 
 func newKey(virtualKeyCode, scanCode uint16, extended bool) Key {
 	key := vk(virtualKeyCode)
-	if _, ok := canonical[key]; ok {
+	if _, ok := canonical[key]; ok && !isMouse(key) {
 		return key
 	}
 	return Key{ScanCode: scanCode, Extended: extended}
+}
+
+func isWheel(key Key) bool {
+	if key.ScanCode != 0 || key.Extended || key.VirtualKeyCode != 0 {
+		return false
+	}
+	switch key.Wheel {
+	case WheelUp, WheelDown, WheelLeft, WheelRight:
+		return true
+	default:
+		return false
+	}
+}
+
+func isMouse(key Key) bool {
+	if isWheel(key) {
+		return true
+	}
+	if key.ScanCode != 0 || key.Extended || key.Wheel != 0 {
+		return false
+	}
+	switch key.VirtualKeyCode {
+	case VirtualKeyMouseLeft, VirtualKeyMouseRight, VirtualKeyMouseMiddle, VirtualKeyMouseBack, VirtualKeyMouseForward:
+		return true
+	default:
+		return false
+	}
 }
 
 func isUpperLetter(name string) bool {

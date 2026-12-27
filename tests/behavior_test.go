@@ -22,6 +22,7 @@ var fixtureDirectories = []string{
 	"layers",
 	"layouts",
 	"modifiers",
+	"mouse",
 	"multi-tap",
 	"remaps",
 	"tap-dance",

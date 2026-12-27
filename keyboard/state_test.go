@@ -247,6 +247,17 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	assert.Equal(t, keyboard.BindingPreview{Passthrough: true}, kb.Preview(keyF9))
 }
 
+func TestPreviewWheelAction(t *testing.T) {
+	keyA := keyMust(t, "a")
+	wheelUp := keyMust(t, "wheelup")
+	global := config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(keyA): config.NewInlineActionBinding(config.NewWheelAction(wheelUp, 360)),
+	}, nil)
+	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", global, nil), nil)
+
+	assert.Equal(t, keyboard.BindingPreview{Steps: []keyboard.StepPreview{{Wheel: wheelUp, WheelDelta: 360}}}, k.Preview(keyA))
+}
+
 func TestPreviewUnicodeAction(t *testing.T) {
 	keyA := keyMust(t, "a")
 	global := config.NewLayer(nil, nil, config.Remaps{

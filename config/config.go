@@ -10,6 +10,9 @@ import (
 // DefaultTapTimeout is the default timeout between consecutive taps in a multi-tap sequence.
 const DefaultTapTimeout = 200 * time.Millisecond
 
+// DefaultWheelDelta is the standard Windows WHEEL_DELTA for one wheel notch.
+const DefaultWheelDelta int32 = 120
+
 // Config contains the bindings and named actions for every configured layer.
 type Config struct {
 	DefaultLayer string
@@ -155,6 +158,7 @@ const (
 	NoopAction
 	KeysAction
 	SendKeysAction
+	WheelAction
 	LayerSwitchAction
 	LayerToggleAction
 	MultiAction
@@ -192,12 +196,14 @@ func newInlineActionBinding(action Action) Binding {
 
 // Action describes a named keyboard operation.
 type Action struct {
-	Kind    ActionKind
-	Keys    []keys.Chord
-	Layer   string
-	Delay   time.Duration
-	Text    string
-	Actions []Action
+	Kind       ActionKind
+	Keys       []keys.Chord
+	Wheel      keys.Key
+	WheelDelta int32
+	Layer      string
+	Delay      time.Duration
+	Text       string
+	Actions    []Action
 }
 
 func newNoopAction() Action {
@@ -234,6 +240,13 @@ func newSendKeysAction(target ...keys.Chord) Action {
 
 func newUnicodeAction(text string) Action {
 	return Action{Kind: UnicodeAction, Text: text}
+}
+
+func newWheelAction(direction keys.Key, delta int32) Action {
+	if delta <= 0 {
+		delta = DefaultWheelDelta
+	}
+	return Action{Kind: WheelAction, Wheel: direction, WheelDelta: delta}
 }
 
 func newLayerSwitchAction(layer string) Action {

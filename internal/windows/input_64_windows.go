@@ -17,3 +17,15 @@ var (
 	_ [unsafe.Sizeof(input{}) - 40]byte
 	_ [40 - unsafe.Sizeof(input{})]byte
 )
+
+// mouseEventInput matches the 64-bit Windows INPUT structure for MOUSEINPUT.
+type mouseEventInput struct {
+	Type uint32
+	_    uint32
+	Mi   mouseInput
+}
+
+var (
+	_ [unsafe.Sizeof(mouseEventInput{}) - 40]byte
+	_ [40 - unsafe.Sizeof(mouseEventInput{})]byte
+)

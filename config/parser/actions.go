@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,7 @@ var argActions = []string{
 	ast.KeysActionName,
 	ast.SendKeysActionName,
 	ast.UnicodeActionName,
+	ast.WheelActionName,
 	ast.DelayActionName,
 	ast.LayerSwitchActionName,
 	ast.LayerToggleActionName,
@@ -246,6 +248,9 @@ func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan as
 		}
 		act, ok := v.buildUnicodeAction(texts, fullSpan, path)
 		return act, true, ok
+	case ast.WheelActionName:
+		act, ok := v.parseWheelCommand(args, fullSpan, path)
+		return act, true, ok
 	case ast.DelayActionName:
 		if len(args) != 1 {
 			v.addError(path, fullSpan, "delay must contain exactly one duration")
@@ -429,6 +434,8 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 			texts[i] = textArg{value: arg.node.Scalar, span: arg.node.ContentSpan(), path: arg.path}
 		}
 		return v.buildUnicodeAction(texts, entry.Value.Span, kindPath)
+	case ast.WheelActionName:
+		return v.parseWheelTable(args, entry.Value.Span, kindPath)
 	case ast.DelayActionName:
 		raw, sp, argPath, ok := v.singleStringArg(args, kindPath, entry.Value.Span, ast.DelayActionName, "duration")
 		if !ok {
@@ -680,4 +687,95 @@ func (v *validator) parsePositiveDuration(raw string, sp ast.Span, path, label s
 		return 0, false
 	}
 	return d, true
+}
+
+func (v *validator) parseWheelCommand(args []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
+	words := make([]string, len(args))
+	spans := make([]ast.Span, len(args))
+	paths := make([]string, len(args))
+	for i, arg := range args {
+		words[i] = arg.Value
+		spans[i] = arg.Span
+		paths[i] = path
+	}
+	return v.buildWheelAction(words, spans, paths, fullSpan, path)
+}
+
+func (v *validator) parseWheelTable(args []actionArg, containerSpan ast.Span, path string) (config.Action, bool) {
+	words := make([]string, len(args))
+	spans := make([]ast.Span, len(args))
+	paths := make([]string, len(args))
+	for i, arg := range args {
+		if arg.node.Kind != ast.ValueScalar {
+			v.addError(arg.path, arg.node.Span, fmt.Sprintf("wheel argument at position %d must be a string", i))
+			return config.Action{}, false
+		}
+		words[i] = arg.node.Scalar
+		spans[i] = arg.node.ContentSpan()
+		paths[i] = arg.path
+	}
+	if len(args) == 1 {
+		words = strings.Fields(words[0])
+		if len(words) == 0 {
+			v.addError(args[0].path, args[0].node.Span, "wheel must specify a direction")
+			return config.Action{}, false
+		}
+		spans = make([]ast.Span, len(words))
+		paths = make([]string, len(words))
+		for i := range words {
+			spans[i] = args[0].node.ContentSpan()
+			paths[i] = args[0].path
+		}
+	}
+	return v.buildWheelAction(words, spans, paths, containerSpan, path)
+}
+
+func (v *validator) buildWheelAction(words []string, spans []ast.Span, paths []string, containerSpan ast.Span, path string) (config.Action, bool) {
+	if len(words) == 0 {
+		v.addError(path, containerSpan, "wheel must specify a direction")
+		return config.Action{}, false
+	}
+	if len(words) > 2 {
+		v.addError(path, containerSpan, "wheel accepts at most direction and amount")
+		return config.Action{}, false
+	}
+	dir, ok := parseWheelDirection(words[0])
+	if !ok {
+		v.addError(paths[0], spans[0], fmt.Sprintf("wheel direction must be \"up\", \"down\", \"left\", or \"right\", got %q", words[0]))
+		return config.Action{}, false
+	}
+	delta := config.DefaultWheelDelta
+	if len(words) == 2 {
+		amount, err := strconv.ParseFloat(words[1], 64)
+		if err != nil || math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
+			v.addError(paths[1], spans[1], fmt.Sprintf("wheel amount must be a positive number, got %q", words[1]))
+			return config.Action{}, false
+		}
+		scaled := math.Round(amount * float64(config.DefaultWheelDelta))
+		if scaled < 1 {
+			v.addError(paths[1], spans[1], fmt.Sprintf("wheel amount %q is too small", words[1]))
+			return config.Action{}, false
+		}
+		if scaled > math.MaxInt16 {
+			v.addError(paths[1], spans[1], fmt.Sprintf("wheel amount %q is too large", words[1]))
+			return config.Action{}, false
+		}
+		delta = int32(scaled)
+	}
+	return config.NewWheelAction(keys.Key{Wheel: dir}, delta), true
+}
+
+func parseWheelDirection(name string) (keys.WheelDirection, bool) {
+	switch strings.ToLower(name) {
+	case "up":
+		return keys.WheelUp, true
+	case "down":
+		return keys.WheelDown, true
+	case "left":
+		return keys.WheelLeft, true
+	case "right":
+		return keys.WheelRight, true
+	default:
+		return 0, false
+	}
 }

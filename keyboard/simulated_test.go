@@ -1563,3 +1563,28 @@ func TestPauseChangedCoalescesNotifications(t *testing.T) {
 	default:
 	}
 }
+
+func TestMouseHeldAcrossReload(t *testing.T) {
+	mouseBack := keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack}
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, `
+[global.remaps]
+mouseback = "b"
+`), new(recordingOutput))
+	handle := func(event keyboard.Event, want bool) {
+		t.Helper()
+		if _, err := k.Handle(event, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := k.MouseHeld(); got != want {
+			t.Errorf("MouseHeld() after %v = %t, want %t", event, got, want)
+		}
+	}
+
+	handle(pressEvent(key(keys.A)), false)
+	handle(pressEvent(mouseBack), true)
+	k.ReplaceConfig(parseConfig(t, ""))
+	if !k.MouseHeld() {
+		t.Error("MouseHeld() = false after reload, want true")
+	}
+	handle(releaseEvent(mouseBack), false)
+}
