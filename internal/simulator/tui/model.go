@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/filepicker"
-	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
@@ -48,6 +46,15 @@ const (
 	confirmOpenConfig
 )
 
+type dialogKind int
+
+const (
+	dialogNone dialogKind = iota
+	dialogPicker
+	dialogEditor
+	dialogSaveAs
+)
+
 // asyncUpdateMsg reports that a delayed action left events in the session.
 type asyncUpdateMsg struct{}
 
@@ -79,6 +86,7 @@ const (
 	btnClearText
 	btnLogFilter
 	btnClearLog
+	btnCount
 )
 
 type buttonFlashExpireMsg struct {
@@ -94,79 +102,22 @@ func (r rectRegion) contains(x, y int) bool {
 }
 
 func (r uiRegions) buttonAt(x, y int) buttonID {
-	switch {
-	case r.quit.contains(x, y):
-		return btnQuit
-	case r.quitSave.contains(x, y):
-		return btnQuitSave
-	case r.quitDiscard.contains(x, y):
-		return btnQuitDiscard
-	case r.quitCancel.contains(x, y):
-		return btnQuitCancel
-	case r.configBtn.contains(x, y):
-		return btnConfig
-	case r.pickerParent.contains(x, y):
-		return btnPickerParent
-	case r.pickerCancel.contains(x, y):
-		return btnPickerCancel
-	case r.editConfig.contains(x, y):
-		return btnEditConfig
-	case r.extEditConfig.contains(x, y):
-		return btnExtEditConfig
-	case r.editorApply.contains(x, y):
-		return btnEditorApply
-	case r.editorCancel.contains(x, y):
-		return btnEditorCancel
-	case r.saveConfig.contains(x, y):
-		return btnSaveConfig
-	case r.saveAsConfig.contains(x, y):
-		return btnSaveAsConfig
-	case r.saveAsConfirm.contains(x, y):
-		return btnSaveAsConfirm
-	case r.saveAsCancel.contains(x, y):
-		return btnSaveAsCancel
-	case r.releaseAll.contains(x, y):
-		return btnReleaseAll
-	case r.reset.contains(x, y):
-		return btnReset
-	case r.clearText.contains(x, y):
-		return btnClearText
-	case r.logFilter.contains(x, y):
-		return btnLogFilter
-	case r.clearLog.contains(x, y):
-		return btnClearLog
-	default:
-		return btnNone
+	for id := btnNone + 1; id < btnCount; id++ {
+		if r.buttons[id].contains(x, y) {
+			return id
+		}
 	}
+	return btnNone
 }
 
 type uiRegions struct {
-	configBtn     rectRegion
-	pickerParent  rectRegion
-	pickerCancel  rectRegion
-	pickerList    rectRegion
-	editConfig    rectRegion
-	extEditConfig rectRegion
-	editorApply   rectRegion
-	editorCancel  rectRegion
-	editorArea    rectRegion
-	saveConfig    rectRegion
-	saveAsConfig  rectRegion
-	saveAsConfirm rectRegion
-	saveAsCancel  rectRegion
-	releaseAll    rectRegion
-	reset         rectRegion
-	quit          rectRegion
-	quitSave      rectRegion
-	quitDiscard   rectRegion
-	quitCancel    rectRegion
-	clearText     rectRegion
-	logFilter     rectRegion
-	clearLog      rectRegion
-	logPanel      rectRegion
-	keyboardX     int
-	keyboardY     int
-	keyHitboxes   []keyHitbox
+	buttons     [btnCount]rectRegion
+	pickerList  rectRegion
+	editorArea  rectRegion
+	logPanel    rectRegion
+	keyboardX   int
+	keyboardY   int
+	keyHitboxes []keyHitbox
 }
 
 type model struct {
@@ -184,16 +135,15 @@ type model struct {
 	editorArea      textarea.Model
 	editorSource    string
 	editorInitial   string
-	editorOpen      bool
 	editorErr       string
 	quitConfirmOpen bool
 	confirmAction   confirmAction
 	quitFocus       buttonID
 	saveAsInput     textinput.Model
-	saveAsOpen      bool
 	saveAsErr       string
 	overwritePath   string
 	overwriteSource string
+	dialog          dialogKind
 
 	externalEditorRunning bool
 	keyboardLayout        keyboardLayout
@@ -213,12 +163,11 @@ type model struct {
 	activeBtn       buttonID
 	btnFlashSeq     uint64
 
-	textBuf    textBuffer
-	events     []simulator.LogEvent
-	logFilter  logFilterMode
-	picker     filepicker.Model
-	pickerOpen bool
-	pickerErr  string
+	textBuf   textBuffer
+	events    []simulator.LogEvent
+	logFilter logFilterMode
+	picker    configPicker
+	pickerErr string
 
 	reportsAllKeys bool
 	width          int
@@ -277,8 +226,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !m.dialogOpen() && next.dialogOpen() {
 		cmd = tea.Batch(cmd, next.releaseHeldKeys())
 	}
-	next.fitLogView()
-	next.fitDialog()
+	if _, isMotion := msg.(tea.MouseMotionMsg); isMotion {
+		return next, cmd
+	}
+	if next.dialogOpen() {
+		next.fitDialog()
+	} else {
+		next.fitLogView()
+	}
 	return next, cmd
 }
 
@@ -286,14 +241,14 @@ func (m model) dispatch(msg tea.Msg) (model, tea.Cmd) {
 	if m.quitConfirmOpen {
 		return m.updateQuitConfirm(msg)
 	}
-	if m.saveAsOpen {
+	switch m.dialog {
+	case dialogSaveAs:
 		return m.updateSaveAs(msg)
-	}
-	if m.pickerOpen {
+	case dialogPicker:
 		return m.updatePicker(msg)
-	}
-	if m.editorOpen {
+	case dialogEditor:
 		return m.updateEditor(msg)
+	case dialogNone:
 	}
 	if next, cmd, ok := m.handleCommonMsg(msg); ok {
 		return next, cmd
@@ -343,10 +298,10 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		mouse := msg.Mouse()
 		_, regions := m.renderLayout()
 		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
-		if m.pickerOpen && !m.quitConfirmOpen && regions.pickerList.contains(mouse.X, mouse.Y) {
-			m.movePickerToRow(mouse.Y - regions.pickerList.y1)
+		if !m.quitConfirmOpen && m.dialog == dialogPicker && regions.pickerList.contains(mouse.X, mouse.Y) {
+			m.picker.hoverRow(mouse.Y - regions.pickerList.y1)
 		}
-		if m.editorOpen && !m.quitConfirmOpen {
+		if !m.quitConfirmOpen && m.dialog == dialogEditor {
 			m.editorArea.ExtendSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
 		}
 		return m, nil, true
@@ -367,20 +322,15 @@ func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		mouse := msg.Mouse()
 		if mouse.Button == tea.MouseWheelUp {
-			var cmd tea.Cmd
-			m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-			return m, cmd
+			m.picker.move(-1)
+			return m, nil
 		}
 		if mouse.Button == tea.MouseWheelDown {
-			var cmd tea.Cmd
-			m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-			return m, cmd
+			m.picker.move(1)
 		}
 		return m, nil
 	}
-	var cmd tea.Cmd
-	m.picker, cmd = m.picker.Update(msg)
-	return m, cmd
+	return m, nil
 }
 
 func (m model) updateQuitConfirm(msg tea.Msg) (model, tea.Cmd) {
@@ -495,52 +445,56 @@ func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	case keyCtrlC, keyCtrlQ:
 		return m, m.requestQuit()
 	case keyEsc, "ctrl+o":
-		m.pickerOpen = false
-		m.pickerErr = ""
-		return m, nil
+		m.closePicker()
+	case "up", "k", "ctrl+p":
+		m.picker.move(-1)
+	case keyDown, "j", "ctrl+n":
+		m.picker.move(1)
+	case "pgup", "K":
+		m.picker.move(-max(m.picker.height, 1))
+	case "pgdown", "J":
+		m.picker.move(max(m.picker.height, 1))
+	case "g", keyHome:
+		m.picker.moveToTop()
+	case "G", keyEnd:
+		m.picker.moveToBottom()
+	case "backspace", keyLeft, "h":
+		m.pickerGoBack()
+	case "l", keyRight:
+		m.pickerSelect(false)
+	case keyEnter:
+		m.pickerSelect(true)
 	}
-	cmd := m.pressPickerKey(msg)
-	if didSelect, path := m.picker.DidSelectFile(msg); didSelect {
-		if err := m.loadConfigFile(path); err != nil {
-			m.pickerErr = err.Error()
-		} else {
-			m.pickerOpen = false
-			m.pickerErr = ""
-		}
-	}
-	return m, cmd
+	return m, nil
 }
 
-// pressPickerKey passes a key to the picker, but stays in the current directory when
-// the next one cannot be read. The picker itself would keep showing the old files.
-func (m *model) pressPickerKey(msg tea.KeyPressMsg) tea.Cmd {
-	dir := m.picker.CurrentDirectory
-	if key.Matches(msg, m.picker.KeyMap.Back) {
-		// Going back drops the saved selection, so check first.
-		if _, err := os.ReadDir(filepath.Dir(dir)); err != nil {
-			m.pickerErr = err.Error()
-			return nil
-		}
-	}
-	var cmd tea.Cmd
-	m.picker, cmd = m.picker.Update(msg)
-	if m.picker.CurrentDirectory == dir {
-		return cmd
+func (m *model) pickerGoBack() {
+	if err := m.picker.goBack(); err != nil {
+		m.pickerErr = err.Error()
+		return
 	}
 	m.pickerErr = ""
-	if key.Matches(msg, m.picker.KeyMap.Back) {
-		return cmd
-	}
-	if _, err := os.ReadDir(m.picker.CurrentDirectory); err != nil {
+}
+
+func (m *model) pickerSelect(allowFile bool) {
+	path, err := m.picker.openSelected(allowFile)
+	if err != nil {
 		m.pickerErr = err.Error()
-		m.picker, _ = m.picker.Update(tea.KeyPressMsg{Text: m.picker.KeyMap.Back.Keys()[0]})
-		return nil
+		return
 	}
-	return cmd
+	if path == "" {
+		m.pickerErr = ""
+		return
+	}
+	if err := m.loadConfigFile(path); err != nil {
+		m.pickerErr = err.Error()
+		return
+	}
+	m.closePicker()
 }
 
 func (m model) dialogOpen() bool {
-	return m.quitConfirmOpen || m.saveAsOpen || m.pickerOpen || m.editorOpen
+	return m.quitConfirmOpen || m.dialog != dialogNone
 }
 
 func (m model) View() tea.View {
@@ -562,10 +516,10 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	m.height = msg.Height
 	innerWidth := max(msg.Width-4, 20)
 	m.logView.SetWidth(innerWidth)
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		m.editorArea.SetWidth(max(msg.Width-6, 20))
 	}
-	if m.saveAsOpen {
+	if m.dialog == dialogSaveAs {
 		m.saveAsInput.SetWidth(max(msg.Width-14, 20))
 	}
 	m.syncLogViewportContent(false)
@@ -617,10 +571,11 @@ func (m model) handleMouseClick(msg tea.MouseClickMsg) (model, tea.Cmd) {
 		if handled, cmd := m.handleButtonClick(mouse.X, mouse.Y, regions); handled {
 			return m, cmd
 		}
-		if m.pickerOpen && !m.quitConfirmOpen && regions.pickerList.contains(mouse.X, mouse.Y) {
-			return m, m.handlePickerClick(mouse.Y - regions.pickerList.y1)
+		if !m.quitConfirmOpen && m.dialog == dialogPicker && regions.pickerList.contains(mouse.X, mouse.Y) {
+			m.handlePickerClick(mouse.Y - regions.pickerList.y1)
+			return m, nil
 		}
-		if m.editorOpen && !m.quitConfirmOpen && regions.editorArea.contains(mouse.X, mouse.Y) {
+		if !m.quitConfirmOpen && m.dialog == dialogEditor && regions.editorArea.contains(mouse.X, mouse.Y) {
 			m.editorArea.BeginSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
 			return m, nil
 		}
@@ -663,20 +618,17 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	case btnConfig:
 		return true, m.toggleConfigPicker()
 	case btnPickerParent:
-		var cmd tea.Cmd
-		cmd = m.pressPickerKey(tea.KeyPressMsg{Code: tea.KeyBackspace})
-		return true, tea.Batch(cmd, m.flashButton(btnPickerParent))
+		m.pickerGoBack()
+		return true, m.flashButton(btnPickerParent)
 	case btnPickerCancel:
-		m.pickerOpen = false
-		m.pickerErr = ""
+		m.closePicker()
 		return true, m.flashButton(btnPickerCancel)
 	case btnEditConfig:
 		return true, m.showTUIEditor()
 	case btnExtEditConfig:
 		m.quitConfirmOpen = false
 		m.closeSaveAs()
-		m.pickerOpen = false
-		m.pickerErr = ""
+		m.closePicker()
 		return true, tea.Batch(m.openConfigEditor(), m.flashButton(btnExtEditConfig))
 	case btnEditorApply:
 		m.applyTUIEditor()
@@ -710,19 +662,25 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	case btnClearLog:
 		m.clearLog()
 		return true, m.flashButton(btnClearLog)
-	case btnNone:
+	case btnNone, btnCount:
 		return false, nil
 	default:
 		return false, nil
 	}
 }
 
+func (m *model) closePicker() {
+	if m.dialog == dialogPicker {
+		m.dialog = dialogNone
+	}
+	m.pickerErr = ""
+}
+
 func (m *model) toggleConfigPicker() tea.Cmd {
 	m.quitConfirmOpen = false
 	m.closeSaveAs()
-	if m.pickerOpen {
-		m.pickerOpen = false
-		m.pickerErr = ""
+	if m.dialog == dialogPicker {
+		m.closePicker()
 		return m.flashButton(btnConfig)
 	}
 	return tea.Batch(m.requestConfigPicker(), m.flashButton(btnConfig))
@@ -731,7 +689,7 @@ func (m *model) toggleConfigPicker() tea.Cmd {
 func (m *model) showTUIEditor() tea.Cmd {
 	m.quitConfirmOpen = false
 	m.closeSaveAs()
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		return m.flashButton(btnEditConfig)
 	}
 	return tea.Batch(m.openTUIEditor(), m.flashButton(btnEditConfig))
@@ -739,48 +697,26 @@ func (m *model) showTUIEditor() tea.Cmd {
 
 func (m *model) toggleSaveAs() tea.Cmd {
 	m.quitConfirmOpen = false
-	if m.saveAsOpen {
+	if m.dialog == dialogSaveAs {
 		m.closeSaveAs()
 		return m.flashButton(btnSaveAsConfig)
 	}
 	return tea.Batch(m.openSaveAs(), m.flashButton(btnSaveAsConfig))
 }
 
-func (m *model) openConfigPicker() tea.Cmd {
-	m.pickerOpen = true
+func (m *model) openConfigPicker() {
+	p, err := newConfigPicker(m.configPath)
+	m.closeTUIEditor()
+	m.closeSaveAs()
+	m.picker = p
+	m.dialog = dialogPicker
 	m.pickerErr = ""
-	m.configErr = ""
-	m.statusNotice = ""
-	m.picker = newConfigPicker(m.configPath)
-	if _, err := os.ReadDir(m.picker.CurrentDirectory); err != nil {
+	if err != nil {
 		m.pickerErr = err.Error()
 	}
+	m.configErr = ""
+	m.statusNotice = ""
 	m.fitDialog()
-	return m.picker.Init()
-}
-
-func newConfigPicker(configPath string) filepicker.Model {
-	fp := filepicker.New()
-	fp.AllowedTypes = []string{".toml"}
-	fp.AutoHeight = false
-	fp.SetHeight(minDialogRows)
-	fp.KeyMap.Back = key.NewBinding(key.WithKeys("h", "backspace", "left"))
-	dir := "."
-	if wd, err := os.Getwd(); err == nil {
-		dir = wd
-	}
-	if configPath != "" {
-		candidate := filepath.Dir(configPath)
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			dir = candidate
-		}
-	}
-	// The picker finds the parent directory from the path text alone.
-	if abs, err := filepath.Abs(dir); err == nil {
-		dir = abs
-	}
-	fp.CurrentDirectory = dir
-	return fp
 }
 
 func (m *model) loadConfigFile(path string) error {
@@ -1104,20 +1040,20 @@ func (m model) renderLayout() (string, uiRegions) {
 		quitHelp := "Tab / Shift+Tab: move  |  Enter: select  |  " + saveHelp + discardKeys + ": discard & " + verb + "  |  Esc / n: cancel"
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
 	}
-	if m.saveAsOpen {
+	switch m.dialog {
+	case dialogSaveAs:
 		saveAsPanel := m.renderSaveAsPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
 		saveAsHelp := m.styles.hint.Render("Enter / Save: write file  |  Esc / Cancel: close  |  Ctrl+Q / Ctrl+C: quit")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, saveAsPanel, saveAsHelp), regions
-	}
-	if m.pickerOpen {
+	case dialogPicker:
 		pickerPanel := m.renderPickerPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
 		pickerHelp := m.styles.hint.Render("Click / Enter: open or select .toml  |  Wheel / Up / Down: move  |  .. / Backspace: parent dir  |  Esc / Cancel: close")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, pickerPanel, pickerHelp), regions
-	}
-	if m.editorOpen {
+	case dialogEditor:
 		editorPanel := m.renderEditorPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
 		editorHelp := m.styles.hint.Render("Type to edit TOML  |  Ctrl+S / Apply: apply to simulator  |  Esc / Cancel: close  |  Ctrl+Q / Ctrl+C: quit")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, editorPanel, editorHelp), regions
+	case dialogNone:
 	}
 
 	plan := m.planLayout()
@@ -1192,40 +1128,27 @@ const minDialogRows = 3
 // fitDialog resizes the file list or the editor so that the open dialog fills
 // the terminal, including any error above it.
 func (m *model) fitDialog() {
-	if m.quitConfirmOpen || m.saveAsOpen || (!m.pickerOpen && !m.editorOpen) {
+	if m.quitConfirmOpen || (m.dialog != dialogPicker && m.dialog != dialogEditor) {
 		return
 	}
-	content, _ := m.renderLayout()
-	spare := m.height - lipgloss.Height(content)
-	if m.editorOpen {
-		m.editorArea.SetHeight(max(m.editorArea.Height()+spare, minDialogRows))
-		return
-	}
-	rows := max(m.picker.Height()+spare, minDialogRows)
-	resized := rows != m.picker.Height()
-	if resized {
-		m.picker.SetHeight(rows)
-	}
-	if resized || m.pickerCursorRow() < 0 {
-		m.revealPickerCursor()
-	}
-}
+	var regions uiRegions
+	header := m.renderHeader(&regions, 0)
+	statusY := lipgloss.Height(header)
+	statusBar := m.renderStatusBar(&regions, statusY)
+	startY := statusY + lipgloss.Height(statusBar)
+	contentWidth := max(max(m.width-2, 20)-4, 1)
 
-// revealPickerCursor scrolls the picker to its selection. Resizing the picker
-// leaves its visible range unchanged, so walk down from the top again.
-func (m *model) revealPickerCursor() {
-	target := m.picker.HighlightedPath()
-	if target == "" {
-		return // The directory is empty or still loading.
+	above := m.renderPickerAbove(&regions, startY, contentWidth)
+	if m.dialog == dialogEditor {
+		above = m.renderEditorAbove(&regions, startY, contentWidth)
 	}
-	press := func(binding key.Binding) {
-		m.picker, _ = m.picker.Update(tea.KeyPressMsg{Text: binding.Keys()[0]})
+	// 3 = 2 panel border rows + 1 help bar row.
+	rows := max(m.height-(startY+3+lipgloss.Height(above)), minDialogRows)
+	if m.dialog == dialogEditor {
+		m.editorArea.SetHeight(rows)
+		return
 	}
-	press(m.picker.KeyMap.GoToTop)
-	for previous := ""; m.picker.HighlightedPath() != target && m.picker.HighlightedPath() != previous; {
-		previous = m.picker.HighlightedPath()
-		press(m.picker.KeyMap.Down)
-	}
+	m.picker.setHeight(rows)
 }
 
 // dialogError renders an error for the space between a dialog's header and body.
@@ -1308,9 +1231,9 @@ func (m model) renderHeader(regions *uiRegions, startY int) string {
 
 	return renderWrappedRow([]layoutItem{
 		{rendered: title, gapAfter: 2},
-		{rendered: relBtn, gapAfter: 1, region: &regions.releaseAll},
-		{rendered: resetBtn, gapAfter: 1, region: &regions.reset},
-		{rendered: quitBtn, region: &regions.quit},
+		{rendered: relBtn, gapAfter: 1, region: &regions.buttons[btnReleaseAll]},
+		{rendered: resetBtn, gapAfter: 1, region: &regions.buttons[btnReset]},
+		{rendered: quitBtn, region: &regions.buttons[btnQuit]},
 	}, 0, startY, max(m.width, 20))
 }
 
@@ -1351,18 +1274,18 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 		items = append(items, layoutItem{
 			rendered: m.quitButtonStyle(btnQuitSave).Render("Save & " + verb),
 			gapAfter: 1,
-			region:   &regions.quitSave,
+			region:   &regions.buttons[btnQuitSave],
 		})
 	}
 	items = append(items,
 		layoutItem{
 			rendered: m.quitButtonStyle(btnQuitDiscard).Render("Discard & " + verb),
 			gapAfter: 1,
-			region:   &regions.quitDiscard,
+			region:   &regions.buttons[btnQuitDiscard],
 		},
 		layoutItem{
 			rendered: m.quitButtonStyle(btnQuitCancel).Render("Cancel"),
-			region:   &regions.quitCancel,
+			region:   &regions.buttons[btnQuitCancel],
 		},
 	)
 
@@ -1372,74 +1295,30 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
-// pickerCursorRow returns the visible row of the selection, or -1 if it is off screen.
-func (m model) pickerCursorRow() int {
-	return slices.IndexFunc(strings.Split(ansi.Strip(m.picker.View()), "\n"), func(line string) bool {
-		return strings.HasPrefix(line, m.picker.Cursor)
-	})
+func (m *model) handlePickerClick(relY int) {
+	if m.picker.hoverRow(relY) {
+		m.pickerSelect(true)
+	}
 }
 
-func (m *model) movePickerToRow(relY int) bool {
-	lines := strings.Split(ansi.Strip(m.picker.View()), "\n")
-	if relY < 0 || relY >= len(lines) || strings.TrimSpace(lines[relY]) == "" {
-		return false
-	}
-	curRow := m.pickerCursorRow()
-	if curRow < 0 {
-		return false
-	}
-	if delta := relY - curRow; delta > 0 {
-		downMsg := tea.KeyPressMsg{Code: tea.KeyDown}
-		for range delta {
-			m.picker, _ = m.picker.Update(downMsg)
-		}
-	} else if delta < 0 {
-		upMsg := tea.KeyPressMsg{Code: tea.KeyUp}
-		for range -delta {
-			m.picker, _ = m.picker.Update(upMsg)
-		}
-	}
-	return true
-}
-
-func (m *model) handlePickerClick(relY int) tea.Cmd {
-	if !m.movePickerToRow(relY) {
-		return nil
-	}
-	enterMsg := tea.KeyPressMsg{Code: tea.KeyEnter}
-	cmd := m.pressPickerKey(enterMsg)
-	if didSelect, path := m.picker.DidSelectFile(enterMsg); didSelect {
-		if err := m.loadConfigFile(path); err != nil {
-			m.pickerErr = err.Error()
-		} else {
-			m.pickerOpen = false
-			m.pickerErr = ""
-		}
-	}
-	return cmd
-}
-
-func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
+func (m model) renderPickerAbove(regions *uiRegions, startY, contentWidth int) string {
 	title := m.styles.panelTitle.Render("Select Configuration (.toml)")
 	parentBtn := m.buttonStyle(btnPickerParent, false).Render("..")
 	cancelBtn := m.buttonStyle(btnPickerCancel, false).Render("Cancel")
-
-	innerWidth := max(m.width-2, 20)
-	contentWidth := max(innerWidth-4, 1)
 	header := renderWrappedRow([]layoutItem{
 		{rendered: title, gapAfter: 2},
-		{rendered: parentBtn, gapAfter: 1, region: &regions.pickerParent},
-		{rendered: cancelBtn, region: &regions.pickerCancel},
+		{rendered: parentBtn, gapAfter: 1, region: &regions.buttons[btnPickerParent]},
+		{rendered: cancelBtn, region: &regions.buttons[btnPickerCancel]},
 	}, 2, startY+1, contentWidth)
+	dirLine := m.styles.hint.Width(contentWidth).Render("Directory: " + m.picker.dir)
+	return strings.Join(append([]string{header}, append(m.dialogError(m.pickerErr, contentWidth), dirLine)...), "\n")
+}
 
-	dirLine := m.styles.hint.Width(contentWidth).Render("Directory: " + m.picker.CurrentDirectory)
-	// Wrapped names would shift the rows below them away from their click targets.
-	rows := strings.Split(strings.TrimSuffix(m.picker.View(), "\n"), "\n")
-	for i, row := range rows {
-		rows[i] = ansi.Truncate(row, contentWidth, "…")
-	}
-	pickerView := strings.Join(rows, "\n")
-	above := strings.Join(append([]string{header}, append(m.dialogError(m.pickerErr, contentWidth), dirLine)...), "\n")
+func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	above := m.renderPickerAbove(regions, startY, contentWidth)
+	pickerView := m.picker.view(contentWidth, m.styles)
 	listY := startY + 1 + lipgloss.Height(above)
 	regions.pickerList = rectRegion{
 		x1: 2,
@@ -1469,8 +1348,8 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 		btnY += lipgloss.Height(errView) + 1
 	}
 	btnRow := renderWrappedRow([]layoutItem{
-		{rendered: saveBtn, gapAfter: 1, region: &regions.saveAsConfirm},
-		{rendered: cancelBtn, region: &regions.saveAsCancel},
+		{rendered: saveBtn, gapAfter: 1, region: &regions.buttons[btnSaveAsConfirm]},
+		{rendered: cancelBtn, region: &regions.buttons[btnSaveAsCancel]},
 	}, 2, btnY, contentWidth)
 
 	parts := []string{title, "", inputView, ""}
@@ -1482,21 +1361,23 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
-func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
+func (m model) renderEditorAbove(regions *uiRegions, startY, contentWidth int) string {
 	title := m.styles.panelTitle.Render("Edit Configuration (TOML)")
 	applyBtn := m.buttonStyle(btnEditorApply, true).Render("Apply")
 	cancelBtn := m.buttonStyle(btnEditorCancel, false).Render("Cancel")
-
-	innerWidth := max(m.width-2, 20)
-	contentWidth := max(innerWidth-4, 1)
 	header := renderWrappedRow([]layoutItem{
 		{rendered: title, gapAfter: 2},
-		{rendered: applyBtn, gapAfter: 1, region: &regions.editorApply},
-		{rendered: cancelBtn, region: &regions.editorCancel},
+		{rendered: applyBtn, gapAfter: 1, region: &regions.buttons[btnEditorApply]},
+		{rendered: cancelBtn, region: &regions.buttons[btnEditorCancel]},
 	}, 2, startY+1, contentWidth)
+	return strings.Join(append([]string{header}, m.dialogError(m.editorErr, contentWidth)...), "\n")
+}
 
+func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	above := m.renderEditorAbove(regions, startY, contentWidth)
 	editorView := m.editorArea.View()
-	above := strings.Join(append([]string{header}, m.dialogError(m.editorErr, contentWidth)...), "\n")
 	editorY := startY + 1 + lipgloss.Height(above)
 	regions.editorArea = rectRegion{
 		x1: 2,
@@ -1569,15 +1450,15 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	}
 
 	btnItems := []layoutItem{
-		{rendered: cfgBtn, gapAfter: 1, region: &regions.configBtn},
-		{rendered: editBtn, gapAfter: 1, region: &regions.editConfig},
-		{rendered: extEditBtn, gapAfter: 1, region: &regions.extEditConfig},
-		{rendered: saveAsBtn, gapAfter: 1, region: &regions.saveAsConfig},
+		{rendered: cfgBtn, gapAfter: 1, region: &regions.buttons[btnConfig]},
+		{rendered: editBtn, gapAfter: 1, region: &regions.buttons[btnEditConfig]},
+		{rendered: extEditBtn, gapAfter: 1, region: &regions.buttons[btnExtEditConfig]},
+		{rendered: saveAsBtn, gapAfter: 1, region: &regions.buttons[btnSaveAsConfig]},
 	}
 	if m.canSaveDraft() {
 		btnItems = append(btnItems, layoutItem{
 			rendered: m.buttonStyle(btnSaveConfig, true).Render("Save"),
-			region:   &regions.saveConfig,
+			region:   &regions.buttons[btnSaveConfig],
 		})
 	}
 
@@ -1619,7 +1500,7 @@ func (m model) renderCapturePanel(regions *uiRegions, startY, previewRows int) s
 		gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
 		header = lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
 		btnX := 2 + lipgloss.Width(left) + gap
-		regions.clearText = rectRegion{
+		regions.buttons[btnClearText] = rectRegion{
 			x1: btnX,
 			y1: startY + 1,
 			x2: btnX + lipgloss.Width(clearBtn),
@@ -1630,7 +1511,7 @@ func (m model) renderCapturePanel(regions *uiRegions, startY, previewRows int) s
 		if m.textBuf.capsLock {
 			items = append(items, layoutItem{rendered: m.styles.tagNeutral.Render("CAPS"), gapAfter: 1})
 		}
-		items = append(items, layoutItem{rendered: clearBtn, region: &regions.clearText})
+		items = append(items, layoutItem{rendered: clearBtn, region: &regions.buttons[btnClearText]})
 		header = renderWrappedRow(items, 2, startY+1, contentWidth)
 	}
 
@@ -1706,14 +1587,14 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 		filterX := 2 + lipgloss.Width(title) + 2
 		filterW := lipgloss.Width(filterBtn)
 		btnH := lipgloss.Height(filterBtn)
-		regions.logFilter = rectRegion{x1: filterX, y1: btnY, x2: filterX + filterW, y2: btnY + btnH}
+		regions.buttons[btnLogFilter] = rectRegion{x1: filterX, y1: btnY, x2: filterX + filterW, y2: btnY + btnH}
 		clearX := 2 + lipgloss.Width(left) + gap
-		regions.clearLog = rectRegion{x1: clearX, y1: btnY, x2: clearX + lipgloss.Width(clearBtn), y2: btnY + btnH}
+		regions.buttons[btnClearLog] = rectRegion{x1: clearX, y1: btnY, x2: clearX + lipgloss.Width(clearBtn), y2: btnY + btnH}
 	} else {
 		header = renderWrappedRow([]layoutItem{
 			{rendered: title, gapAfter: 2},
-			{rendered: filterBtn, gapAfter: 1, region: &regions.logFilter},
-			{rendered: clearBtn, region: &regions.clearLog},
+			{rendered: filterBtn, gapAfter: 1, region: &regions.buttons[btnLogFilter]},
+			{rendered: clearBtn, region: &regions.buttons[btnClearLog]},
 		}, 2, startY+1, contentWidth)
 	}
 

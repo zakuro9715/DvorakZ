@@ -139,8 +139,8 @@ func (m *model) openTUIEditor() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
 	}
-	m.pickerOpen = false
-	m.pickerErr = ""
+	m.closePicker()
+	m.closeSaveAs()
 	m.configErr = ""
 	m.statusNotice = ""
 	m.editorErr = ""
@@ -155,7 +155,7 @@ func (m *model) openTUIEditor() tea.Cmd {
 	m.editorArea = newConfigTextarea(source, m.width)
 	m.editorSource = source
 	m.editorInitial = m.editorArea.Value()
-	m.editorOpen = true
+	m.dialog = dialogEditor
 	m.fitDialog()
 	return m.editorArea.Focus()
 }
@@ -200,7 +200,9 @@ func restoreLines(edited, displayed, original string) string {
 }
 
 func (m *model) closeTUIEditor() {
-	m.editorOpen = false
+	if m.dialog == dialogEditor {
+		m.dialog = dialogNone
+	}
 	m.editorErr = ""
 	m.editorArea.Blur()
 }
@@ -208,7 +210,7 @@ func (m *model) closeTUIEditor() {
 // cancelTUIEditor closes the editor and drops its text, including the copy in
 // the temp file that would otherwise be opened next time.
 func (m *model) cancelTUIEditor() {
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		m.closeTUIEditor()
 		m.cleanupTempFile()
 	}
@@ -252,7 +254,7 @@ func (m *model) openConfigEditor() tea.Cmd {
 		m.configErr = err.Error()
 		return nil
 	}
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		if err := os.WriteFile(tempPath, []byte(m.editedSource()), 0o600); err != nil {
 			m.configErr = err.Error()
 			return nil
@@ -436,7 +438,7 @@ func (m *model) saveDraft() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
 	}
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		m.applyTUIEditor()
 		if m.editorErr != "" {
 			return nil
@@ -468,14 +470,13 @@ func (m *model) openSaveAs() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
 	}
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		m.applyTUIEditor()
 		if m.editorErr != "" {
 			return nil
 		}
 	}
-	m.pickerOpen = false
-	m.pickerErr = ""
+	m.closePicker()
 	m.configErr = ""
 	m.statusNotice = ""
 	m.saveAsErr = ""
@@ -485,12 +486,14 @@ func (m *model) openSaveAs() tea.Cmd {
 		initialPath = displayConfigPath(m.configPath)
 	}
 	m.saveAsInput = newSaveAsInput(initialPath, m.width)
-	m.saveAsOpen = true
+	m.dialog = dialogSaveAs
 	return m.saveAsInput.Focus()
 }
 
 func (m *model) closeSaveAs() {
-	m.saveAsOpen = false
+	if m.dialog == dialogSaveAs {
+		m.dialog = dialogNone
+	}
 	m.saveAsErr = ""
 	m.overwritePath = ""
 	m.saveAsInput.Blur()
@@ -576,11 +579,11 @@ func (m *model) showNotice(text string) tea.Cmd {
 
 func (m model) hasUnsavedChanges() bool {
 	// Text in a running editor is unknown, so assume it has changes.
-	return m.externalEditorRunning || m.draftDirty || (m.editorOpen && m.editedSource() != m.savedSource)
+	return m.externalEditorRunning || m.draftDirty || (m.dialog == dialogEditor && m.editedSource() != m.savedSource)
 }
 
 func (m model) canSaveOnQuit() bool {
-	return !m.externalEditorRunning && m.configPath != "" && (m.editorOpen || m.canSaveDraft())
+	return !m.externalEditorRunning && m.configPath != "" && (m.dialog == dialogEditor || m.canSaveDraft())
 }
 
 func (m model) quitConfirmButtons() []buttonID {
@@ -640,7 +643,8 @@ func (m *model) finishConfirm() tea.Cmd {
 	if m.confirmAction == confirmOpenConfig {
 		m.quitConfirmOpen = false
 		m.cancelTUIEditor()
-		return m.openConfigPicker()
+		m.openConfigPicker()
+		return nil
 	}
 	return tea.Quit
 }
@@ -652,7 +656,7 @@ func (m *model) saveAndContinue() tea.Cmd {
 	if !m.canSaveOnQuit() {
 		return nil
 	}
-	if m.editorOpen {
+	if m.dialog == dialogEditor {
 		m.applyTUIEditor()
 		if m.editorErr != "" {
 			m.quitConfirmOpen = false

@@ -272,30 +272,6 @@ var specialTeaKeyMap = map[rune]string{
 	tea.KeyRightSuper: keyRMet,
 }
 
-var shiftedRuneToBase = map[rune]string{
-	'!': "1",
-	'@': "2",
-	'#': "3",
-	'$': "4",
-	'%': "5",
-	'^': "6",
-	'&': "7",
-	'*': "8",
-	'(': "9",
-	')': "0",
-	'_': "-",
-	'+': "=",
-	'{': "[",
-	'}': "]",
-	'|': "\\",
-	':': ";",
-	'"': keyQuote,
-	'<': ",",
-	'>': ".",
-	'?': "/",
-	'~': keyGrv,
-}
-
 func teaKeyToName(k tea.Key, layout keyboardLayout) (string, bool, bool) {
 	if key, ok := layout.input[k.Code]; ok {
 		return key.name, key.shift, true
@@ -317,21 +293,11 @@ func runeToKeyName(r rune) (string, bool, bool) {
 	if r >= 'A' && r <= 'Z' {
 		return string(r + ('a' - 'A')), true, true
 	}
-	if r >= '0' && r <= '9' {
-		return string(r), false, true
-	}
-	switch r {
-	case '\'':
-		return keyQuote, false, true
-	case '`':
-		return keyGrv, false, true
-	case ' ':
+	if r == ' ' {
 		return keySpace, false, true
-	case '-', '=', '[', ']', '\\', ';', ',', '.', '/':
-		return string(r), false, true
 	}
-	if base, ok := shiftedRuneToBase[r]; ok {
-		return base, true, true
+	if key, ok := usKeyboardLayout.input[r]; ok {
+		return key.name, key.shift, true
 	}
 	return "", false, false
 }
@@ -391,42 +357,7 @@ type textBuffer struct {
 	capsLock bool
 }
 
-var shiftedChars = map[string]string{
-	"1":      "!",
-	"2":      "@",
-	"3":      "#",
-	"4":      "$",
-	"5":      "%",
-	"6":      "^",
-	"7":      "&",
-	"8":      "*",
-	"9":      "(",
-	"0":      ")",
-	"-":      "_",
-	"=":      "+",
-	"[":      "{",
-	"]":      "}",
-	"\\":     "|",
-	";":      ":",
-	keyQuote: `"`,
-	",":      "<",
-	".":      ">",
-	"/":      "?",
-	keyGrv:   "~",
-}
-
-var unshiftedChars = map[string]string{
-	"-":          "-",
-	"=":          "=",
-	"[":          "[",
-	"]":          "]",
-	"\\":         "\\",
-	";":          ";",
-	keyQuote:     "'",
-	",":          ",",
-	".":          ".",
-	"/":          "/",
-	keyGrv:       "`",
+var keypadChars = map[string]string{
 	"kp-":        "-",
 	"kp+":        "+",
 	keyKpDecimal: ".",
@@ -507,20 +438,18 @@ func resolvePrintableChar(keyName string, shifted, capsLock bool) (string, bool)
 		}
 		return keyName, true
 	}
-	if len(keyName) == 1 && keyName[0] >= '0' && keyName[0] <= '9' {
-		if shifted {
-			return shiftedChars[keyName], true
-		}
-		return keyName, true
-	}
 	if len(keyName) == 3 && strings.HasPrefix(keyName, "kp") && keyName[2] >= '0' && keyName[2] <= '9' {
 		return keyName[2:], true
 	}
-	if shifted {
-		if ch, ok := shiftedChars[keyName]; ok {
-			return ch, true
-		}
+	if ch, ok := keypadChars[keyName]; ok {
+		return ch, true
 	}
-	ch, ok := unshiftedChars[keyName]
-	return ch, ok
+	pair, ok := usKeyboardLayout.output[keyName]
+	if !ok {
+		return "", false
+	}
+	if shifted {
+		return string(pair[1]), true
+	}
+	return string(pair[0]), true
 }

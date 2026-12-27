@@ -254,40 +254,35 @@ func TestModelConfigFileSwitcher(t *testing.T) {
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 
 	// Open picker via Ctrl+O.
-	var cmd tea.Cmd
-	m, cmd = updateModel(m, keyPress('o', tea.ModCtrl))
-	assert.True(t, m.pickerOpen)
-	require.NotNil(t, cmd)
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.Equal(t, dialogPicker, m.dialog)
 	assert.Contains(t, m.View().Content, "Select Configuration (.toml)")
-
-	// Feed readDirMsg from Init() command.
-	m, _ = updateModel(m, cmd())
 
 	// Selecting 01-bad.toml (first alphabetically) displays error and keeps picker open.
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 	assert.Contains(t, m.pickerErr, "01-bad.toml")
 	assert.Contains(t, m.View().Content, "01-bad.toml")
 
 	// Move down to 02-good.toml and select it.
 	m, _ = updateModel(m, keyPress(tea.KeyDown))
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 	assert.Equal(t, goodPath, m.configPath)
 	assert.Equal(t, "z", m.bindings["a"].Label)
 
 	// Open and close via Config button click, Esc, and Ctrl+O.
 	_, regions := m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.configBtn.x1 + 1, Y: regions.configBtn.y1, Button: tea.MouseLeft})
-	assert.True(t, m.pickerOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnConfig].x1 + 1, Y: regions.buttons[btnConfig].y1, Button: tea.MouseLeft})
+	assert.Equal(t, dialogPicker, m.dialog)
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.configBtn.x1 + 1, Y: regions.configBtn.y1, Button: tea.MouseLeft})
-	assert.False(t, m.pickerOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnConfig].x1 + 1, Y: regions.buttons[btnConfig].y1, Button: tea.MouseLeft})
+	assert.NotEqual(t, dialogPicker, m.dialog)
 
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 
 	// Other picker events: WindowSizeMsg, MouseMotionMsg, flash msgs, missing file error, Ctrl+C quit.
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
@@ -362,29 +357,29 @@ func TestModelMouseAndVirtualKeyboard(t *testing.T) {
 		return cmd
 	}
 	_, regions = m.renderLayout()
-	assert.NotNil(t, clickAt(regions.clearText, tea.MouseLeft))
+	assert.NotNil(t, clickAt(regions.buttons[btnClearText], tea.MouseLeft))
 	assert.Empty(t, m.textBuf.text)
 
-	assert.NotNil(t, clickAt(regions.logFilter, tea.MouseLeft))
+	assert.NotNil(t, clickAt(regions.buttons[btnLogFilter], tea.MouseLeft))
 	assert.Equal(t, logFilterOutput, m.logFilter)
 	_, regions = m.renderLayout()
-	assert.NotNil(t, clickAt(regions.clearLog, tea.MouseLeft))
+	assert.NotNil(t, clickAt(regions.buttons[btnClearLog], tea.MouseLeft))
 	assert.Empty(t, m.events)
 
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.logPanel.x1 + 1, Y: regions.logPanel.y1 + 1, Button: tea.MouseWheelUp})
 
 	_, regions = m.renderLayout()
 	// Hover over Reset button and verify hover state clears when moving outside.
-	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.reset.x1 + 1, Y: regions.reset.y1})
+	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.buttons[btnReset].x1 + 1, Y: regions.buttons[btnReset].y1})
 	assert.Equal(t, btnReset, m.hoveredBtn)
 	assert.NotEmpty(t, m.View().Content)
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: 0, Y: 0})
 	assert.Equal(t, btnNone, m.hoveredBtn)
 
-	assert.NotNil(t, clickAt(regions.releaseAll, tea.MouseLeft))
+	assert.NotNil(t, clickAt(regions.buttons[btnReleaseAll], tea.MouseLeft))
 	assert.Equal(t, btnReleaseAll, m.activeBtn)
 
-	resetCmd := clickAt(regions.reset, tea.MouseLeft)
+	resetCmd := clickAt(regions.buttons[btnReset], tea.MouseLeft)
 	require.NotNil(t, resetCmd)
 	assert.Equal(t, btnReset, m.activeBtn)
 	assert.NotEmpty(t, m.View().Content)
@@ -395,7 +390,7 @@ func TestModelMouseAndVirtualKeyboard(t *testing.T) {
 	m, _ = updateModel(m, buttonFlashExpireMsg{seq: m.btnFlashSeq})
 	assert.Equal(t, btnNone, m.activeBtn)
 
-	_, quitCmd := updateModel(m, tea.MouseClickMsg{X: regions.quit.x1 + 1, Y: regions.quit.y1, Button: tea.MouseLeft})
+	_, quitCmd := updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnQuit].x1 + 1, Y: regions.buttons[btnQuit].y1, Button: tea.MouseLeft})
 	require.NotNil(t, quitCmd)
 	assert.IsType(t, tea.QuitMsg{}, quitCmd())
 }
@@ -532,15 +527,15 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 
 	// Open picker briefly to verify clicking Open Editor closes picker and creates temp file.
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 	_, regions := m.renderLayout()
 	var editCmd tea.Cmd
 	m, editCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.extEditConfig.x1 + 1,
-		Y:      regions.extEditConfig.y1,
+		X:      regions.buttons[btnExtEditConfig].x1 + 1,
+		Y:      regions.buttons[btnExtEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 	require.NotNil(t, editCmd)
 	require.NotEmpty(t, editedPath)
 	assert.NotEqual(t, cfgPath, editedPath)
@@ -553,7 +548,7 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 	invalidSrc := "[global]\nunknown = true\n"
 	require.NoError(t, os.WriteFile(editedPath, []byte(invalidSrc), 0o600))
 	m, _ = updateModel(m, editorFinishedMsg{})
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Equal(t, invalidSrc, m.editorArea.Value())
 	assert.Contains(t, m.editorErr, "unknown")
 	assert.False(t, m.canSaveDraft())
@@ -567,8 +562,8 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 
 	// Re-opening Open Editor reuses the existing temp file and writes valid remaps.
 	m, editCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.extEditConfig.x1 + 1,
-		Y:      regions.extEditConfig.y1,
+		X:      regions.buttons[btnExtEditConfig].x1 + 1,
+		Y:      regions.buttons[btnExtEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, editCmd)
@@ -595,8 +590,8 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 	_, regions = m.renderLayout()
 	var saveCmd tea.Cmd
 	m, saveCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.saveConfig.x1 + 1,
-		Y:      regions.saveConfig.y1,
+		X:      regions.buttons[btnSaveConfig].x1 + 1,
+		Y:      regions.buttons[btnSaveConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, saveCmd)
@@ -712,29 +707,29 @@ func TestModelTUIEditor(t *testing.T) {
 	// Click Edit button to open in-TUI editor with current config text.
 	_, regions := m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Equal(t, initialSrc, m.editorArea.Value())
 	assert.Contains(t, m.View().Content, "Edit Configuration (TOML)")
 
 	// Clicking Edit again keeps the TUI editor open; Esc closes it.
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 
 	// Open TUI editor, type text into textarea, resize window, and Cancel discards edits.
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 110, Height: 44})
@@ -745,23 +740,23 @@ func TestModelTUIEditor(t *testing.T) {
 
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editorCancel.x1 + 1,
-		Y:      regions.editorCancel.y1,
+		X:      regions.buttons[btnEditorCancel].x1 + 1,
+		Y:      regions.buttons[btnEditorCancel].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	assert.Equal(t, "b", m.bindings["a"].Label)
 
 	// Invalid TOML via Ctrl+S shows editorErr, keeps editor open, preserves active remapping.
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	m.editorArea.SetValue("[global]\nunknown = true\n")
 	m, _ = updateModel(m, keyPress('s', tea.ModCtrl))
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Contains(t, m.editorErr, "unknown")
 	assert.Contains(t, m.View().Content, "unknown")
 	assert.Equal(t, "b", m.bindings["a"].Label)
@@ -771,11 +766,11 @@ func TestModelTUIEditor(t *testing.T) {
 	m.editorArea.SetValue(updatedSrc)
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editorApply.x1 + 1,
-		Y:      regions.editorApply.y1,
+		X:      regions.buttons[btnEditorApply].x1 + 1,
+		Y:      regions.buttons[btnEditorApply].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	assert.Empty(t, m.editorErr)
 	assert.True(t, m.draftDirty)
 	assert.Equal(t, "y", m.bindings["a"].Label)
@@ -787,8 +782,8 @@ func TestModelTUIEditor(t *testing.T) {
 	// Clicking Open Editor while TUI editor is open closes TUI editor and syncs textarea value to temp file.
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	tuiDraft := "[global.remaps]\na = 'z'\n"
@@ -796,11 +791,11 @@ func TestModelTUIEditor(t *testing.T) {
 	_, regions = m.renderLayout()
 	var extCmd tea.Cmd
 	m, extCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.extEditConfig.x1 + 1,
-		Y:      regions.extEditConfig.y1,
+		X:      regions.buttons[btnExtEditConfig].x1 + 1,
+		Y:      regions.buttons[btnExtEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	require.NotNil(t, extCmd)
 	tempBytes, err := os.ReadFile(extEditedPath)
 	require.NoError(t, err)
@@ -811,8 +806,8 @@ func TestModelTUIEditor(t *testing.T) {
 	assert.Equal(t, "z", m.bindings["a"].Label)
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.saveConfig.x1 + 1,
-		Y:      regions.saveConfig.y1,
+		X:      regions.buttons[btnSaveConfig].x1 + 1,
+		Y:      regions.buttons[btnSaveConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	assert.False(t, m.draftDirty)
@@ -823,24 +818,24 @@ func TestModelTUIEditor(t *testing.T) {
 	// Clicking Config closes TUI editor if open; Ctrl+Q quits from TUI editor.
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.configBtn.x1 + 1,
-		Y:      regions.configBtn.y1,
+		X:      regions.buttons[btnConfig].x1 + 1,
+		Y:      regions.buttons[btnConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.editorOpen)
-	assert.True(t, m.pickerOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
+	assert.Equal(t, dialogPicker, m.dialog)
 
-	m.pickerOpen = false
+	m.dialog = dialogNone
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
+		X:      regions.buttons[btnEditConfig].x1 + 1,
+		Y:      regions.buttons[btnEditConfig].y1,
 		Button: tea.MouseLeft,
 	})
 	_, quitCmd := updateModel(m, keyPress('q', tea.ModCtrl))
@@ -917,16 +912,16 @@ func TestModelQuitConfirm(t *testing.T) {
 	// Cancel button closes warning; Quit button re-opens it; Esc / n also cancel.
 	_, regions := m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.quitCancel.x1 + 1,
-		Y:      regions.quitCancel.y1,
+		X:      regions.buttons[btnQuitCancel].x1 + 1,
+		Y:      regions.buttons[btnQuitCancel].y1,
 		Button: tea.MouseLeft,
 	})
 	assert.False(t, m.quitConfirmOpen)
 
 	_, regions = m.renderLayout()
 	m, cmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.quit.x1 + 1,
-		Y:      regions.quit.y1,
+		X:      regions.buttons[btnQuit].x1 + 1,
+		Y:      regions.buttons[btnQuit].y1,
 		Button: tea.MouseLeft,
 	})
 	assert.Nil(t, cmd)
@@ -940,8 +935,8 @@ func TestModelQuitConfirm(t *testing.T) {
 	assert.True(t, m.quitConfirmOpen)
 	_, regions = m.renderLayout()
 	_, discardCmd := updateModel(m, tea.MouseClickMsg{
-		X:      regions.quitDiscard.x1 + 1,
-		Y:      regions.quitDiscard.y1,
+		X:      regions.buttons[btnQuitDiscard].x1 + 1,
+		Y:      regions.buttons[btnQuitDiscard].y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, discardCmd)
@@ -963,8 +958,8 @@ func TestModelQuitConfirm(t *testing.T) {
 	_, regions = m.renderLayout()
 	var saveQuitCmd tea.Cmd
 	_, saveQuitCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.quitSave.x1 + 1,
-		Y:      regions.quitSave.y1,
+		X:      regions.buttons[btnQuitSave].x1 + 1,
+		Y:      regions.buttons[btnQuitSave].y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, saveQuitCmd)
@@ -989,7 +984,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	edModel, cmd = updateModel(edModel, keyPress('s'))
 	assert.Nil(t, cmd)
 	assert.False(t, edModel.quitConfirmOpen)
-	assert.True(t, edModel.editorOpen)
+	assert.Equal(t, dialogEditor, edModel.dialog)
 	assert.Contains(t, edModel.editorErr, "unknown")
 
 	// Valid TOML on Save & Quit applies, saves to disk, and quits.
@@ -1098,70 +1093,62 @@ func TestModelConfigPickerMouse(t *testing.T) {
 	m := mustNewModel(t, initPath, "[global.remaps]\n")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 
-	var cmd tea.Cmd
-	m, cmd = updateModel(m, keyPress('o', tea.ModCtrl))
-	require.NotNil(t, cmd)
-	m, _ = updateModel(m, cmd())
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
 	_, regions := m.renderLayout()
 
 	// Blank row click below the 4 entries is a safe no-op.
+	var cmd tea.Cmd
 	m, cmd = updateModel(m, tea.MouseClickMsg{
 		X:      regions.pickerList.x1 + 1,
 		Y:      regions.pickerList.y1 + 5,
 		Button: tea.MouseLeft,
 	})
 	assert.Nil(t, cmd)
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 
 	// Clicking row 0 (01-sub) opens the subdirectory.
-	m, cmd = updateModel(m, tea.MouseClickMsg{
+	m, _ = updateModel(m, tea.MouseClickMsg{
 		X:      regions.pickerList.x1 + 1,
 		Y:      regions.pickerList.y1,
 		Button: tea.MouseLeft,
 	})
-	require.NotNil(t, cmd)
-	assert.Equal(t, subDir, m.picker.CurrentDirectory)
-	m, _ = updateModel(m, cmd())
+	assert.Equal(t, subDir, m.picker.dir)
 
 	// Clicking '..' returns to parent directory.
 	_, regions = m.renderLayout()
 	m, cmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.pickerParent.x1 + 1,
-		Y:      regions.pickerParent.y1,
+		X:      regions.buttons[btnPickerParent].x1 + 1,
+		Y:      regions.buttons[btnPickerParent].y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, cmd)
-	assert.Equal(t, dir, m.picker.CurrentDirectory)
-	batch, ok := cmd().(tea.BatchMsg)
-	require.True(t, ok)
-	require.NotEmpty(t, batch)
-	m, _ = updateModel(m, batch[0]())
+	assert.Equal(t, dir, m.picker.dir)
 
 	// Mouse hover moves highlight onto the hovered row and ignores blank rows.
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1 + 2})
-	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	assert.Equal(t, goodPath, m.picker.highlightedPath())
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1 + 5})
-	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	assert.Equal(t, goodPath, m.picker.highlightedPath())
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1})
-	assert.Equal(t, subDir, m.picker.HighlightedPath())
+	assert.Equal(t, subDir, m.picker.highlightedPath())
 
 	// Mouse wheel moves highlight down and up.
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
-	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	assert.Equal(t, goodPath, m.picker.highlightedPath())
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelUp})
-	assert.Equal(t, badPath, m.picker.HighlightedPath())
+	assert.Equal(t, badPath, m.picker.highlightedPath())
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelLeft})
 
 	// Move highlight down to row 2 (03-good.toml), then click row 1 (02-bad.toml) moving cursor up to verify invalid error.
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
-	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	assert.Equal(t, goodPath, m.picker.highlightedPath())
 	m, _ = updateModel(m, tea.MouseClickMsg{
 		X:      regions.pickerList.x1 + 1,
 		Y:      regions.pickerList.y1 + 1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 	assert.Contains(t, m.pickerErr, "02-bad.toml")
 
 	// Clicking row 2 (03-good.toml) selects and loads it.
@@ -1171,21 +1158,20 @@ func TestModelConfigPickerMouse(t *testing.T) {
 		Y:      regions.pickerList.y1 + 2,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 	assert.Equal(t, goodPath, m.configPath)
 	assert.Equal(t, "y", m.bindings["a"].Label)
 
 	// Re-open picker and click Cancel button to close.
-	m, cmd = updateModel(m, keyPress('o', tea.ModCtrl))
-	require.NotNil(t, cmd)
-	m, _ = updateModel(m, cmd())
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.Equal(t, dialogPicker, m.dialog)
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.pickerCancel.x1 + 1,
-		Y:      regions.pickerCancel.y1,
+		X:      regions.buttons[btnPickerCancel].x1 + 1,
+		Y:      regions.buttons[btnPickerCancel].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 }
 
 func TestModelSaveAs(t *testing.T) {
@@ -1202,11 +1188,11 @@ func TestModelSaveAs(t *testing.T) {
 
 	_, regions := noPath.renderLayout()
 	noPath, _ = updateModel(noPath, tea.MouseClickMsg{
-		X:      regions.saveAsConfig.x1 + 1,
-		Y:      regions.saveAsConfig.y1,
+		X:      regions.buttons[btnSaveAsConfig].x1 + 1,
+		Y:      regions.buttons[btnSaveAsConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, noPath.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, noPath.dialog)
 	assert.Equal(t, "config.toml", noPath.saveAsInput.Value())
 	assert.Contains(t, noPath.View().Content, "Save Configuration As")
 
@@ -1221,7 +1207,7 @@ func TestModelSaveAs(t *testing.T) {
 	var saveCmd tea.Cmd
 	noPath, saveCmd = updateModel(noPath, keyPress(tea.KeyEnter))
 	require.NotNil(t, saveCmd)
-	assert.False(t, noPath.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, noPath.dialog)
 	assert.False(t, noPath.draftDirty)
 	assert.Equal(t, nestedPath, noPath.configPath)
 	assert.Contains(t, noPath.statusNotice, "Saved: "+nestedPath)
@@ -1244,40 +1230,40 @@ func TestModelSaveAs(t *testing.T) {
 
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.saveAsConfig.x1 + 1,
-		Y:      regions.saveAsConfig.y1,
+		X:      regions.buttons[btnSaveAsConfig].x1 + 1,
+		Y:      regions.buttons[btnSaveAsConfig].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Equal(t, origPath, m.saveAsInput.Value())
 
 	// Empty path and directory path show inline error and keep Save As panel open.
 	m.saveAsInput.SetValue("   ")
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "empty")
 	assert.Contains(t, m.View().Content, "empty")
 
 	m.saveAsInput.SetValue(dir)
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.saveAsConfirm.x1 + 1,
-		Y:      regions.saveAsConfirm.y1,
+		X:      regions.buttons[btnSaveAsConfirm].x1 + 1,
+		Y:      regions.buttons[btnSaveAsConfirm].y1,
 		Button: tea.MouseLeft,
 	})
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "Save config")
 
 	// Valid new path via Save button writes altPath and leaves origPath untouched.
 	m.saveAsInput.SetValue(altPath)
 	_, regions = m.renderLayout()
 	m, saveCmd = updateModel(m, tea.MouseClickMsg{
-		X:      regions.saveAsConfirm.x1 + 1,
-		Y:      regions.saveAsConfirm.y1,
+		X:      regions.buttons[btnSaveAsConfirm].x1 + 1,
+		Y:      regions.buttons[btnSaveAsConfirm].y1,
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, saveCmd)
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 	assert.Equal(t, altPath, m.configPath)
 	altBytes, err := os.ReadFile(altPath)
 	require.NoError(t, err)
@@ -1288,33 +1274,33 @@ func TestModelSaveAs(t *testing.T) {
 
 	// Esc, Cancel button, toggling Save As button, and Ctrl+Q inside Save As.
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
-	assert.True(t, m.saveAsOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsCancel.x1 + 1, Y: regions.saveAsCancel.y1, Button: tea.MouseLeft})
-	assert.False(t, m.saveAsOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsCancel].x1 + 1, Y: regions.buttons[btnSaveAsCancel].y1, Button: tea.MouseLeft})
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
-	assert.True(t, m.saveAsOpen)
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
-	assert.False(t, m.saveAsOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
+	assert.Equal(t, dialogSaveAs, m.dialog)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 
 	// Clicking Save As while TUI editor has invalid TOML stays in TUI editor showing editorErr.
 	_ = m.openTUIEditor()
 	m.editorArea.SetValue("[global]\nunknown = true\n")
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
-	assert.False(t, m.saveAsOpen)
-	assert.True(t, m.editorOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Contains(t, m.editorErr, "unknown")
 
 	// Close editor, open Save As, and verify Ctrl+Q quits cleanly when not dirty.
 	m.closeTUIEditor()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
 	_, quitCmd := updateModel(m, keyPress('q', tea.ModCtrl))
 	require.NotNil(t, quitCmd)
 	assert.IsType(t, tea.QuitMsg{}, quitCmd())
@@ -1338,52 +1324,52 @@ func TestModelWrappedButtonRows(t *testing.T) {
 	// Narrow terminal width wraps status bar, header, capture, and log buttons within bounds.
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 44, Height: 48})
 	_, regions := m.renderLayout()
-	assert.Greater(t, regions.saveAsConfig.y1, regions.configBtn.y1)
-	assert.LessOrEqual(t, regions.saveConfig.x2, 44)
-	assert.LessOrEqual(t, regions.quit.x2, 44)
-	assert.Greater(t, regions.logFilter.y1, regions.logPanel.y1+1)
-	assert.LessOrEqual(t, regions.clearLog.x2, 42)
-	assert.Positive(t, regions.clearText.x1)
+	assert.Greater(t, regions.buttons[btnSaveAsConfig].y1, regions.buttons[btnConfig].y1)
+	assert.LessOrEqual(t, regions.buttons[btnSaveConfig].x2, 44)
+	assert.LessOrEqual(t, regions.buttons[btnQuit].x2, 44)
+	assert.Greater(t, regions.buttons[btnLogFilter].y1, regions.logPanel.y1+1)
+	assert.LessOrEqual(t, regions.buttons[btnClearLog].x2, 42)
+	assert.Positive(t, regions.buttons[btnClearText].x1)
 
 	// Wrapped Clear buttons work at narrow width.
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.clearText.x1 + 1, Y: regions.clearText.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnClearText].x1 + 1, Y: regions.buttons[btnClearText].y1, Button: tea.MouseLeft})
 	assert.Empty(t, m.textBuf.text)
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.clearLog.x1 + 1, Y: regions.clearLog.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnClearLog].x1 + 1, Y: regions.buttons[btnClearLog].y1, Button: tea.MouseLeft})
 	assert.Empty(t, m.events)
 
 	// Clicking wrapped Save As, Edit, and Quit buttons hits intended targets.
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
-	assert.True(t, m.saveAsOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveAsConfig].x1 + 1, Y: regions.buttons[btnSaveAsConfig].y1, Button: tea.MouseLeft})
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	m.closeSaveAs()
 
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.editConfig.x1 + 1, Y: regions.editConfig.y1, Button: tea.MouseLeft})
-	assert.True(t, m.editorOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnEditConfig].x1 + 1, Y: regions.buttons[btnEditConfig].y1, Button: tea.MouseLeft})
+	assert.Equal(t, dialogEditor, m.dialog)
 	_, regions = m.renderLayout()
-	assert.LessOrEqual(t, regions.editorCancel.x2, 42)
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.editorCancel.x1 + 1, Y: regions.editorCancel.y1, Button: tea.MouseLeft})
-	assert.False(t, m.editorOpen)
+	assert.LessOrEqual(t, regions.buttons[btnEditorCancel].x2, 42)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnEditorCancel].x1 + 1, Y: regions.buttons[btnEditorCancel].y1, Button: tea.MouseLeft})
+	assert.NotEqual(t, dialogEditor, m.dialog)
 
 	// Picker header wraps cleanly at width 34; log Clear also wraps below Filter.
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 34, Height: 60})
 	_, regions = m.renderLayout()
-	assert.Greater(t, regions.clearLog.y1, regions.logFilter.y1)
-	_ = m.openConfigPicker()
+	assert.Greater(t, regions.buttons[btnClearLog].y1, regions.buttons[btnLogFilter].y1)
+	m.openConfigPicker()
 	_, regions = m.renderLayout()
-	assert.Greater(t, regions.pickerCancel.y1, regions.pickerParent.y1-1)
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.pickerCancel.x1 + 1, Y: regions.pickerCancel.y1, Button: tea.MouseLeft})
-	assert.False(t, m.pickerOpen)
+	assert.Greater(t, regions.buttons[btnPickerCancel].y1, regions.buttons[btnPickerParent].y1-1)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnPickerCancel].x1 + 1, Y: regions.buttons[btnPickerCancel].y1, Button: tea.MouseLeft})
+	assert.NotEqual(t, dialogPicker, m.dialog)
 
 	// Quit confirm dialog wraps buttons cleanly at width 28 and Cancel works.
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 28, Height: 40})
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.quit.x1 + 1, Y: regions.quit.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnQuit].x1 + 1, Y: regions.buttons[btnQuit].y1, Button: tea.MouseLeft})
 	assert.True(t, m.quitConfirmOpen)
 	_, regions = m.renderLayout()
-	assert.Greater(t, regions.quitCancel.y1, regions.quitSave.y1)
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.quitCancel.x1 + 1, Y: regions.quitCancel.y1, Button: tea.MouseLeft})
+	assert.Greater(t, regions.buttons[btnQuitCancel].y1, regions.buttons[btnQuitSave].y1)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnQuitCancel].x1 + 1, Y: regions.buttons[btnQuitCancel].y1, Button: tea.MouseLeft})
 	assert.False(t, m.quitConfirmOpen)
 }
 
@@ -1424,7 +1410,7 @@ func TestModelTUIEditorPreservesSourceFormat(t *testing.T) {
 	assert.Equal(t, "[global.remaps]\n    a = 'b'\n", m.editorArea.Value())
 	assert.False(t, m.hasUnsavedChanges())
 	m.applyTUIEditor()
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	assert.False(t, m.draftDirty)
 	assert.Equal(t, source, m.configSource)
 
@@ -1465,21 +1451,21 @@ func TestModelOpenConfigConfirm(t *testing.T) {
 		r := region(regions)
 		return updateModel(m, tea.MouseClickMsg{X: r.x1 + 1, Y: r.y1, Button: tea.MouseLeft})
 	}
-	configBtn := func(r uiRegions) rectRegion { return r.configBtn }
+	configBtn := func(r uiRegions) rectRegion { return r.buttons[btnConfig] }
 
 	// Edit and Config keep text typed in the TUI editor.
 	_ = m.openTUIEditor()
 	m.editorArea.SetValue(draft)
-	m, _ = click(m, func(r uiRegions) rectRegion { return r.editConfig })
-	assert.True(t, m.editorOpen)
+	m, _ = click(m, func(r uiRegions) rectRegion { return r.buttons[btnEditConfig] })
+	assert.Equal(t, dialogEditor, m.dialog)
 	m, _ = click(m, configBtn)
 	assert.True(t, m.quitConfirmOpen)
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 	rendered := m.View().Content
 	assert.Contains(t, rendered, "Save & Open")
 	assert.Contains(t, rendered, "Discard & Open")
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Equal(t, draft, m.editorArea.Value())
 
 	// Ctrl+Q in the open prompt switches to the quit prompt.
@@ -1492,24 +1478,24 @@ func TestModelOpenConfigConfirm(t *testing.T) {
 
 	// Discard closes the editor and opens the picker.
 	discarded, _ := click(m, configBtn)
-	discarded, _ = click(discarded, func(r uiRegions) rectRegion { return r.quitDiscard })
+	discarded, _ = click(discarded, func(r uiRegions) rectRegion { return r.buttons[btnQuitDiscard] })
 	assert.False(t, discarded.quitConfirmOpen)
-	assert.False(t, discarded.editorOpen)
-	assert.True(t, discarded.pickerOpen)
+	assert.NotEqual(t, dialogEditor, discarded.dialog)
+	assert.Equal(t, dialogPicker, discarded.dialog)
 
 	// An applied draft survives discarding until another file is loaded.
 	m.applyTUIEditor()
 	discarded, _ = updateModel(m, keyPress('o', tea.ModCtrl))
 	assert.True(t, discarded.quitConfirmOpen)
 	discarded, _ = updateModel(discarded, keyPress('d'))
-	assert.True(t, discarded.pickerOpen)
+	assert.Equal(t, dialogPicker, discarded.dialog)
 	assert.True(t, discarded.draftDirty)
 
 	// Save writes the draft before opening the picker.
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
 	assert.False(t, m.quitConfirmOpen)
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 	assert.False(t, m.draftDirty)
 	saved, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
@@ -1532,13 +1518,13 @@ func TestModelSaveAsExistingFile(t *testing.T) {
 	_ = m.openSaveAs()
 	m.saveAsInput.SetValue(cfgPath)
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 
 	// The first save to another existing file only warns.
 	_ = m.openSaveAs()
 	m.saveAsInput.SetValue(otherPath)
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "already exists")
 	assert.Contains(t, m.View().Content, "Overwrite")
 	disk, err := os.ReadFile(otherPath)
@@ -1556,9 +1542,9 @@ func TestModelSaveAsExistingFile(t *testing.T) {
 	// Saving the same path twice overwrites it.
 	m.saveAsInput.SetValue(otherPath)
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 	assert.Equal(t, otherPath, m.configPath)
 	disk, err = os.ReadFile(otherPath)
 	require.NoError(t, err)
@@ -1609,7 +1595,7 @@ func TestModelReleasesHeldKeysForDialogs(t *testing.T) {
 	// Opening a dialog releases held keys but keeps latched ones.
 	hold()
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
-	assert.True(t, m.pickerOpen)
+	assert.Equal(t, dialogPicker, m.dialog)
 	assert.Equal(t, latched, m.physicalPressed)
 	assert.Empty(t, m.mouseHeld)
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
@@ -1700,7 +1686,7 @@ func TestModelSaveAsResolvesIncludes(t *testing.T) {
 
 	// A missing include is reported before anything is written.
 	saveAs(filepath.Join(dir, "missing", "main.toml"))
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "does not exist")
 	assert.NoDirExists(t, filepath.Join(dir, "missing"))
 	assert.Equal(t, cfgPath, m.configPath)
@@ -1708,13 +1694,13 @@ func TestModelSaveAsResolvesIncludes(t *testing.T) {
 	// A failed write keeps the bindings of the current location.
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "other", "folder"), 0o700))
 	saveAs(filepath.Join(dir, "other", "folder"))
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "Save config")
 	assert.Equal(t, "b", m.bindings["a"].Label)
 
 	// Saving next to another include applies that include.
 	saveAs(filepath.Join(dir, "other", "main.toml"))
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 	assert.Equal(t, "c", m.bindings["a"].Label)
 	assert.FileExists(t, filepath.Join(dir, "other", "main.toml"))
 
@@ -1737,11 +1723,11 @@ func TestModelSaveRetryAfterFailure(t *testing.T) {
 
 	// Save stays available, both as a button and when quitting.
 	_, regions := m.renderLayout()
-	assert.NotEqual(t, rectRegion{}, regions.saveConfig)
+	assert.NotEqual(t, rectRegion{}, regions.buttons[btnSaveConfig])
 	assert.True(t, m.canSaveOnQuit())
 
 	require.NoError(t, os.Remove(cfgPath))
-	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveConfig.x1 + 1, Y: regions.saveConfig.y1, Button: tea.MouseLeft})
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveConfig].x1 + 1, Y: regions.buttons[btnSaveConfig].y1, Button: tea.MouseLeft})
 	assert.Empty(t, m.configErr)
 	assert.False(t, m.draftDirty)
 	saved, err := os.ReadFile(cfgPath)
@@ -1771,7 +1757,7 @@ func TestModelLongTextKeepsClickTargets(t *testing.T) {
 	}
 
 	// Long directories and file names do not shift the rows below them.
-	m, _ = updateModel(m, m.openConfigPicker()())
+	m.openConfigPicker()
 	_, regions := m.renderLayout()
 	click("b.toml", regions.pickerList.y1)
 	assert.Equal(t, filepath.Join(dir, "b.toml"), m.configPath)
@@ -1780,7 +1766,7 @@ func TestModelLongTextKeepsClickTargets(t *testing.T) {
 	_ = m.openSaveAs()
 	m.saveAsErr = strings.Repeat("error ", 30)
 	click("Cancel", 0)
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 }
 
 func TestModelPickerParentFromRelativePath(t *testing.T) {
@@ -1797,10 +1783,10 @@ func TestModelPickerParentFromRelativePath(t *testing.T) {
 	} {
 		m := mustNewModel(t, tt.configPath, "")
 		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
-		_ = m.openConfigPicker()
-		assert.Equal(t, tt.dir, m.picker.CurrentDirectory)
+		m.openConfigPicker()
+		assert.Equal(t, tt.dir, m.picker.dir)
 		m, _ = updateModel(m, keyPress(tea.KeyBackspace))
-		assert.Equal(t, filepath.Dir(tt.dir), m.picker.CurrentDirectory)
+		assert.Equal(t, filepath.Dir(tt.dir), m.picker.dir)
 	}
 }
 
@@ -1931,16 +1917,16 @@ func TestModelEditorFailureKeepsEdits(t *testing.T) {
 	// Without edits there is nothing to reopen.
 	require.NotNil(t, m.openConfigEditor())
 	m, _ = updateModel(m, failed)
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	assert.Contains(t, m.configErr, "Editor failed")
 
 	// Unapplied edits come back in the TUI editor and still guard quitting.
 	_ = m.openTUIEditor()
 	m.editorArea.SetValue(draft)
 	require.NotNil(t, m.openConfigEditor())
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	m, _ = updateModel(m, failed)
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Equal(t, draft, m.editorArea.Value())
 	assert.Contains(t, m.View().Content, "Editor failed")
 	m, cmd := updateModel(m, keyPress('q', tea.ModCtrl))
@@ -1957,14 +1943,14 @@ func TestModelSaveAppliesOpenEditor(t *testing.T) {
 	require.True(t, ok)
 	clickSave := func() {
 		_, regions := m.renderLayout()
-		m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveConfig.x1 + 1, Y: regions.saveConfig.y1, Button: tea.MouseLeft})
+		m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnSaveConfig].x1 + 1, Y: regions.buttons[btnSaveConfig].y1, Button: tea.MouseLeft})
 	}
 
 	// Invalid text is not saved and stays in the editor.
 	_ = m.openTUIEditor()
 	m.editorArea.SetValue("[global]\nunknown = true\n")
 	clickSave()
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Contains(t, m.editorErr, "unknown")
 	assert.NoFileExists(t, cfgPath)
 
@@ -1972,7 +1958,7 @@ func TestModelSaveAppliesOpenEditor(t *testing.T) {
 	latest := "[global.remaps]\na = 'c'\n"
 	m.editorArea.SetValue(latest)
 	clickSave()
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	saved, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
 	assert.Equal(t, latest, string(saved))
@@ -2057,7 +2043,7 @@ func TestModelSaveWarnsAboutDiskChanges(t *testing.T) {
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
 	assert.Contains(t, m.saveAsErr, "changed on disk")
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 
 	// A deleted file is simply written again.
 	edit("# mine 3\n")
@@ -2084,7 +2070,7 @@ func TestModelSaveAsExpandsHome(t *testing.T) {
 		_ = m.confirmSaveAs()
 	}
 	saveAs("~/new.toml")
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 	assert.FileExists(t, filepath.Join(home, "new.toml"))
 	assert.NoDirExists(t, filepath.Join(work, "~"))
 
@@ -2098,7 +2084,7 @@ func TestModelSaveAsExpandsHome(t *testing.T) {
 
 	t.Setenv(homeEnv, "")
 	saveAs("~/lost.toml")
-	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "Save config")
 	assert.NoDirExists(t, filepath.Join(work, "~"))
 }
@@ -2117,7 +2103,7 @@ func TestModelRevertReportsLoadError(t *testing.T) {
 	_ = m.openTUIEditor()
 	m.editorArea.SetValue(source)
 	m.applyTUIEditor()
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.Contains(t, m.editorErr, "does not exist")
 	assert.True(t, m.draftDirty)
 	assert.Equal(t, "c", m.bindings["a"].Label)
@@ -2125,7 +2111,7 @@ func TestModelRevertReportsLoadError(t *testing.T) {
 	// It works again once the include is back.
 	require.NoError(t, os.WriteFile(included, []byte("[global.remaps]\na = 'b'\n"), 0o600))
 	m.applyTUIEditor()
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	assert.False(t, m.draftDirty)
 	assert.Equal(t, "b", m.bindings["a"].Label)
 }
@@ -2148,7 +2134,7 @@ func TestModelDialogsFitTerminal(t *testing.T) {
 			}
 
 			// The error of a file selected at the bottom keeps that file visible.
-			m, _ = updateModel(m, m.openConfigPicker()())
+			m.openConfigPicker()
 			for range 79 {
 				m, _ = updateModel(m, keyPress(tea.KeyDown))
 			}
@@ -2163,7 +2149,7 @@ func TestModelDialogsFitTerminal(t *testing.T) {
 			m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1, Y: regions.pickerList.y1})
 			content, _ := m.renderLayout()
 			row := ansi.Strip(strings.Split(content, "\n")[regions.pickerList.y1])
-			assert.Contains(t, row, filepath.Base(m.picker.HighlightedPath()))
+			assert.Contains(t, row, filepath.Base(m.picker.highlightedPath()))
 			m, _ = updateModel(m, keyPress(tea.KeyEscape))
 
 			_ = m.openTUIEditor()
@@ -2198,11 +2184,11 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 	require.NotNil(t, m.openConfigEditor())
 	assert.Equal(t, editorRunningNotice, m.statusNotice)
 	require.NotNil(t, m.openTUIEditor())
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	require.NotNil(t, m.requestConfigPicker())
-	assert.False(t, m.pickerOpen)
+	assert.NotEqual(t, dialogPicker, m.dialog)
 	require.NotNil(t, m.openSaveAs())
-	assert.False(t, m.saveAsOpen)
+	assert.NotEqual(t, dialogSaveAs, m.dialog)
 	require.NotNil(t, m.saveDraft())
 	require.NotNil(t, m.saveAndContinue())
 
@@ -2364,24 +2350,22 @@ func TestModelPickerReturnsToParent(t *testing.T) {
 
 	m := mustNewModel(t, filepath.Join(root, "config.toml"), "")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
-	m, _ = updateModel(m, m.openConfigPicker()())
+	m.openConfigPicker()
 	for range 100 {
-		if m.picker.HighlightedPath() == child {
+		if m.picker.highlightedPath() == child {
 			break
 		}
 		m, _ = updateModel(m, keyPress(tea.KeyDown))
 	}
-	require.Equal(t, child, m.picker.HighlightedPath())
+	require.Equal(t, child, m.picker.highlightedPath())
 
-	m, cmd := updateModel(m, keyPress(tea.KeyEnter))
-	m, _ = updateModel(m, cmd())
-	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.highlightedPath())
 
 	// Going back must not hang while the parent is loading, and shows the old selection.
-	m, cmd = updateModel(m, keyPress(tea.KeyBackspace))
-	m, _ = updateModel(m, cmd())
-	assert.Equal(t, child, m.picker.HighlightedPath())
-	assert.GreaterOrEqual(t, m.pickerCursorRow(), 0)
+	m, _ = updateModel(m, keyPress(tea.KeyBackspace))
+	assert.Equal(t, child, m.picker.highlightedPath())
+	assert.GreaterOrEqual(t, m.picker.cursorRow(), 0)
 	content, _ := m.renderLayout()
 	assert.Equal(t, 24, lipgloss.Height(content))
 }
@@ -2432,8 +2416,8 @@ func TestWriteConfigFileReplacesSafely(t *testing.T) {
 
 func TestModelCancelDropsRejectedEdit(t *testing.T) {
 	source := "[global.remaps]\na = 'b'\n"
-	configBtn := func(r uiRegions) rectRegion { return r.configBtn }
-	cancelBtn := func(r uiRegions) rectRegion { return r.editorCancel }
+	configBtn := func(r uiRegions) rectRegion { return r.buttons[btnConfig] }
+	cancelBtn := func(r uiRegions) rectRegion { return r.buttons[btnEditorCancel] }
 	click := func(m model, region func(uiRegions) rectRegion) model {
 		_, regions := m.renderLayout()
 		r := region(regions)
@@ -2464,7 +2448,7 @@ func TestModelCancelDropsRejectedEdit(t *testing.T) {
 			require.Equal(t, "bad =\n", m.editorArea.Value())
 
 			m = cancel(m)
-			assert.False(t, m.editorOpen)
+			assert.NotEqual(t, dialogEditor, m.dialog)
 			assert.NoFileExists(t, tempPath)
 			_ = m.openTUIEditor()
 			assert.Equal(t, source, m.editorArea.Value())
@@ -2508,7 +2492,7 @@ func TestModelApplyReloadsIncludes(t *testing.T) {
 	writeInclude("[global.remaps]\na = 'c'\n")
 	_ = m.openTUIEditor()
 	m.applyTUIEditor()
-	assert.False(t, m.editorOpen)
+	assert.NotEqual(t, dialogEditor, m.dialog)
 	assert.False(t, m.hasUnsavedChanges())
 	assert.Equal(t, "c", m.bindings["a"].Label)
 
@@ -2516,7 +2500,7 @@ func TestModelApplyReloadsIncludes(t *testing.T) {
 	writeInclude("bad =")
 	_ = m.openTUIEditor()
 	m.applyTUIEditor()
-	assert.True(t, m.editorOpen)
+	assert.Equal(t, dialogEditor, m.dialog)
 	assert.NotEmpty(t, m.editorErr)
 	assert.Equal(t, "c", m.bindings["a"].Label)
 }
@@ -2543,49 +2527,46 @@ func TestModelPickerUnreadableDirectory(t *testing.T) {
 	open := func(dir string) model {
 		m := mustNewModel(t, filepath.Join(dir, "config.toml"), "")
 		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 40})
-		m, _ = updateModel(m, m.openConfigPicker()())
+		m.openConfigPicker()
 		return m
 	}
 	press := func(m model, code rune) model {
-		m, cmd := updateModel(m, keyPress(code))
-		if cmd != nil {
-			m, _ = updateModel(m, cmd())
-		}
+		m, _ = updateModel(m, keyPress(code))
 		return m
 	}
 
 	// Entering by key or click stays on the locked directory's row.
 	m := press(open(root), tea.KeyDown)
-	require.Equal(t, locked, m.picker.HighlightedPath())
+	require.Equal(t, locked, m.picker.highlightedPath())
 	m = press(m, tea.KeyEnter)
-	assert.Equal(t, locked, m.picker.HighlightedPath())
+	assert.Equal(t, locked, m.picker.highlightedPath())
 	assert.Contains(t, m.View().Content, "permission denied")
 	m.pickerErr = ""
-	assert.Nil(t, m.handlePickerClick(1))
-	assert.Equal(t, locked, m.picker.HighlightedPath())
+	m.handlePickerClick(1)
+	assert.Equal(t, locked, m.picker.highlightedPath())
 	assert.NotEmpty(t, m.pickerErr)
 
 	// A readable directory clears the error.
 	m = press(press(m, tea.KeyUp), tea.KeyEnter)
-	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.highlightedPath())
 	assert.Empty(t, m.pickerErr)
 
 	// The execute bit alone lets the child open but not list its parent.
 	chmod(root, 0o100)
 	m = press(m, tea.KeyBackspace)
-	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.highlightedPath())
 	assert.NotEmpty(t, m.pickerErr)
 	chmod(root, 0o700)
 	m = press(m, tea.KeyBackspace)
-	assert.Equal(t, child, m.picker.HighlightedPath())
+	assert.Equal(t, child, m.picker.highlightedPath())
 	assert.Empty(t, m.pickerErr)
 
 	// Starting in a locked directory shows the error and can go up.
 	m = open(locked)
-	assert.Empty(t, m.picker.HighlightedPath())
+	assert.Empty(t, m.picker.highlightedPath())
 	assert.NotEmpty(t, m.pickerErr)
 	m = press(m, tea.KeyBackspace)
-	assert.Equal(t, root, m.picker.CurrentDirectory)
+	assert.Equal(t, root, m.picker.dir)
 	assert.Empty(t, m.pickerErr)
 }
 
@@ -2598,7 +2579,7 @@ func TestModelIgnoresReleaseWithoutPress(t *testing.T) {
 	// The editor takes the press that closes it.
 	_ = m.openTUIEditor()
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
-	require.False(t, m.editorOpen)
+	require.NotEqual(t, dialogEditor, m.dialog)
 	m, _ = updateModel(m, keyRelease(tea.KeyEscape))
 	assert.Empty(t, m.events)
 
@@ -2720,4 +2701,88 @@ func TestModelKeyboardFitsWidth(t *testing.T) {
 			assert.Contains(t, drawn.String(), strings.ToUpper(hitbox.keyName), "width %d", width)
 		}
 	}
+}
+
+func TestConfigPickerUnit(t *testing.T) {
+	root := t.TempDir()
+	emptyDir := filepath.Join(root, "01-empty")
+	subDir := filepath.Join(root, "02-sub")
+	require.NoError(t, os.MkdirAll(emptyDir, 0o700))
+	require.NoError(t, os.MkdirAll(subDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".hidden.toml"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "03-notes.txt"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "04-cfg.toml"), []byte("[global.remaps]\na='b'\n"), 0o600))
+	linkDir := filepath.Join(root, "05-link")
+	if err := os.Symlink(subDir, linkDir); err != nil {
+		t.Logf("skip symlink check: %v", err)
+	}
+
+	p, err := newConfigPicker(filepath.Join(root, "missing.toml"))
+	require.NoError(t, err)
+	p.setHeight(2)
+	// Hidden files are skipped; entries are sorted: 01-empty, 02-sub, 03-notes.txt, 04-cfg.toml (, 05-link).
+	for _, entry := range p.entries {
+		assert.False(t, strings.HasPrefix(entry.name, "."))
+	}
+
+	// Render with selected disabled file and selected/unselected dirs and toml files.
+	p.moveToBottom()
+	rendered := p.view(40, newUIStyles())
+	assert.NotEmpty(t, rendered)
+
+	// Cursor off screen yields -1 until clampOffset restores it.
+	p.selected = 0
+	p.offset = 2
+	assert.Equal(t, -1, p.cursorRow())
+	p.setHeight(2)
+	assert.Equal(t, 0, p.cursorRow())
+
+	// Non-.toml file cannot be selected, and l on .toml does not select it.
+	p.moveToTop()
+	p.move(2) // 03-notes.txt
+	assert.Contains(t, p.view(40, newUIStyles()), "03-notes.txt")
+	selected, err := p.openSelected(true)
+	require.NoError(t, err)
+	assert.Empty(t, selected)
+
+	p.move(1) // 04-cfg.toml
+	selected, err = p.openSelected(false)
+	require.NoError(t, err)
+	assert.Empty(t, selected)
+
+	// Symlink directory can be opened if symlink creation succeeded.
+	if len(p.entries) == 5 {
+		p.move(1) // 05-link
+		assert.True(t, p.entries[p.selected].isDir)
+	}
+
+	// Empty directory renders placeholder and ignores movement/openSelected.
+	p.moveToTop() // 01-empty
+	_, err = p.openSelected(true)
+	require.NoError(t, err)
+	assert.Equal(t, emptyDir, p.dir)
+	assert.Equal(t, -1, p.cursorRow())
+	assert.Contains(t, ansi.Strip(p.view(40, newUIStyles())), "No files found.")
+	p.move(1)
+	selected, err = p.openSelected(true)
+	require.NoError(t, err)
+	assert.Empty(t, selected)
+
+	// Exercise keyboard shortcuts G, g, pgdown, pgup, l, h in model.
+	m := mustNewModel(t, filepath.Join(root, "04-cfg.toml"), "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.openConfigPicker()
+	m.picker.setHeight(2)
+	m, _ = updateModel(m, keyPress('G'))
+	assert.Equal(t, len(m.picker.entries)-1, m.picker.selected)
+	m, _ = updateModel(m, keyPress('g'))
+	assert.Equal(t, 0, m.picker.selected)
+	m, _ = updateModel(m, keyPress(tea.KeyPgDown))
+	assert.Positive(t, m.picker.selected)
+	m, _ = updateModel(m, keyPress(tea.KeyPgUp))
+	assert.Equal(t, 0, m.picker.selected)
+	m, _ = updateModel(m, keyPress('l'))
+	assert.Equal(t, emptyDir, m.picker.dir)
+	m, _ = updateModel(m, keyPress('h'))
+	assert.Equal(t, root, m.picker.dir)
 }

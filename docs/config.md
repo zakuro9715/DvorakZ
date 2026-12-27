@@ -49,34 +49,10 @@ _ _ _ _ _ _ _
 '''
 ```
 
-## Test and Edit Config with the simulator
+## Test and edit config with the simulator
 
-You can test and edit a configuration with `dvorakz simulator` without remapping your real
-keyboard.
-
-```sh
-dvorakz simulator --config config.toml
-```
-
-Set `--keyboard=` to match the active input layout when you use the terminal:
-
-| Value | Layout |
-| --- | --- |
-| `us` | US QWERTY (default) |
-| `jis` | Japanese JIS |
-| `de` | German QWERTZ |
-| `fr` | French AZERTY (legacy) |
-
-```sh
-dvorakz simulator --keyboard=jis --config config.toml
-```
-
-The simulator uses the layout for both terminal input and the output text
-preview. For example, on JIS the `:` key is read as `quote`, and an output
-`quote` appears as `:` or `*` depending on Shift. The event log uses physical
-key names. Keys that send the same character can still be indistinguishable.
-The preview covers ordinary and shifted characters. AltGr and dead key
-sequences depend on what the terminal reports.
+Use `dvorakz simulator --config config.toml` to try a configuration. See
+[/docs/simulator.md](/docs/simulator.md) for supported features and limitations.
 
 ## Print the resolved configuration
 
