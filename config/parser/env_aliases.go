@@ -22,9 +22,6 @@ func (r *envResolver) dropOverriddenAliases() {
 		for _, field := range []string{ast.RemapsField, ast.TapsField, ast.TapDanceField} {
 			if entries := section.Value.Entries[field]; entries != nil && entries.Value.Kind == ast.ValueTable {
 				r.dropOverridden(path.append(entries), func(entry *ast.EntryNode) (any, bool) {
-					if field == ast.TapDanceField {
-						return tapDanceIdentity(entry)
-					}
 					return keyIdentity(field, entry)
 				})
 			}

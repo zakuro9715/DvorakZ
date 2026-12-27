@@ -13,7 +13,6 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/mattn/go-colorable"
-	"github.com/mattn/go-isatty"
 	"github.com/zyedidia/highlight"
 
 	"github.com/zakuro9715/DvorakZ/config/ext"
@@ -49,11 +48,7 @@ func (f *printFlag) IsBoolFlag() bool { return true }
 
 func printConfig(w io.Writer, path string, input, output parser.Format, opts ...parser.Option) error {
 	file, ok := w.(*os.File)
-	if !ok || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return parser.WriteResolvedFileAs(w, path, input, output, opts...)
-	}
-	fd := file.Fd()
-	if !isatty.IsTerminal(fd) && !isatty.IsCygwinTerminal(fd) {
+	if !ok || !isTerminal(file) || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
 		return parser.WriteResolvedFileAs(w, path, input, output, opts...)
 	}
 	return printHighlightedConfig(colorable.NewColorable(file), path, input, output, opts...)
