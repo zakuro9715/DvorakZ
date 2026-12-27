@@ -30,7 +30,6 @@ type keyPress struct {
 	tapStage        tapStage
 	leases          []*clipboardLease
 	clipboardJob    *clipboardJob
-	restoring       bool // Only finishes the restores of another press.
 }
 
 func (p *keyPress) isPassiveHold() bool {

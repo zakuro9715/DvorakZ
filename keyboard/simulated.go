@@ -24,7 +24,8 @@ type SimulatedKeyboard struct {
 	slots          clipboardSlots
 	clipboardQueue func(job func())
 	clipboardDone  []*clipboardJob
-	now            time.Time // Latest time passed to Handle, Tick, or SetApplication.
+	restores       map[*clipboardRestoreTask]bool // True when scheduled, false while a clipboard job runs.
+	now            time.Time                      // Latest time passed to Handle, Tick, or SetApplication.
 	exitRequested  chan struct{}
 	pauseChanged   chan struct{}
 	paused         bool
@@ -174,6 +175,7 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 		p.invalidate()
 	}
 	clear(k.inFlight)
+	clear(k.restores)
 	clear(k.pressed)
 	var clipboardErr error
 	if k.slots.clipboard != nil {
@@ -183,36 +185,39 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 	return errors.Join(clipboardErr, k.out.releaseAll())
 }
 
-func (k *SimulatedKeyboard) nextPendingLocked() (time.Time, tapStage, keys.Key, *keyPress, bool) {
-	var bestOK bool
-	var bestDeadline time.Time
-	var bestSeq uint64
-	var bestStage tapStage
-	var bestTrigger keys.Key
-	var bestPress *keyPress
+type pendingWork struct {
+	deadline time.Time
+	seq      uint64
+	stage    tapStage
+	press    *keyPress
+	restore  *clipboardRestoreTask
+}
 
-	consider := func(deadline time.Time, seq uint64, stage tapStage, trigger keys.Key, p *keyPress) {
-		if !bestOK || deadline.Before(bestDeadline) || (deadline.Equal(bestDeadline) && seq < bestSeq) {
-			bestOK = true
-			bestDeadline = deadline
-			bestSeq = seq
-			bestStage = stage
-			bestTrigger = trigger
-			bestPress = p
+func (k *SimulatedKeyboard) nextPendingLocked() (pendingWork, bool) {
+	var best pendingWork
+	var found bool
+	consider := func(work pendingWork) {
+		if !found || work.deadline.Before(best.deadline) || (work.deadline.Equal(best.deadline) && work.seq < best.seq) {
+			best, found = work, true
 		}
 	}
 
-	for p, trigger := range k.inFlight {
+	for p := range k.inFlight {
 		if p.pending && p.clipboardJob == nil {
-			consider(p.resumeAt, p.resumeSeq, 0, trigger, p)
+			consider(pendingWork{deadline: p.resumeAt, seq: p.resumeSeq, press: p})
+		}
+	}
+	for task, scheduled := range k.restores {
+		if scheduled {
+			consider(pendingWork{deadline: task.deadline, seq: task.seq, restore: task})
 		}
 	}
 	for i := range k.taps {
 		if t := &k.taps[i]; t.hasDeadline {
-			consider(t.deadline, t.deadlineSeq, t.stage, keys.Key{}, nil)
+			consider(pendingWork{deadline: t.deadline, seq: t.deadlineSeq, stage: t.stage})
 		}
 	}
-	return bestDeadline, bestStage, bestTrigger, bestPress, bestOK
+	return best, found
 }
 
 // NextDeadline reports the earliest scheduled delay or multi-tap timeout deadline.
@@ -222,8 +227,8 @@ func (k *SimulatedKeyboard) NextDeadline() (time.Time, bool) {
 	if k.exiting() {
 		return time.Time{}, false
 	}
-	deadline, _, _, _, ok := k.nextPendingLocked()
-	return deadline, ok
+	work, ok := k.nextPendingLocked()
+	return work.deadline, ok
 }
 
 // Tick resumes presses whose queued clipboard jobs finished, then executes all pending
@@ -233,30 +238,45 @@ func (k *SimulatedKeyboard) Tick(now time.Time) error {
 	defer k.mu.Unlock()
 
 	k.now = now
-	totalErr := k.resumeClipboardPresses(now)
+	totalErr := k.completeClipboardJobs(now)
 	for !k.exiting() {
-		deadline, stage, trigger, p, ok := k.nextPendingLocked()
-		if !ok || deadline.After(now) {
+		work, ok := k.nextPendingLocked()
+		if !ok || work.deadline.After(now) {
 			break
 		}
-		if p != nil {
-			p.pending = false
-			delete(k.inFlight, p)
-			totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, p, deadline))
-			continue
+		switch {
+		case work.press != nil:
+			trigger := k.inFlight[work.press]
+			k.cancelPending(work.press)
+			totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, work.press, work.deadline))
+		case work.restore != nil:
+			totalErr = errors.Join(totalErr, k.resumeRestore(work.restore, work.deadline))
+		default:
+			tap := &k.taps[work.stage]
+			tap.hasDeadline = false
+			totalErr = errors.Join(totalErr, k.resolvePendingTap(tap, work.deadline))
 		}
-		k.taps[stage].hasDeadline = false
-		totalErr = errors.Join(totalErr, k.resolvePendingTap(&k.taps[stage], deadline))
 	}
 	return totalErr
 }
 
-func (k *SimulatedKeyboard) resumeClipboardPresses(now time.Time) error {
+func (k *SimulatedKeyboard) completeClipboardJobs(now time.Time) error {
 	var totalErr error
 	for len(k.clipboardDone) > 0 {
 		job := k.clipboardDone[0]
 		k.clipboardDone = k.clipboardDone[1:]
 		totalErr = errors.Join(totalErr, job.err)
+		if task := job.restore; task != nil {
+			if _, active := k.restores[task]; active && !k.exiting() {
+				if job.err != nil {
+					k.retryRestores(task, restoreRetryDelay)
+				} else {
+					task.dropLease(job.lease)
+					totalErr = errors.Join(totalErr, k.resumeRestore(task, now))
+				}
+			}
+			continue
+		}
 		p := job.press
 		if p == nil || p.clipboardJob != job || k.exiting() {
 			continue

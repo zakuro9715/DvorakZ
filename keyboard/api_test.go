@@ -125,8 +125,10 @@ func clipboardTestConfig() config.Config {
 			keys.NewChord(g): config.NewInlineActionBinding(config.NewClipboardSwapAction("s1", "s2")),
 			keys.NewChord(h): config.NewInlineActionBinding(config.NewClipboardSaveAction("s1")),
 			// Invalid clipboard IDs compile to passthrough.
-			keys.NewChord(i): config.NewInlineActionBinding(config.NewClipboardSaveAction("")),
-			keys.NewChord(j): config.NewInlineActionBinding(config.NewClipboardSwapAction("a", "b", "c")),
+			keys.NewChord(i):           config.NewInlineActionBinding(config.NewClipboardSaveAction("")),
+			keys.NewChord(j):           config.NewInlineActionBinding(config.NewClipboardSwapAction("a", "b", "c")),
+			keys.NewChord(key(keys.K)): config.NewInlineActionBinding(config.NewClipboardSwapAction("s1", "s1")),
+			keys.NewChord(key(keys.L)): config.NewInlineActionBinding(config.NewClipboardRestoreAction("s1")),
 		},
 		nil,
 		nil,
@@ -191,6 +193,19 @@ func TestClipboardErrorsAndSwapRollback(t *testing.T) {
 		if err := tap(kEvent); err != nil {
 			t.Fatalf("tap(%v) err = %v", kEvent, err)
 		}
+	}
+
+	// Swapping a slot with itself preserves both the clipboard and the saved content.
+	for _, kEvent := range []keys.Key{a, key(keys.K)} {
+		if err := tap(kEvent); err != nil {
+			t.Fatalf("tap(%v) err = %v", kEvent, err)
+		}
+	}
+	if clip.text != "hello" {
+		t.Fatalf("after same-slot swap: clipboard = %q, want hello", clip.text)
+	}
+	if err := tap(key(keys.L)); err != nil || clip.text != "orig" {
+		t.Fatalf("after restoring same-slot swap: clipboard = %q, err = %v", clip.text, err)
 	}
 
 	// Swap fails on Clear without mutating saved slot.
