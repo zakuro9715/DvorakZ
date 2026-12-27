@@ -1,9 +1,12 @@
 package simulator_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
@@ -39,4 +42,31 @@ a = ["10ms", "exit"]
 	fire()
 	require.Len(t, updates, 1)
 	require.True(t, updates[0].State.Exited)
+}
+
+func TestLoadConfigWithPath(t *testing.T) {
+	dir := t.TempDir()
+	incPath := filepath.Join(dir, "extra.toml")
+	require.NoError(t, os.WriteFile(incPath, []byte("[global.remaps]\na = 'b'\n"), 0o600))
+
+	mainPath := filepath.Join(dir, "main.toml")
+	s := simulator.NewSession()
+	s.SetPreviewKeys([]string{"a"})
+
+	res := s.LoadConfigWithPath(mainPath, "include = ['extra.toml']\n")
+	require.True(t, res.OK, res.Error)
+	require.NotNil(t, res.Update)
+	assert.Equal(t, "b", res.Update.Bindings["a"].Label)
+
+	// Invalid config reports the supplied file path.
+	res = s.LoadConfigWithPath(mainPath, "[global]\nunknown = true\n")
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Error, mainPath)
+	require.Len(t, res.Diagnostics, 1)
+	assert.Equal(t, mainPath, res.Diagnostics[0].Path)
+
+	// Empty path falls back to config.toml.
+	res = s.LoadConfigWithPath("", "[global]\nunknown = true\n")
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Error, "config.toml")
 }
