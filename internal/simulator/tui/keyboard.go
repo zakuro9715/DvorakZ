@@ -26,7 +26,7 @@ type keyboardRenderParams struct {
 	latchedKeys     map[string]bool
 	styles          uiStyles
 	availWidth      int
-	compact         bool
+	keyHeight       int
 }
 
 func renderVirtualKeyboard(params keyboardRenderParams) keyboardRender {
@@ -42,26 +42,23 @@ func renderVirtualKeyboard(params keyboardRenderParams) keyboardRender {
 		unitCols = 3.0
 	}
 
-	keyHeight := 4
-	if params.compact {
-		keyHeight = 3
-	}
-
-	mainCluster, mainHits, mainWidth := renderCluster(mainKeyboardRows, unitCols, keyHeight, 0, params)
+	mainCluster, mainHits, mainWidth := renderCluster(mainKeyboardRows, unitCols, params.keyHeight, 0, params)
 	content := mainCluster
 	hitboxes := mainHits
 
 	if showNav {
 		const clusterGap = 2
-		navCluster, navHits, _ := renderCluster(navKeyboardRows, unitCols, keyHeight, mainWidth+clusterGap, params)
+		navCluster, navHits, _ := renderCluster(navKeyboardRows, unitCols, params.keyHeight, mainWidth+clusterGap, params)
 		gap := strings.Repeat(" ", clusterGap)
 		content = lipgloss.JoinHorizontal(lipgloss.Top, mainCluster, gap, navCluster)
 		hitboxes = append(hitboxes, navHits...)
 	}
 
-	legend := renderKeyboardLegend(params.styles)
+	if params.keyHeight > 1 {
+		content += "\n" + renderKeyboardLegend(params.styles)
+	}
 	return keyboardRender{
-		content:  content + "\n" + legend,
+		content:  content,
 		hitboxes: hitboxes,
 	}
 }
@@ -138,6 +135,9 @@ func renderKeyCap(spec keySpec, outerWidth, outerHeight int, params keyboardRend
 	}
 
 	style := keyCapStyle(spec.keyName, binding.Kind, params)
+	if outerHeight == 1 {
+		style = style.BorderTop(false).BorderBottom(false).BorderLeft(true).BorderRight(true)
+	}
 	return style.Width(outerWidth).Height(outerHeight).Render(body)
 }
 

@@ -1075,46 +1075,61 @@ func (m model) renderLayout() (string, uiRegions) {
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, editorPanel, editorHelp), regions
 	}
 
-	kbY := lipgloss.Height(header) + lipgloss.Height(statusBar)
-	kbPanel := m.renderKeyboardPanel(&regions, kbY)
-	topHeight := kbY + lipgloss.Height(kbPanel)
+	plan := m.planLayout()
+	panels := []string{header, statusBar}
+	y := lipgloss.Height(header) + lipgloss.Height(statusBar)
+	addPanel := func(panel string) {
+		panels = append(panels, panel)
+		y += lipgloss.Height(panel)
+	}
+	addPanel(m.renderKeyboardPanel(&regions, y, plan.keyHeight))
+	if plan.logRows > 0 {
+		addPanel(m.renderLogPanel(&regions, y, plan.logRows))
+	}
+	addPanel(m.renderCapturePanel(&regions, y, plan.previewRows))
+	addPanel(m.renderHelpBar())
+	return lipgloss.JoinVertical(lipgloss.Left, panels...), regions
+}
 
-	var dummyRegions uiRegions
-	captureProbe := m.renderCapturePanel(&dummyRegions, 0)
-	helpBar := m.renderHelpBar()
-	bottomHeight := lipgloss.Height(captureProbe) + lipgloss.Height(helpBar)
+const maxPreviewRows = 3
 
-	logViewHeight := max(m.height-topHeight-bottomHeight-5, 1)
-	logPanel := m.renderLogPanel(&regions, topHeight, logViewHeight)
+type layoutPlan struct {
+	keyHeight   int
+	previewRows int
+	logRows     int // 0 hides the log
+}
 
-	captureY := topHeight + lipgloss.Height(logPanel)
-	capturePanel := m.renderCapturePanel(&regions, captureY)
+// planLayout picks the tallest keys that leave room for the log, and hides the
+// log only when even the shortest keys do not fit. Key height does not depend on
+// the preview text, so the keyboard does not resize while typing.
+func (m model) planLayout() layoutPlan {
+	var regions uiRegions
+	fixed := lipgloss.Height(m.renderHeader(&regions, 0)) +
+		lipgloss.Height(m.renderStatusBar(&regions, 0)) +
+		lipgloss.Height(m.renderHelpBar())
+	captureHeight := func(previewRows int) int {
+		return lipgloss.Height(m.renderCapturePanel(&regions, 0, previewRows))
+	}
+	minLogHeight := lipgloss.Height(m.renderLogPanel(&regions, 0, 1))
 
-	content := lipgloss.JoinVertical(
-		lipgloss.Left,
-		header,
-		statusBar,
-		kbPanel,
-		logPanel,
-		capturePanel,
-		helpBar,
-	)
-	return content, regions
+	spare := 0
+	for _, keyHeight := range []int{4, 3, 1} {
+		spare = m.height - fixed - captureHeight(1) - m.keyboardPanelHeight(keyHeight)
+		if spare >= minLogHeight {
+			previewRows := min(1+spare-minLogHeight, maxPreviewRows)
+			extraPreview := captureHeight(previewRows) - captureHeight(1)
+			return layoutPlan{
+				keyHeight:   keyHeight,
+				previewRows: previewRows,
+				logRows:     1 + spare - minLogHeight - extraPreview,
+			}
+		}
+	}
+	return layoutPlan{keyHeight: 1, previewRows: min(max(1+spare, 1), maxPreviewRows)}
 }
 
 func (m model) computeLogViewHeight() int {
-	var regions uiRegions
-	header := m.renderHeader(&regions, 0)
-	statusBar := m.renderStatusBar(&regions, 0)
-	kbPanel := m.renderKeyboardPanel(&regions, 0)
-	capturePanel := m.renderCapturePanel(&regions, 0)
-	helpBar := m.renderHelpBar()
-	used := lipgloss.Height(header) +
-		lipgloss.Height(statusBar) +
-		lipgloss.Height(kbPanel) +
-		lipgloss.Height(capturePanel) +
-		lipgloss.Height(helpBar) + 5
-	return max(m.height-used, 1)
+	return max(m.planLayout().logRows, 1)
 }
 
 type layoutItem struct {
@@ -1471,7 +1486,17 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	return strings.Join(lines, "\n")
 }
 
-func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
+// visiblePreview wraps the output text and keeps the last rows up to the caret.
+func (m model) visiblePreview(width, rows int) string {
+	caret := m.styles.caret.Render(" ")
+	before := m.textBuf.text[:m.textBuf.cursor] + caret
+	lines := strings.Split(ansi.Hardwrap(before+m.textBuf.text[m.textBuf.cursor:], width, true), "\n")
+	caretRow := strings.Count(ansi.Hardwrap(before, width, true), "\n")
+	end := min(max(caretRow+1, rows), len(lines))
+	return strings.Join(lines[max(end-rows, 0):end], "\n")
+}
+
+func (m model) renderCapturePanel(regions *uiRegions, startY, previewRows int) string {
 	title := m.styles.panelTitle.Render("Output Text Preview & Keyboard Capture")
 	left := title
 	if m.textBuf.capsLock {
@@ -1503,18 +1528,26 @@ func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
 
 	hintText := "Type keys to simulate remapping, or click / right-click keys above."
 
-	caret := m.styles.caret.Render(" ")
-	outputText := m.textBuf.text[:m.textBuf.cursor] + caret + m.textBuf.text[m.textBuf.cursor:]
 	content := strings.Join([]string{
 		header,
 		m.styles.hint.Render(hintText),
-		outputText,
+		m.visiblePreview(contentWidth, previewRows),
 	}, "\n")
 
 	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
-func (m model) renderKeyboardPanel(regions *uiRegions, startY int) string {
+func (m model) keyboardPanelHeight(keyHeight int) int {
+	const borderRows = 2
+	height := len(mainKeyboardRows)*keyHeight + borderRows
+	if keyHeight > 1 {
+		contentWidth := max(m.width-6, 16)
+		height += lipgloss.Height(lipgloss.NewStyle().Width(contentWidth).Render(renderKeyboardLegend(m.styles)))
+	}
+	return height
+}
+
+func (m model) renderKeyboardPanel(regions *uiRegions, startY, keyHeight int) string {
 	kbRender := renderVirtualKeyboard(keyboardRenderParams{
 		bindings:        m.bindings,
 		physicalPressed: mergePressed(m.physicalPressed, m.flashPhysical),
@@ -1522,7 +1555,7 @@ func (m model) renderKeyboardPanel(regions *uiRegions, startY int) string {
 		latchedKeys:     m.latchedKeys,
 		styles:          m.styles,
 		availWidth:      m.width - 6,
-		compact:         m.height < 42,
+		keyHeight:       keyHeight,
 	})
 	innerWidth := max(m.width-2, 20)
 	rendered := m.styles.panel.Width(innerWidth).Render(kbRender.content)

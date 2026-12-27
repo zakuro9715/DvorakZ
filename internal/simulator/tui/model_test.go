@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1366,7 +1367,7 @@ func TestModelWrappedButtonRows(t *testing.T) {
 	assert.False(t, m.editorOpen)
 
 	// Picker header wraps cleanly at width 34; log Clear also wraps below Filter.
-	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 34, Height: 40})
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 34, Height: 60})
 	_, regions = m.renderLayout()
 	assert.Greater(t, regions.clearLog.y1, regions.logFilter.y1)
 	_ = m.openConfigPicker()
@@ -1633,4 +1634,44 @@ func TestModelTypingKeepsLatchedKeys(t *testing.T) {
 	// The latched modifier still applies to later keys.
 	m, _ = updateModel(m, keyPress('b'))
 	assert.Equal(t, "AB", m.textBuf.text)
+}
+
+func TestModelLayoutFitsTerminal(t *testing.T) {
+	for _, tt := range []struct {
+		width, height, keyHeight int
+		showsLog                 bool
+	}{
+		{80, 24, 1, false},
+		{120, 30, 1, true},
+		{120, 42, 3, true},
+		{120, 50, 4, true},
+	} {
+		t.Run(fmt.Sprintf("%dx%d", tt.width, tt.height), func(t *testing.T) {
+			m := mustNewModel(t, "", "")
+			m, _ = updateModel(m, tea.WindowSizeMsg{Width: tt.width, Height: tt.height})
+			for _, text := range []string{"", "1\n2\n3\n4\nlast"} {
+				m.textBuf.insert(text)
+				content, regions := m.renderLayout()
+				assert.LessOrEqual(t, lipgloss.Height(content), tt.height)
+				assert.Contains(t, content, text[strings.LastIndex(text, "\n")+1:])
+				assert.Equal(t, tt.showsLog, regions.logPanel != rectRegion{})
+				assert.Equal(t, tt.keyHeight, m.planLayout().keyHeight)
+				key := regions.keyHitboxes[0]
+				assert.Equal(t, tt.keyHeight, key.y2-key.y1)
+			}
+		})
+	}
+}
+
+func TestModelVisiblePreview(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m.textBuf.insert("a\nb\nc\nd\ne")
+	assert.Equal(t, "c\nd\ne ", ansi.Strip(m.visiblePreview(10, 3)))
+
+	// The rows follow the caret when it moves up, and long lines wrap.
+	m.textBuf.cursor = 0
+	assert.Equal(t, " a\nb\nc", ansi.Strip(m.visiblePreview(10, 3)))
+	m.textBuf.clear()
+	m.textBuf.insert("abcdefgh")
+	assert.Equal(t, "efgh\n ", ansi.Strip(m.visiblePreview(4, 2)))
 }
