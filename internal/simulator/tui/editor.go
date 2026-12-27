@@ -15,7 +15,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const noticeDuration = 2 * time.Second
+const (
+	noticeDuration        = 2 * time.Second
+	noEditorChangesNotice = `No changes read. GUI editors must wait until closed, e.g. "code --wait".`
+)
 
 type editorFinishedMsg struct {
 	err error
@@ -245,6 +248,12 @@ func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
 			return nil
 		}
 		return m.reopenRejectedEdit(editorFailure)
+	}
+	if edited == m.configSource {
+		// The editor may still have the temp file open, so keep it.
+		m.noticeSeq++
+		m.statusNotice = noEditorChangesNotice
+		return nil
 	}
 	if ok, errMsg := m.applyEditedConfig(edited); !ok {
 		return m.reopenRejectedEdit(errMsg)

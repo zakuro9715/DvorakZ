@@ -1951,3 +1951,30 @@ func TestModelSaveAppliesOpenEditor(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, latest, string(saved))
 }
+
+func TestModelEditorReturnsBeforeEditing(t *testing.T) {
+	source := "[global.remaps]\na = 'b'\n"
+	m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), source)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+
+	// The hint outlives the timer of an earlier notice.
+	_ = m.showNotice("earlier")
+	earlier := noticeExpireMsg{seq: m.noticeSeq}
+	require.NotNil(t, m.openConfigEditor())
+	tempPath := m.tempConfigPath
+	m, _ = updateModel(m, editorFinishedMsg{})
+	m, _ = updateModel(m, earlier)
+	assert.Contains(t, m.View().Content, "code --wait")
+	assert.False(t, m.draftDirty)
+
+	// Changes saved later are picked up from the same file.
+	require.NoError(t, os.WriteFile(tempPath, []byte("[global.remaps]\na = 'c'\n"), 0o600))
+	require.NotNil(t, m.openConfigEditor())
+	assert.Equal(t, tempPath, m.tempConfigPath)
+	assert.Empty(t, m.statusNotice)
+	m, _ = updateModel(m, editorFinishedMsg{})
+	assert.True(t, m.draftDirty)
+	assert.Equal(t, "c", m.bindings["a"].Label)
+}
