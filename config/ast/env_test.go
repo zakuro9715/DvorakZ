@@ -37,13 +37,14 @@ func TestLayerKey(t *testing.T) {
 
 	assert.Equal(t, "base", ast.LayerKey("base"))
 	table := &ast.ValueNode{Kind: ast.ValueTable, Entries: make(map[string]*ast.EntryNode)}
-	for _, name := range []string{"src", "global", "include", "default", ast.LayerKey("src")} {
+	for _, name := range []string{"src", "global", "include", "app", "default", ast.LayerKey("src")} {
 		key := ast.LayerKey(name)
 		table.Entries[key] = &ast.EntryNode{Key: key, Value: &ast.ValueNode{Kind: ast.ValueTable}}
 	}
 	doc := ast.DocumentFromTable(&ast.Source{}, table)
 	assert.Nil(t, doc.Src)
-	assert.Len(t, doc.Layers, 5)
+	assert.Nil(t, doc.App)
+	assert.Len(t, doc.Layers, 6)
 	for name, layer := range doc.Layers {
 		assert.Equal(t, name, layer.Key)
 	}

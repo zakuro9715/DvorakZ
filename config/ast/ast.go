@@ -107,8 +107,12 @@ type ValueNode struct {
 	FromTOML bool
 	// Explicit is set for a table written with its own header or braces,
 	// rather than implied by a dotted TOML key.
-	Explicit  bool
+	Explicit bool
+	// Unmatched is set for an array element that is empty because none of its conditions match.
+	Unmatched bool
 	Scalar    string
+	// Bool is the value of a TOML boolean, which is a ValueOther node.
+	Bool      *bool
 	TypeName  string
 	CmdTokens []CommandToken
 	DefTokens []DefToken
@@ -173,7 +177,9 @@ type Document struct {
 	Startup *EntryNode
 	Src     *EntryNode
 	Global  *EntryNode
-	Layers  map[string]*EntryNode
+	// App lists the application conditions. Only TOML files can define it.
+	App    *EntryNode
+	Layers map[string]*EntryNode
 }
 
 func newDocument(source *Source) Document {
@@ -197,6 +203,8 @@ func documentFromTable(source *Source, table *ValueNode) Document {
 			doc.Src = entry
 		case key == GlobalSection:
 			doc.Global = entry
+		case key == AppSection:
+			doc.App = entry
 		default:
 			if name, reserved := strings.CutPrefix(key, reservedLayerPrefix); reserved {
 				renamed := *entry

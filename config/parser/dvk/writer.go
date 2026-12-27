@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
+	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 type dvkWriter struct {
@@ -16,8 +17,14 @@ type dvkWriter struct {
 	depth int
 }
 
-// writeDocument writes a validated document. Nodes from TOML are converted to equivalent DVK syntax.
+// writeDocument writes a validated document. Nodes from TOML are converted to equivalent DVK syntax,
+// and app, which DVK cannot express, is reported as an error.
 func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
+	if doc.App != nil {
+		return ast.NewValidationError([]*diag.FieldError{
+			diag.NewFieldError(doc.App.KeySpan.Location(), "", "cannot write as DVK: app is only supported in TOML"),
+		})
+	}
 	var d dvkWriter
 	if defaultLayer != "" && defaultLayer != ast.DefaultName {
 		d.line(ast.DefaultName + ": " + dvkLayerName(defaultLayer))

@@ -94,7 +94,7 @@ func (n *ValueNode) IsEmptyTable() bool {
 const reservedLayerPrefix = "\x00"
 
 func layerKey(name string) string {
-	if name == SrcSection || name == GlobalSection || name == IncludeSection || strings.HasPrefix(name, reservedLayerPrefix) {
+	if name == SrcSection || name == GlobalSection || name == IncludeSection || name == AppSection || strings.HasPrefix(name, reservedLayerPrefix) {
 		return reservedLayerPrefix + name
 	}
 	return name

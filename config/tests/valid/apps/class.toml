@@ -1,0 +1,25 @@
+default = "only"
+
+[only]
+
+[[app]]
+class = "ConsoleWindowClass"
+layer = "only"
+
+[[app]]
+exe = "firefox.exe"
+class = "MozillaDialogClass"
+layer = "only"
+
+[[app]]
+exe = "firefox.exe"
+layer = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   class[ignore-case](ConsoleWindowClass) -> only
+#   exe[ignore-case](firefox.exe) class[ignore-case](MozillaDialogClass) -> only
+#   exe[ignore-case](firefox.exe) -> only

@@ -276,6 +276,7 @@ func mergeDocument(target *ast.Document, incoming ast.Document) {
 		target.Startup = nil
 	}
 	mergeOptionalEntry(&target.Src, incoming.Src)
+	mergeOptionalEntry(&target.App, incoming.App)
 	alignLayerKeys(target.Global, incoming.Global)
 	mergeOptionalEntry(&target.Global, incoming.Global)
 	for name, layer := range incoming.Layers {

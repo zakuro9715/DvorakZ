@@ -1,0 +1,32 @@
+default = "base"
+
+[base]
+
+# bin is an alias for exe.
+[[app]]
+bin = "a.exe"
+layer = "base"
+
+[[app]]
+bin = '\bb\.exe$'
+regex = true
+not = { bin = "C:/Apps/b.exe" }
+layer = "base"
+
+# The names can differ between environments.
+[[app]]
+"bin:env:W=1" = "c.exe"
+"exe:env:W!=1" = "d.exe"
+layer = "base"
+
+# Env:
+# W=1
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+# apps:
+#   exe[ignore-case](a.exe) -> base
+#   exe[regex,ignore-case](\bb\.exe$) not(exe[ignore-case](C:/Apps/b.exe)) -> base
+#   exe[ignore-case](c.exe) -> base

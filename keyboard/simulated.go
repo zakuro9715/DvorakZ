@@ -16,6 +16,8 @@ type SimulatedKeyboard struct {
 	mu            sync.Mutex
 	config        compiledConfig
 	layers        layerStack
+	focused       config.Window
+	focusSeq      uint64 // Set by FocusChanged until SetApplication is called.
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -64,6 +66,48 @@ func (k *SimulatedKeyboard) SetPaused(paused bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.setPausedLocked(paused)
+}
+
+// FocusChanged reports that another window got the focus. The current layer stays
+// until SetApplication is called, which can be later if the application is not identified yet.
+// A layer-switch pressed in between is kept.
+func (k *SimulatedKeyboard) FocusChanged() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.focusSeq = k.layers.nextSeq()
+}
+
+// SetApplication selects the base layer configured for the focused window.
+// Call it again when the title changes.
+// It has no effect while the same entry matches, so a manual layer-switch is kept.
+func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) error {
+	window.Exe = normalizeExe(window.Exe)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.exiting() {
+		return nil
+	}
+	previous := k.focused
+	k.focused = window
+	seq := k.focusSeq
+	k.focusSeq = 0
+	app := k.config.matchApp(window)
+	if app == k.config.matchApp(previous) {
+		return nil
+	}
+	if seq == 0 {
+		seq = k.layers.nextSeq()
+	}
+	layer := app.layerName()
+	var err error
+	next := k.layers
+	next.selectApp(layer, seq)
+	if next.active(k.config.defaultLayer) != k.activeLayerName() {
+		// Keys pressed before the focus change belong to the previous layer.
+		err = k.flushAllTapTrackers(now)
+	}
+	k.layers.selectApp(layer, seq)
+	return err
 }
 
 func (k *SimulatedKeyboard) setPausedLocked(paused bool) {
@@ -231,7 +275,7 @@ func (k *SimulatedKeyboard) pressFromGlobal(trigger keys.Key, at time.Time) (Dis
 			remainingMods: stripTriggerModifier(trigger, k.activeModifiers()),
 		}
 		res, plan, shortCircuit := resolveLayer(k.config.global, res, k.activeShiftKeys())
-		entry := &bufferedTap{res: res, at: at}
+		entry := &bufferedTap{res: res, at: at, layerSeq: k.layers.seq}
 		if shortCircuit {
 			disp, retry, err := k.handleShortCircuit(tapStageGlobal, entry, plan, tapFeedLive, at)
 			totalErr = errors.Join(totalErr, err)
@@ -296,9 +340,10 @@ func (k *SimulatedKeyboard) continueToLayerStage(entry *bufferedTap, mode tapFee
 			continue
 		}
 		layerEntry := &bufferedTap{
-			res:   res,
-			at:    entry.at,
-			press: entry.press,
+			res:      res,
+			at:       entry.at,
+			layerSeq: entry.layerSeq,
+			press:    entry.press,
 		}
 		ctx := tapContext{trie: layer.taps, layerName: layerName}
 		disp, mismatch, err := k.feedTapStage(&k.taps[tapStageLayer], ctx, layerEntry, mode, now)
@@ -362,9 +407,10 @@ func (k *SimulatedKeyboard) refreshLayerEntry(entry *bufferedTap, mode tapFeedMo
 	res := entry.res
 	res.remainingMods = stripTriggerModifier(res.trigger, k.activeModifiers()) &^ res.consumedMods
 	return &bufferedTap{
-		res:   res,
-		at:    entry.at,
-		press: entry.press,
+		res:      res,
+		at:       entry.at,
+		layerSeq: entry.layerSeq,
+		press:    entry.press,
 	}
 }
 
@@ -514,7 +560,7 @@ func (k *SimulatedKeyboard) commitLayers(trigger keys.Key, p *keyPress, now time
 	prevLayer := k.activeLayerName()
 	if p.switchLayer != "" {
 		if _, ok := k.config.layers[p.switchLayer]; ok {
-			k.layers.switchTo(p.switchLayer)
+			k.layers.switchTo(p.switchLayer, p.layerSeq)
 		}
 		p.switchLayer = ""
 	}

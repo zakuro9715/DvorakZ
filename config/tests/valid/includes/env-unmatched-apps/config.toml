@@ -1,0 +1,20 @@
+include = "apps.toml"
+default = "base"
+
+[base]
+[work]
+
+# An array without any active entry does not replace the included one.
+[[app]]
+"env:WORK=1" = { exe = "b.exe", layer = "work" }
+
+[[app]]
+"env:WORK=2" = { exe = "c.exe", layer = "work" }
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+#   work: {}
+# apps:
+#   exe[ignore-case](a.exe) -> work

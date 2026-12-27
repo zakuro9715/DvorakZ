@@ -1,0 +1,36 @@
+default = "base"
+
+[[app]]
+not = [{ exe = "game.exe" }, { class = "Console" }]
+layer = "typing"
+
+[[app]]
+exe = "edge.exe"
+layer = "edge"
+
+[base.remaps]
+a = "1"
+
+[typing.remaps]
+a = "2"
+
+[edge.remaps]
+a = "3"
+
+# Without conditions, every window except those in `not` matches.
+# Entries with conditions take precedence, and nothing matches before a window has the focus.
+# Input:
+# a
+# focus:notepad.exe a
+# focus:game.exe a
+# focus:mail.exe|Dialog a
+# focus:shell.exe|Console a
+# focus:edge.exe a
+
+# Output:
+# 1
+# 2
+# 1
+# 2
+# 1
+# 3

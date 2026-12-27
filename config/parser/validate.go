@@ -35,7 +35,8 @@ func (v *validator) resolve(doc ast.Document) config.Config {
 		}
 	}
 
-	loaded.DefaultLayer = v.defaultLayer(doc.Startup, loaded.Layers)
+	loaded.DefaultLayer = v.defaultLayer(doc.Startup, loaded.Layers, doc.App != nil)
+	loaded.Apps = v.apps(doc.App, loaded.Layers)
 	return loaded
 }
 
@@ -154,13 +155,17 @@ func (v *validator) shiftedDefinitions(table map[string]*ast.EntryNode, path str
 	return shifted
 }
 
-func (v *validator) defaultLayer(entry *ast.EntryNode, layers map[string]config.Layer) string {
+func (v *validator) defaultLayer(entry *ast.EntryNode, layers map[string]config.Layer, hasApps bool) string {
 	if _, ok := layers[ast.DefaultName]; ok {
 		return ast.DefaultName
 	}
 	if entry == nil {
 		if len(layers) > 1 {
 			v.addRequiredError(ast.DefaultName, ast.Span{Source: v.rootSource, Offset: 0, Length: 1}, "default is required when multiple layers are defined")
+			return ""
+		}
+		if len(layers) == 1 && hasApps {
+			v.addRequiredError(ast.DefaultName, ast.Span{Source: v.rootSource, Offset: 0, Length: 1}, "default is required when app is defined")
 			return ""
 		}
 		for name := range layers {

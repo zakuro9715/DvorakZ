@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +12,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
 
 func TestPrintConfig(t *testing.T) {
@@ -43,7 +43,7 @@ a = 'b'
 	}
 	path := filepath.Join(dir, "config.toml")
 	var output strings.Builder
-	command := newCommand(func(context.Context, config.Config, <-chan config.Config, io.Writer) error {
+	command := newCommand(func(context.Context, config.Config, <-chan config.Config, logging.Options) error {
 		t.Fatal("print-config started the remapper")
 		return nil
 	})

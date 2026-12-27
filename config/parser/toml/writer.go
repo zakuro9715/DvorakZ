@@ -17,7 +17,7 @@ func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
 	var t tomlWriter
 	raw := make(map[string]any)
 	for name, entry := range doc.Layers {
-		if name == ast.SrcSection || name == ast.GlobalSection {
+		if name == ast.SrcSection || name == ast.GlobalSection || name == ast.AppSection {
 			t.unsupported(entry.KeySpan, fmt.Sprintf("layer name %q is reserved in TOML", name))
 		}
 		raw[name] = t.layer(entry.Value.Entries)
@@ -31,6 +31,9 @@ func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
 	}
 	if doc.Global != nil {
 		raw[ast.GlobalSection] = t.layer(doc.Global.Value.Entries)
+	}
+	if doc.App != nil {
+		raw[ast.AppSection] = t.value(doc.App.Value, true)
 	}
 	if defaultLayer != "" && defaultLayer != ast.DefaultName {
 		raw[ast.DefaultName] = defaultLayer
@@ -92,9 +95,12 @@ func (t *tomlWriter) binding(section string, node *ast.ValueNode) any {
 func (t *tomlWriter) value(node *ast.ValueNode, allowChord bool) any {
 	switch node.Kind {
 	case ast.ValueArray, ast.ValueDefBlock:
-		items := make([]any, len(node.Items))
-		for i, item := range node.Items {
-			items[i] = t.value(item, false)
+		items := make([]any, 0, len(node.Items))
+		for _, item := range node.Items {
+			// Without its conditions, an unmatched element would be invalid.
+			if !item.Unmatched {
+				items = append(items, t.value(item, false))
+			}
 		}
 		return items
 	case ast.ValueTable:
@@ -108,6 +114,8 @@ func (t *tomlWriter) value(node *ast.ValueNode, allowChord bool) any {
 	case ast.ValueScalar, ast.ValueOther:
 	}
 	switch {
+	case node.Bool != nil:
+		return *node.Bool
 	case node.FromTOML:
 		return node.Scalar
 	case len(node.CmdTokens) > 1:

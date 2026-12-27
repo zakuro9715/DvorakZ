@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,10 +20,32 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
 
 // Runner starts the platform-specific remapping backend.
-type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error
+type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, logOptions logging.Options) error
+
+const debugTrace = "trace"
+
+type debugMode string
+
+func (m *debugMode) Set(value string) error {
+	if value == debugTrace {
+		*m = debugTrace
+		return nil
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return fmt.Errorf("invalid debug mode %q (expected true, false, or trace)", value)
+	}
+	*m = debugMode(strconv.FormatBool(enabled))
+	return nil
+}
+
+func (m *debugMode) String() string { return string(*m) }
+func (m *debugMode) Get() any       { return m.String() }
+func (*debugMode) IsBoolFlag() bool { return true }
 
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
@@ -43,9 +66,10 @@ func newCommand(runner Runner) *urfavecli.Command {
 				Name:  "format",
 				Usage: "configuration file format (dvk or toml), ignoring its extension",
 			},
-			&urfavecli.BoolFlag{
+			&urfavecli.GenericFlag{
 				Name:  "debug",
-				Usage: "write remapping diagnostics to standard error",
+				Value: new(debugMode),
+				Usage: "write remapping diagnostics to standard error; use --debug=trace to include all key input and output",
 			},
 			&urfavecli.GenericFlag{
 				Name:  "print-config",
@@ -62,6 +86,9 @@ func newCommand(runner Runner) *urfavecli.Command {
 func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
 	configPath := command.String("config")
 	args := command.Args()
+	if name := parser.Format(args.First()); printing.enabled && (name == parser.FormatDVK || name == parser.FormatTOML) {
+		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", name)
+	}
 	if args.Len() > 1 {
 		return errors.New("expected at most one configuration file")
 	}
@@ -89,9 +116,6 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 	warnings := &warningReporter{output: command.ErrWriter}
 	format := parser.Format(command.String("format"))
 	if printing.enabled {
-		if command.Args().Present() {
-			return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", command.Args().First())
-		}
 		if err := printConfig(command.Writer, configPath, format, printing.format, parser.WithWarningCheck(&warnings.check)); err != nil {
 			return diag.WithDisplayPath(err, configPath, displayPath)
 		}
@@ -105,10 +129,14 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		return err
 	}
 	updates := make(chan config.Config)
-	var log io.Writer
-	if command.Bool("debug") {
-		log = os.Stderr
-		if _, err := fmt.Fprintf(log, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
+	var logOptions logging.Options
+	debug := command.String("debug")
+	if debug == debugTrace {
+		logOptions.Level = logging.Trace
+	}
+	if debug == debugTrace || debug == "true" {
+		logOptions.Output = os.Stderr
+		if _, err := fmt.Fprintf(logOptions.Output, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
 			return fmt.Errorf("write debug log: %w", err)
 		}
 	}
@@ -118,12 +146,12 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, load, loaded, updates, ticker.C, log, warnings)
+		watchConfig(ctx, configPath, displayPath, load, loaded, updates, ticker.C, logOptions.Output, warnings)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
 	fmt.Printf("DvorakZ remapping configured keys; press Ctrl+C to stop.\n")
-	return runner(ctx, loaded, updates, log)
+	return runner(ctx, loaded, updates, logOptions)
 }
 
 func watchConfig(ctx context.Context, path, displayPath string, load func() (config.Config, error), previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {

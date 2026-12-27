@@ -277,6 +277,76 @@ z = 'x'
 	}
 }
 
+func TestWriteResolvedFileDropsUnmatchedApps(t *testing.T) {
+	t.Parallel()
+	path := writeIncludeFixture(t, t.TempDir(), "config.toml", `
+default = "base"
+[base]
+[[app]]
+"env:WORK=1" = { exe = "a.exe", layer = "base" }
+[[app]]
+class = "Frame"
+not = [{ "exe:env:WORK=1" = "b.exe" }, { exe = "c.exe" }]
+layer = "base"
+[[app]]
+title = "Mail"
+not = { exe = "d.exe" }
+layer = "base"
+`)
+	unset := parser.WithLookupEnv(func(string) (string, bool) { return "", false })
+	loaded, err := parser.LoadFile(path, unset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	if err := parser.WriteResolvedFile(&output, path, unset); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
+	if err != nil {
+		t.Fatalf("resolved output is invalid: %v\n%s", err, output.String())
+	}
+	if got, want := diag.FormatConfig(parsed), diag.FormatConfig(loaded); got != want {
+		t.Errorf("resolved config = %s\nwant %s", got, want)
+	}
+}
+
+func TestWriteResolvedFileAppFormats(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeIncludeFixture(t, dir, "apps.toml", `
+[[app]]
+exe = ["a.exe", 'C:\b.exe']
+regex = false
+ignore-case = false
+layer = "app"
+`)
+	path := writeIncludeFixture(t, dir, "config.dvk", "include { apps.toml }\ndefault: app\napp {}\n")
+	loaded, err := parser.LoadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "app", loaded.Apps[0].Layer)
+
+	var output strings.Builder
+	err = parser.WriteResolvedFile(&output, path)
+	require.ErrorContains(t, err, "cannot write as DVK: app is only supported in TOML")
+	assert.Empty(t, output.String())
+	err = parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
+	require.ErrorContains(t, err, `layer name "app" is reserved in TOML`)
+
+	path = writeIncludeFixture(t, dir, "config.dvk", "include { apps.toml }\ndefault: main\nmain {}\nenv A { app {} }\n")
+	unset := parser.WithLookupEnv(func(string) (string, bool) { return "", false })
+	_, err = parser.LoadFile(path, unset)
+	require.ErrorContains(t, err, `undefined layer "app"`)
+
+	writeIncludeFixture(t, dir, "apps.toml", "[[app]]\nexe = ['a.exe', 'C:\\b.exe']\nregex = false\nignore-case = false\nlayer = 'main'\n")
+	loaded, err = parser.LoadFile(path, unset)
+	require.NoError(t, err)
+	require.NoError(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML, unset))
+	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
+	require.NoError(t, err, output.String())
+	assert.Equal(t, loaded, parsed)
+}
+
 func TestWriteResolvedFileDefaultLayer(t *testing.T) {
 	t.Parallel()
 	type fixture struct{ defaultLayer, moreDefault, namedLayer string }
@@ -606,7 +676,7 @@ func TestWriteResolvedFileFormat(t *testing.T) {
 	}
 }
 
-// Every valid fixture must resolve to DVK, and to TOML unless unsupported, that parses back to the same configuration.
+// Every valid fixture must resolve to DVK and TOML, unless unsupported, that parses back to the same configuration.
 func TestWriteResolvedRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -628,18 +698,24 @@ func TestWriteResolvedRoundTrip(t *testing.T) {
 				}
 
 				var out strings.Builder
-				require.NoError(t, parser.WriteResolvedFile(&out, main))
-				got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
-				require.NoError(t, err, out.String())
-				assert.Equal(t, want, got, out.String())
+				err = parser.WriteResolvedFile(&out, main)
+				if len(want.Apps) > 0 {
+					require.ErrorContains(t, err, "app is only supported in TOML")
+				} else {
+					require.NoError(t, err)
+					got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+					require.NoError(t, err, out.String())
+					assert.Equal(t, want, got, out.String())
+				}
 
 				out.Reset()
 				err = parser.WriteResolvedFileAs(&out, main, parser.FormatAuto, parser.FormatTOML)
 				if err != nil {
+					require.Empty(t, want.Apps)
 					require.ErrorContains(t, err, "cannot write as TOML")
 					return
 				}
-				got, err = parser.Parse([]byte(out.String()), parser.FormatTOML)
+				got, err := parser.Parse([]byte(out.String()), parser.FormatTOML)
 				require.NoError(t, err, out.String())
 				assert.Equal(t, want, got, out.String())
 			})

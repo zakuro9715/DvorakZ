@@ -1,0 +1,39 @@
+default = "base"
+
+[base]
+
+# Ignored entries keep their index.
+[[app]]
+"env:WORK=1" = { exe = "a.exe", layer = "base" }
+
+[[app]]
+
+[[app]]
+"exe:env:WORK=1" = "b.exe"
+layer = "base"
+
+[[app]]
+not = [{ "exe:env:WORK=1" = "c.exe" }]
+layer = "base"
+
+[[app]]
+class = "Frame"
+not = [{ "exe:env:WORK=1" = "d.exe" }, {}]
+layer = "base"
+
+# Expected:
+# [env-conditional-entries.toml:9, 3]: app[1].layer must be a non-empty string layer name
+#    9 | [[app]]
+#      |   ^^^
+# [env-conditional-entries.toml:9, 3]: app[1] requires exe, class, title, or not
+#    9 | [[app]]
+#      |   ^^^
+# [env-conditional-entries.toml:11, 3]: app[2] requires exe, class, title, or not
+#   11 | [[app]]
+#      |   ^^^
+# [env-conditional-entries.toml:15, 3]: app[3] requires exe, class, title, or not
+#   15 | [[app]]
+#      |   ^^^
+# [env-conditional-entries.toml:21, 40]: app[4].not[1] requires exe, class, or title
+#   21 | not = [{ "exe:env:WORK=1" = "d.exe" }, {}]
+#      |                                        ^^

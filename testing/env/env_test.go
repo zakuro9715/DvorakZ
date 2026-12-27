@@ -215,3 +215,48 @@ func (failOnRelease) Send(event keyboard.Event) error {
 	}
 	return nil
 }
+
+func TestEnvironmentFocusErrors(t *testing.T) {
+	t.Run("empty name", func(t *testing.T) {
+		tester := new(mockTestingT)
+		tester.On("Helper").Maybe()
+		tester.On("Fatalf", "invalid focus %q", []any{"focus:"}).Once()
+		New(tester).Simulate("focus:")
+		tester.AssertExpectations(t)
+	})
+
+	t.Run("output failure", func(t *testing.T) {
+		tester := new(mockTestingT)
+		tester.On("Helper").Maybe()
+		tester.On("Fatalf", "%s: %v", mock.MatchedBy(func(args []any) bool {
+			return len(args) == 2 && args[0] == "focus:firefox.exe" && fmt.Sprint(args[1]) == "release failed"
+		})).Once()
+		environment := New(tester)
+		environment.keyboard = keyboard.NewSimulatedKeyboard(config.Config{}, failOnRelease{})
+		environment.Config(focusFlushConfig).Simulate("a focus:firefox.exe")
+		tester.AssertExpectations(t)
+	})
+}
+
+func TestEnvironmentExitsWhenFocusFlushesTap(t *testing.T) {
+	New(t).Config(`
+default = 'base'
+[base.taps]
+'a a' = 'exit'
+'a a b' = 'd'
+[firefox]
+[[app]]
+exe = 'firefox.exe'
+layer = 'firefox'
+`).Test("a a focus:firefox.exe c", "exit")
+}
+
+const focusFlushConfig = `
+default = 'base'
+[base.taps]
+'a b' = 'c'
+[firefox]
+[[app]]
+exe = 'firefox.exe'
+layer = 'firefox'
+`

@@ -225,6 +225,8 @@ func (b *nodeBuilder) valueToNode(raw any, path string) *ast.ValueNode {
 			return cmp.Compare(x.KeySpan.Offset, y.KeySpan.Offset)
 		})
 		return table
+	case bool:
+		return &ast.ValueNode{Kind: ast.ValueOther, Span: sp, FromTOML: true, TypeName: typeName(v), Bool: &v}
 	default:
 		return &ast.ValueNode{Kind: ast.ValueOther, Span: sp, FromTOML: true, TypeName: typeName(v)}
 	}

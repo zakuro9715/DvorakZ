@@ -1,0 +1,15 @@
+default = "base"
+
+app = [{ exe = "code.exe", layer = "code" }]
+
+[base]
+
+[code]
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+#   code: {}
+# apps:
+#   exe[ignore-case](code.exe) -> code

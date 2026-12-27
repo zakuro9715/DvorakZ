@@ -1,0 +1,29 @@
+default = "only"
+
+[only]
+
+[[app]]
+exe = "firefox.exe"
+layer = "only"
+
+[[app]]
+exe = 'C:\Program Files\Mozilla Firefox\firefox.exe'
+layer = "only"
+
+[[app]]
+exe = "d:/tools/edit.exe"
+layer = "only"
+
+[[app]]
+exe = '\\server\share\edit.exe'
+layer = "only"
+
+# Expected:
+# default: only
+# layers:
+#   only: {}
+# apps:
+#   exe[ignore-case](firefox.exe) -> only
+#   exe[ignore-case](C:\Program Files\Mozilla Firefox\firefox.exe) -> only
+#   exe[ignore-case](d:/tools/edit.exe) -> only
+#   exe[ignore-case](\\server\share\edit.exe) -> only

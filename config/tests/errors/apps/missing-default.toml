@@ -1,0 +1,14 @@
+[global.remaps]
+a = "b"
+
+[firefox.remaps]
+h = "left"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+# Expected:
+# [missing-default.toml:1, 1]: default is required when app is defined
+#    1 | [global.remaps]
+#      | ^

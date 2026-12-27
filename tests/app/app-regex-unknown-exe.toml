@@ -1,0 +1,21 @@
+default = "base"
+
+[[app]]
+exe = ".*"
+regex = true
+layer = "any"
+
+[base.remaps]
+a = "1"
+
+[any.remaps]
+a = "2"
+
+# An unknown executable matches no `exe` condition, even one that accepts an empty string.
+# Input:
+# focus:notepad.exe a
+# focus:|GameWindow a
+
+# Output:
+# 2
+# 1

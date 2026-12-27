@@ -1,0 +1,50 @@
+default = "base"
+
+[base]
+
+[[app]]
+exe = ["a.exe", "C:/Apps/b.exe"]
+title = "Work"
+layer = "base"
+
+# exe and its alias bin are merged, and repeated names are dropped.
+[[app]]
+exe = "c.exe"
+bin = "d.exe"
+layer = "base"
+
+[[app]]
+exe = ["e.exe", "f.exe"]
+bin = ["F.exe", "g.exe"]
+layer = "base"
+
+[[app]]
+class = "Frame"
+not = [{ exe = ["h.exe", "i.exe"], title = "Work" }, { exe = "j.exe", bin = "k.exe" }]
+layer = "base"
+
+[[app]]
+exe = ['^C:.*\\l\.exe$', 'm\d+\.exe']
+regex = true
+layer = "base"
+
+# A conditional value is added to the other name.
+[[app]]
+exe = "n.exe"
+"bin:env:W=1" = "o.exe"
+layer = "base"
+
+# Env:
+# W=1
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+# apps:
+#   any(exe[ignore-case](a.exe) title[regex](Work)) any(exe[ignore-case](C:/Apps/b.exe) title[regex](Work)) -> base
+#   any(exe[ignore-case](c.exe)) any(exe[ignore-case](d.exe)) -> base
+#   any(exe[ignore-case](e.exe)) any(exe[ignore-case](f.exe)) any(exe[ignore-case](g.exe)) -> base
+#   class[ignore-case](Frame) not(exe[ignore-case](h.exe) title[regex](Work)) not(exe[ignore-case](i.exe) title[regex](Work)) not(exe[ignore-case](j.exe)) not(exe[ignore-case](k.exe)) -> base
+#   any(exe[regex,ignore-case](^C:.*\\l\.exe$)) any(exe[regex,ignore-case](m\d+\.exe)) -> base
+#   any(exe[ignore-case](n.exe)) any(exe[ignore-case](o.exe)) -> base

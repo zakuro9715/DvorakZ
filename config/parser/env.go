@@ -129,7 +129,7 @@ func (r *envResolver) applyEntry(path envPath, condCount int, origin envOrigin) 
 			r.priorities[key] = priority
 		}
 		// A layer exists once its own conditions match, even if everything in it is inactive.
-		isLayer := len(path) == 1 && entry.Key != ast.SrcSection && entry.Key != ast.GlobalSection
+		isLayer := len(path) == 1 && entry.Key != ast.SrcSection && entry.Key != ast.GlobalSection && entry.Key != ast.AppSection
 		if isLayer || definesTable(path, entry.Value) {
 			r.ensureTable(path)
 		}
@@ -159,6 +159,10 @@ func (r *envResolver) assignValue(value envValue) {
 	entry := *value.path.last()
 	resolved := r.resolveValue(entry.Value, value.priority.condCount)
 	if onlyUnmatched(entry.Value, resolved) {
+		return
+	}
+	isApps := !r.nested && len(value.path) == 1 && entry.Key == ast.AppSection
+	if isApps && len(resolved.Items) > 0 && !slices.ContainsFunc(resolved.Items, func(item *ast.ValueNode) bool { return !item.Unmatched }) {
 		return
 	}
 	entry.Value = resolved
@@ -243,6 +247,7 @@ func (r *envResolver) resolveValue(value *ast.ValueNode, condCount int) *ast.Val
 		resolved.Items = make([]*ast.ValueNode, len(value.Items))
 		for i, item := range value.Items {
 			resolved.Items[i] = r.resolveValue(item, condCount)
+			resolved.Items[i].Unmatched = onlyUnmatched(item, resolved.Items[i])
 		}
 	}
 	return &resolved
