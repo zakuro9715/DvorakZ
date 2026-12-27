@@ -31,6 +31,7 @@ func TestRunExitsOnQuitKey(t *testing.T) {
 		),
 	)
 	require.NoError(t, err)
+	require.NoError(t, ctx.Err())
 }
 
 func TestRunExitsOnContextCancel(t *testing.T) {
