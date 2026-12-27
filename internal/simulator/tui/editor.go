@@ -430,15 +430,32 @@ func (m *model) checkDiskChanges() error {
 	return errors.New(displayConfigPath(m.configPath) + " changed on disk. Save again to overwrite.")
 }
 
+// expandHome replaces a leading "~" directory with the home directory.
+func expandHome(path string) (string, error) {
+	if path != "~" && !strings.HasPrefix(path, "~/") && !strings.HasPrefix(path, "~"+string(filepath.Separator)) {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, path[1:]), nil
+}
+
 func (m *model) confirmSaveAs() tea.Cmd {
-	path := filepath.Clean(strings.TrimSpace(m.saveAsInput.Value()))
+	input, err := expandHome(strings.TrimSpace(m.saveAsInput.Value()))
+	if err != nil {
+		m.saveAsErr = "Save config: " + err.Error()
+		return nil
+	}
+	path := filepath.Clean(input)
 	if m.overwritePath != path && m.overwritesOtherFile(path) {
 		m.overwritePath = path
 		m.saveAsErr = displayConfigPath(path) + " already exists. Save again to overwrite."
 		return nil
 	}
 	m.overwritePath = ""
-	cmd, err := m.saveToPath(m.saveAsInput.Value())
+	cmd, err := m.saveToPath(input)
 	if err != nil {
 		m.saveAsErr = "Save config: " + err.Error()
 		return nil

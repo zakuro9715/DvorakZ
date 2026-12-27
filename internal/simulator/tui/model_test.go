@@ -2039,3 +2039,40 @@ func TestModelSaveWarnsAboutDiskChanges(t *testing.T) {
 	assert.NotNil(t, m.saveDraft())
 	assertDisk("# mine 3\n")
 }
+
+func TestModelSaveAsExpandsHome(t *testing.T) {
+	home, work := t.TempDir(), t.TempDir()
+	t.Chdir(work)
+	homeEnv := "HOME"
+	if runtime.GOOS == "windows" {
+		homeEnv = "USERPROFILE"
+	}
+	t.Setenv(homeEnv, home)
+	existing := filepath.Join(home, "existing.toml")
+	require.NoError(t, os.WriteFile(existing, []byte("# theirs\n"), 0o600))
+
+	m := mustNewModel(t, "", "")
+	saveAs := func(path string) {
+		_ = m.openSaveAs()
+		m.saveAsInput.SetValue(path)
+		_ = m.confirmSaveAs()
+	}
+	saveAs("~/new.toml")
+	assert.False(t, m.saveAsOpen)
+	assert.FileExists(t, filepath.Join(home, "new.toml"))
+	assert.NoDirExists(t, filepath.Join(work, "~"))
+
+	// Existing files in the home directory still need confirmation.
+	saveAs("~/existing.toml")
+	assert.Contains(t, m.saveAsErr, "already exists")
+
+	// "~" is only special as the whole first directory name.
+	saveAs("~backup.toml")
+	assert.FileExists(t, filepath.Join(work, "~backup.toml"))
+
+	t.Setenv(homeEnv, "")
+	saveAs("~/lost.toml")
+	assert.True(t, m.saveAsOpen)
+	assert.Contains(t, m.saveAsErr, "Save config")
+	assert.NoDirExists(t, filepath.Join(work, "~"))
+}
