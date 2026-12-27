@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -13,51 +14,72 @@ import (
 // inline under SimulatedKeyboard.mu, or in the clipboard queue without it.
 type clipboardSlots struct {
 	clipboard Clipboard
-	saved     map[string]ClipboardContent
+	saved     map[string][]ClipboardItem
 	leases    []*clipboardLease
 }
 
-// clipboardLease marks a slot whose snapshot a running macro still has to restore.
+// restoreRetryDelay is the time between attempts to perform a failed restore.
+const restoreRetryDelay = time.Second
+
+// clipboardLease is a pending restore of a running macro. Until it is returned,
+// the clipboard holds temporary content instead of content.
 type clipboardLease struct {
-	slot string
+	owner   *keyPress
+	slot    string
+	content []ClipboardItem
 }
 
-func (s *clipboardSlots) leased(slot string) bool {
-	return slices.ContainsFunc(s.leases, func(l *clipboardLease) bool { return l.slot == slot })
+// foreignLease returns the oldest pending restore of another macro, which has the user's content.
+func (s *clipboardSlots) foreignLease(owner *keyPress) *clipboardLease {
+	index := slices.IndexFunc(s.leases, func(l *clipboardLease) bool { return l.owner != owner })
+	if index < 0 {
+		return nil
+	}
+	return s.leases[index]
 }
 
-func (s *clipboardSlots) save(slot string, lease *clipboardLease) error {
-	// The clipboard holds temporary content until the pending restore, so keep the first snapshot.
-	if !s.leased(slot) {
-		content, err := s.clipboard.Read()
-		if err != nil {
+func (s *clipboardSlots) save(owner *keyPress, slot string, lease *clipboardLease) error {
+	var content []ClipboardItem
+	if foreign := s.foreignLease(owner); foreign != nil {
+		content = foreign.content
+	} else {
+		var err error
+		if content, err = s.clipboard.Read(); err != nil {
 			return err
 		}
-		s.set(slot, content)
 	}
+	s.set(slot, content)
 	if lease != nil {
-		s.leases = append(s.leases, lease)
+		lease.content = content
+		if !slices.Contains(s.leases, lease) {
+			s.leases = append(s.leases, lease)
+		}
 	}
 	return nil
 }
 
 func (s *clipboardSlots) restore(slot string, lease *clipboardLease) error {
 	if lease != nil {
-		index := slices.Index(s.leases, lease)
-		if index < 0 {
+		if !slices.Contains(s.leases, lease) {
 			return nil
 		}
-		s.leases = slices.Delete(s.leases, index, index+1)
 		// The last overlapping macro restores, so that earlier ones do not change what it pastes.
-		if s.leased(slot) {
+		if s.foreignLease(lease.owner) != nil {
+			s.returnLease(lease)
 			return nil
 		}
 	}
-	content, ok := s.saved[slot]
-	if !ok {
-		return nil
+	if content, ok := s.saved[slot]; ok {
+		if err := s.apply(content); err != nil {
+			return err
+		}
 	}
-	return s.apply(content)
+	s.returnLease(lease)
+	return nil
+}
+
+func (s *clipboardSlots) returnLease(lease *clipboardLease) {
+	s.leases = slices.DeleteFunc(s.leases, func(l *clipboardLease) bool { return l == lease })
 }
 
 func (s *clipboardSlots) swap(slot string) error {
@@ -65,11 +87,7 @@ func (s *clipboardSlots) swap(slot string) error {
 	if err != nil {
 		return err
 	}
-	saved := s.saved[slot]
-	if current.Format == ClipboardOther || saved.Format == ClipboardOther {
-		return nil
-	}
-	if err := s.apply(saved); err != nil {
+	if err := s.apply(s.saved[slot]); err != nil {
 		return errors.Join(err, s.apply(current))
 	}
 	s.set(slot, current)
@@ -91,28 +109,25 @@ func (s *clipboardSlots) swapSlots(a, b string) {
 func (s *clipboardSlots) reset() error {
 	var err error
 	if len(s.leases) > 0 {
-		err = s.apply(s.saved[s.leases[0].slot])
+		err = s.apply(s.leases[0].content)
 	}
 	s.leases = nil
 	clear(s.saved)
 	return err
 }
 
-func (s *clipboardSlots) set(slot string, content ClipboardContent) {
+func (s *clipboardSlots) set(slot string, content []ClipboardItem) {
 	if s.saved == nil {
-		s.saved = make(map[string]ClipboardContent)
+		s.saved = make(map[string][]ClipboardItem)
 	}
 	s.saved[slot] = content
 }
 
-func (s *clipboardSlots) apply(content ClipboardContent) error {
-	if content.Format == ClipboardText {
-		return s.clipboard.Write(content)
+func (s *clipboardSlots) apply(content []ClipboardItem) error {
+	if len(content) == 0 {
+		return s.clipboard.Clear()
 	}
-	if content.Format == ClipboardOther {
-		return nil
-	}
-	return s.clipboard.Clear()
+	return s.clipboard.Write(content)
 }
 
 // clipboardError marks failures that must not fall back to typing the trigger key.
@@ -125,6 +140,7 @@ func (e clipboardError) Unwrap() error { return e.error }
 // clipboardJob is a queued operation. press is nil when no press waits for it.
 type clipboardJob struct {
 	press *keyPress
+	lease *clipboardLease // Returned when the job succeeds.
 	err   error
 }
 
@@ -133,10 +149,17 @@ func (k *SimulatedKeyboard) runClipboardStep(trigger keys.Key, p *keyPress, inde
 	if k.slots.clipboard == nil {
 		return false, nil
 	}
-	job, err := k.runClipboardJob(p, k.clipboardOperation(p, index))
-	if job == nil {
+	operation, lease := k.clipboardOperation(p, index)
+	job, err := k.runClipboardJob(operation)
+	if err != nil {
 		return false, err
 	}
+	if job == nil {
+		p.dropLease(lease)
+		return false, nil
+	}
+	job.press = p
+	job.lease = lease
 	p.pending = true
 	p.resumeStep = index + 1
 	p.clipboardJob = job
@@ -144,14 +167,14 @@ func (k *SimulatedKeyboard) runClipboardStep(trigger keys.Key, p *keyPress, inde
 	return true, nil
 }
 
-func (k *SimulatedKeyboard) runClipboardJob(p *keyPress, operation func() error) (*clipboardJob, error) {
+func (k *SimulatedKeyboard) runClipboardJob(operation func() error) (*clipboardJob, error) {
 	if k.clipboardQueue == nil {
 		if err := operation(); err != nil {
 			return nil, clipboardError{err}
 		}
 		return nil, nil
 	}
-	job := &clipboardJob{press: p}
+	job := new(clipboardJob)
 	k.clipboardQueue(func() {
 		err := operation()
 		k.mu.Lock()
@@ -162,77 +185,76 @@ func (k *SimulatedKeyboard) runClipboardJob(p *keyPress, operation func() error)
 	return job, nil
 }
 
-func (k *SimulatedKeyboard) clipboardOperation(p *keyPress, index int) func() error {
+// clipboardOperation returns the operation of step index and the lease that its success returns.
+func (k *SimulatedKeyboard) clipboardOperation(p *keyPress, index int) (func() error, *clipboardLease) {
 	step := p.steps[index]
 	slot := step.clipboardSlot()
+	var lease *clipboardLease
+	if i := p.leaseIndex(slot); i >= 0 {
+		lease = p.leases[i]
+	}
 	if step.clipboard == config.ClipboardAction {
-		return func() error {
-			return k.slots.clipboard.Write(ClipboardContent{Format: ClipboardText, Text: step.clipboardText})
-		}
+		return func() error { return k.slots.clipboard.WriteText(step.clipboardText) }, nil
 	}
 	if step.clipboard == config.ClipboardClearAction {
-		return k.slots.clipboard.Clear
+		return k.slots.clipboard.Clear, nil
 	}
 	if step.clipboard == config.ClipboardSaveAction {
-		var lease *clipboardLease
-		if p.leaseIndex(slot) < 0 && slices.ContainsFunc(p.steps[index+1:], func(s actionStep) bool { return s.restores(slot) }) {
-			lease = &clipboardLease{slot: slot}
+		if lease == nil && slices.ContainsFunc(p.steps[index+1:], func(s actionStep) bool { return s.restores(slot) }) {
+			lease = &clipboardLease{owner: p, slot: slot}
 			p.leases = append(p.leases, lease)
 		}
-		return func() error { return k.slots.save(slot, lease) }
+		return func() error { return k.slots.save(p, slot, lease) }, nil
 	}
 	if step.clipboard == config.ClipboardRestoreAction {
-		var lease *clipboardLease
-		if i := p.leaseIndex(slot); i >= 0 {
-			lease = p.leases[i]
-			p.leases = slices.Delete(p.leases, i, i+1)
-		}
-		return func() error { return k.slots.restore(slot, lease) }
+		return func() error { return k.slots.restore(slot, lease) }, lease
 	}
 	// config.ClipboardSwapAction
 	if len(step.clipboardIDs) == 2 {
 		return func() error {
 			k.slots.swapSlots(step.clipboardIDs[0], step.clipboardIDs[1])
 			return nil
-		}
+		}, nil
 	}
-	return func() error { return k.slots.swap(slot) }
+	return func() error { return k.slots.swap(slot) }, nil
 }
 
-// finishRestores keeps the restores of a cancelled press. A waiting press hands its remaining
-// delays and restores to a detached press, so that a paste in progress still sees its content.
-func (k *SimulatedKeyboard) finishRestores(p *keyPress) error {
-	leases := p.leases
+// finishRestores moves the pending restores of an ending press to a detached press.
+// A press cancelled during a delay keeps the timing of its restores, so that a paste in
+// progress still sees its content. After an error, the restores run until they succeed.
+func (k *SimulatedKeyboard) finishRestores(p *keyPress) {
+	if len(p.leases) == 0 {
+		return
+	}
+	detached := &keyPress{leases: p.leases, releasePending: true, restoring: true}
 	p.leases = nil
-	if len(leases) == 0 {
-		return nil
-	}
-	if !p.pending {
-		var result error
-		for _, lease := range slices.Backward(leases) {
-			_, err := k.runClipboardJob(nil, func() error { return k.slots.restore(lease.slot, lease) })
-			result = errors.Join(result, err)
+	if p.pending {
+		for _, step := range p.steps[p.resumeStep:] {
+			if step.delay > 0 || step.clipboard == config.ClipboardRestoreAction && detached.leaseIndex(step.clipboardSlot()) >= 0 {
+				detached.steps = append(detached.steps, step)
+			}
 		}
-		return result
+		detached.pending = true
+		detached.resumeAt = p.resumeAt
+		detached.resumeSeq = p.resumeSeq
+		k.inFlight[detached] = keys.Key{}
+		return
 	}
-	detached := &keyPress{
-		leases:         leases,
-		releasePending: true,
-		pending:        true,
-		resumeAt:       p.resumeAt,
-		resumeSeq:      p.resumeSeq,
-		clipboardJob:   p.clipboardJob,
+	for _, lease := range slices.Backward(detached.leases) {
+		detached.steps = append(detached.steps, actionStep{
+			clipboard:    config.ClipboardRestoreAction,
+			clipboardIDs: []string{lease.slot},
+		})
 	}
-	for _, step := range p.steps[p.resumeStep:] {
-		if step.delay > 0 || step.clipboard == config.ClipboardRestoreAction && detached.leaseIndex(step.clipboardSlot()) >= 0 {
-			detached.steps = append(detached.steps, step)
-		}
+	var delay time.Duration
+	if p.restoring {
+		delay = restoreRetryDelay
 	}
-	if detached.clipboardJob != nil {
-		detached.clipboardJob.press = detached
-	}
-	k.inFlight[detached] = k.inFlight[p]
-	return nil
+	k.scheduleResume(keys.Key{}, detached, 0, k.now, delay)
+}
+
+func (p *keyPress) dropLease(lease *clipboardLease) {
+	p.leases = slices.DeleteFunc(p.leases, func(l *clipboardLease) bool { return l == lease })
 }
 
 func (p *keyPress) leaseIndex(slot string) int {

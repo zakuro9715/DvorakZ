@@ -4,6 +4,7 @@ package windows
 
 import (
 	"bytes"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -31,9 +32,10 @@ type fakeClipboardEnv struct {
 	registerFail   string
 	nextHandle     uintptr
 	formats        []string
-	blocks         map[uintptr][]uint16
+	blocks         map[uintptr][]byte
 	freed          map[uintptr]bool
 	clip           map[uintptr]uintptr
+	order          []uintptr
 	sleepCalls     int
 	pinner         runtime.Pinner
 }
@@ -54,10 +56,11 @@ func (env *fakeClipboardEnv) format(name string) uintptr {
 }
 
 // publish places units on the clipboard as another application would.
-func (env *fakeClipboardEnv) publish(format uintptr, units ...uint16) {
+func (env *fakeClipboardEnv) publish(format uintptr, data ...byte) {
 	env.nextHandle++
-	env.blocks[env.nextHandle] = units
+	env.blocks[env.nextHandle] = data
 	env.clip[format] = env.nextHandle
+	env.order = append(env.order, format)
 }
 
 func newFakeClipboardEnv(t *testing.T) *fakeClipboardEnv {
@@ -66,7 +69,7 @@ func newFakeClipboardEnv(t *testing.T) *fakeClipboardEnv {
 	*env = fakeClipboardEnv{
 		allocFailAfter: -1,
 		nextHandle:     0x1000,
-		blocks:         make(map[uintptr][]uint16),
+		blocks:         make(map[uintptr][]byte),
 		freed:          make(map[uintptr]bool),
 		clip:           make(map[uintptr]uintptr),
 	}
@@ -110,6 +113,7 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 			return 0
 		}
 		clear(env.clip)
+		env.order = nil
 		return 1
 	})
 	add(&procCountClipboardFormats, func() uintptr { return uintptr(len(env.clip)) })
@@ -124,11 +128,12 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 		}
 		return env.format(decoded)
 	})
-	add(&procIsClipboardFormatAvailable, func(format uintptr) uintptr {
-		if _, ok := env.clip[format]; ok {
-			return 1
+	add(&procEnumClipboardFormats, func(format uintptr) uintptr {
+		next := slices.Index(env.order, format) + 1
+		if next == len(env.order) {
+			return 0
 		}
-		return 0
+		return env.order[next]
 	})
 	add(&procGetClipboardData, func(format uintptr) uintptr {
 		if env.getFailFormat == format {
@@ -141,6 +146,7 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 			return 0
 		}
 		env.clip[format] = hMem
+		env.order = append(env.order, format)
 		return hMem
 	})
 	add(&procGlobalAlloc, func(_, size uintptr) uintptr {
@@ -149,7 +155,7 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 		}
 		env.allocFailAfter--
 		env.nextHandle++
-		env.blocks[env.nextHandle] = make([]uint16, (size+1)/2)
+		env.blocks[env.nextHandle] = make([]byte, size)
 		return env.nextHandle
 	})
 	add(&procGlobalFree, func(h uintptr) uintptr {
@@ -169,87 +175,79 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 		if env.sizeZero {
 			return 0
 		}
-		return uintptr(len(env.blocks[h])) * 2
+		return uintptr(len(env.blocks[h]))
 	})
-	add(&procRtlMoveMemory, func(dst, src *uint16, size uintptr) uintptr {
-		count := size / 2
-		copy(unsafe.Slice(dst, count), unsafe.Slice(src, count))
+	add(&procRtlMoveMemory, func(dst, src *byte, size uintptr) uintptr {
+		copy(unsafe.Slice(dst, size), unsafe.Slice(src, size))
 		return 0
 	})
 	return procedures
 })
 
-func clipboardText(text string) keyboard.ClipboardContent {
-	return keyboard.ClipboardContent{Format: keyboard.ClipboardText, Text: text}
-}
+const (
+	cfDIB   = 8
+	cfHDrop = 15
+)
 
-func checkRead(t *testing.T, clip *winClipboard, want keyboard.ClipboardContent) {
+func checkRead(t *testing.T, clip *winClipboard, want ...keyboard.ClipboardItem) {
 	t.Helper()
-	if got, err := clip.Read(); err != nil || got != want {
-		t.Fatalf("Read() = (%+v, %v), want %+v", got, err, want)
+	if got, err := clip.Read(); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Read() = (%v, %v), want %v", got, err, want)
 	}
 }
 
-func TestWinClipboardWriteReadClear(t *testing.T) {
+func TestWinClipboardWriteTextAndClear(t *testing.T) {
 	env := newFakeClipboardEnv(t)
 	var log bytes.Buffer
 	clip := &winClipboard{logOptions: logging.Options{Output: &log, Level: logging.Debug}}
-	checkRead(t, clip, keyboard.ClipboardContent{})
+	checkRead(t, clip)
 
 	env.openFailCount = 1
-	want := clipboardText("hello\n日本語😀")
-	if err := clip.Write(want); err != nil {
-		t.Fatalf("Write() = %v", err)
+	if err := clip.WriteText("aé"); err != nil {
+		t.Fatalf("WriteText() = %v", err)
 	}
-	if env.open || env.sleepCalls != 1 || len(env.freed) != 0 || len(env.clip) != 1 {
-		t.Fatalf("unexpected state after Write: %+v", env)
+	if env.open || env.sleepCalls != 1 || len(env.freed) != 0 {
+		t.Fatalf("unexpected state after WriteText: %+v", env)
 	}
-	checkRead(t, clip, want)
-	if strings.Contains(log.String(), "hello") || strings.Contains(log.String(), "日本語") {
+	checkRead(t, clip, keyboard.ClipboardItem{Format: cfUnicodeText, Data: []byte{'a', 0, 0xE9, 0, 0, 0}})
+	if strings.Contains(log.String(), "é") {
 		t.Fatalf("debug log exposed clipboard text: %q", log.String())
 	}
 
 	if err := clip.Clear(); err != nil {
 		t.Fatalf("Clear() = %v", err)
 	}
-	checkRead(t, clip, keyboard.ClipboardContent{})
-
-	const cfBitmap = 2
-	env.publish(cfBitmap, 1)
-	checkRead(t, clip, keyboard.ClipboardContent{Format: keyboard.ClipboardOther})
+	checkRead(t, clip)
 }
 
-func TestWinClipboardPrivateText(t *testing.T) {
-	private := clipboardText("a")
-	private.Private = true
-	for _, tc := range []struct {
-		name   string
-		format string
-		units  []uint16
-		want   keyboard.ClipboardContent
-	}{
-		{"excluded from monitors", excludeFromMonitorsFormat, []uint16{0}, private},
-		{"excluded from history", includeInHistoryFormat, []uint16{0, 0}, private},
-		{"excluded from cloud", uploadToCloudFormat, []uint16{0, 0}, private},
-		{"malformed value", uploadToCloudFormat, []uint16{1}, private},
-		{"allowed in history", includeInHistoryFormat, []uint16{1, 0}, clipboardText("a")},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := newFakeClipboardEnv(t)
-			clip := &winClipboard{}
-			env.publish(cfUnicodeText, 'a', 0)
-			env.publish(env.format(tc.format), tc.units...)
-			checkRead(t, clip, tc.want)
+func TestWinClipboardRestoresAllFormats(t *testing.T) {
+	env := newFakeClipboardEnv(t)
+	clip := &winClipboard{}
+	png, exclude, history := env.format("PNG"), env.format(privacyFormats[0]), env.format(privacyFormats[1])
+	env.publish(cfBitmap, 1)
+	env.publish(0x0300, 1) // CF_GDIOBJFIRST
+	env.publish(env.format("DataObject"), 1)
+	env.publish(cfDIB, 1, 2, 3)
+	env.publish(png, 4)
+	env.publish(cfHDrop, 5)
+	env.publish(history, 1, 0, 0, 0)
+	env.publish(exclude) // Presence matters even without data.
+	env.getFailFormat = cfHDrop
 
-			if err := clip.Write(tc.want); err != nil {
-				t.Fatal(err)
-			}
-			if _, marked := env.clip[env.format(excludeFromMonitorsFormat)]; marked != tc.want.Private {
-				t.Errorf("exclusion mark = %t, want %t", marked, tc.want.Private)
-			}
-			checkRead(t, clip, tc.want)
-		})
+	want := []keyboard.ClipboardItem{
+		{Format: cfDIB, Data: []byte{1, 2, 3}},
+		{Format: uint32(png), Data: []byte{4}},
+		{Format: uint32(history), Data: []byte{1, 0, 0, 0}},
+		{Format: uint32(exclude), Data: []byte{0, 0, 0, 0}},
 	}
+	checkRead(t, clip, want...)
+	if err := clip.WriteText("temp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := clip.Write(want); err != nil {
+		t.Fatal(err)
+	}
+	checkRead(t, clip, want...)
 }
 
 func TestWinClipboardWriteErrors(t *testing.T) {
@@ -258,23 +256,24 @@ func TestWinClipboardWriteErrors(t *testing.T) {
 		name  string
 		setup func(*fakeClipboardEnv)
 		freed int
+		kept  bool
 	}{
-		{"register", func(env *fakeClipboardEnv) { env.registerFail = excludeFromMonitorsFormat }, 0},
-		{"allocate mark", func(env *fakeClipboardEnv) { env.allocFailAfter = 0 }, 0},
-		{"allocate text", func(env *fakeClipboardEnv) { env.allocFailAfter = 1 }, 1},
-		{"lock", func(env *fakeClipboardEnv) { env.lockFail = true }, 1},
-		{"open", func(env *fakeClipboardEnv) { env.openAlwaysFail = true }, 2},
-		{"empty", func(env *fakeClipboardEnv) { env.emptyFail = true }, 2},
-		{"set mark", func(env *fakeClipboardEnv) { env.setFailFormat = env.format(excludeFromMonitorsFormat) }, 2},
-		{"set text", func(env *fakeClipboardEnv) { env.setFailFormat = cfUnicodeText }, 1},
+		{"allocate", func(env *fakeClipboardEnv) { env.allocFailAfter = 1 }, 1, true},
+		{"lock", func(env *fakeClipboardEnv) { env.lockFail = true }, 1, true},
+		{"open", func(env *fakeClipboardEnv) { env.openAlwaysFail = true }, 2, true},
+		{"empty", func(env *fakeClipboardEnv) { env.emptyFail = true }, 2, true},
+		{"set", func(env *fakeClipboardEnv) { env.setFailFormat = cfHDrop }, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newFakeClipboardEnv(t)
+			env.publish(cfUnicodeText, 'a', 0)
 			tc.setup(env)
-			content := clipboardText("a")
-			content.Private = true
-			if err := (&winClipboard{}).Write(content); err == nil || len(env.freed) != tc.freed || env.open {
+			err := (&winClipboard{}).Write([]keyboard.ClipboardItem{{Format: cfDIB, Data: []byte{1}}, {Format: cfHDrop, Data: []byte{2}}})
+			if err == nil || len(env.freed) != tc.freed || env.open {
 				t.Fatalf("err = %v, freed = %v, open = %t, want %d freed", err, env.freed, env.open, tc.freed)
+			}
+			if kept := len(env.clip) == 1; kept != tc.kept || len(env.clip) > 1 {
+				t.Errorf("clipboard = %v, want kept = %t", env.clip, tc.kept)
 			}
 			if tc.name == "open" && env.sleepCalls != clipboardOpenRetries-1 {
 				t.Errorf("slept %d times", env.sleepCalls)
@@ -292,12 +291,8 @@ func TestWinClipboardReadAndClearErrors(t *testing.T) {
 		{"get", func(env *fakeClipboardEnv) { env.getFailFormat = cfUnicodeText }},
 		{"size", func(env *fakeClipboardEnv) { env.sizeZero = true }},
 		{"lock", func(env *fakeClipboardEnv) { env.lockFail = true }},
-		{"register exclusion", func(env *fakeClipboardEnv) { env.registerFail = excludeFromMonitorsFormat }},
-		{"register history", func(env *fakeClipboardEnv) { env.registerFail = includeInHistoryFormat }},
-		{"get history", func(env *fakeClipboardEnv) {
-			env.publish(env.format(includeInHistoryFormat), 1, 0)
-			env.getFailFormat = env.format(includeInHistoryFormat)
-		}},
+		{"register privacy", func(env *fakeClipboardEnv) { env.registerFail = privacyFormats[0] }},
+		{"register OLE", func(env *fakeClipboardEnv) { env.registerFail = oleFormats[0] }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := newFakeClipboardEnv(t)
@@ -318,5 +313,71 @@ func TestWinClipboardReadAndClearErrors(t *testing.T) {
 	env.emptyFail = true
 	if err := (&winClipboard{}).Clear(); err == nil {
 		t.Fatal("expected EmptyClipboard error")
+	}
+}
+
+// TestWinClipboardNative uses the real API in a temporary window station, which has its own
+// clipboard, so the user's clipboard is not touched.
+func TestWinClipboardNative(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	getStation := user32.NewProc("GetProcessWindowStation")
+	setStation := user32.NewProc("SetProcessWindowStation")
+	const winstaAllAccess = 0x37F
+	station, _, err := user32.NewProc("CreateWindowStationW").Call(0, 0, winstaAllAccess, 0)
+	if station == 0 {
+		t.Skipf("create window station: %v", err)
+	}
+	original, _, _ := getStation.Call()
+	if ok, _, err := setStation.Call(station); ok == 0 {
+		t.Skipf("set window station: %v", err)
+	}
+	defer func() {
+		_, _, _ = setStation.Call(original)
+		_, _, _ = user32.NewProc("CloseWindowStation").Call(station)
+	}()
+
+	clip := &winClipboard{}
+	if err := clip.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	checkRead(t, clip)
+
+	formats, err := registerClipboardFormats([]string{"PNG", privacyFormats[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A 1x1 32-bit BITMAPINFOHEADER image.
+	dib := make([]byte, 44)
+	dib[0], dib[4], dib[8], dib[12], dib[14], dib[40] = 40, 1, 1, 1, 32, 0x7F
+	content := []keyboard.ClipboardItem{
+		{Format: cfDIB, Data: dib},
+		{Format: uint32(formats[0]), Data: []byte("png data")},
+		{Format: uint32(formats[1]), Data: []byte{1, 0, 0, 0}},
+	}
+	if err := clip.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := clip.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clip.WriteText("temp"); err != nil {
+		t.Fatal(err)
+	}
+	if err := clip.Write(saved); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := clip.Read()
+	if err != nil || !reflect.DeepEqual(restored, saved) {
+		t.Fatalf("restored = (%v, %v), want %v", restored, err, saved)
+	}
+	for _, want := range content {
+		if !slices.ContainsFunc(restored, func(item keyboard.ClipboardItem) bool {
+			// Windows may round up the size of global memory.
+			return item.Format == want.Format && bytes.HasPrefix(item.Data, want.Data)
+		}) {
+			t.Errorf("format %#x was not restored: %v", want.Format, restored)
+		}
 	}
 }

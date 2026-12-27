@@ -25,31 +25,19 @@ type Output interface {
 	Send(Event) error
 }
 
-// ClipboardFormat classifies clipboard content.
-type ClipboardFormat uint8
-
-const (
-	// ClipboardEmpty means that the clipboard has no content.
-	ClipboardEmpty ClipboardFormat = iota
-	// ClipboardText means that the clipboard has text.
-	ClipboardText
-	// ClipboardOther means that the clipboard has only non-text content, such as an image or files.
-	ClipboardOther
-)
-
-// ClipboardContent is the part of the clipboard content that can be saved and restored.
-type ClipboardContent struct {
-	Format ClipboardFormat
-	Text   string
-	// Private excludes the text from clipboard history and cloud sync.
-	Private bool
+// ClipboardItem is the data of one clipboard format. Its encoding is private to the Clipboard.
+type ClipboardItem struct {
+	Format uint32
+	Data   []byte
 }
 
 // Clipboard accesses the system clipboard.
 type Clipboard interface {
-	Read() (ClipboardContent, error)
-	// Write replaces the clipboard with content, whose Format is ClipboardText.
-	Write(content ClipboardContent) error
+	// Read returns every format that Write can restore, or nothing for an empty clipboard.
+	Read() ([]ClipboardItem, error)
+	// Write replaces the clipboard with items returned by Read.
+	Write(items []ClipboardItem) error
+	WriteText(text string) error
 	Clear() error
 }
 

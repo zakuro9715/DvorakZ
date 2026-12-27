@@ -1218,19 +1218,20 @@ global {
 
 #### clipboard-save / clipboard-restore
 
-`clipboard-save` saves the current clipboard text (`CF_UNICODETEXT`, or empty if unavailable) into an optional named slot (default slot when omitted). `clipboard-restore` restores the saved slot without consuming it; restoring an unsaved slot does nothing. Saved slots are cleared on exit.
+`clipboard-save` saves the current clipboard content, including images and files, into an optional named slot (default slot when omitted). `clipboard-restore` restores the saved slot without consuming it; restoring an unsaved slot does nothing. Saved slots are cleared on exit.
 
-- Only text is saved. If the clipboard has only an image or files, `clipboard-restore` does nothing, so content replaced by `clipboard` is lost.
-- Text excluded from clipboard history stays excluded when restored.
-- When a macro saves and later restores a slot, the restore also runs if the macro is interrupted. If such macros overlap, the last one restores the original text.
+- Content that only the source application can provide is not saved, such as attachments copied from some mail applications. If nothing can be saved, the macro stops before changing the clipboard.
+- Content excluded from clipboard history stays excluded when restored.
+- When a macro saves and later restores a slot, the restore also runs if the macro is interrupted. If such macros overlap, even with different slots, the last one restores the original content.
+- Use `send-keys` to paste. A held `ctrl` stays down until the macro ends and also affects keys typed in the meantime.
+- Another application can delay clipboard actions. Like `delay`, this also delays later steps and layer changes in the same macro.
 
 ```toml
 [global.actions]
 paste-hello = [
   "clipboard-save",
   { clipboard = "hello" },
-  "ctrl",
-  { send-keys = "v" },
+  { send-keys = "C-v" },
   "100ms",
   "clipboard-restore",
 ]
@@ -1244,8 +1245,7 @@ global {
         paste-hello {
             clipboard-save
             clipboard hello
-            ctrl
-            send-keys v
+            send-keys C-v
             100ms
             clipboard-restore
         }
@@ -1257,11 +1257,9 @@ global {
 
 #### clipboard-swap
 
-Swaps clipboard text on key press:
+Swaps clipboard content on key press:
 - Zero or one ID (`clipboard-swap`, `{ clipboard-swap = "slot1" }` / `clipboard-swap slot1`): swaps the system clipboard with the named slot (default slot when omitted).
 - Two IDs (`{ clipboard-swap = ["slot1", "slot2"] }` / `clipboard-swap slot1 slot2`): swaps two saved slots without modifying the system clipboard.
-
-Swapping with the system clipboard does nothing if the clipboard or the slot has only non-text content.
 
 See also [/examples/clipboard.toml](/examples/clipboard.toml).
 

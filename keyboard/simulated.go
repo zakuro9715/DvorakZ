@@ -24,6 +24,7 @@ type SimulatedKeyboard struct {
 	slots          clipboardSlots
 	clipboardQueue func(job func())
 	clipboardDone  []*clipboardJob
+	now            time.Time // Latest time passed to Handle, Tick, or SetApplication.
 	exitRequested  chan struct{}
 	pauseChanged   chan struct{}
 	paused         bool
@@ -107,6 +108,7 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if k.exiting() {
 		return nil
 	}
+	k.now = now
 	previous := k.focused
 	k.focused = window
 	seq := k.focusSeq
@@ -175,7 +177,7 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 	clear(k.pressed)
 	var clipboardErr error
 	if k.slots.clipboard != nil {
-		_, clipboardErr = k.runClipboardJob(nil, k.slots.reset)
+		_, clipboardErr = k.runClipboardJob(k.slots.reset)
 	}
 	k.layers.clearToggles()
 	return errors.Join(clipboardErr, k.out.releaseAll())
@@ -230,6 +232,7 @@ func (k *SimulatedKeyboard) Tick(now time.Time) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
+	k.now = now
 	totalErr := k.resumeClipboardPresses(now)
 	for !k.exiting() {
 		deadline, stage, trigger, p, ok := k.nextPendingLocked()
@@ -265,6 +268,7 @@ func (k *SimulatedKeyboard) resumeClipboardPresses(now time.Time) error {
 			totalErr = errors.Join(totalErr, k.releasePress(trigger, p))
 			continue
 		}
+		p.dropLease(job.lease)
 		totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, p, now))
 	}
 	return totalErr
@@ -274,6 +278,7 @@ func (k *SimulatedKeyboard) resumeClipboardPresses(now time.Time) error {
 func (k *SimulatedKeyboard) Handle(event Event, now time.Time) (Disposition, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.now = now
 	if k.exiting() {
 		if p := k.pressed[event.Key]; p != nil && !p.passthrough {
 			return Consume, nil

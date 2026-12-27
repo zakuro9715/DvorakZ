@@ -3,6 +3,8 @@
 package windows
 
 import (
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"slices"
 	"syscall"
@@ -20,20 +22,39 @@ const (
 	clipboardOpenRetries = 100
 	clipboardRetryDelay  = 5 * time.Millisecond
 
-	excludeFromMonitorsFormat = "ExcludeClipboardContentFromMonitorProcessing"
-	includeInHistoryFormat    = "CanIncludeInClipboardHistory"
-	uploadToCloudFormat       = "CanUploadToCloudClipboard"
+	// Owner-managed and GDI handles, which are not global memory.
+	cfBitmap          = 2
+	cfMetafilePict    = 3
+	cfPalette         = 9
+	cfEnhMetafile     = 14
+	cfOwnerDisplay    = 0x0080
+	cfDspBitmap       = 0x0082
+	cfDspMetafilePict = 0x0083
+	cfDspEnhMetafile  = 0x008E
+	cfPrivateFirst    = 0x0200
+	cfGdiObjLast      = 0x03FF
 )
 
 var (
-	procOpenClipboard              procedure = user32.NewProc("OpenClipboard")
-	procCloseClipboard             procedure = user32.NewProc("CloseClipboard")
-	procEmptyClipboard             procedure = user32.NewProc("EmptyClipboard")
-	procIsClipboardFormatAvailable procedure = user32.NewProc("IsClipboardFormatAvailable")
-	procCountClipboardFormats      procedure = user32.NewProc("CountClipboardFormats")
-	procRegisterClipboardFormatW   procedure = user32.NewProc("RegisterClipboardFormatW")
-	procGetClipboardData           procedure = user32.NewProc("GetClipboardData")
-	procSetClipboardData           procedure = user32.NewProc("SetClipboardData")
+	// privacyFormats exclude content from clipboard history or cloud sync.
+	privacyFormats = []string{
+		"ExcludeClipboardContentFromMonitorProcessing",
+		"CanIncludeInClipboardHistory",
+		"CanUploadToCloudClipboard",
+	}
+	// oleFormats refer to a live object of the owner and are stale after a restore.
+	oleFormats = []string{"DataObject", "Ole Private Data"}
+)
+
+var (
+	procOpenClipboard            procedure = user32.NewProc("OpenClipboard")
+	procCloseClipboard           procedure = user32.NewProc("CloseClipboard")
+	procEmptyClipboard           procedure = user32.NewProc("EmptyClipboard")
+	procEnumClipboardFormats     procedure = user32.NewProc("EnumClipboardFormats")
+	procCountClipboardFormats    procedure = user32.NewProc("CountClipboardFormats")
+	procRegisterClipboardFormatW procedure = user32.NewProc("RegisterClipboardFormatW")
+	procGetClipboardData         procedure = user32.NewProc("GetClipboardData")
+	procSetClipboardData         procedure = user32.NewProc("SetClipboardData")
 
 	procGlobalAlloc   procedure = kernel32.NewProc("GlobalAlloc")
 	procGlobalFree    procedure = kernel32.NewProc("GlobalFree")
@@ -45,42 +66,36 @@ var (
 	clipboardSleep = time.Sleep
 )
 
-type clipboardItem struct {
-	format uintptr
-	hMem   uintptr
-}
-
 type winClipboard struct {
 	logOptions logging.Options
 }
 
-// Write marks private text before publishing it, so the text never appears without the mark.
-func (c *winClipboard) Write(content keyboard.ClipboardContent) error {
-	var items []clipboardItem
+func (c *winClipboard) WriteText(text string) error {
+	units := append(utf16.Encode([]rune(text)), 0)
+	data := make([]byte, 0, len(units)*2)
+	for _, unit := range units {
+		data = binary.LittleEndian.AppendUint16(data, unit)
+	}
+	return c.Write([]keyboard.ClipboardItem{{Format: cfUnicodeText, Data: data}})
+}
+
+func (c *winClipboard) Write(items []keyboard.ClipboardItem) error {
+	// Allocate everything first, so that a failure keeps the current content.
+	handles := make([]uintptr, 0, len(items))
 	defer func() {
 		// The system owns the memory of published items.
-		for _, item := range items {
-			freeGlobal(item.hMem)
+		for _, hMem := range handles {
+			freeGlobal(hMem)
 		}
 	}()
-	add := func(format uintptr, units []uint16) error {
-		hMem, err := newGlobal(units)
-		if err == nil {
-			items = append(items, clipboardItem{format: format, hMem: hMem})
-		}
-		return err
-	}
-	if content.Private {
-		format, err := registerClipboardFormat(excludeFromMonitorsFormat)
+	size := 0
+	for _, item := range items {
+		hMem, err := newGlobal(item.Data)
 		if err != nil {
 			return err
 		}
-		if err := add(format, []uint16{1, 0}); err != nil {
-			return err
-		}
-	}
-	if err := add(cfUnicodeText, append(utf16.Encode([]rune(content.Text)), 0)); err != nil {
-		return err
+		handles = append(handles, hMem)
+		size += len(item.Data)
 	}
 
 	if err := openClipboard(); err != nil {
@@ -88,18 +103,18 @@ func (c *winClipboard) Write(content keyboard.ClipboardContent) error {
 	}
 	defer closeClipboard()
 
-	ok, _, emptyErr := syscall.SyscallN(procEmptyClipboard.Addr())
-	if ok == 0 {
-		return fmt.Errorf("empty clipboard: %w", emptyErr)
+	if err := emptyClipboard(); err != nil {
+		return err
 	}
-	for len(items) > 0 {
-		handle, _, setErr := syscall.SyscallN(procSetClipboardData.Addr(), items[0].format, items[0].hMem)
+	for _, item := range items {
+		handle, _, setErr := syscall.SyscallN(procSetClipboardData.Addr(), uintptr(item.Format), handles[0])
 		if handle == 0 {
-			return fmt.Errorf("set clipboard data: %w", setErr)
+			// Do not publish partial content, which could lack its privacy formats.
+			return errors.Join(fmt.Errorf("set clipboard data: %w", setErr), emptyClipboard())
 		}
-		items = items[1:]
+		handles = handles[1:]
 	}
-	debugf(c.logOptions.Output, "clipboard write (%d bytes)", len(content.Text))
+	debugf(c.logOptions.Output, "clipboard write (%d formats, %d bytes)", len(items), size)
 	return nil
 }
 
@@ -109,87 +124,97 @@ func (c *winClipboard) Clear() error {
 	}
 	defer closeClipboard()
 
-	ok, _, err := syscall.SyscallN(procEmptyClipboard.Addr())
-	if ok == 0 {
-		return fmt.Errorf("empty clipboard: %w", err)
+	if err := emptyClipboard(); err != nil {
+		return err
 	}
 	debugf(c.logOptions.Output, "clipboard clear")
 	return nil
 }
 
-func (c *winClipboard) Read() (keyboard.ClipboardContent, error) {
+// Read copies every format stored in global memory. Windows synthesizes such formats for
+// bitmaps, so images are covered. Formats that the owner fails to provide are skipped.
+func (c *winClipboard) Read() ([]keyboard.ClipboardItem, error) {
+	privacy, err := registerClipboardFormats(privacyFormats)
+	if err != nil {
+		return nil, err
+	}
+	ole, err := registerClipboardFormats(oleFormats)
+	if err != nil {
+		return nil, err
+	}
 	if err := openClipboard(); err != nil {
-		return keyboard.ClipboardContent{}, err
+		return nil, err
 	}
 	defer closeClipboard()
 
-	if !hasClipboardFormat(cfUnicodeText) {
-		count, _, _ := syscall.SyscallN(procCountClipboardFormats.Addr())
-		if count == 0 {
-			return keyboard.ClipboardContent{}, nil
+	var items []keyboard.ClipboardItem
+	var skipped error
+	size := 0
+	hasContent := false
+	format := uintptr(0)
+	for {
+		format, _, _ = syscall.SyscallN(procEnumClipboardFormats.Addr(), format)
+		if format == 0 {
+			break
 		}
-		return keyboard.ClipboardContent{Format: keyboard.ClipboardOther}, nil
-	}
-	units, err := readClipboardData(cfUnicodeText)
-	if err != nil {
-		return keyboard.ClipboardContent{}, err
-	}
-	private, err := isClipboardPrivate()
-	if err != nil {
-		return keyboard.ClipboardContent{}, err
-	}
-	if nul := slices.Index(units, 0); nul >= 0 {
-		units = units[:nul]
-	}
-	text := string(utf16.Decode(units))
-	debugf(c.logOptions.Output, "clipboard read (%d bytes)", len(text))
-	return keyboard.ClipboardContent{Format: keyboard.ClipboardText, Text: text, Private: private}, nil
-}
-
-// isClipboardPrivate reports whether the owner excluded the content from history or cloud sync.
-func isClipboardPrivate() (bool, error) {
-	format, err := registerClipboardFormat(excludeFromMonitorsFormat)
-	if err != nil {
-		return false, err
-	}
-	if hasClipboardFormat(format) {
-		return true, nil
-	}
-	for _, name := range []string{includeInHistoryFormat, uploadToCloudFormat} {
-		format, err := registerClipboardFormat(name)
-		if err != nil {
-			return false, err
-		}
-		if !hasClipboardFormat(format) {
+		if !isGlobalMemoryFormat(format) || slices.Contains(ole, format) {
 			continue
 		}
-		// These formats hold a DWORD, and zero means exclusion.
-		units, err := readClipboardData(format)
+		data, err := readClipboardData(format)
+		isPrivacy := slices.Contains(privacy, format)
+		if err != nil && !isPrivacy {
+			skipped = err
+			continue
+		}
 		if err != nil {
-			return false, err
+			// A privacy format may have no data. A zero DWORD means exclusion.
+			data = make([]byte, 4)
 		}
-		if len(units) < 2 || units[0] == 0 && units[1] == 0 {
-			return true, nil
+		hasContent = hasContent || !isPrivacy
+		items = append(items, keyboard.ClipboardItem{Format: uint32(format), Data: data})
+		size += len(data)
+	}
+	if !hasContent {
+		if count, _, _ := syscall.SyscallN(procCountClipboardFormats.Addr()); count == 0 {
+			return nil, nil
 		}
+		// Fail instead of saving nothing, so that a macro does not overwrite the content.
+		return nil, errors.Join(errors.New("clipboard has no restorable format"), skipped)
 	}
-	return false, nil
+	debugf(c.logOptions.Output, "clipboard read (%d formats, %d bytes)", len(items), size)
+	return items, nil
 }
 
-func registerClipboardFormat(name string) (uintptr, error) {
-	units := append(utf16.Encode([]rune(name)), 0)
-	format, _, err := syscall.SyscallN(procRegisterClipboardFormatW.Addr(), uintptr(unsafe.Pointer(&units[0])))
-	if format == 0 {
-		return 0, fmt.Errorf("register clipboard format %s: %w", name, err)
+func isGlobalMemoryFormat(format uintptr) bool {
+	switch format {
+	case cfBitmap, cfMetafilePict, cfPalette, cfEnhMetafile, cfOwnerDisplay, cfDspBitmap, cfDspMetafilePict, cfDspEnhMetafile:
+		return false
 	}
-	return format, nil
+	return format < cfPrivateFirst || format > cfGdiObjLast
 }
 
-func hasClipboardFormat(format uintptr) bool {
-	available, _, _ := syscall.SyscallN(procIsClipboardFormatAvailable.Addr(), format)
-	return available != 0
+func registerClipboardFormats(names []string) ([]uintptr, error) {
+	formats := make([]uintptr, len(names))
+	for i, name := range names {
+		units := append(utf16.Encode([]rune(name)), 0)
+		format, _, err := syscall.SyscallN(procRegisterClipboardFormatW.Addr(), uintptr(unsafe.Pointer(&units[0])))
+		if format == 0 {
+			return nil, fmt.Errorf("register clipboard format %s: %w", name, err)
+		}
+		formats[i] = format
+	}
+	return formats, nil
 }
 
-func readClipboardData(format uintptr) ([]uint16, error) {
+func emptyClipboard() error {
+	ok, _, err := syscall.SyscallN(procEmptyClipboard.Addr())
+	if ok == 0 {
+		return fmt.Errorf("empty clipboard: %w", err)
+	}
+	return nil
+}
+
+func readClipboardData(format uintptr) ([]byte, error) {
 	hMem, _, getErr := syscall.SyscallN(procGetClipboardData.Addr(), format)
 	if hMem == 0 {
 		return nil, fmt.Errorf("get clipboard data: %w", getErr)
@@ -206,16 +231,14 @@ func readClipboardData(format uintptr) ([]uint16, error) {
 		_, _, _ = syscall.SyscallN(procGlobalUnlock.Addr(), hMem)
 	}()
 
-	units := make([]uint16, size/2)
-	if len(units) > 0 {
-		_, _, _ = syscall.SyscallN(procRtlMoveMemory.Addr(), uintptr(unsafe.Pointer(&units[0])), ptr, uintptr(len(units))*2)
-	}
-	return units, nil
+	data := make([]byte, size)
+	_, _, _ = syscall.SyscallN(procRtlMoveMemory.Addr(), uintptr(unsafe.Pointer(&data[0])), ptr, size)
+	return data, nil
 }
 
-func newGlobal(units []uint16) (uintptr, error) {
-	byteLen := uintptr(len(units)) * 2
-	hMem, _, allocErr := syscall.SyscallN(procGlobalAlloc.Addr(), gmemMoveable, byteLen)
+func newGlobal(data []byte) (uintptr, error) {
+	size := uintptr(len(data))
+	hMem, _, allocErr := syscall.SyscallN(procGlobalAlloc.Addr(), gmemMoveable, size)
 	if hMem == 0 {
 		return 0, fmt.Errorf("allocate clipboard memory: %w", allocErr)
 	}
@@ -224,7 +247,7 @@ func newGlobal(units []uint16) (uintptr, error) {
 		freeGlobal(hMem)
 		return 0, fmt.Errorf("lock clipboard memory: %w", lockErr)
 	}
-	_, _, _ = syscall.SyscallN(procRtlMoveMemory.Addr(), ptr, uintptr(unsafe.Pointer(&units[0])), byteLen)
+	_, _, _ = syscall.SyscallN(procRtlMoveMemory.Addr(), ptr, uintptr(unsafe.Pointer(&data[0])), size)
 	_, _, _ = syscall.SyscallN(procGlobalUnlock.Addr(), hMem)
 	return hMem, nil
 }

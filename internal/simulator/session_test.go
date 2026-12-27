@@ -475,6 +475,7 @@ a = "@paste-hi"
 b = "clipboard-clear"
 c = { clipboard-save = "s1" }
 d = { clipboard-swap = ["s1", "s2"] }
+e = { clipboard = "orig" }
 `)
 	require.True(t, res.OK, res.Error)
 
@@ -513,6 +514,13 @@ d = { clipboard-swap = ["s1", "s2"] }
 		}
 	}
 	assert.Equal(t, []string{`clipboard: "hi"`, "clipboard-clear"}, clipMessages)
+
+	// Execute paste-hi on existing text: the restore writes it back.
+	_, err = s.HandleKey("e", keyboard.Press)
+	require.NoError(t, err)
+	u, err = s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	assert.Equal(t, `clipboard: "orig"`, u.Events[len(u.Events)-1].Message)
 
 	// Stale recordClipboard guard.
 	s.recordClipboard(nil, "ignored")

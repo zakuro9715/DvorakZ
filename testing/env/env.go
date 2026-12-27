@@ -120,11 +120,11 @@ func (environment *Environment) Simulate(text string) *Environment {
 func (environment *Environment) simulateStep(step inputStep) bool {
 	environment.t.Helper()
 	if step.clip == clipSet {
-		environment.clipboard.content = keyboard.ClipboardContent{Format: keyboard.ClipboardText, Text: step.clipText}
+		environment.clipboard.items = []keyboard.ClipboardItem{{Data: []byte(step.clipText)}}
 		return false
 	}
 	if step.clip == clipClear {
-		environment.clipboard.content = keyboard.ClipboardContent{}
+		environment.clipboard.items = nil
 		return false
 	}
 	if step.wait > 0 {
@@ -212,7 +212,7 @@ func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.config = loaded
 	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
-	environment.clipboard.content = keyboard.ClipboardContent{}
+	environment.clipboard.items = nil
 	environment.inputTokens = nil
 	environment.inputEvents = nil
 }
@@ -227,22 +227,26 @@ func (output *recordingOutput) Send(event keyboard.Event) error {
 }
 
 type recordingClipboard struct {
-	output  *recordingOutput
-	content keyboard.ClipboardContent
+	output *recordingOutput
+	items  []keyboard.ClipboardItem
 }
 
-func (c *recordingClipboard) Read() (keyboard.ClipboardContent, error) {
-	return c.content, nil
+func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
+	return c.items, nil
 }
 
-func (c *recordingClipboard) Write(content keyboard.ClipboardContent) error {
-	c.content = content
-	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: content.Text})
+func (c *recordingClipboard) Write(items []keyboard.ClipboardItem) error {
+	return c.WriteText(string(items[0].Data))
+}
+
+func (c *recordingClipboard) WriteText(text string) error {
+	c.items = []keyboard.ClipboardItem{{Data: []byte(text)}}
+	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: text})
 	return nil
 }
 
 func (c *recordingClipboard) Clear() error {
-	c.content = keyboard.ClipboardContent{}
+	c.items = nil
 	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipClear})
 	return nil
 }

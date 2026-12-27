@@ -30,6 +30,7 @@ type keyPress struct {
 	tapStage        tapStage
 	leases          []*clipboardLease
 	clipboardJob    *clipboardJob
+	restoring       bool // Only finishes the restores of another press.
 }
 
 func (p *keyPress) isPassiveHold() bool {
@@ -165,15 +166,15 @@ func (k *SimulatedKeyboard) executeSyntheticPlan(entry *bufferedTap, plan pressP
 }
 
 func (k *SimulatedKeyboard) rollbackPress(p *keyPress) error {
+	k.finishRestores(p)
 	return errors.Join(
-		k.finishRestores(p),
 		k.out.releaseKeys(p.held),
 		k.out.unsuppressModifiers(p.suppressed),
 	)
 }
 
 func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
-	clipboardErr := k.finishRestores(p)
+	k.finishRestores(p)
 	k.cancelPending(p)
 	if p.toggled {
 		k.layers.releaseTrigger(trigger)
@@ -182,7 +183,7 @@ func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
 	releaseErr := k.out.releaseKeys(p.held)
 	restoreErr := k.out.unsuppressModifiers(p.suppressed)
 	*p = keyPress{released: true}
-	return errors.Join(clipboardErr, releaseErr, restoreErr)
+	return errors.Join(releaseErr, restoreErr)
 }
 
 func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
@@ -196,16 +197,23 @@ func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
 func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
 	var result error
 	for trigger, p := range k.pressed {
-		if p.hasSuppression() {
-			result = errors.Join(result, k.releasePress(trigger, p))
-		}
+		result = errors.Join(result, k.releaseSuppressedPress(trigger, p))
 	}
 	for p, trigger := range k.inFlight {
-		if p.hasSuppression() {
-			result = errors.Join(result, k.releasePress(trigger, p))
-		}
+		result = errors.Join(result, k.releaseSuppressedPress(trigger, p))
 	}
 	return result
+}
+
+func (k *SimulatedKeyboard) releaseSuppressedPress(trigger keys.Key, p *keyPress) error {
+	if !p.hasSuppression() {
+		return nil
+	}
+	if p.clipboardJob != nil {
+		// Its keys are late only because the clipboard is slow, so send them after the job.
+		return k.unsuppressKeys(p, p.suppressed, true)
+	}
+	return k.releasePress(trigger, p)
 }
 
 func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start int, repeat bool, now time.Time) (bool, error) {
