@@ -85,7 +85,7 @@ Use a new environment for another simulation after exit.
 
 The reusable behavior test runner is provided by
 [/testing/behavior/behavior.go](/testing/behavior/behavior.go). Pass it an `fs.FS`
-containing TOML fixtures:
+containing TOML or DVK fixtures:
 
 ```go
 import (
@@ -106,7 +106,7 @@ func TestConfig(t *testing.T) {
 - Optionally place `# Env:` before `# Input:` with `# KEY=VALUE` lines to set environment variables for the fixture (omitting `# Env:` runs with an empty environment).
 - After `# Input:`, write the input events in the DSL.
 - After `# Output:`, write the expected events in the DSL, including events that pass through unchanged.
-- Prefix each DSL line with `# `. A section with no events can be left empty.
+- Prefix each DSL line with `# ` in TOML. In DVK, use `// ` for section markers, environment variables, and DSL lines. A section with no events can be left empty.
 
 ```toml
 [global]

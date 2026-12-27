@@ -1,4 +1,4 @@
-// Package behavior runs TOML-backed keyboard behavior tests and benchmarks.
+// Package behavior runs configuration-backed keyboard behavior tests and benchmarks.
 //
 // Each fixture contains a DvorakZ configuration followed by commented Input
 // and Output sections using the event DSL from package env.
@@ -96,27 +96,27 @@ func loadFixtures(fixtures fs.FS, directories []string) ([]fixture, error) {
 			return nil, fmt.Errorf("find behavior fixtures: %w", err)
 		}
 		for _, entry := range entries {
-			if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".toml") {
+			if !entry.IsDir() && (path.Ext(entry.Name()) == ".toml" || path.Ext(entry.Name()) == ".dvk") {
 				paths = append(paths, path.Join(directory, entry.Name()))
 			}
 		}
 	}
 	if len(paths) == 0 {
-		return nil, errors.New("no TOML fixtures found")
+		return nil, errors.New("no behavior fixtures found")
 	}
 
 	loaded := make([]fixture, 0, len(paths))
-	for _, path := range paths {
-		data, err := fs.ReadFile(fixtures, path)
+	for _, fixturePath := range paths {
+		data, err := fs.ReadFile(fixtures, fixturePath)
 		if err != nil {
-			return nil, fmt.Errorf("read behavior fixture %q: %w", path, err)
+			return nil, fmt.Errorf("read behavior fixture %q: %w", fixturePath, err)
 		}
-		configText, envVars, input, output, err := parseFixture(string(data))
+		configText, envVars, input, output, err := parseFixture(string(data), path.Ext(fixturePath))
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, fmt.Errorf("%s: %w", fixturePath, err)
 		}
 		loaded = append(loaded, fixture{
-			path:   path,
+			path:   fixturePath,
 			config: configText,
 			env:    envVars,
 			input:  input,
@@ -173,12 +173,14 @@ func mutateEvents(events string, random *rand.Rand) string {
 	return strings.Join(tokens, " ")
 }
 
-func parseFixture(text string) (config string, envVars map[string]string, input, output string, err error) {
-	const (
-		envMarker    = "# Env:"
-		inputMarker  = "# Input:"
-		outputMarker = "# Output:"
-	)
+func parseFixture(text, extension string) (config string, envVars map[string]string, input, output string, err error) {
+	commentPrefix := "# "
+	if extension == ".dvk" {
+		commentPrefix = "// "
+	}
+	envMarker := commentPrefix + "Env:"
+	inputMarker := commentPrefix + "Input:"
+	outputMarker := commentPrefix + "Output:"
 	var configBuf, inputBuf, outputBuf strings.Builder
 	envVars = make(map[string]string)
 	section := 0
@@ -204,7 +206,7 @@ func parseFixture(text string) (config string, envVars map[string]string, input,
 			section = 3
 			continue
 		}
-		if err := appendFixtureLine(index+1, section, line, envVars, &configBuf, &inputBuf, &outputBuf); err != nil {
+		if err := appendFixtureLine(index+1, section, line, commentPrefix, envVars, &configBuf, &inputBuf, &outputBuf); err != nil {
 			return "", nil, "", "", err
 		}
 	}
@@ -217,15 +219,15 @@ func parseFixture(text string) (config string, envVars map[string]string, input,
 	return configBuf.String(), envVars, inputBuf.String(), outputBuf.String(), nil
 }
 
-func appendFixtureLine(lineNum, section int, line string, envVars map[string]string, configBuf, inputBuf, outputBuf *strings.Builder) error {
+func appendFixtureLine(lineNum, section int, line, commentPrefix string, envVars map[string]string, configBuf, inputBuf, outputBuf *strings.Builder) error {
 	if section == 1 {
-		return parseBehaviorEnvLine(lineNum, line, envVars)
+		return parseBehaviorEnvLine(lineNum, line, commentPrefix, envVars)
 	}
 	if section >= 2 && strings.TrimSpace(line) != "" {
 		var ok bool
-		line, ok = strings.CutPrefix(line, "# ")
+		line, ok = strings.CutPrefix(line, commentPrefix)
 		if !ok {
-			return fmt.Errorf("line %d: event DSL lines must start with %q", lineNum, "# ")
+			return fmt.Errorf("line %d: event DSL lines must start with %q", lineNum, commentPrefix)
 		}
 	}
 	switch section {
@@ -242,13 +244,13 @@ func appendFixtureLine(lineNum, section int, line string, envVars map[string]str
 	return nil
 }
 
-func parseBehaviorEnvLine(lineNum int, line string, envVars map[string]string) error {
+func parseBehaviorEnvLine(lineNum int, line, commentPrefix string, envVars map[string]string) error {
 	if strings.TrimSpace(line) == "" {
 		return nil
 	}
-	comment, ok := strings.CutPrefix(line, "# ")
+	comment, ok := strings.CutPrefix(line, commentPrefix)
 	if !ok {
-		return fmt.Errorf("line %d: env lines must start with %q", lineNum, "# ")
+		return fmt.Errorf("line %d: env lines must start with %q", lineNum, commentPrefix)
 	}
 	key, val, ok := strings.Cut(comment, "=")
 	key = strings.TrimSpace(key)

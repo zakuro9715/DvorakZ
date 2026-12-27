@@ -1,0 +1,17 @@
+global {
+  actions {
+    toggle-nav: layer-toggle nav
+  }
+  remaps {
+    caps: @toggle-nav
+  }
+}
+
+nav {
+  remaps {
+    h: left
+    j: down
+    k: up
+    l: right
+  }
+}
