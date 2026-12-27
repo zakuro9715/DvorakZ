@@ -222,16 +222,8 @@ func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan as
 	}
 	cmd := cmdTokens[0].Value
 	args := cmdTokens[1:]
-	if act, ok := noArgActions[cmd]; ok {
-		if len(args) == 0 {
-			return act, true, true
-		}
-		label := cmd
-		if label == "_" {
-			label = ast.PassthroughActionName
-		}
-		v.addError(path, fullSpan, label+" action does not accept arguments")
-		return config.Action{}, true, false
+	if act, matched, ok := v.buildNoArgAction(cmd, len(args) > 0, fullSpan, path); matched {
+		return act, true, ok
 	}
 	switch cmd {
 	case ast.KeysActionName, ast.SendKeysActionName:
@@ -249,17 +241,52 @@ func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan as
 			v.addError(path, fullSpan, cmd+" must contain exactly one layer")
 			return config.Action{}, true, false
 		}
-		layer, ok := v.validateLayerName(args[0].Value, args[0].Span, path, cmd)
-		if !ok {
-			return config.Action{}, true, false
-		}
-		if cmd == ast.LayerToggleActionName {
-			return config.NewLayerToggleAction(layer), true, true
-		}
-		return config.NewLayerSwitchAction(layer), true, true
+		act, ok := v.buildLayerAction(cmd, args[0].Value, args[0].Span, path)
+		return act, true, ok
 	default:
 		return config.Action{}, false, false
 	}
+}
+
+func (v *validator) buildNoArgAction(kind string, hasArgs bool, sp ast.Span, path string) (config.Action, bool, bool) {
+	act, ok := noArgActions[kind]
+	if !ok {
+		return config.Action{}, false, false
+	}
+	if hasArgs {
+		label := kind
+		if label == "_" {
+			label = ast.PassthroughActionName
+		}
+		v.addError(path, sp, label+" action does not accept arguments")
+		return config.Action{}, true, false
+	}
+	return act, true, true
+}
+
+func keysActionContext(kind string) string {
+	if kind == ast.SendKeysActionName {
+		return ast.SendKeysActionName
+	}
+	return ""
+}
+
+func buildKeysAction(kind string, chords []keys.Chord) config.Action {
+	if kind == ast.SendKeysActionName {
+		return config.NewSendKeysAction(chords...)
+	}
+	return config.NewKeysAction(chords...)
+}
+
+func (v *validator) buildLayerAction(kind, name string, sp ast.Span, path string) (config.Action, bool) {
+	layer, ok := v.validateLayerName(name, sp, path, kind)
+	if !ok {
+		return config.Action{}, false
+	}
+	if kind == ast.LayerToggleActionName {
+		return config.NewLayerToggleAction(layer), true
+	}
+	return config.NewLayerSwitchAction(layer), true
 }
 
 func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
@@ -267,10 +294,7 @@ func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSp
 		v.addError(path, fullSpan, cmd+" must contain at least one key")
 		return config.Action{}, false
 	}
-	context := ""
-	if cmd == ast.SendKeysActionName {
-		context = ast.SendKeysActionName
-	}
+	context := keysActionContext(cmd)
 	resolved := make([]keys.Chord, len(args))
 	for i, arg := range args {
 		tok, ok := v.unescapeToken(arg.Value, arg.Span, path, false, arg.Quoted)
@@ -283,17 +307,14 @@ func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSp
 		}
 		resolved[i] = chord
 	}
-	if cmd == ast.SendKeysActionName {
-		return config.NewSendKeysAction(resolved...), true
-	}
-	return config.NewKeysAction(resolved...), true
+	return buildKeysAction(cmd, resolved), true
 }
 
 func (v *validator) addMultiKeyError(path string, sp ast.Span) {
 	v.addError(path, sp, `multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"`)
 }
 
-func (v *validator) parseStringAction(value string, sp ast.Span, path string, allowSingleKey, allowMultiKey bool, quoted ...bool) (config.Action, bool, bool) {
+func (v *validator) parseStringAction(value string, sp ast.Span, path string, allowSingleKey, allowMultiKey, quoted bool) (config.Action, bool, bool) {
 	if act, ok := noArgActions[value]; ok {
 		return act, true, true
 	}
@@ -309,10 +330,21 @@ func (v *validator) parseStringAction(value string, sp ast.Span, path string, al
 	if !allowSingleKey && len(fields) < 2 {
 		return config.Action{}, false, false
 	}
-	isQuoted := len(quoted) > 0 && quoted[0]
-	resolved, ok := v.parseActionKeys([]actionArg{{node: &ast.ValueNode{Kind: ast.ValueScalar, Span: sp, Content: sp, Quoted: isQuoted, FromTOML: allowMultiKey, Scalar: value}, path: path}}, sp, path, ast.KeysActionName, "")
-	if !ok {
+	if len(fields) == 0 {
+		v.addError(path, sp, ast.KeysActionName+" must contain at least one key")
 		return config.Action{}, true, false
+	}
+	resolved := make([]keys.Chord, len(fields))
+	for i, field := range fields {
+		tok, ok := v.unescapeToken(field, sp, path, allowMultiKey, quoted)
+		if !ok {
+			return config.Action{}, true, false
+		}
+		chord, ok := v.parseChordToken(tok, path, "")
+		if !ok {
+			return config.Action{}, true, false
+		}
+		resolved[i] = chord
 	}
 	return config.NewKeysAction(resolved...), true, true
 }
@@ -334,31 +366,16 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 	kind := entry.Key
 	kindPath := ast.JoinPath(path, kind)
 	args := normalizeTableActionArgs(entry.Value, kindPath)
-	if act, ok := noArgActions[kind]; ok {
-		if len(args) != 0 {
-			label := kind
-			if label == "_" {
-				label = ast.PassthroughActionName
-			}
-			v.addError(kindPath, entry.Value.Span, label+" action does not accept arguments")
-			return config.Action{}, false
-		}
-		return act, true
+	if act, matched, ok := v.buildNoArgAction(kind, len(args) != 0, entry.Value.Span, kindPath); matched {
+		return act, ok
 	}
 	switch kind {
 	case ast.KeysActionName, ast.SendKeysActionName:
-		context := ""
-		if kind == ast.SendKeysActionName {
-			context = ast.SendKeysActionName
-		}
-		resolved, ok := v.parseActionKeys(args, entry.Value.Span, kindPath, kind, context)
+		resolved, ok := v.parseActionKeys(args, entry.Value.Span, kindPath, kind, keysActionContext(kind))
 		if !ok {
 			return config.Action{}, false
 		}
-		if kind == ast.SendKeysActionName {
-			return config.NewSendKeysAction(resolved...), true
-		}
-		return config.NewKeysAction(resolved...), true
+		return buildKeysAction(kind, resolved), true
 	case ast.DelayActionName:
 		raw, sp, argPath, ok := v.singleStringArg(args, kindPath, entry.Value.Span, ast.DelayActionName, "duration")
 		if !ok {
@@ -370,14 +387,11 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 		}
 		return config.NewDelayAction(d), true
 	case ast.LayerSwitchActionName, ast.LayerToggleActionName:
-		layer, ok := v.parseLayerTarget(args, kindPath, entry.Value.Span, kind)
+		name, sp, argPath, ok := v.singleStringArg(args, kindPath, entry.Value.Span, kind, "layer")
 		if !ok {
 			return config.Action{}, false
 		}
-		if kind == ast.LayerToggleActionName {
-			return config.NewLayerToggleAction(layer), true
-		}
-		return config.NewLayerSwitchAction(layer), true
+		return v.buildLayerAction(kind, name, sp, argPath)
 	default:
 		v.addError(kindPath, entry.KeySpan, fmt.Sprintf("unsupported action in %q", actionName))
 		return config.Action{}, false
@@ -592,14 +606,6 @@ func (v *validator) singleStringArg(args []actionArg, path string, valSpan ast.S
 		return "", ast.Span{}, "", false
 	}
 	return arg.node.Scalar, arg.node.ContentSpan(), arg.path, true
-}
-
-func (v *validator) parseLayerTarget(args []actionArg, path string, valSpan ast.Span, actionName string) (string, bool) {
-	name, sp, argPath, ok := v.singleStringArg(args, path, valSpan, actionName, "layer")
-	if !ok {
-		return "", false
-	}
-	return v.validateLayerName(name, sp, argPath, actionName)
 }
 
 func (v *validator) validateLayerName(name string, sp ast.Span, path, actionName string) (string, bool) {

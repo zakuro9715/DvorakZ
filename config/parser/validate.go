@@ -407,7 +407,7 @@ func (v *validator) parseTokenBinding(tok ast.DefToken, path, context string, al
 		}
 		return config.NewActionBinding(name), true
 	}
-	if act, matched, ok := v.parseStringAction(tok.Value, tok.Span, path, false, allowMultiKey); matched {
+	if act, matched, ok := v.parseStringAction(tok.Value, tok.Span, path, false, allowMultiKey, false); matched {
 		return config.NewInlineActionBinding(act), ok
 	}
 	chord, ok := v.parseChordToken(tok, path, context)
