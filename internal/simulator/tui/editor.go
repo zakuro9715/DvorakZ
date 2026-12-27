@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -16,6 +17,7 @@ import (
 )
 
 const (
+	editorRunningNotice   = "Finish editing in the external editor first."
 	noticeDuration        = 2 * time.Second
 	noEditorChangesNotice = `No changes read. GUI editors must wait until closed, e.g. "code --wait".`
 )
@@ -135,6 +137,9 @@ func newConfigTextarea(source string, width int) textarea.Model {
 }
 
 func (m *model) openTUIEditor() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
 	m.pickerOpen = false
 	m.pickerErr = ""
 	m.configErr = ""
@@ -184,7 +189,23 @@ func (m *model) applyTUIEditor() {
 	m.closeTUIEditor()
 }
 
+func usesTerminalEditor(cmd *exec.Cmd) bool {
+	name := strings.TrimSuffix(strings.ToLower(filepath.Base(cmd.Path)), ".exe")
+	switch name {
+	case "vi", "vim", "nvim", "view", "vim.basic", "vim.tiny", "nano", "pico", "micro", "helix", "hx", "kak", "ne", "joe", "ed":
+		return true
+	case "emacs", "emacsclient":
+		return slices.Contains(cmd.Args, "-nw") || slices.Contains(cmd.Args, "--no-window-system") ||
+			slices.Contains(cmd.Args, "-t") || slices.Contains(cmd.Args, "--tty")
+	default:
+		return false
+	}
+}
+
 func (m *model) openConfigEditor() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
 	m.configErr = ""
 	m.statusNotice = ""
 	tempPath, err := m.ensureTempConfigFile()
@@ -204,9 +225,16 @@ func (m *model) openConfigEditor() tea.Cmd {
 		cmdBuilder = defaultEditorCmd
 	}
 	cmd := cmdBuilder(tempPath)
-	return tea.Batch(m.releaseHeldKeys(), tea.ExecProcess(cmd, func(err error) tea.Msg {
+	finished := func(err error) tea.Msg {
 		return editorFinishedMsg{err: err}
-	}))
+	}
+	if usesTerminalEditor(cmd) {
+		return tea.Batch(m.releaseHeldKeys(), tea.ExecProcess(cmd, finished))
+	}
+	m.externalEditorRunning = true
+	return func() tea.Msg {
+		return finished(cmd.Run())
+	}
 }
 
 func (m *model) applyEditedConfig(edited string) (bool, string) {
@@ -228,6 +256,7 @@ func (m *model) applyEditedConfig(edited string) (bool, string) {
 }
 
 func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
+	m.externalEditorRunning = false
 	editorFailure := ""
 	if msg.err != nil {
 		editorFailure = "Editor failed: " + msg.err.Error()
@@ -342,6 +371,9 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 }
 
 func (m *model) saveDraft() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
 	if m.editorOpen {
 		m.applyTUIEditor()
 		if m.editorErr != "" {
@@ -371,6 +403,9 @@ func newSaveAsInput(initialPath string, width int) textinput.Model {
 }
 
 func (m *model) openSaveAs() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
 	if m.editorOpen {
 		m.applyTUIEditor()
 		if m.editorErr != "" {
@@ -521,6 +556,9 @@ func (m *model) requestQuit() tea.Cmd {
 }
 
 func (m *model) requestConfigPicker() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
 	return m.confirmUnsaved(confirmOpenConfig)
 }
 
@@ -545,6 +583,9 @@ func (m *model) finishConfirm() tea.Cmd {
 }
 
 func (m *model) saveAndContinue() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
 	if !m.canSaveOnQuit() {
 		return nil
 	}

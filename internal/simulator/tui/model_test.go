@@ -653,11 +653,13 @@ func TestModelEditEdgeCases(t *testing.T) {
 
 	// Recreate temp file if removed externally, and clean it up on loadConfigFile.
 	require.NotNil(t, m.openConfigEditor())
+	m.handleEditorFinished(editorFinishedMsg{})
 	firstTemp := m.tempConfigPath
 	require.NoError(t, os.Remove(firstTemp))
 	require.NotNil(t, m.openConfigEditor())
 	assert.NotEqual(t, firstTemp, m.tempConfigPath)
 	recreatedTemp := m.tempConfigPath
+	m.handleEditorFinished(editorFinishedMsg{})
 	require.NoError(t, m.loadConfigFile(otherPath))
 	assert.Empty(t, m.tempConfigPath)
 	_, err := os.Stat(recreatedTemp)
@@ -1432,6 +1434,7 @@ func TestModelTUIEditorPreservesSourceFormat(t *testing.T) {
 	temp, err := os.ReadFile(m.tempConfigPath)
 	require.NoError(t, err)
 	assert.Equal(t, edited, string(temp))
+	m.handleEditorFinished(editorFinishedMsg{})
 
 	// Edits keep the original line endings when applied and saved.
 	_ = m.openTUIEditor()
@@ -1608,9 +1611,9 @@ func TestModelReleasesHeldKeysForDialogs(t *testing.T) {
 	m, _ = updateModel(m, keyPress(tea.KeyEscape))
 	assert.Equal(t, latched, m.physicalPressed)
 
-	// So does launching the external editor.
+	// So does launching a terminal editor.
 	hold()
-	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	m.editorCmd = func(string) *exec.Cmd { return &exec.Cmd{Path: "vim"} }
 	require.NotNil(t, m.openConfigEditor())
 	assert.Equal(t, latched, m.physicalPressed)
 }
@@ -2149,4 +2152,50 @@ func TestModelDialogsFitTerminal(t *testing.T) {
 			assertFits("unknown = true")
 		})
 	}
+}
+
+func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
+	source := "[global.remaps]\na = 'b'\n"
+	m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), source)
+	defer m.cleanupTempFile()
+
+	testBinary, err := os.Executable()
+	require.NoError(t, err)
+	m.editorCmd = func(string) *exec.Cmd {
+		return exec.CommandContext(t.Context(), testBinary, "-test.run=^$")
+	}
+	launch := m.openConfigEditor()
+	require.NotNil(t, launch)
+	assert.True(t, m.externalEditorRunning)
+
+	m, _ = updateModel(m, keyPress('a'))
+	assert.Equal(t, "b", m.textBuf.text)
+	require.NotNil(t, m.openConfigEditor())
+	assert.Equal(t, editorRunningNotice, m.statusNotice)
+	require.NotNil(t, m.openTUIEditor())
+	assert.False(t, m.editorOpen)
+	require.NotNil(t, m.requestConfigPicker())
+	assert.False(t, m.pickerOpen)
+	require.NotNil(t, m.openSaveAs())
+	assert.False(t, m.saveAsOpen)
+	require.NotNil(t, m.saveDraft())
+	require.NotNil(t, m.saveAndContinue())
+
+	draft := "[global.remaps]\na = 'c'\n"
+	require.NoError(t, os.WriteFile(m.tempConfigPath, []byte(draft), 0o600))
+	msg, ok := launch().(editorFinishedMsg)
+	require.True(t, ok)
+	require.NoError(t, msg.err)
+	m, _ = updateModel(m, msg)
+	assert.False(t, m.externalEditorRunning)
+	assert.Equal(t, "c", m.bindings["a"].Label)
+
+	m.editorCmd = func(string) *exec.Cmd {
+		return &exec.Cmd{Path: "vim"}
+	}
+	require.NotNil(t, m.openConfigEditor())
+	assert.False(t, m.externalEditorRunning)
+
+	assert.False(t, usesTerminalEditor(&exec.Cmd{Path: "emacs"}))
+	assert.True(t, usesTerminalEditor(&exec.Cmd{Path: "emacs.exe", Args: []string{"emacs", "-nw"}}))
 }

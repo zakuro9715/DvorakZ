@@ -196,6 +196,8 @@ type model struct {
 	overwritePath   string
 	overwriteSource string
 
+	externalEditorRunning bool
+
 	logView viewport.Model
 
 	state           simulator.StateSnapshot
