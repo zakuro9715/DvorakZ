@@ -2714,6 +2714,30 @@ func TestTextBufferEditsMultibyteOutput(t *testing.T) {
 	assert.Equal(t, len("é"), buf.cursor)
 }
 
+func TestModelUnicodeOutput(t *testing.T) {
+	for _, text := range []string{"é", "e\u0301", "😀", "1️⃣", "👨\u200d👩\u200d👧"} {
+		t.Run(text, func(t *testing.T) {
+			m := mustNewModel(t, "", fmt.Sprintf("[global.remaps]\na = { unicode = %q }\n", "x"+text))
+			m, _ = updateModel(m, keyPress('a'))
+			assert.Equal(t, "x"+text, m.textBuf.text)
+			event := m.events[slices.IndexFunc(m.events, func(ev simulator.LogEvent) bool { return ev.Text != "" })]
+			assert.Contains(t, m.formatLogEvent(event), "x"+text+" text")
+
+			edit := func(keyName string) { m.textBuf.applyOutputKey(keyName, nil, m.keyboardLayout) }
+			edit(keyLeft)
+			assert.Equal(t, 1, m.textBuf.cursor)
+			edit(keyRight)
+			assert.Equal(t, len("x"+text), m.textBuf.cursor)
+			edit(keyLeft)
+			edit(keyDel)
+			assert.Equal(t, "x", m.textBuf.text)
+			m.textBuf.insert(text)
+			edit(keyBspc)
+			assert.Equal(t, textBuffer{text: "x", cursor: 1}, m.textBuf)
+		})
+	}
+}
+
 func TestModelPreviewShowsTypedCharacters(t *testing.T) {
 	for name, layout := range keyboardLayouts {
 		t.Run(name, func(t *testing.T) {
