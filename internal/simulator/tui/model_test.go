@@ -2103,3 +2103,50 @@ func TestModelRevertReportsLoadError(t *testing.T) {
 	assert.False(t, m.draftDirty)
 	assert.Equal(t, "b", m.bindings["a"].Label)
 }
+
+func TestModelDialogsFitTerminal(t *testing.T) {
+	dir := t.TempDir()
+	invalid := "[global]\nunknown = true\n"
+	for i := range 80 {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.toml", i)), []byte(invalid), 0o600))
+	}
+	for _, size := range [][2]int{{80, 24}, {120, 30}, {120, 40}, {120, 60}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := mustNewModel(t, filepath.Join(dir, "config.toml"), "")
+			m, _ = updateModel(m, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			assertFits := func(want string) {
+				t.Helper()
+				content, _ := m.renderLayout()
+				assert.Equal(t, size[1], lipgloss.Height(content))
+				assert.Contains(t, ansi.Strip(content), want)
+			}
+
+			// The error of a file selected at the bottom keeps that file visible.
+			m, _ = updateModel(m, m.openConfigPicker()())
+			for range 79 {
+				m, _ = updateModel(m, keyPress(tea.KeyDown))
+			}
+			assertFits("79.toml")
+			m, _ = updateModel(m, keyPress(tea.KeyEnter))
+			assert.Contains(t, m.pickerErr, "unknown")
+			assertFits("unknown")
+			assertFits("79.toml")
+
+			// Rows can still be clicked below the error.
+			_, regions := m.renderLayout()
+			m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1, Y: regions.pickerList.y1})
+			content, _ := m.renderLayout()
+			row := ansi.Strip(strings.Split(content, "\n")[regions.pickerList.y1])
+			assert.Contains(t, row, filepath.Base(m.picker.HighlightedPath()))
+			m, _ = updateModel(m, keyPress(tea.KeyEscape))
+
+			_ = m.openTUIEditor()
+			m.editorArea.SetValue(invalid)
+			assertFits("unknown = true")
+			m, _ = updateModel(m, keyPress('s', tea.ModCtrl))
+			assert.NotEmpty(t, m.editorErr)
+			assertFits("unsupported")
+			assertFits("unknown = true")
+		})
+	}
+}

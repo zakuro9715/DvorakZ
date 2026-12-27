@@ -276,6 +276,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, next.releaseHeldKeys())
 	}
 	next.fitLogView()
+	next.fitDialog()
 	return next, cmd
 }
 
@@ -530,10 +531,8 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	m.height = msg.Height
 	innerWidth := max(msg.Width-4, 20)
 	m.logView.SetWidth(innerWidth)
-	m.picker.SetHeight(max(msg.Height-12, 6))
 	if m.editorOpen {
 		m.editorArea.SetWidth(max(msg.Width-6, 20))
-		m.editorArea.SetHeight(max(msg.Height-14, 6))
 	}
 	if m.saveAsOpen {
 		m.saveAsInput.SetWidth(max(msg.Width-14, 20))
@@ -720,15 +719,16 @@ func (m *model) openConfigPicker() tea.Cmd {
 	m.pickerErr = ""
 	m.configErr = ""
 	m.statusNotice = ""
-	m.picker = newConfigPicker(m.configPath, m.height)
+	m.picker = newConfigPicker(m.configPath)
+	m.fitDialog()
 	return m.picker.Init()
 }
 
-func newConfigPicker(configPath string, height int) filepicker.Model {
+func newConfigPicker(configPath string) filepicker.Model {
 	fp := filepicker.New()
 	fp.AllowedTypes = []string{".toml"}
 	fp.AutoHeight = false
-	fp.SetHeight(max(height-12, 6))
+	fp.SetHeight(minDialogRows)
 	fp.KeyMap.Back = key.NewBinding(key.WithKeys("h", "backspace", "left"))
 	dir := "."
 	if wd, err := os.Getwd(); err == nil {
@@ -1148,6 +1148,47 @@ func (m *model) fitLogView() {
 	}
 }
 
+const minDialogRows = 3
+
+// fitDialog resizes the file list or the editor so that the open dialog fills
+// the terminal, including any error above it.
+func (m *model) fitDialog() {
+	if m.quitConfirmOpen || m.saveAsOpen || (!m.pickerOpen && !m.editorOpen) {
+		return
+	}
+	content, _ := m.renderLayout()
+	spare := m.height - lipgloss.Height(content)
+	if m.editorOpen {
+		m.editorArea.SetHeight(max(m.editorArea.Height()+spare, minDialogRows))
+		return
+	}
+	if rows := max(m.picker.Height()+spare, minDialogRows); rows != m.picker.Height() {
+		m.picker.SetHeight(rows)
+		m.revealPickerCursor()
+	}
+}
+
+// revealPickerCursor scrolls the picker to its selection. Resizing the picker
+// leaves its visible range unchanged, so walk down from the top again.
+func (m *model) revealPickerCursor() {
+	target := m.picker.HighlightedPath()
+	press := func(binding key.Binding) {
+		m.picker, _ = m.picker.Update(tea.KeyPressMsg{Text: binding.Keys()[0]})
+	}
+	press(m.picker.KeyMap.GoToTop)
+	for m.picker.HighlightedPath() != target {
+		press(m.picker.KeyMap.Down)
+	}
+}
+
+// dialogError renders an error for the space between a dialog's header and body.
+func (m model) dialogError(text string, width int) []string {
+	if text == "" {
+		return nil
+	}
+	return []string{m.styles.errorText.Width(width).Render(text)}
+}
+
 type layoutItem struct {
 	rendered string
 	gapAfter int
@@ -1342,12 +1383,13 @@ func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 
 	dirLine := m.styles.hint.Width(contentWidth).Render("Directory: " + m.picker.CurrentDirectory)
 	// Wrapped names would shift the rows below them away from their click targets.
-	rows := strings.Split(m.picker.View(), "\n")
+	rows := strings.Split(strings.TrimSuffix(m.picker.View(), "\n"), "\n")
 	for i, row := range rows {
 		rows[i] = ansi.Truncate(row, contentWidth, "…")
 	}
 	pickerView := strings.Join(rows, "\n")
-	listY := startY + 1 + lipgloss.Height(header) + lipgloss.Height(dirLine)
+	above := strings.Join(append([]string{header}, append(m.dialogError(m.pickerErr, contentWidth), dirLine)...), "\n")
+	listY := startY + 1 + lipgloss.Height(above)
 	regions.pickerList = rectRegion{
 		x1: 2,
 		y1: listY,
@@ -1355,11 +1397,7 @@ func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 		y2: listY + lipgloss.Height(pickerView),
 	}
 
-	parts := []string{header, dirLine, pickerView}
-	if m.pickerErr != "" {
-		parts = append(parts, m.styles.errorText.Render(m.pickerErr))
-	}
-	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
+	return m.styles.panelFocused.Width(innerWidth).Render(above + "\n" + pickerView)
 }
 
 func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
@@ -1407,7 +1445,8 @@ func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 	}, 2, startY+1, contentWidth)
 
 	editorView := m.editorArea.View()
-	editorY := startY + 1 + lipgloss.Height(header)
+	above := strings.Join(append([]string{header}, m.dialogError(m.editorErr, contentWidth)...), "\n")
+	editorY := startY + 1 + lipgloss.Height(above)
 	regions.editorArea = rectRegion{
 		x1: 2,
 		y1: editorY,
@@ -1415,11 +1454,7 @@ func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 		y2: editorY + lipgloss.Height(editorView),
 	}
 
-	parts := []string{header, editorView}
-	if m.editorErr != "" {
-		parts = append(parts, m.styles.errorText.Render(m.editorErr))
-	}
-	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
+	return m.styles.panelFocused.Width(innerWidth).Render(above + "\n" + editorView)
 }
 
 func displayConfigPath(path string) string {

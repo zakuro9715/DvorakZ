@@ -121,14 +121,14 @@ func (m *model) cleanupTempFile() {
 	}
 }
 
-func newConfigTextarea(source string, width, height int) textarea.Model {
+func newConfigTextarea(source string, width int) textarea.Model {
 	ta := textarea.New()
 	ta.ShowLineNumbers = true
 	ta.CharLimit = 0
 	ta.MaxHeight = 0
 	ta.Placeholder = "# Edit DvorakZ TOML configuration..."
 	ta.SetWidth(max(width-6, 20))
-	ta.SetHeight(max(height-14, 6))
+	ta.SetHeight(minDialogRows)
 	// The textarea turns each CR and LF into its own line break.
 	ta.SetValue(strings.ReplaceAll(source, "\r\n", "\n"))
 	return ta
@@ -148,10 +148,11 @@ func (m *model) openTUIEditor() tea.Cmd {
 			}
 		}
 	}
-	m.editorArea = newConfigTextarea(source, m.width, m.height)
+	m.editorArea = newConfigTextarea(source, m.width)
 	m.editorSource = source
 	m.editorInitial = m.editorArea.Value()
 	m.editorOpen = true
+	m.fitDialog()
 	return m.editorArea.Focus()
 }
 
