@@ -100,7 +100,7 @@ func WriteResolvedFile(w io.Writer, path string, opts ...Option) error {
 
 // WriteResolvedFileAs is like WriteResolvedFile, but parses the file as input and writes it as output.
 // FormatAuto selects input from the extension, and output from input.
-// Settings that cannot be expressed in TOML, such as modifier chords in actions, are errors for TOML output.
+// Settings that cannot be expressed in TOML, such as reserved layer names or env-style names, are errors for TOML output.
 func WriteResolvedFileAs(w io.Writer, path string, input, output Format, opts ...Option) error {
 	return writeResolvedFile(w, path, input, output, opts...)
 }
