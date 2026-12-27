@@ -2471,3 +2471,29 @@ func TestRestoreLines(t *testing.T) {
 		})
 	}
 }
+
+func TestModelApplyReloadsIncludes(t *testing.T) {
+	dir := t.TempDir()
+	writeInclude := func(source string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "i.toml"), []byte(source), 0o600))
+	}
+	writeInclude("[global.remaps]\na = 'b'\n")
+	m := mustNewModel(t, filepath.Join(dir, "config.toml"), "include = ['i.toml']\n")
+	defer m.cleanupTempFile()
+
+	writeInclude("[global.remaps]\na = 'c'\n")
+	_ = m.openTUIEditor()
+	m.applyTUIEditor()
+	assert.False(t, m.editorOpen)
+	assert.False(t, m.hasUnsavedChanges())
+	assert.Equal(t, "c", m.bindings["a"].Label)
+
+	// A broken include is reported and the last working mapping stays.
+	writeInclude("bad =")
+	_ = m.openTUIEditor()
+	m.applyTUIEditor()
+	assert.True(t, m.editorOpen)
+	assert.NotEmpty(t, m.editorErr)
+	assert.Equal(t, "c", m.bindings["a"].Label)
+}

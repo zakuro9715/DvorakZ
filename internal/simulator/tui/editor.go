@@ -338,13 +338,11 @@ func (m *model) reopenRejectedEdit(reason string) tea.Cmd {
 }
 
 func (m *model) revertToSavedConfig() (bool, string) {
-	if m.configSource != m.savedSource {
-		// The same text can stop loading when an included file changes.
-		if res := m.session.LoadConfigWithPath(m.configPath, m.savedSource); !res.OK {
-			return false, res.Error
-		}
-		m.resetAfterConfigLoad()
+	// Reload even unchanged text because an included file may have changed.
+	if res := m.session.LoadConfigWithPath(m.configPath, m.savedSource); !res.OK {
+		return false, res.Error
 	}
+	m.resetAfterConfigLoad()
 	m.configSource = m.savedSource
 	m.draftDirty = false
 	m.configErr = ""
