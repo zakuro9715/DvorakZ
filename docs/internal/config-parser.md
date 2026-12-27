@@ -45,7 +45,7 @@ flowchart LR
   - A total include read limit of `maxIncludeReads` (`256`).
   - Relative path resolution against `filepath.Dir(basePath)`.
   - Rejection of Windows namespace prefixes (`//` or `\\`) when `runtime.GOOS == "windows"`.
-  - Extension validation via `formatForPath`.
+  - Extension validation via `formats.FromPath`.
   - Symlink resolution (`canonicalPath` via `filepath.EvalSymlinks` + `filepath.Abs`) for cycle detection (`traversal.active`).
   - Regular-file checks (`os.Stat` and `file.Stat` on the opened descriptor) before reading.
 
@@ -54,7 +54,7 @@ flowchart LR
 Included documents are merged in order, followed by the including document so the parent overrides included entries:
 
 - `mergeDocument` merges `Src`, `Global`, `App`, and `Layers`. `App` is an array, so a later one replaces it. `Startup` (`default: <name>`) and a `default` layer replace each other.
-- `mergeTableEntries` merges nested `ValueTable` nodes recursively, while scalars, arrays, and block nodes replace prior definitions.
+- `mergeEntry` merges sections (below `bindingDepth`) and tap option tables by key (`mergesByKey`), while scalars, arrays, block nodes, and action tables replace prior definitions as a whole.
 - `alignLayerKeys` normalizes keys in `Global` and each layer before merging so overrides work across equivalent spellings:
   - `dropOverriddenShifts` removes shifting definitions from the target if the incoming layer redefines the same modifier chord under another field name (e.g., `def:ctrl` in TOML vs `def-ctrl` in DVK).
   - `alignKeySpellings` renames `remaps`, `taps`, and `tap-dance` entries whose parsed key identity matches an incoming entry under a different spelling (e.g., `comma` vs `{,}`), carrying over the incoming `FromTOML` flag for value interpretation.
