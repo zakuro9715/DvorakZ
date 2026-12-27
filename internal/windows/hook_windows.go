@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -113,9 +114,11 @@ func (o output) Send(event keyboard.Event) error {
 	return nil
 }
 
-func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, debugOutput io.Writer, startTray func(*keyboard.SimulatedKeyboard) func()) error {
+func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, logOptions logging.Options, startTray func(*keyboard.SimulatedKeyboard) func()) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+
+	debugOutput := logOptions.Output
 
 	if debugOutput != nil {
 		w := newDebugWriter(debugOutput)

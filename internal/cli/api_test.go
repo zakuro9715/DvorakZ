@@ -3,7 +3,6 @@ package cli_test
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/internal/cli"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
 
 func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {
@@ -22,8 +22,8 @@ func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err := cli.Run(ctx, []string{"dvorakz", "--config", configPath, "--debug"}, func(ctx context.Context, cfg config.Config, _ <-chan config.Config, debug io.Writer) error {
-		if debug != os.Stderr {
+	err := cli.Run(ctx, []string{"dvorakz", "--config", configPath, "--debug"}, func(ctx context.Context, cfg config.Config, _ <-chan config.Config, logOptions logging.Options) error {
+		if logOptions.Output != os.Stderr {
 			t.Error("debug = false, want true")
 		}
 		if got := len(cfg.Global.Remaps); got != 1 {

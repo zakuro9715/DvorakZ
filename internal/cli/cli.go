@@ -19,10 +19,11 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
 
 // Runner starts the platform-specific remapping backend.
-type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error
+type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, logOptions logging.Options) error
 
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
@@ -94,10 +95,10 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 		return err
 	}
 	updates := make(chan config.Config)
-	var log io.Writer
+	var logOptions logging.Options
 	if command.Bool("debug") {
-		log = os.Stderr
-		if _, err := fmt.Fprintf(log, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
+		logOptions.Output = os.Stderr
+		if _, err := fmt.Fprintf(logOptions.Output, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
 			return fmt.Errorf("write debug log: %w", err)
 		}
 	}
@@ -107,12 +108,12 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, log, warnings)
+		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, logOptions.Output, warnings)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
 	fmt.Printf("DvorakZ remapping configured keys; press Ctrl+C to stop.\n")
-	return runner(ctx, loaded, updates, log)
+	return runner(ctx, loaded, updates, logOptions)
 }
 
 func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {

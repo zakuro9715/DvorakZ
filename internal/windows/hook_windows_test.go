@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -163,7 +164,7 @@ func testRunScenario(t *testing.T, scenario string) {
 		return 0
 	})
 
-	err := run(ctx, cfg, nil, debug, nil)
+	err := run(ctx, cfg, nil, logging.Options{Output: debug}, nil)
 	wantReads, wantUninstalls, wantError := 1, 1, ""
 	switch scenario {
 	case "install failure":
@@ -419,7 +420,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 		nil,
 	), nil)
 
-	if err := run(context.Background(), cfg, nil, &log, nil); err != nil {
+	if err := run(context.Background(), cfg, nil, logging.Options{Output: &log}, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	wantSent := []uint16{keys.B, keys.B, keys.C}
@@ -487,7 +488,7 @@ func testRunExitAction(t *testing.T, debug io.Writer) {
 			config.NewExitAction(),
 		)),
 	}, nil, nil), nil)
-	if err := run(context.Background(), cfg, nil, debug, nil); err != nil {
+	if err := run(context.Background(), cfg, nil, logging.Options{Output: debug}, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	want := []keyboardInput{
