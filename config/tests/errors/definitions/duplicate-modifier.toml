@@ -1,0 +1,9 @@
+[src]
+def = "a"
+[l]
+def = "S-shift-a"
+
+# Expected:
+# [duplicate-modifier.toml:4, 8]: duplicate modifier in layer key "S-shift-a"
+#    4 | def = "S-shift-a"
+#      |        ^^^^^^^^^

@@ -1,0 +1,6 @@
+app { exe }
+
+// Expected:
+// [dvk-syntax-missing-separator.dvk:1, 7]: expected ":" or "{"
+//    1 | app { exe }
+//      |       ^^^

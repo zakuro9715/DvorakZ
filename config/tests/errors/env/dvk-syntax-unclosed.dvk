@@ -1,0 +1,7 @@
+env A {
+  main {}
+
+// Expected:
+// [dvk-syntax-unclosed.dvk:1, 7]: unclosed "{"
+//    1 | env A {
+//      |       ^

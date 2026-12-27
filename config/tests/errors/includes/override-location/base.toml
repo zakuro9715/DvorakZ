@@ -1,0 +1,5 @@
+[global.remaps]
+a = { keys = "b" }
+
+[global.taps]
+"a b" = { timeout = "1s" }

@@ -38,7 +38,7 @@ layer = "base"
 # [invalid-not.toml:7, 7]: app[0].not must be a table or an array of tables
 #    7 | not = "b.exe"
 #      |       ^^^^^^^
-# [invalid-not.toml:12, 8]: [app[1].not[0]] must be a TOML table
+# [invalid-not.toml:12, 8]: app[1].not[0] must be a table
 #   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
 #      |        ^^^^^^^
 # [invalid-not.toml:12, 17]: app[1].not[1] requires exe, class, or title
@@ -50,7 +50,7 @@ layer = "base"
 # [invalid-not.toml:12, 55]: app[1].not[3].title is not a valid regular expression: error parsing regexp: missing closing ): `(`
 #   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
 #      |                                                       ^
-# [invalid-not.toml:12, 76]: unsupported [app[1].not[4]] field "layer"
+# [invalid-not.toml:12, 76]: unsupported app[1].not[4] field "layer"
 #   12 | not = ["c.exe", {}, { exe = "bin/c.exe" }, { title = "(" }, { class = "C", layer = "base" }]
 #      |                                                                            ^^^^^
 # [invalid-not.toml:19, 3]: duplicate application condition

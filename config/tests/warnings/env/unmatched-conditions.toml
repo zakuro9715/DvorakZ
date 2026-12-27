@@ -56,10 +56,10 @@ keys = "a"
 # [unmatched-conditions.toml:6, 10]: unsupported source layer key "badsrc" (when OTHER=1)
 #    6 | def = "1 badsrc"
 #      |          ^^^^^^
-# [unmatched-conditions.toml:12, 1]: unsupported [extra] field "unknown_meta" (when OTHER=1)
+# [unmatched-conditions.toml:12, 1]: unsupported extra field "unknown_meta" (when OTHER=1)
 #   12 | unknown_meta = 1
 #      | ^^^^^^^^^^^^
-# [unmatched-conditions.toml:15, 1]: unsupported [global] field "unknown_global" (when OTHER=1)
+# [unmatched-conditions.toml:15, 1]: unsupported global field "unknown_global" (when OTHER=1)
 #   15 | unknown_global = true
 #      | ^^^^^^^^^^^^^^
 # [unmatched-conditions.toml:16, 10]: unsupported layer key "baddef" (when OTHER=1)

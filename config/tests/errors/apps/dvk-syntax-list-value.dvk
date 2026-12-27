@@ -1,0 +1,6 @@
+app { exe { a{b} } }
+
+// Expected:
+// [dvk-syntax-list-value.dvk:1, 14]: unexpected "{"; quote a value that contains braces
+//    1 | app { exe { a{b} } }
+//      |              ^

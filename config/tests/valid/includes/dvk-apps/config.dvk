@@ -1,0 +1,15 @@
+include { apps.toml, apps.dvk }
+default: base
+base {}
+work {}
+
+// Later files replace all entries, but not without any active one.
+env INACTIVE { app { exe: c.exe, layer: work } }
+
+// Expected:
+// default: base
+// layers:
+//   base: {}
+//   work: {}
+// apps:
+//   exe[ignore-case](b.exe) -> work

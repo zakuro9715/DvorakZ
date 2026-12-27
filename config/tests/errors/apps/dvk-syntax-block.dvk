@@ -1,0 +1,6 @@
+app { title { a } }
+
+// Expected:
+// [dvk-syntax-block.dvk:1, 13]: expected ":" after "title"
+//    1 | app { title { a } }
+//      |             ^

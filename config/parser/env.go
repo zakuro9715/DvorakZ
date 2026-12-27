@@ -1,121 +1,18 @@
 package parser
 
 import (
-	"fmt"
-	"maps"
 	"slices"
-	"strings"
-	"unicode"
+
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
-const (
-	envPrefix       = "env:"
-	envSuffixMarker = ":env:"
-)
-
-type envOp uint8
-
-const (
-	envOpNonEmpty envOp = iota
-	envOpEqual
-	envOpNotEqual
-)
-
-type envCondition struct {
-	name  string
-	op    envOp
-	value string
-}
-
-func (c envCondition) match(val string) bool {
-	if c.op == envOpEqual {
-		return val == c.value
-	}
-	if c.op == envOpNotEqual {
-		return val != c.value
-	}
-	return val != ""
-}
-
-func matchAllEnv(conds []envCondition, lookup func(string) (string, bool)) bool {
+func matchAllEnv(conds []ast.EnvCondition, lookup func(string) (string, bool)) bool {
 	for _, cond := range conds {
-		if val, _ := lookup(cond.name); !cond.match(val) {
+		if val, _ := lookup(cond.Name); !cond.Match(val) {
 			return false
 		}
 	}
 	return true
-}
-
-func (c envCondition) String() string {
-	if c.op == envOpEqual {
-		return c.name + "=" + c.value
-	}
-	if c.op == envOpNotEqual {
-		return c.name + "!=" + c.value
-	}
-	return c.name + " is set"
-}
-
-func parseEnvKey(key string) (baseKey string, isTableCond bool, conds []envCondition, errMsg string) {
-	if rest, ok := strings.CutPrefix(key, envPrefix); ok {
-		conds, errMsg = parseEnvConditions(key, rest)
-		return "", true, conds, errMsg
-	}
-	if base, suffix, ok := strings.Cut(key, envSuffixMarker); ok {
-		baseKey = strings.TrimSpace(base)
-		if baseKey == "" {
-			return "", false, nil, fmt.Sprintf("invalid env condition key %q: missing key before %q", key, envSuffixMarker)
-		}
-		conds, errMsg = parseEnvConditions(key, suffix)
-		return baseKey, false, conds, errMsg
-	}
-	return key, false, nil, ""
-}
-
-func parseEnvConditions(fullKey, rest string) ([]envCondition, string) {
-	parts := strings.Split(rest, envSuffixMarker)
-	conds := make([]envCondition, 0, len(parts))
-	for _, part := range parts {
-		cond, errMsg := parseSingleEnvCondition(fullKey, part)
-		if errMsg != "" {
-			return nil, errMsg
-		}
-		conds = append(conds, cond)
-	}
-	return conds, ""
-}
-
-func parseSingleEnvCondition(fullKey, part string) (envCondition, string) {
-	eqIdx := strings.IndexByte(part, '=')
-	if eqIdx < 0 {
-		name := strings.TrimSpace(part)
-		if errMsg := validateEnvVarName(fullKey, name); errMsg != "" {
-			return envCondition{}, errMsg
-		}
-		return envCondition{name: name, op: envOpNonEmpty}, ""
-	}
-	op := envOpEqual
-	namePart := part[:eqIdx]
-	if eqIdx > 0 && part[eqIdx-1] == '!' {
-		op = envOpNotEqual
-		namePart = part[:eqIdx-1]
-	}
-	name := strings.TrimSpace(namePart)
-	if errMsg := validateEnvVarName(fullKey, name); errMsg != "" {
-		return envCondition{}, errMsg
-	}
-	value := strings.TrimSpace(part[eqIdx+1:])
-	return envCondition{name: name, op: op, value: value}, ""
-}
-
-func validateEnvVarName(fullKey, name string) string {
-	if name == "" {
-		return fmt.Sprintf("invalid env condition in key %q: missing variable name", fullKey)
-	}
-	if strings.IndexFunc(name, unicode.IsSpace) >= 0 || strings.ContainsAny(name, "=!") {
-		return fmt.Sprintf("invalid env condition variable name %q in key %q", name, fullKey)
-	}
-	return ""
 }
 
 type envPriority struct {
@@ -130,148 +27,200 @@ func (p envPriority) beats(other envPriority) bool {
 	return p.offset > other.offset
 }
 
+// envPath lists the entries enclosing a setting and the setting itself. Env blocks are left out.
+type envPath []*ast.EntryNode
+
+func (p envPath) String() string {
+	path := ""
+	for _, entry := range p {
+		path = ast.JoinPath(path, entry.Key)
+	}
+	return path
+}
+
+func (p envPath) last() *ast.EntryNode {
+	return p[len(p)-1]
+}
+
+// append never shares the backing array, because sibling settings extend the same path.
+func (p envPath) append(entry *ast.EntryNode) envPath {
+	return append(slices.Clip(p), entry)
+}
+
+// envOrigin identifies the table and conditions a definition was written with.
+type envOrigin struct {
+	table *ast.ValueNode
+	conds string
+}
+
 type envValue struct {
-	value    any
-	rawPath  string
-	relPath  []string
+	path     envPath
 	priority envPriority
+	origin   envOrigin
 }
 
 // envResolver resolves one table. Tables nested below the depth-2 sections use their own
 // resolver because their values replace each other as a whole.
 type envResolver struct {
-	// matches reports whether the conditions of the key at rawPath are met.
-	matches        func(rawPath string, conds []envCondition) bool
-	positions      sourcePositions
-	explicitTables map[string]bool
-	outRaw         map[string]any
-	outPos         sourcePositions
-	priorities     map[string]envPriority
-	rawPaths       map[string]string
-	nested         bool
-	sectionValues  [2][]envValue
+	// matches reports whether the conditions of the entry are met.
+	matches       func(entry *ast.EntryNode) bool
+	out           *ast.ValueNode
+	priorities    map[string]envPriority
+	origins       map[string]envOrigin
+	nested        bool
+	sectionValues [2][]envValue
 }
 
 // resolve returns the document with only the settings whose conditions match.
-func (f envFile) resolve(lookup func(string) (string, bool)) document {
-	resolver := newEnvResolver(f.positions, f.explicitTables, func(_ string, conds []envCondition) bool {
-		return matchAllEnv(conds, lookup)
+func (f envFile) resolve(lookup func(string) (string, bool)) ast.Document {
+	resolver := newEnvResolver(f.table, func(entry *ast.EntryNode) bool {
+		return matchAllEnv(entry.Conditions, lookup)
 	})
-	resolver.resolveMap(f.raw, "", nil, 0)
+	resolver.resolveTable(f.table, nil, 0)
 	resolver.applySectionValues()
 	if len(f.definitions) > 0 {
-		resolver.dropOverriddenAliases(f.source)
+		resolver.dropOverriddenAliases()
 	}
-	return document{raw: resolver.outRaw, positions: resolver.outPos, source: f.source, issues: slices.Clip(f.issues)}
+	return ast.DocumentFromTable(f.source, resolver.out)
 }
 
-func newEnvResolver(positions sourcePositions, explicitTables map[string]bool, matches func(string, []envCondition) bool) envResolver {
+func newEnvResolver(table *ast.ValueNode, matches func(*ast.EntryNode) bool) envResolver {
 	return envResolver{
-		matches:        matches,
-		positions:      positions,
-		explicitTables: explicitTables,
-		outRaw:         make(map[string]any),
-		outPos:         make(sourcePositions),
-		priorities:     make(map[string]envPriority),
-		rawPaths:       make(map[string]string),
+		matches:    matches,
+		out:        emptyTable(table),
+		priorities: make(map[string]envPriority),
+		origins:    make(map[string]envOrigin),
 	}
 }
 
-func (r *envResolver) resolveMap(table map[string]any, rawPrefix string, relPath []string, condCount int) {
-	for _, key := range slices.Sorted(maps.Keys(table)) {
-		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
-		rawPath := joinPath(rawPrefix, key)
-		if errMsg != "" || !r.matches(rawPath, conds) {
+func emptyTable(table *ast.ValueNode) *ast.ValueNode {
+	empty := *table
+	empty.Entries = make(map[string]*ast.EntryNode)
+	empty.Conditionals = nil
+	return &empty
+}
+
+func (r *envResolver) resolveTable(table *ast.ValueNode, path envPath, condCount int) {
+	for entry := range table.AllEntries() {
+		if !r.matches(entry) {
 			continue
 		}
-		if !isTableCond {
-			r.applyEntry(table[key], rawPath, appendPath(relPath, baseKey), condCount+len(conds))
+		entryConds := condCount + len(entry.Conditions)
+		if !entry.IsEnvBlock() {
+			r.applyEntry(path.append(entry), entryConds, envOrigin{table: table, conds: describeConditions(entry.Conditions)})
 			continue
 		}
-		if subTable, ok := table[key].(map[string]any); ok {
-			if !r.nested && len(relPath) > 0 && len(relPath) <= 2 && r.definesTable(relPath, rawPath, subTable) {
-				r.ensureActiveTable(relPath, rawPath)
-			}
-			r.resolveMap(subTable, rawPath, relPath, condCount+len(conds))
+		if !r.nested && len(path) > 0 && definesTable(path, entry.Value) {
+			r.ensureTable(path)
 		}
+		r.resolveTable(entry.Value, path, entryConds)
 	}
 }
 
-func (r *envResolver) applyEntry(value any, rawPath string, relPath []string, condCount int) {
-	priority := envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
-	if subTable, ok := value.(map[string]any); ok && !r.nested && len(relPath) <= 2 {
+func (r *envResolver) applyEntry(path envPath, condCount int, origin envOrigin) {
+	entry := path.last()
+	priority := envPriority{condCount: condCount, offset: entry.KeySpan.Offset}
+	if entry.Value.Kind == ast.ValueTable && !r.nested && len(path) <= len(r.sectionValues) {
 		// A table competes with other values by its strongest definition.
-		if strongest := r.strongestDefinition(subTable, rawPath, len(relPath), condCount); strongest.beats(priority) {
+		if strongest := r.strongestDefinition(entry, len(path), condCount); strongest.beats(priority) {
 			priority = strongest
 		}
-		if key := joinPathSlice(relPath); priority.beats(r.priorities[key]) {
+		if key := path.String(); priority.beats(r.priorities[key]) {
 			r.priorities[key] = priority
 		}
 		// A layer exists once its own conditions match, even if everything in it is inactive.
-		isLayer := len(relPath) == 1 && !isReservedSection(relPath[0])
-		if isLayer || r.definesTable(relPath, rawPath, subTable) {
-			r.ensureActiveTable(relPath, rawPath)
+		isLayer := len(path) == 1 && entry.Key != ast.SrcSection && entry.Key != ast.GlobalSection && entry.Key != ast.AppSection
+		if isLayer || definesTable(path, entry.Value) {
+			r.ensureTable(path)
 		}
-		r.resolveMap(subTable, rawPath, relPath, condCount)
+		r.resolveTable(entry.Value, path, condCount)
 		return
 	}
-	entry := envValue{value: value, rawPath: rawPath, relPath: relPath, priority: priority}
-	if !r.nested && len(relPath) <= len(r.sectionValues) {
-		depth := len(relPath) - 1
-		r.sectionValues[depth] = append(r.sectionValues[depth], entry)
+	value := envValue{path: path, priority: priority, origin: origin}
+	if !r.nested && len(path) <= len(r.sectionValues) {
+		depth := len(path) - 1
+		r.sectionValues[depth] = append(r.sectionValues[depth], value)
 		return
 	}
-	r.assignValue(entry)
+	r.assignValue(value)
 }
 
 // applySectionValues compares values after every competing table has been merged.
 // Apply deeper values first so a winning parent value replaces its entire table.
 func (r *envResolver) applySectionValues() {
-	for _, entries := range slices.Backward(r.sectionValues[:]) {
-		for _, entry := range entries {
-			r.assignValue(entry)
+	for _, values := range slices.Backward(r.sectionValues[:]) {
+		for _, value := range values {
+			r.assignValue(value)
 		}
 	}
 }
 
-func (r *envResolver) assignValue(entry envValue) {
-	resolvedVal, valPos := r.resolveValue(entry.value, entry.rawPath, entry.priority.condCount)
-	if onlyUnmatched(entry.value, resolvedVal) {
+func (r *envResolver) assignValue(value envValue) {
+	entry := *value.path.last()
+	resolved := r.resolveValue(entry.Value, value.priority.condCount)
+	if onlyUnmatched(entry.Value, resolved) {
 		return
 	}
-	if !r.nested && len(entry.relPath) == 1 && entry.relPath[0] == appSection && onlyUnmatchedElements(entry.value, resolvedVal) {
+	isApps := !r.nested && len(value.path) == 1 && entry.Key == ast.AppSection
+	isAppNot := r.nested && len(value.path) == 1 && entry.Key == ast.AppNotField
+	if (isApps || isAppNot) && allItemsUnmatched(resolved) {
 		return
 	}
-	r.assignLeaf(entry.relPath, entry.rawPath, resolvedVal, valPos, entry.priority)
+	entry.Value = resolved
+	entry.Conditions = nil
+	key := value.path.String()
+	parent := r.ensureTable(value.path[:len(value.path)-1])
+	if _, exists := parent.Entries[entry.Key]; exists && !value.priority.beats(r.priorities[key]) {
+		return
+	}
+	parent.Entries[entry.Key] = &entry
+	r.priorities[key] = value.priority
+	r.origins[key] = value.origin
+}
+
+// ensureTable returns the resolved table at path, creating it if it does not exist yet.
+func (r *envResolver) ensureTable(path envPath) *ast.ValueNode {
+	table := r.out
+	for _, entry := range path {
+		next, exists := table.Entries[entry.Key]
+		if !exists {
+			created := *entry
+			created.Value = emptyTable(entry.Value)
+			created.Conditions = nil
+			next = &created
+			table.Entries[entry.Key] = next
+		}
+		table = next.Value
+	}
+	return table
 }
 
 // definesTable reports whether a table exists even if everything in it is inactive.
 // [src] does not, because it is optional but must not be empty.
-func (r *envResolver) definesTable(relPath []string, rawPath string, table map[string]any) bool {
-	return r.explicitTables[rawPath] && (relPath[0] != srcSection || len(table) == 0)
+func definesTable(path envPath, table *ast.ValueNode) bool {
+	return table.Explicit && (path[0].Key != ast.SrcSection || table.IsEmptyTable())
 }
 
 // strongestDefinition returns the highest priority among the matching definitions in a table
 // that is merged at the given depth.
-func (r *envResolver) strongestDefinition(table map[string]any, rawPath string, depth, condCount int) envPriority {
+func (r *envResolver) strongestDefinition(table *ast.EntryNode, depth, condCount int) envPriority {
 	var strongest envPriority
-	if r.explicitTables[rawPath] {
-		strongest = envPriority{condCount: condCount, offset: positionOffset(r.positions, rawPath)}
+	if table.Value.Explicit {
+		strongest = envPriority{condCount: condCount, offset: table.KeySpan.Offset}
 	}
-	for key, value := range table {
-		_, isTableCond, conds, errMsg := parseEnvKey(key)
-		entryPath, entryDepth, entryConds := joinPath(rawPath, key), depth, condCount+len(conds)
-		if errMsg != "" || !r.matches(entryPath, conds) {
+	for entry := range table.Value.AllEntries() {
+		entryDepth, entryConds := depth, condCount+len(entry.Conditions)
+		if !r.matches(entry) {
 			continue
 		}
-		if !isTableCond {
+		if !entry.IsEnvBlock() {
 			entryDepth++
 		}
 		var priority envPriority
-		if subTable, ok := value.(map[string]any); ok && entryDepth <= 2 {
-			priority = r.strongestDefinition(subTable, entryPath, entryDepth, entryConds)
-		} else if resolved, _ := r.resolveValue(value, entryPath, entryConds); !onlyUnmatched(value, resolved) {
-			priority = envPriority{condCount: entryConds, offset: positionOffset(r.positions, entryPath)}
+		if entry.Value.Kind == ast.ValueTable && entryDepth <= len(r.sectionValues) {
+			priority = r.strongestDefinition(entry, entryDepth, entryConds)
+		} else if !onlyUnmatched(entry.Value, r.resolveValue(entry.Value, entryConds)) {
+			priority = envPriority{condCount: entryConds, offset: entry.KeySpan.Offset}
 		}
 		if priority.beats(strongest) {
 			strongest = priority
@@ -282,194 +231,29 @@ func (r *envResolver) strongestDefinition(table map[string]any, rawPath string, 
 
 // onlyUnmatched reports whether every setting in a table was dropped by its conditions,
 // in which case the table is treated as if it were not written.
-func onlyUnmatched(value, resolved any) bool {
-	table, _ := value.(map[string]any)
-	kept, _ := resolved.(map[string]any)
-	return len(table) > 0 && len(kept) == 0
+func onlyUnmatched(value, resolved *ast.ValueNode) bool {
+	return value.Kind == ast.ValueTable && !value.IsEmptyTable() && resolved.IsEmptyTable()
 }
 
-// onlyUnmatchedElements reports whether onlyUnmatched applies to every element of an array.
-func onlyUnmatchedElements(value, resolved any) bool {
-	items, _ := value.([]any)
-	kept, _ := resolved.([]any)
-	for i, item := range items {
-		if !onlyUnmatched(item, kept[i]) {
-			return false
+func allItemsUnmatched(array *ast.ValueNode) bool {
+	return len(array.Items) > 0 && !slices.ContainsFunc(array.Items, func(item *ast.ValueNode) bool { return !item.Unmatched })
+}
+
+// resolveValue returns a copy, so that validating it does not change the decoded file.
+func (r *envResolver) resolveValue(value *ast.ValueNode, condCount int) *ast.ValueNode {
+	if value.Kind == ast.ValueTable {
+		sub := newEnvResolver(value, r.matches)
+		sub.nested = true
+		sub.resolveTable(value, nil, condCount)
+		return sub.out
+	}
+	resolved := *value
+	if value.Kind == ast.ValueArray {
+		resolved.Items = make([]*ast.ValueNode, len(value.Items))
+		for i, item := range value.Items {
+			resolved.Items[i] = r.resolveValue(item, condCount)
+			resolved.Items[i].Unmatched = onlyUnmatched(item, resolved.Items[i])
 		}
 	}
-	return len(items) > 0
-}
-
-func (r *envResolver) resolveValue(value any, rawPath string, condCount int) (any, sourcePositions) {
-	switch v := value.(type) {
-	case map[string]any:
-		return r.resolveSubTable(v, rawPath, condCount)
-	case []any:
-		return r.resolveArray(v, rawPath, condCount)
-	default:
-		return value, sourcePositions{"": r.positions[rawPath]}
-	}
-}
-
-func (r *envResolver) resolveArray(items []any, rawPrefix string, condCount int) ([]any, sourcePositions) {
-	out := make([]any, len(items))
-	outPos := make(sourcePositions)
-	if pos, ok := r.positions[rawPrefix]; ok {
-		outPos[""] = pos
-	}
-	for i, elem := range items {
-		resolved, elemPos := r.resolveValue(elem, indexPath(rawPrefix, i), condCount)
-		if onlyUnmatched(elem, resolved) {
-			pos := elemPos[""]
-			pos.unmatched = true
-			elemPos[""] = pos
-		}
-		out[i] = resolved
-		addPositions(outPos, elemPos, indexPath("", i))
-	}
-	return out, outPos
-}
-
-func (r *envResolver) resolveSubTable(table map[string]any, rawPrefix string, condCount int) (map[string]any, sourcePositions) {
-	sub := newEnvResolver(r.positions, r.explicitTables, r.matches)
-	sub.nested = true
-	if pos, ok := r.positions[rawPrefix]; ok {
-		sub.outPos[""] = pos
-	}
-	sub.resolveMap(table, rawPrefix, nil, condCount)
-	return sub.outRaw, sub.outPos
-}
-
-func (r *envResolver) ensureActiveTable(targetPath []string, rawPath string) {
-	targetKey := joinPathSlice(targetPath)
-	parent := ensureParentMap(r.outRaw, targetPath[:len(targetPath)-1])
-	last := targetPath[len(targetPath)-1]
-	if _, exists := parent[last]; !exists {
-		parent[last] = make(map[string]any)
-	}
-	if _, exists := r.outPos[targetKey]; !exists {
-		if pos, ok := r.positions[rawPath]; ok {
-			r.outPos[targetKey] = pos
-		}
-	}
-	r.fillAncestorPositions(targetPath, rawPath)
-}
-
-func (r *envResolver) fillAncestorPositions(targetPath []string, rawPath string) {
-	for i := 1; i < len(targetPath); i++ {
-		prefixKey := joinPathSlice(targetPath[:i])
-		if _, exists := r.outPos[prefixKey]; !exists {
-			if pos, ok := r.findAncestorPos(rawPath, len(targetPath)-i); ok {
-				r.outPos[prefixKey] = pos
-			}
-		}
-	}
-}
-
-func (r *envResolver) findAncestorPos(rawPath string, levelsUp int) (sourcePosition, bool) {
-	current := rawPath
-	for range levelsUp {
-		idx := lastUnquotedDot(current)
-		if idx < 0 {
-			return sourcePosition{}, false
-		}
-		current = current[:idx]
-	}
-	pos, ok := r.positions[current]
-	return pos, ok
-}
-
-func lastUnquotedDot(path string) int {
-	inQuotes := false
-	last := -1
-	for i := 0; i < len(path); i++ {
-		switch path[i] {
-		case '\\':
-			// Unquoted segments are not escaped.
-			if inQuotes {
-				i++
-			}
-		case '"':
-			inQuotes = !inQuotes
-		case '.':
-			if !inQuotes {
-				last = i
-			}
-		}
-	}
-	return last
-}
-
-func (r *envResolver) assignLeaf(relPath []string, rawPath string, value any, valPos sourcePositions, incoming envPriority) {
-	relKey := joinPathSlice(relPath)
-	if hasRawPath(r.outRaw, relPath) {
-		if !incoming.beats(r.priorities[relKey]) {
-			return
-		}
-		r.removeExisting(relPath, relKey)
-	}
-	parent := ensureParentMap(r.outRaw, relPath[:len(relPath)-1])
-	parent[relPath[len(relPath)-1]] = value
-	addPositions(r.outPos, valPos, relKey)
-	if !r.nested {
-		r.fillAncestorPositions(relPath, rawPath)
-	}
-	r.priorities[relKey] = incoming
-	r.rawPaths[relKey] = rawPath
-}
-
-func (r *envResolver) removeExisting(relPath []string, relKey string) {
-	removePositions(r.outPos, relKey)
-	deleteRawPath(r.outRaw, relPath)
-}
-
-func appendPath(base []string, elem string) []string {
-	next := make([]string, len(base)+1)
-	copy(next, base)
-	next[len(base)] = elem
-	return next
-}
-
-func hasRawPath(root map[string]any, path []string) bool {
-	var current any = root
-	for _, seg := range path {
-		m, ok := current.(map[string]any)
-		if !ok {
-			return false
-		}
-		val, exists := m[seg]
-		if !exists {
-			return false
-		}
-		current = val
-	}
-	return true
-}
-
-func ensureParentMap(root map[string]any, path []string) map[string]any {
-	current := root
-	for _, seg := range path {
-		next, ok := current[seg].(map[string]any)
-		if !ok {
-			next = make(map[string]any)
-			current[seg] = next
-		}
-		current = next
-	}
-	return current
-}
-
-func deleteRawPath(root map[string]any, path []string) {
-	if len(path) == 0 {
-		return
-	}
-	current := root
-	for _, seg := range path[:len(path)-1] {
-		next, ok := current[seg].(map[string]any)
-		if !ok {
-			return
-		}
-		current = next
-	}
-	delete(current, path[len(path)-1])
+	return &resolved
 }

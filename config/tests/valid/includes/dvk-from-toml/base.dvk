@@ -1,0 +1,6 @@
+include { nested.toml }
+src { a b }
+base {
+  def { b (send-keys C-a) }
+  remaps { x: y, "{": z }
+}

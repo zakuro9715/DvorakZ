@@ -1,0 +1,20 @@
+default: src
+src { 1 }
+layer src { def { a } }
+
+env A=1 {
+  src { 2 }
+  layer src { remaps { x: y } }
+}
+
+// Env:
+// A=1
+
+// Expected:
+// default: src
+// layers:
+//   src:
+//     def:
+//       2 -> a
+//     remaps:
+//       x -> y

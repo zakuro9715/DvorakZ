@@ -1,0 +1,6 @@
+include { base.JSON }
+
+// Expected:
+// [errors/includes/unsupported-format-dvk/config.dvk:1, 11]: include "base.JSON": unsupported config format ".json"; use .dvk or .toml
+//    1 | include { base.JSON }
+//      |           ^^^^^^^^^

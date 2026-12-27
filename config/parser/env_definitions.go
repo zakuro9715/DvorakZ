@@ -4,25 +4,27 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // envFile is a configuration file before its conditions are resolved.
 type envFile struct {
-	document
-	explicitTables map[string]bool
-	definitions    []envDefinition
+	source      *ast.Source
+	table       *ast.ValueNode
+	issues      []*diag.FieldError
+	definitions []envDefinition
 }
 
 // envDefinition is a conditional setting, together with the entry that contains it.
 type envDefinition struct {
-	conds []envCondition
-	// keys lists the raw paths of the conditional keys that must match.
-	keys    []string
-	value   any
-	rawPath string
-	relPath []string
-	// contents is set for an env table, whose contents belong to relPath itself.
-	contents bool
+	conds []ast.EnvCondition
+	// keys lists the conditional entries that must match.
+	keys []*ast.EntryNode
+	path envPath
+	// contents is set for an env block, whose contents belong to path itself.
+	contents *ast.ValueNode
 }
 
 // validateDefinitions reports malformed conditions, then validates the unconditional settings
@@ -33,17 +35,16 @@ func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, cur
 	if active && len(f.definitions) == 0 {
 		return
 	}
-	syntax := validator{issues: f.issues}
-	issues.add(syntax.issueErrors(), when)
+	issues.add(ast.NewValidationError(f.issues), when)
 	// Mistakes in settings that take effect were usually reported by the states already.
 	unconditional := "not overridden"
 	if !active {
 		unconditional = when + " and not overridden"
 	}
-	issues.add(f.validateDefinition(envDefinition{value: f.raw, contents: true}), unconditional)
+	issues.add(f.validateDefinition(envDefinition{contents: f.table}), unconditional)
 	for _, def := range f.definitions {
 		found := f.validateDefinition(def)
-		if len(found) == 0 {
+		if found == nil {
 			continue
 		}
 		state, ok := definitionState(def.conds, loadedIn, current, loadsFile)
@@ -59,7 +60,7 @@ func (f envFile) validateDefinitions(issues *envIssues, loadedIn []envState, cur
 	}
 }
 
-func definitionState(conds []envCondition, loadedIn []envState, current func(string) (string, bool), loadsFile func(envState) bool) (envState, bool) {
+func definitionState(conds []ast.EnvCondition, loadedIn []envState, current func(string) (string, bool), loadsFile func(envState) bool) (envState, bool) {
 	for _, state := range loadedIn {
 		if matchAllEnv(conds, state.lookup(current)) {
 			return state, true
@@ -83,32 +84,26 @@ func definitionState(conds []envCondition, loadedIn []envState, current func(str
 	return nil, false
 }
 
-func (f envFile) validateDefinition(def envDefinition) []error {
-	r := newEnvResolver(f.positions, f.explicitTables, func(rawPath string, conds []envCondition) bool {
-		return len(conds) == 0 || slices.Contains(def.keys, rawPath)
+func (f envFile) validateDefinition(def envDefinition) error {
+	r := newEnvResolver(f.table, func(entry *ast.EntryNode) bool {
+		return len(entry.Conditions) == 0 || slices.Contains(def.keys, entry)
 	})
-	if table, ok := def.value.(map[string]any); ok && def.contents {
-		r.resolveMap(table, def.rawPath, def.relPath, 0)
+	if def.contents != nil {
+		r.resolveTable(def.contents, def.path, 0)
 	} else {
-		r.applyEntry(def.value, def.rawPath, def.relPath, 0)
+		r.applyEntry(def.path, 0, envOrigin{})
 	}
 	r.applySectionValues()
-	p := validator{positions: r.outPos, rootSource: f.source, otherEnv: true, standalone: true}
-	// Validate include values without loading files. A table named include is a layer.
-	if value, exists := r.outRaw["include"]; exists {
-		if _, layer := value.(map[string]any); !layer {
-			entries, array := p.includeEntries(value)
-			for index, entry := range entries {
-				p.includeName(includeEntryPath(index, array), entry)
-			}
-			delete(r.outRaw, "include")
-		}
+	doc := ast.DocumentFromTable(f.source, r.out)
+	v := validator{rootSource: f.source, otherEnv: true, standalone: true}
+	// Validate include values without loading files.
+	if doc.Include != nil {
+		v.includePaths(doc.Include.Value)
 	}
-	p.resolve(r.outRaw)
-	return p.issueErrors()
+	return v.check(doc)
 }
 
-func describeConditions(conds []envCondition) string {
+func describeConditions(conds []ast.EnvCondition) string {
 	var parts []string
 	for _, cond := range conds {
 		if text := cond.String(); !slices.Contains(parts, text) {

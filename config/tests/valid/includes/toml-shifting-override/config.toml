@@ -1,0 +1,13 @@
+include = 'base.toml'
+[base]
+def-ctrl = 'c'
+
+# Expected:
+# default: base
+# layers:
+#   base:
+#     def:
+#       a -> a
+#     shifted-def:
+#       C:
+#         a -> c

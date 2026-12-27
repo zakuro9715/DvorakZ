@@ -1,0 +1,6 @@
+app { not { exe: a
+
+// Expected:
+// [dvk-syntax-unclosed.dvk:1, 11]: unclosed "{"
+//    1 | app { not { exe: a
+//      |           ^

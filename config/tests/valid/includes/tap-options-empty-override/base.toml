@@ -1,0 +1,6 @@
+[global.taps]
+"a a" = { to = "x", timeout = "300ms" }
+
+[global.tap-dance]
+"c c c" = { to = ["x", "y", "z"], timeout = "300ms" }
+"comma comma" = { to = ["x", "y"], timeout = "200ms" }

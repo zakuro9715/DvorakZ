@@ -1,0 +1,29 @@
+global {
+  actions {
+    single: z ""
+    multi: ("" z, 10ms)
+    call: ("" z)
+  }
+  remaps {
+    a: x ""
+    b: y
+    c: ("" z, 10ms)
+  }
+}
+
+// Expected:
+// [empty-quoted-tokens.dvk:3, 13]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+//    3 |     single: z ""
+//      |             ^^^^
+// [empty-quoted-tokens.dvk:4, 13]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+//    4 |     multi: ("" z, 10ms)
+//      |             ^^^^
+// [empty-quoted-tokens.dvk:5, 12]: unsupported key ""
+//    5 |     call: ("" z)
+//      |            ^^
+// [empty-quoted-tokens.dvk:8, 8]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+//    8 |     a: x ""
+//      |        ^^^^
+// [empty-quoted-tokens.dvk:10, 9]: multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"
+//   10 |     c: ("" z, 10ms)
+//      |         ^^^^

@@ -1,0 +1,8 @@
+global {
+  remaps {
+    a: c
+  }
+}
+base {
+  def { x y z }
+}

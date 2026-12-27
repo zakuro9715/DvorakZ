@@ -1,0 +1,9 @@
+global {
+  remaps { {,}: x, S-a: x, esc: x }
+  taps { {,} b { to: x, timeout: 1s } }
+  tap-dance { {.}: x y }
+}
+main {
+  remaps { ctrl+c: x }
+  taps { "," b { to: x, timeout: 1s } }
+}

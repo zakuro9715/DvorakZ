@@ -22,7 +22,7 @@ def-shift = "a badkey"
 "def:alt" = "a {unclosed"
 
 # Expected:
-# [invalid-shifting-definitions.toml:3, 1]: unsupported [src] field "def-ctrl"
+# [invalid-shifting-definitions.toml:3, 1]: unsupported src field "def-ctrl"
 #    3 | def-ctrl = "a b"
 #      | ^^^^^^^^
 # [invalid-shifting-definitions.toml:6, 1]: unsupported shifting definition key "def-"

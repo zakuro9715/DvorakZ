@@ -1,0 +1,13 @@
+[["env:X=1"]]
+a = 1
+
+[[global."env:X=1"]]
+b = 1
+
+# Expected:
+# [array-of-tables-condition.toml:1, 3]: env condition "env:X=1" must be a table
+#    1 | [["env:X=1"]]
+#      |   ^^^^^^^^^
+# [array-of-tables-condition.toml:4, 10]: env condition "env:X=1" must be a table
+#    4 | [[global."env:X=1"]]
+#      |          ^^^^^^^^^

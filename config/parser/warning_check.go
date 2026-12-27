@@ -13,7 +13,7 @@ func (c *WarningCheck) takeNext() func() error {
 
 // sameInput compares the paths, targets, and bytes captured during the initial load.
 func (c *WarningCheck) sameInput(other WarningCheck) bool {
-	return c.path == other.path && c.canonicalRoot == other.canonicalRoot &&
+	return c.path == other.path && c.format == other.format && c.canonicalRoot == other.canonicalRoot &&
 		bytes.Equal(c.data, other.data) && maps.EqualFunc(c.includes, other.includes, func(a, b loadedInclude) bool {
 		return a.canonical == b.canonical && bytes.Equal(a.data, b.data)
 	})

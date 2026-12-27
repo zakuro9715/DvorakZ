@@ -1,0 +1,16 @@
+include = 'base.dvk'
+
+[base.remaps]
+x = 'c'
+
+# Expected:
+# default: base
+# layers:
+#   base:
+#     def:
+#       a -> b
+#       b -> inline(send-keys(C-a))
+#     remaps:
+#       S-[ -> z
+#       q -> w
+#       x -> c

@@ -1,0 +1,22 @@
+default: base
+
+src { invalid }
+
+base {
+  def { also-invalid }
+}
+
+other {
+  extra: true
+}
+
+// Expected:
+// [independent-layer-errors.dvk:3, 7]: unsupported source layer key "invalid"
+//    3 | src { invalid }
+//      |       ^^^^^^^
+// [independent-layer-errors.dvk:6, 9]: unsupported layer key "also-invalid"
+//    6 |   def { also-invalid }
+//      |         ^^^^^^^^^^^^
+// [independent-layer-errors.dvk:10, 3]: unsupported other field "extra"
+//   10 |   extra: true
+//      |   ^^^^^

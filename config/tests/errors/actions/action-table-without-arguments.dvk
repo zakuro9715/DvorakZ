@@ -1,0 +1,18 @@
+global {
+  actions {
+    no-argument: (noop:, a)
+    argument: (send-keys:, a)
+    unknown: (foo:, a)
+  }
+}
+
+// Expected:
+// [action-table-without-arguments.dvk:3, 19]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//    3 |     no-argument: (noop:, a)
+//      |                   ^^^^^
+// [action-table-without-arguments.dvk:4, 16]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//    4 |     argument: (send-keys:, a)
+//      |                ^^^^^^^^^^
+// [action-table-without-arguments.dvk:5, 15]: unsupported key "foo:"
+//    5 |     unknown: (foo:, a)
+//      |               ^^^^

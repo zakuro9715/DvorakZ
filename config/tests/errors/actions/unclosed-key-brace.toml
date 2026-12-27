@@ -1,0 +1,11 @@
+[global.actions]
+single = { keys = "{bad" }
+multiple = { keys = ["a", "{bad"] }
+
+# Expected:
+# [unclosed-key-brace.toml:2, 20]: "{bad" must be enclosed by one pair of braces
+#    2 | single = { keys = "{bad" }
+#      |                    ^^^^
+# [unclosed-key-brace.toml:3, 27]: "{bad" must be enclosed by one pair of braces
+#    3 | multiple = { keys = ["a", "{bad"] }
+#      |                           ^^^^^^

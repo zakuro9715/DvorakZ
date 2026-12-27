@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -22,11 +24,20 @@ func lookupEnvOption(vars map[string]string) Option {
 // parseWithWarnings returns problems in other environments as an error.
 func parseWithWarnings(data []byte, opts ...Option) (config.Config, error) {
 	var warnings error
-	cfg, err := Parse(data, append(opts, WithWarnings(func(found error) { warnings = found }))...)
+	cfg, err := Parse(data, formats.TOML, append(opts, WithWarnings(func(found error) { warnings = found }))...)
 	if err == nil {
 		err = warnings
 	}
 	return cfg, err
+}
+
+func writeIncludeFixture(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestEnvEmptyConditionalLayer(t *testing.T) {
@@ -155,15 +166,15 @@ k = "v"
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`unsupported [extra] field "bad_extra"`,
-		`unsupported [extra] field "bad_extra_suffix"`,
-		`unsupported [src] field "bad_src"`,
-		`unsupported [src] field "bad_src_suffix"`,
+		`unsupported extra field "bad_extra"`,
+		`unsupported extra field "bad_extra_suffix"`,
+		`unsupported src field "bad_src"`,
+		`unsupported src field "bad_src_suffix"`,
 		`duplicate modifier in shifting definition key "def:ctrl-lctl"`,
 		`unsupported shifting definition key "def:bad_shift_suffix"`,
-		`unsupported [global] field "unknown_sub"`,
-		`unsupported [base] field "bad_layer_suffix"`,
-		`unsupported [base] field "bad_sub"`,
+		`unsupported global field "unknown_sub"`,
+		`unsupported base field "bad_layer_suffix"`,
+		`unsupported base field "bad_sub"`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %q in:\n%s", want, text)
@@ -239,8 +250,8 @@ k = "v"
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`[global].remaps must be a TOML table`,
-		`[other].remaps must be a TOML table`,
+		`global.remaps must be a table`,
+		`other.remaps must be a table`,
 		`action "act" must contain exactly one action`,
 	} {
 		if !strings.Contains(text, want) {
@@ -286,12 +297,12 @@ send-keys = ["a", "b"]
 		t.Fatal("expected validation errors")
 	}
 	text := diag.FormatError(err, false)
-	if !strings.Contains(text, `invalid env condition in key "env:"`) || !strings.Contains(text, `env condition "env:BAD" must be a TOML table`) {
+	if !strings.Contains(text, `invalid env condition in key "env:"`) || !strings.Contains(text, `env condition "env:BAD" must be a table`) {
 		t.Fatalf("unexpected diagnostics:\n%s", text)
 	}
 }
 
-func TestEnvQuotedDotsAndHelperEdgeCases(t *testing.T) {
+func TestEnvQuotedDots(t *testing.T) {
 	t.Parallel()
 	const src = `
 default = "base"
@@ -314,20 +325,6 @@ x = "y"
 	}
 	if _, ok := cfg.Layers[`d"e.f`]; !ok {
 		t.Fatalf("expected layer d\"e.f, got %#v", cfg.Layers)
-	}
-
-	if hasRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"}) {
-		t.Fatal("expected hasRawPath through scalar to be false")
-	}
-	deleteRawPath(map[string]any{}, nil)
-	deleteRawPath(map[string]any{"g": "scalar"}, []string{"g", "remaps"})
-	if off := positionOffset(sourcePositions{}, "missing"); off != 0 {
-		t.Fatalf("positionOffset(missing) = %d, want 0", off)
-	}
-
-	r := envResolver{positions: sourcePositions{}}
-	if _, ok := r.findAncestorPos("leaf", 2); ok {
-		t.Fatal("expected findAncestorPos to fail when no parent dot exists")
 	}
 }
 
@@ -373,8 +370,8 @@ dup_sub = [{ sub = {}, "sub:env:X=1" = { k = "v" }, "sub:env:Y=1" = { "env:Z=1" 
 	}
 	text := diag.FormatError(err, false)
 	for _, want := range []string{
-		`unsupported [base] field "bad_arr"`,
-		`unsupported [base] field "bad_field"`,
+		`unsupported base field "bad_arr"`,
+		`unsupported base field "bad_field"`,
 		`action "nested_sub" must contain exactly one action`,
 		`unsupported action in "dup_sub"`,
 	} {
@@ -489,13 +486,6 @@ act = "@act"
 	}
 	if !strings.Contains(diag.FormatError(err, false), `circular action reference "act"`) {
 		t.Fatalf("Parse(X=1) unexpected error: %s", diag.FormatError(err, false))
-	}
-}
-
-func TestCollectSourcePositionsSyntaxError(t *testing.T) {
-	t.Parallel()
-	if _, _, err := collectSourcePositions([]byte("[broken"), &configSource{path: "broken.toml", data: []byte("[broken")}); err == nil {
-		t.Fatal("collectSourcePositions() error = nil, want non-nil")
 	}
 }
 
@@ -859,7 +849,7 @@ taps = 2
 [global."env:X=1".taps]
 "f g" = "h"
 `
-	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"X": "1"}))
+	cfg, err := Parse([]byte(src), formats.TOML, lookupEnvOption(map[string]string{"X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
@@ -885,9 +875,9 @@ func TestEnvTableCompetesByStrongestDefinition(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg, err := Parse([]byte(tt.src), lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
+			cfg, err := Parse([]byte(tt.src), formats.TOML, lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
 			if !tt.valid {
-				if err == nil || !strings.Contains(err.Error(), "[global].remaps must be a TOML table") {
+				if err == nil || !strings.Contains(err.Error(), "global.remaps must be a table") {
 					t.Fatalf("Parse() error = %v, want the scalar to win", err)
 				}
 				return
@@ -918,7 +908,7 @@ remaps = 1
 		"strong table first": strings.NewReplacer("env:A=1", "env:D=1", "env:D=1", "env:A=1").Replace(source),
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg, err := Parse([]byte(input), lookup)
+			cfg, err := Parse([]byte(input), formats.TOML, lookup)
 			if err != nil {
 				t.Fatalf("Parse() error = %v", err)
 			}
@@ -926,22 +916,6 @@ remaps = 1
 				t.Fatalf("remaps = %#v, want both table entries", cfg.Global.Remaps)
 			}
 		})
-	}
-}
-
-func TestFindAncestorPosSkipsQuotedDots(t *testing.T) {
-	t.Parallel()
-	want := sourcePosition{key: span{offset: 7}}
-	r := envResolver{positions: sourcePositions{"global": want}}
-	for path, levels := range map[string]int{
-		`global."env:X=a.b"`:          1,
-		`global."env:X=a\".b"`:        1,
-		`global."env:X=a.b".remaps.k`: 3,
-		`global.env:X=C:\.remaps`:     2,
-	} {
-		if got, ok := r.findAncestorPos(path, levels); !ok || got != want {
-			t.Errorf("findAncestorPos(%s, %d) = %v, %v, want the position of global", path, levels, got, ok)
-		}
 	}
 }
 
@@ -961,12 +935,12 @@ func TestEnvSyntaxErrorOfSharedIncludeIsReportedOnce(t *testing.T) {
 func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct{ src, want string }{
-		"empty source":     {"[src]\n[global.remaps]\na = 'b'\n", "[src].def is required"},
-		"empty env source": {"[src.'env:X!=1']\n[global.remaps]\na = 'b'\n", "[src].def is required"},
-		"needed by layer":  {"[src]\n'def:env:X=1' = '1'\n[base]\ndef = 'a'\n", "layer definition requires [src]"},
-		"unsupported name": {"[src]\nfoo = 1\n'def:env:X=1' = '1'\n", "unsupported [src] field"},
+		"empty source":     {"[src]\n[global.remaps]\na = 'b'\n", "src.def is required"},
+		"empty env source": {"[src.'env:X!=1']\n[global.remaps]\na = 'b'\n", "src.def is required"},
+		"needed by layer":  {"[src]\n'def:env:X=1' = '1'\n[base]\ndef = 'a'\n", "layer definition requires src"},
+		"unsupported name": {"[src]\nfoo = 1\n'def:env:X=1' = '1'\n", "unsupported src field"},
 	} {
-		if _, err := Parse([]byte(tt.src), lookupEnvOption(nil)); err == nil || !strings.Contains(diag.FormatError(err, false), tt.want) {
+		if _, err := Parse([]byte(tt.src), formats.TOML, lookupEnvOption(nil)); err == nil || !strings.Contains(diag.FormatError(err, false), tt.want) {
 			t.Errorf("%s: error = %v, want %q", name, err, tt.want)
 		}
 	}
@@ -975,18 +949,18 @@ func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
 func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
 	t.Parallel()
 	const src = "[global.actions]\nact = 'a'\n'act :env:X=1' = 'b'\n"
-	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"X": "1"}))
+	cfg, err := Parse([]byte(src), formats.TOML, lookupEnvOption(map[string]string{"X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	want, err := Parse([]byte("[global.actions]\nact = 'b'\n"))
+	want, err := Parse([]byte("[global.actions]\nact = 'b'\n"), formats.TOML)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(cfg.Global.Actions, want.Global.Actions) {
 		t.Fatalf("actions = %v, want %v", cfg.Global.Actions, want.Global.Actions)
 	}
-	if _, err := Parse([]byte("[global.actions]\n' :env:X=1' = 'b'\n")); err == nil || !strings.Contains(err.Error(), "missing key before") {
+	if _, err := Parse([]byte("[global.actions]\n' :env:X=1' = 'b'\n"), formats.TOML); err == nil || !strings.Contains(err.Error(), "missing key before") {
 		t.Fatalf("Parse(blank key) error = %v, want a missing key", err)
 	}
 }
@@ -994,7 +968,7 @@ func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
 func TestEnvAliasOverrideWithBackslashValue(t *testing.T) {
 	t.Parallel()
 	const src = "[global.remaps]\nescape = 'a'\n[global.remaps.'env:DIR=C:\\']\nesc = 'b'\n"
-	cfg, err := Parse([]byte(src), lookupEnvOption(map[string]string{"DIR": `C:\`}))
+	cfg, err := Parse([]byte(src), formats.TOML, lookupEnvOption(map[string]string{"DIR": `C:\`}))
 	if err != nil || len(cfg.Global.Remaps) != 1 {
 		t.Fatalf("Parse() = %v, %v, want one remap", cfg.Global.Remaps, err)
 	}
@@ -1016,7 +990,7 @@ func TestEnvAliasDuplicates(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg, err := Parse([]byte(tt.src), lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
+			cfg, err := Parse([]byte(tt.src), formats.TOML, lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
 			if tt.duplicate {
 				if err == nil || !strings.Contains(err.Error(), "duplicate remap source key") {
 					t.Fatalf("Parse() error = %v, want a duplicate key", err)
@@ -1070,11 +1044,11 @@ default = "base"
 
 [base]
 `
-	if _, err := Parse([]byte(invalidSrc), lookupEnvOption(map[string]string{"X": "1"})); err == nil || !strings.Contains(err.Error(), `undefined layer "missing"`) {
+	if _, err := Parse([]byte(invalidSrc), formats.TOML, lookupEnvOption(map[string]string{"X": "1"})); err == nil || !strings.Contains(err.Error(), `undefined layer "missing"`) {
 		t.Fatalf("Parse(X=1, undefined) error = %v, want undefined layer", err)
 	}
 	var warnings error
-	if _, err := Parse([]byte(invalidSrc), lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+	if _, err := Parse([]byte(invalidSrc), formats.TOML, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
 		t.Fatalf("Parse(unset, undefined) error = %v", err)
 	}
 	if warnings == nil || !strings.Contains(warnings.Error(), `undefined layer "missing"`) {
@@ -1104,7 +1078,7 @@ app = [{ exe = "a.exe", layer = "base" }]
 app = [{ exe = "a.exe", layer = "base" }]
 [base]
 `
-	if _, err := Parse([]byte(missingDefaultSrc)); err == nil || !strings.Contains(err.Error(), "default is required when app is defined") {
+	if _, err := Parse([]byte(missingDefaultSrc), formats.TOML); err == nil || !strings.Contains(err.Error(), "default is required when app is defined") {
 		t.Fatalf("Parse(missing default) error = %v, want default required", err)
 	}
 }

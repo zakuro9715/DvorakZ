@@ -15,10 +15,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	urfavecli "github.com/urfave/cli/v3"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
@@ -27,6 +29,8 @@ import (
 type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, logOptions logging.Options) error
 
 const debugTrace = "trace"
+
+var defaultConfigNames = [...]string{"config.toml", "config.dvk", "config.dvorakz"}
 
 type debugMode string
 
@@ -52,6 +56,7 @@ func runCLI(ctx context.Context, args []string, runner Runner) error {
 }
 
 func newCommand(runner Runner) *urfavecli.Command {
+	var printing printFlag
 	return &urfavecli.Command{
 		Name:      "dvorakz",
 		Usage:     "remap keyboard keys",
@@ -59,27 +64,35 @@ func newCommand(runner Runner) *urfavecli.Command {
 		Flags: []urfavecli.Flag{
 			&urfavecli.StringFlag{
 				Name:  "config",
-				Usage: "path to TOML configuration file",
+				Usage: "path to configuration file",
+			},
+			&urfavecli.StringFlag{
+				Name:  "format",
+				Usage: "configuration file format (dvk, dvorakz, or toml), ignoring its extension",
 			},
 			&urfavecli.GenericFlag{
 				Name:  "debug",
 				Value: new(debugMode),
 				Usage: "write remapping diagnostics to standard error; use --debug=trace to include all key input and output",
 			},
-			&urfavecli.BoolFlag{
+			&urfavecli.GenericFlag{
 				Name:  "print-config",
-				Usage: "print the resolved TOML configuration and exit",
+				Usage: "print the resolved configuration and exit; use --print-config=<format> to convert it (dvk, dvorakz, or toml)",
+				Value: &printing,
 			},
 		},
 		Action: func(ctx context.Context, command *urfavecli.Command) error {
-			return run(ctx, command, runner)
+			return run(ctx, command, runner, printing)
 		},
 	}
 }
 
-func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
+func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
 	configPath := command.String("config")
 	args := command.Args()
+	if _, err := formats.Parse(args.First()); printing.enabled && err == nil {
+		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", args.First())
+	}
 	if args.Len() > 1 {
 		return errors.New("expected at most one configuration file")
 	}
@@ -92,28 +105,35 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 			return errors.New("configuration file path cannot be empty")
 		}
 	}
-	displayPath := ""
-	if configPath == "" {
-		displayPath = "config.toml"
-	}
+	useDefaultPath := configPath == ""
 	executablePath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("resolve executable path: %w", err)
 	}
-	configPath, err = resolveConfigPath(configPath, executablePath)
+	var input io.Reader
+	if isConsole(command.Reader) && isConsole(command.ErrWriter) {
+		input = command.Reader
+	}
+	configPath, err = resolveConfigPath(ctx, configPath, executablePath, input, command.ErrWriter)
 	if err != nil {
 		return err
 	}
+	displayPath := ""
+	if useDefaultPath {
+		displayPath = filepath.Base(configPath)
+	}
 	warnings := &warningReporter{output: command.ErrWriter}
-	if command.Bool("print-config") {
-		if err := printConfig(command.Writer, configPath, parser.WithWarningCheck(&warnings.check)); err != nil {
+	format := formats.Format(command.String("format")).Canonical()
+	if printing.enabled {
+		if err := printConfig(command.Writer, configPath, format, printing.format, parser.WithWarningCheck(&warnings.check)); err != nil {
 			return diag.WithDisplayPath(err, configPath, displayPath)
 		}
 		check := warnings.check.Next()
 		warnings.print(diag.WithDisplayPath(check(), configPath, displayPath))
 		return nil
 	}
-	loaded, err := loadConfig(configPath, displayPath, warnings)
+	load := func() (config.Config, error) { return loadConfig(configPath, displayPath, format, warnings) }
+	loaded, err := load()
 	if err != nil {
 		return err
 	}
@@ -135,7 +155,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	go func() {
 		defer close(done)
 		defer close(updates)
-		watchConfig(ctx, configPath, displayPath, loaded, updates, ticker.C, logOptions.Output, warnings)
+		watchConfig(ctx, configPath, displayPath, load, loaded, updates, ticker.C, logOptions.Output, warnings)
 	}()
 	defer func() { cancel(); ticker.Stop(); <-done }()
 	//nolint:forbidigo
@@ -143,7 +163,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	return runner(ctx, loaded, updates, logOptions)
 }
 
-func watchConfig(ctx context.Context, path, displayPath string, previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
+func watchConfig(ctx context.Context, path, displayPath string, load func() (config.Config, error), previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
 	lastFailure := ""
 	warnings.startCheck()
 	for {
@@ -155,7 +175,7 @@ func watchConfig(ctx context.Context, path, displayPath string, previous config.
 			continue
 		case <-ticks:
 		}
-		cfg, err := loadConfig(path, displayPath, warnings)
+		cfg, err := load()
 		if err != nil {
 			reportReloadFailure(path, err, &lastFailure)
 			continue
@@ -188,12 +208,9 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 	}
 }
 
-func loadConfig(path, displayPath string, warnings *warningReporter) (config.Config, error) {
-	loaded, err := parser.LoadFile(path, parser.WithWarningCheck(&warnings.check))
-	if err != nil {
-		return config.Config{}, diag.WithDisplayPath(err, path, displayPath)
-	}
-	return loaded, nil
+func loadConfig(path, displayPath string, format formats.Format, warnings *warningReporter) (config.Config, error) {
+	loaded, err := parser.LoadFileAs(path, format, parser.WithWarningCheck(&warnings.check))
+	return loaded, diag.WithDisplayPath(err, path, displayPath)
 }
 
 // warningReporter prints configuration warnings, skipping ones it has just printed.
@@ -265,12 +282,44 @@ func colorOutput(file *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-func resolveConfigPath(explicitPath, executablePath string) (string, error) {
+// isTerminal reports whether stream is a console or a Cygwin terminal, which is enough for output.
+func isTerminal(stream any) bool {
+	file, ok := stream.(*os.File)
+	return ok && (isatty.IsTerminal(file.Fd()) || isatty.IsCygwinTerminal(file.Fd()))
+}
+
+// isConsole reports whether stream supports interactive input. Cygwin terminals without a
+// pseudo console do not, because they are pipes that cannot be switched to raw mode.
+func isConsole(stream any) bool {
+	file, ok := stream.(*os.File)
+	return ok && isatty.IsTerminal(file.Fd())
+}
+
+func resolveConfigPath(ctx context.Context, explicitPath, executablePath string, input io.Reader, prompt io.Writer) (string, error) {
 	if explicitPath != "" {
 		return filepath.Clean(explicitPath), nil
 	}
 	if executablePath == "" {
 		return "", errors.New("resolve default config path: executable path is empty")
 	}
-	return filepath.Join(filepath.Dir(executablePath), "config.toml"), nil
+	dir := filepath.Dir(executablePath)
+	var paths []string
+	for _, name := range defaultConfigNames {
+		path := filepath.Join(dir, name)
+		if info, err := os.Stat(path); err == nil {
+			if !info.IsDir() {
+				paths = append(paths, path)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	switch len(paths) {
+	case 0:
+		return filepath.Join(dir, defaultConfigNames[0]), nil
+	case 1:
+		return paths[0], nil
+	default:
+		return chooseConfigPath(ctx, input, prompt, paths)
+	}
 }

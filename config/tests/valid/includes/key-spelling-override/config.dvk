@@ -1,0 +1,29 @@
+include { base.dvk, base.toml }
+
+global {
+  remaps { ",": y, A: y }
+  taps { comma b { to: y } }
+  tap-dance { ".": y z }
+}
+
+main { remaps { C-c: y, "{": y, C-comma: y } }
+
+// Expected:
+// default: main
+// global:
+//   remaps:
+//     , -> y
+//     S-a -> y
+//     esc -> x
+//   taps:
+//     [,, b] (1s) -> y
+//   tap-dance:
+//     [., .] (200ms) -> [y, z]
+// layers:
+//   main:
+//     remaps:
+//       C-, -> y
+//       C-c -> y
+//       S-[ -> y
+//     taps:
+//       [,, b] (1s) -> y

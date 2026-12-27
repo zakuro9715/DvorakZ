@@ -8,21 +8,80 @@ import (
 )
 
 func TestResolveConfigPath(t *testing.T) {
-	path, err := resolveConfigPath("", filepath.Join("C:", "tools", "dvorakz.exe"))
-	if err != nil {
-		t.Fatalf("resolveConfigPath() error = %v", err)
-	}
-	want := filepath.Join("C:", "tools", "config.toml")
-	if path != want {
-		t.Errorf("resolveConfigPath() = %q, want %q", path, want)
+	dir := t.TempDir()
+	executable := filepath.Join(dir, "dvorakz.exe")
+	assertDefault := func(name string) {
+		t.Helper()
+		path, err := resolveConfigPath(t.Context(), "", executable, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(dir, name); path != want {
+			t.Errorf("resolveConfigPath() = %q, want %q", path, want)
+		}
 	}
 
-	path, err = resolveConfigPath("custom.toml", "")
+	assertDefault("config.toml")
+	dvorakzPath := filepath.Join(dir, "config.dvorakz")
+	if err := os.WriteFile(dvorakzPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assertDefault("config.dvorakz")
+	if err := os.Remove(dvorakzPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.dvk"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assertDefault("config.dvk")
+	for _, name := range []string{"config.toml", "config.dvorakz"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := resolveConfigPath(t.Context(), "", executable, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "--config") {
+		t.Fatalf("expected --config guidance, got %v", err)
+	}
+	for _, name := range []string{"config.toml", "config.dvk", "config.dvorakz"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("expected %q in %v", name, err)
+		}
+	}
+
+	path, err := resolveConfigPath(t.Context(), "custom.toml", "", nil, nil)
 	if err != nil {
 		t.Fatalf("resolveConfigPath() with explicit path error = %v", err)
 	}
 	if path != "custom.toml" {
 		t.Errorf("resolveConfigPath() = %q, want custom.toml", path)
+	}
+}
+
+func TestResolveConfigPathIgnoresDirectories(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "config.toml"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "config.dvk")
+	if err := os.WriteFile(want, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path, err := resolveConfigPath(t.Context(), "", filepath.Join(dir, "dvorakz.exe"), nil, nil)
+	if err != nil || path != want {
+		t.Errorf("resolveConfigPath() = %q, %v, want %q", path, err, want)
+	}
+}
+
+func TestResolveConfigPathStatError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.dvorakz")
+	if err := os.Symlink(path, path); err != nil {
+		t.Skipf("cannot create a symbolic link: %v", err)
+	}
+	_, err := resolveConfigPath(t.Context(), "", filepath.Join(dir, "dvorakz.exe"), nil, nil)
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("expected stat error for %q, got %v", path, err)
 	}
 }
 
@@ -64,5 +123,16 @@ func TestConfigPathArguments(t *testing.T) {
 				t.Errorf("unexpected configuration output %q", output.String())
 			}
 		})
+	}
+}
+
+func TestIsConsoleRejectsOtherStreams(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = reader.Close(), writer.Close() }()
+	if isConsole(reader) || isConsole(strings.NewReader("")) {
+		t.Error("expected only consoles to support interactive input")
 	}
 }

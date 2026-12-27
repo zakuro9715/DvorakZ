@@ -1,0 +1,26 @@
+default: base
+
+src { a b }
+
+base {}
+
+inactive {
+  def { unknown }
+}
+
+other {
+  remaps {
+    invalid: ctrl
+  }
+}
+
+// Expected:
+// [invalid-inactive-layer.dvk:8, 7]: source and layer definitions have different lengths: 2 and 1
+//    8 |   def { unknown }
+//      |       ^^^^^^^^^^^
+// [invalid-inactive-layer.dvk:8, 9]: unsupported layer key "unknown"
+//    8 |   def { unknown }
+//      |         ^^^^^^^
+// [invalid-inactive-layer.dvk:13, 5]: unsupported remap source key "invalid"
+//   13 |     invalid: ctrl
+//      |     ^^^^^^^

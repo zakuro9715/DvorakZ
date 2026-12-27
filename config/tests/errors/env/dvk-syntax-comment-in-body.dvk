@@ -1,0 +1,7 @@
+env A { /* x
+}
+
+// Expected:
+// [dvk-syntax-comment-in-body.dvk:1, 9]: unclosed block comment
+//    1 | env A { /* x
+//      |         ^^

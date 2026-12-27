@@ -1,0 +1,6 @@
+app { exe: { a.exe } }
+
+// Expected:
+// [dvk-syntax-colon-block.dvk:1, 12]: unexpected "{" after ":"; write a block without ":", e.g. "exe { ... }"
+//    1 | app { exe: { a.exe } }
+//      |            ^

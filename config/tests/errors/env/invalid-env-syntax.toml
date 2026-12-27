@@ -34,13 +34,13 @@ send-keys = "a"
 # [invalid-env-syntax.toml:6, 1]: invalid env condition variable name "A!B" in key "env:A!B"
 #    6 | "env:A!B" = {}
 #      | ^^^^^^^^^
-# [invalid-env-syntax.toml:7, 13]: env condition "env:A=1" must be a TOML table
+# [invalid-env-syntax.toml:7, 13]: env condition "env:A=1" must be a table
 #    7 | "env:A=1" = "not-a-table"
 #      |             ^^^^^^^^^^^^^
 # [invalid-env-syntax.toml:10, 1]: invalid env condition in key "def:env:A=1:env:": missing variable name
 #   10 | "def:env:A=1:env:" = "a"
 #      | ^^^^^^^^^^^^^^^^^^
-# [invalid-env-syntax.toml:14, 13]: env condition "env:BAD" must be a TOML table
+# [invalid-env-syntax.toml:14, 13]: env condition "env:BAD" must be a table
 #   14 | "env:BAD" = "x"
 #      |             ^^^
 # [invalid-env-syntax.toml:15, 1]: invalid env condition in key "send-keys:env:": missing variable name

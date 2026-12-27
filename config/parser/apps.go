@@ -1,46 +1,47 @@
 package parser
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 var absoluteExePattern = regexp.MustCompile(`^(?:[A-Za-z]:\\|\\\\).*[^\\]$`)
 
-func (p *validator) apps(value any, layers map[string]config.Layer) []config.App {
-	if value == nil {
+func (v *validator) apps(entry *ast.EntryNode, layers map[string]config.Layer) []config.App {
+	if entry == nil {
 		return nil
 	}
-	entries, ok := value.([]any)
-	if !ok {
-		p.reportValuef(appSection, "app must be an array of tables")
+	if entry.Value.Kind != ast.ValueArray {
+		v.addError(ast.AppSection, entry.Value.Span, "app must be an array of tables")
 		return nil
 	}
 	var apps []config.App
 	seen := make(map[config.Conditions]bool)
-	for i, entry := range entries {
-		path := indexPath(appSection, i)
-		if p.positions[path].unmatched {
+	for i, item := range entry.Value.Items {
+		path := ast.IndexPath(ast.AppSection, i)
+		if item.Unmatched {
 			continue
 		}
-		table := p.table(entry, path, false, "exe", "bin", "class", "title", "layer", "regex", "ignore-case", "not")
+		table := v.layerTable(item, path, false, "exe", "bin", "class", "title", "layer", "regex", "ignore-case", "not")
 		if table == nil {
 			continue
 		}
-		conditions, ok := p.appConditions(table, path)
-		not, notOK := p.appNot(table["not"], path+".not")
-		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
+		conditions, ok := v.appConditions(table, path)
+		not, notOK := v.appNot(table["not"], path+".not")
+		layer, layerOK := v.appLayer(table["layer"], item.Span, path+".layer", layers)
 		if !hasCondition(table) && notOK && len(not) == 0 {
-			p.reportRequiredf(path, "%s requires exe, class, title, or not", path)
+			v.addRequiredError(path, item.Span, path+" requires exe, class, title, or not")
 			continue
 		}
 		if !ok {
 			continue
 		}
-		if !p.standalone && p.duplicateApp(conditions, path, seen) {
+		if !v.standalone && v.duplicateApp(conditions, item.Span, path, seen) {
 			continue
 		}
 		// A later entry with the same conditions can still match windows rejected by this one.
@@ -59,7 +60,7 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 	return apps
 }
 
-func (p *validator) duplicateApp(conditions []config.Conditions, path string, seen map[config.Conditions]bool) bool {
+func (v *validator) duplicateApp(conditions []config.Conditions, sp ast.Span, path string, seen map[config.Conditions]bool) bool {
 	duplicate := false
 	for _, alternative := range conditions {
 		if !seen[conditionsKey(alternative)] {
@@ -67,65 +68,68 @@ func (p *validator) duplicateApp(conditions []config.Conditions, path string, se
 		}
 		duplicate = true
 		if len(conditions) == 1 {
-			p.reportf(path, "duplicate application condition")
+			v.addError(path, sp, "duplicate application condition")
 		} else {
-			p.reportf(path, "duplicate application condition for exe %q", alternative.Exe.Pattern)
+			v.addError(path, sp, fmt.Sprintf("duplicate application condition for exe %q", alternative.Exe.Pattern))
 		}
 	}
 	return duplicate
 }
 
-func (p *validator) appNot(value any, path string) ([]config.Conditions, bool) {
-	switch value := value.(type) {
-	case nil:
+func (v *validator) appNot(entry *ast.EntryNode, path string) ([]config.Conditions, bool) {
+	if entry == nil {
 		return nil, true
-	case map[string]any:
-		return p.appNotEntry(value, path)
-	case []any:
-		return p.appNotEntries(value, path)
-	default:
-		p.reportValuef(path, "%s must be a table or an array of tables", path)
+	}
+	if entry.Value.Kind == ast.ValueTable {
+		return v.appNotEntry(entry.Value, entry.KeySpan, path)
+	}
+	if entry.Value.Kind != ast.ValueArray {
+		v.addError(path, entry.Value.Span, path+" must be a table or an array of tables")
 		return nil, false
 	}
-}
-
-func (p *validator) appNotEntries(entries []any, path string) ([]config.Conditions, bool) {
-	not := make([]config.Conditions, 0, len(entries))
+	var not []config.Conditions
 	valid := true
-	for i, entry := range entries {
-		path := indexPath(path, i)
-		if p.positions[path].unmatched {
+	for i, item := range entry.Value.Items {
+		if item.Unmatched {
 			continue
 		}
-		conditions, ok := p.appNotEntry(entry, path)
+		conditions, ok := v.appNotEntry(item, item.Span, ast.IndexPath(path, i))
 		valid = valid && ok
 		not = append(not, conditions...)
 	}
 	return not, valid
 }
 
-func (p *validator) appNotEntry(value any, path string) ([]config.Conditions, bool) {
-	table := p.table(value, path, false, "exe", "bin", "class", "title", "regex", "ignore-case")
+// appNotEntry reports a table without conditions at sp.
+func (v *validator) appNotEntry(node *ast.ValueNode, sp ast.Span, path string) ([]config.Conditions, bool) {
+	table := v.layerTable(node, path, false, "exe", "bin", "class", "title", "regex", "ignore-case")
 	if table == nil {
 		return nil, false
 	}
-	if len(table) == 0 || !p.otherEnv && !hasCondition(table) {
-		p.reportf(path, "%s requires exe, class, or title", path)
+	if len(table) == 0 || !v.otherEnv && !hasCondition(table) {
+		v.addError(path, sp, path+" requires exe, class, or title")
 	}
-	return p.appConditions(table, path)
+	return v.appConditions(table, path)
 }
 
-func hasCondition(table map[string]any) bool {
+func hasCondition(table map[string]*ast.EntryNode) bool {
 	return table["exe"] != nil || table["bin"] != nil || table["class"] != nil || table["title"] != nil
 }
 
+// appFlags holds the flags of an entry. They are nil if the entry does not set them.
+type appFlags struct {
+	regex      *bool
+	ignoreCase *bool
+}
+
 // appConditions returns one alternative for each executable, or a single one without exe.
-func (p *validator) appConditions(table map[string]any, path string) ([]config.Conditions, bool) {
-	exes, exeOK := p.appExes(table, path)
-	class, classOK := p.appCondition(table, table["class"], path+".class", config.Condition{IgnoreCase: true})
-	title, titleOK := p.appCondition(table, table["title"], path+".title", config.Condition{Regex: true})
-	regexOK := p.appFlag(table["regex"], path+".regex")
-	ignoreCaseOK := p.appFlag(table["ignore-case"], path+".ignore-case")
+func (v *validator) appConditions(table map[string]*ast.EntryNode, path string) ([]config.Conditions, bool) {
+	regex, regexOK := v.appFlag(table["regex"], path+".regex")
+	ignoreCase, ignoreCaseOK := v.appFlag(table["ignore-case"], path+".ignore-case")
+	flags := appFlags{regex: regex, ignoreCase: ignoreCase}
+	exes, exeOK := v.appExes(table, flags, path)
+	class, classOK := v.appField(table["class"], flags, path+".class", config.Condition{IgnoreCase: true})
+	title, titleOK := v.appField(table["title"], flags, path+".title", config.Condition{Regex: true})
 	if !exeOK || !classOK || !titleOK || !regexOK || !ignoreCaseOK {
 		return nil, false
 	}
@@ -140,12 +144,12 @@ func (p *validator) appConditions(table map[string]any, path string) ([]config.C
 }
 
 // appExes merges the executables in exe and its alias bin and drops repeated ones.
-func (p *validator) appExes(table map[string]any, path string) ([]config.Condition, bool) {
+func (v *validator) appExes(table map[string]*ast.EntryNode, flags appFlags, path string) ([]config.Condition, bool) {
 	var exes []config.Condition
 	seen := make(map[config.Condition]bool)
 	valid := true
-	add := func(value any, path string) {
-		exe, ok := p.appExe(table, value, path)
+	add := func(node *ast.ValueNode, path string) {
+		exe, ok := v.appExe(node, flags, path)
 		valid = valid && ok
 		if key := exeKey(exe); ok && !seen[key] {
 			seen[key] = true
@@ -153,68 +157,78 @@ func (p *validator) appExes(table map[string]any, path string) ([]config.Conditi
 		}
 	}
 	for _, field := range [...]string{"exe", "bin"} {
+		entry := table[field]
+		if entry == nil {
+			continue
+		}
 		path := path + "." + field
-		switch value := table[field].(type) {
-		case nil:
-		case string:
-			add(value, path)
-		case []any:
-			if len(value) == 0 {
-				p.reportValuef(path, "%s must not be empty", path)
+		switch node := entry.Value; node.Kind {
+		case ast.ValueScalar:
+			add(node, path)
+		case ast.ValueArray:
+			if len(node.Items) == 0 {
+				v.addError(path, node.Span, path+" must not be empty")
 				valid = false
 			}
-			for i, item := range value {
-				add(item, indexPath(path, i))
+			for i, item := range node.Items {
+				add(item, ast.IndexPath(path, i))
 			}
-		default:
-			p.reportValuef(path, "%s must be a string or an array of strings", path)
+		case ast.ValueTable, ast.ValueDefBlock, ast.ValueCall, ast.ValueOther:
+			v.addError(path, node.Span, path+" must be a string or an array of strings")
 			valid = false
 		}
 	}
 	return exes, valid
 }
 
-func (p *validator) appExe(table map[string]any, value any, path string) (config.Condition, bool) {
-	exe, ok := p.appCondition(table, value, path, config.Condition{IgnoreCase: true})
+func (v *validator) appExe(node *ast.ValueNode, flags appFlags, path string) (config.Condition, bool) {
+	exe, ok := v.appCondition(node, flags, path, config.Condition{IgnoreCase: true})
 	if ok && !exe.Regex && !isExeNameOrPath(exe.Pattern) {
-		p.reportContentf(path, "%s must be a file name or an absolute path, got %q", path, exe.Pattern)
+		v.addError(path, node.ContentSpan(), fmt.Sprintf("%s must be a file name or an absolute path, got %q", path, exe.Pattern))
 		return config.Condition{}, false
 	}
 	return exe, ok
 }
 
-// appCondition reads one condition. The flags in table override those of defaults.
-func (p *validator) appCondition(table map[string]any, value any, path string, defaults config.Condition) (config.Condition, bool) {
-	if value == nil {
+func (v *validator) appField(entry *ast.EntryNode, flags appFlags, path string, defaults config.Condition) (config.Condition, bool) {
+	if entry == nil {
 		return config.Condition{}, true
 	}
-	condition := defaults
-	condition.Pattern, _ = value.(string)
-	if condition.Pattern == "" {
-		p.reportContentf(path, "%s must be a non-empty string", path)
+	return v.appCondition(entry.Value, flags, path, defaults)
+}
+
+// appCondition reads one condition. The flags override those of defaults.
+func (v *validator) appCondition(node *ast.ValueNode, flags appFlags, path string, defaults config.Condition) (config.Condition, bool) {
+	if node.Kind != ast.ValueScalar || node.Scalar == "" {
+		v.addError(path, node.ContentSpan(), path+" must be a non-empty string")
 		return config.Condition{}, false
 	}
-	if regex, ok := table["regex"].(bool); ok {
-		condition.Regex = regex
+	condition := defaults
+	condition.Pattern = node.Scalar
+	if flags.regex != nil {
+		condition.Regex = *flags.regex
 	}
-	if ignoreCase, ok := table["ignore-case"].(bool); ok {
-		condition.IgnoreCase = ignoreCase
+	if flags.ignoreCase != nil {
+		condition.IgnoreCase = *flags.ignoreCase
 	}
 	if condition.Regex {
 		if _, err := regexp.Compile(condition.Pattern); err != nil {
-			p.reportContentf(path, "%s is not a valid regular expression: %v", path, err)
+			v.addError(path, node.ContentSpan(), fmt.Sprintf("%s is not a valid regular expression: %v", path, err))
 			return config.Condition{}, false
 		}
 	}
 	return condition, true
 }
 
-func (p *validator) appFlag(value any, path string) bool {
-	if _, ok := value.(bool); !ok && value != nil {
-		p.reportValuef(path, "%s must be a boolean", path)
-		return false
+func (v *validator) appFlag(entry *ast.EntryNode, path string) (*bool, bool) {
+	if entry == nil {
+		return nil, true
 	}
-	return true
+	if entry.Value.Bool == nil {
+		v.addError(path, entry.Value.Span, path+" must be a boolean")
+		return nil, false
+	}
+	return entry.Value.Bool, true
 }
 
 // conditionsKey returns the form used to find duplicates.
@@ -250,18 +264,20 @@ func foldRune(r rune) rune {
 	return unicode.SimpleFold(r)
 }
 
-func (p *validator) appLayer(value any, path string, layers map[string]config.Layer) (string, bool) {
-	if value == nil {
-		p.reportRequiredf(path, "%s must be a non-empty string layer name", path)
+// appLayer reports a missing layer at sp.
+func (v *validator) appLayer(entry *ast.EntryNode, sp ast.Span, path string, layers map[string]config.Layer) (string, bool) {
+	message := path + " must be a non-empty string layer name"
+	if entry == nil {
+		v.addRequiredError(path, sp, message)
 		return "", false
 	}
-	name, _ := value.(string)
-	if name == "" {
-		p.reportContentf(path, "%s must be a non-empty string layer name", path)
+	name := entry.Value.Scalar
+	if entry.Value.Kind != ast.ValueScalar || name == "" {
+		v.addError(path, entry.Value.ContentSpan(), message)
 		return "", false
 	}
-	if _, exists := layers[name]; !exists && !p.standalone {
-		p.reportContentf(path, "%s references undefined layer %q", path, name)
+	if _, exists := layers[name]; !exists && !v.standalone {
+		v.addError(path, entry.Value.ContentSpan(), fmt.Sprintf("%s references undefined layer %q", path, name))
 		return "", false
 	}
 	return name, true

@@ -1,0 +1,26 @@
+global {
+  actions {
+    a1: noop
+  }
+  tap-dance {
+    q w e {
+      to {
+        @a1
+        (send-keys x, 10ms)
+        _
+      }
+      timeout: 300ms
+    }
+    a {
+      to { 1, 2 }
+    }
+  }
+}
+
+// Expected:
+// global:
+//   actions:
+//     a1: noop
+//   tap-dance:
+//     [a, a] (200ms) -> [1, 2]
+//     [q, w, e] (300ms) -> [@a1, inline(multi(send-keys(x), delay(10ms))), inline(passthrough)]

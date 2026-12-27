@@ -1,0 +1,22 @@
+default: base
+
+src { a }
+
+base {
+  def { //src
+  }
+}
+
+other {
+  def {
+    //src
+  }
+}
+
+// Expected:
+// [invalid-source-reference.dvk:6, 7]: base.def must contain at least one key
+//    6 |   def { //src
+//      |       ^^^^^^^
+// [invalid-source-reference.dvk:11, 7]: other.def must contain at least one key
+//   11 |   def {
+//      |       ^

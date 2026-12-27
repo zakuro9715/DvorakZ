@@ -1,0 +1,13 @@
+include { base.dvk }
+
+global {
+  tap-dance {
+    a a { timeout: 2s }
+    a a a { timeout: 3s }
+  }
+}
+
+// Expected:
+// [errors/includes/tap-dance-duplicate-override/config.dvk:5, 9]: tap-dance entry "a a" requires a "to" field
+//    5 |     a a { timeout: 2s }
+//      |         ^^^^^^^^^^^^^^^

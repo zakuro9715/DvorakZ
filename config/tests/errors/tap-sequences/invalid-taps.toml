@@ -28,10 +28,10 @@ taps = [{ "a a" = "b" }]
 "o o" = "unknown"
 
 # Expected:
-# [invalid-taps.toml:4, 8]: [base].taps must be a TOML table
+# [invalid-taps.toml:4, 8]: base.taps must be a table
 #    4 | taps = false
 #      |        ^^^^^
-# [invalid-taps.toml:7, 8]: [other].taps must be a TOML table
+# [invalid-taps.toml:7, 8]: other.taps must be a table
 #    7 | taps = [{ "a a" = "b" }]
 #      |        ^^^^^^^^^^^^^^^^^
 # [invalid-taps.toml:10, 1]: tap sequence "" must contain at least 2 keys
