@@ -251,7 +251,7 @@ func (v *validator) layerDefinition(node *ast.ValueNode, path string) config.Bin
 			if !tok.Escaped && tok.Value == "_" {
 				continue
 			}
-			if binding, ok := v.parseTokenBinding(tok, ast.IndexPath(path, i), "layer", false, false); ok && aligned {
+			if binding, ok := v.parseTokenBinding(tok, ast.IndexPath(path, i), "layer", false); ok && aligned {
 				bindings[v.source[i]] = binding
 			}
 		}
@@ -291,7 +291,7 @@ func (v *validator) defEntryBinding(item *ast.ValueNode, itemPath string) (confi
 		return config.Binding{}, false
 	}
 	if item.Escaped {
-		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Escaped: true, Span: item.Span}, itemPath, "layer", false, false)
+		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Escaped: true, Span: item.Span}, itemPath, "layer", false)
 	}
 	if !item.Quoted && item.Scalar == "_" {
 		return config.Binding{}, false
@@ -300,16 +300,22 @@ func (v *validator) defEntryBinding(item *ast.ValueNode, itemPath string) (confi
 		if item.Scalar == "_" {
 			return config.Binding{}, false
 		}
-		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Span: item.ContentSpan()}, itemPath, "layer", true, false)
+		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Span: item.ContentSpan()}, itemPath, "layer", false)
 	}
-	if item.FromTOML && (item.Scalar == "{" || item.Scalar == "}") {
-		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Span: item.Span}, itemPath, "layer", false, false)
+	unescape := ast.UnescapeKeyName
+	if item.FromTOML {
+		unescape = ast.UnescapeRemapKey
 	}
-	tok, ok := v.literalToken(item.Scalar, item.Span, itemPath)
-	if !ok || (!tok.Escaped && tok.Value == "_") {
+	name, err := unescape(item.Scalar)
+	if err != nil {
+		v.addError(itemPath, item.Span, err.Error())
 		return config.Binding{}, false
 	}
-	return v.parseTokenBinding(tok, itemPath, "layer", !item.FromTOML, item.FromTOML)
+	tok := ast.DefToken{Value: name, Escaped: name != item.Scalar, Span: item.Span}
+	if !tok.Escaped && tok.Value == "_" {
+		return config.Binding{}, false
+	}
+	return v.parseTokenBinding(tok, itemPath, "layer", item.FromTOML)
 }
 
 func (v *validator) remaps(entry *ast.EntryNode, path string) config.Remaps {
@@ -355,7 +361,7 @@ func (v *validator) remapSource(item *ast.EntryNode, path string) (keys.Chord, b
 			return keys.Chord{}, false
 		}
 	}
-	return v.parseChordToken(tok, path, "remap source", true)
+	return v.parseChordToken(tok, path, "remap source")
 }
 
 func (v *validator) parseCompositeAction(node *ast.ValueNode, path, name string) (config.Binding, bool, bool) {
@@ -406,7 +412,7 @@ func (v *validator) parseTargetBinding(node *ast.ValueNode, path, name, errPrefi
 	}
 	if node.Quoted && !node.FromTOML {
 		tok := ast.DefToken{Value: node.Scalar, Span: node.ContentSpan()}
-		return v.parseTokenBinding(tok, path, "remap destination", true, false)
+		return v.parseTokenBinding(tok, path, "remap destination", false)
 	}
 	var keyName string
 	var err error
@@ -420,12 +426,12 @@ func (v *validator) parseTargetBinding(node *ast.ValueNode, path, name, errPrefi
 		return config.Binding{}, false
 	}
 	tok := ast.DefToken{Value: keyName, Escaped: keyName != node.Scalar, Span: node.ContentSpan()}
-	return v.parseTokenBinding(tok, path, "remap destination", true, node.FromTOML)
+	return v.parseTokenBinding(tok, path, "remap destination", node.FromTOML)
 }
 
-func (v *validator) parseTokenBinding(tok ast.DefToken, path, context string, allowChord, allowMultiKey bool) (config.Binding, bool) {
+func (v *validator) parseTokenBinding(tok ast.DefToken, path, context string, allowMultiKey bool) (config.Binding, bool) {
 	if tok.Escaped {
-		chord, ok := v.parseChordToken(tok, path, context, allowChord)
+		chord, ok := v.parseChordToken(tok, path, context)
 		return config.NewChordBinding(chord), ok
 	}
 	if name, isRef := strings.CutPrefix(tok.Value, "@"); isRef && tok.Value != "@" {
@@ -438,13 +444,13 @@ func (v *validator) parseTokenBinding(tok ast.DefToken, path, context string, al
 	if act, matched, ok := v.parseStringAction(tok.Value, tok.Span, path, false, allowMultiKey); matched {
 		return config.NewInlineActionBinding(act), ok
 	}
-	chord, ok := v.parseChordToken(tok, path, context, allowChord)
+	chord, ok := v.parseChordToken(tok, path, context)
 	return config.NewChordBinding(chord), ok
 }
 
-func (v *validator) parseChordToken(tok ast.DefToken, path, context string, allowChord bool) (keys.Chord, bool) {
+func (v *validator) parseChordToken(tok ast.DefToken, path, context string) (keys.Chord, bool) {
 	label := strings.TrimSpace(context + " key")
-	if tok.Escaped || !allowChord {
+	if tok.Escaped {
 		if chord, ok := keys.LookupShiftedChord(tok.Value); ok {
 			return chord, true
 		}

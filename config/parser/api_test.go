@@ -508,17 +508,8 @@ default: base
 	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
 	assert.Empty(t, output.String())
 	formatted := strings.ReplaceAll(diag.FormatError(err, false), path, "config.dvk")
-	const chord = "is not supported in TOML definitions and actions"
-	for _, want := range []string{
-		`[config.dvk:3, 9]: cannot write as TOML: modifier chord "C-x" ` + chord,
-		`[config.dvk:3, 14]: cannot write as TOML: modifier chord "S-x" ` + chord,
-		`[config.dvk:4, 16]: cannot write as TOML: modifier chord "C-b" ` + chord,
-		`[config.dvk:5, 33]: cannot write as TOML: modifier chord "C-d" ` + chord,
-		`[config.dvk:7, 7]: cannot write as TOML: layer name "global" is reserved in TOML`,
-	} {
-		assert.Contains(t, formatted, want)
-	}
-	assert.NotContains(t, formatted, `"C-c"`)
+	assert.Contains(t, formatted, `[config.dvk:7, 7]: cannot write as TOML: layer name "global" is reserved in TOML`)
+	assert.NotContains(t, formatted, `"C-`)
 
 	require.ErrorContains(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, "yaml"), `unsupported config format "yaml"`)
 }

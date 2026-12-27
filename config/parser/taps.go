@@ -113,7 +113,7 @@ func (v *validator) parseSequenceTokens(item *ast.EntryNode, entryPath, label st
 				return nil, false
 			}
 		}
-		chord, ok := v.parseChordToken(tok, entryPath, label, true)
+		chord, ok := v.parseChordToken(tok, entryPath, label)
 		if !ok {
 			return nil, false
 		}
@@ -138,7 +138,7 @@ func (v *validator) parseSequenceString(item *ast.EntryNode, entryPath, label st
 			}
 			tok = ast.DefToken{Value: keyName, Escaped: keyName != field, Span: item.KeySpan}
 		}
-		chord, ok := v.parseChordToken(tok, entryPath, label, true)
+		chord, ok := v.parseChordToken(tok, entryPath, label)
 		if !ok {
 			return nil, false
 		}

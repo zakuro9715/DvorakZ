@@ -276,7 +276,7 @@ func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSp
 				return config.Action{}, false
 			}
 		}
-		chord, ok := v.parseChordToken(tok, path, context, true)
+		chord, ok := v.parseChordToken(tok, path, context)
 		if !ok {
 			return config.Action{}, false
 		}
@@ -577,7 +577,7 @@ func (v *validator) parseActionKeys(args []actionArg, containerSpan ast.Span, pa
 				return nil, false
 			}
 		}
-		chord, ok := v.parseChordToken(tok, errPath, context, !argNode.FromTOML)
+		chord, ok := v.parseChordToken(tok, errPath, context)
 		if !ok {
 			return nil, false
 		}
