@@ -30,11 +30,19 @@ const (
 	DelayActionName       = "delay"
 	LayerSwitchActionName = "layer-switch"
 	LayerToggleActionName = "layer-toggle"
+	NoopActionName        = "noop"
+	ExitActionName        = "exit"
+	PauseActionName       = "pause"
+	ResumeActionName      = "resume"
 	PassthroughActionName = "passthrough"
+	PassthroughShorthand  = "_"
 )
 
 // LayerFields lists the supported field names within a layer or global section.
 var LayerFields = []string{DefField, ActionsField, RemapsField, TapsField, TapDanceField}
+
+// NoArgActions lists the built-in actions that take no arguments.
+var NoArgActions = []string{NoopActionName, ExitActionName, PauseActionName, ResumeActionName, PassthroughActionName, PassthroughShorthand}
 
 func isShiftingDefinitionField(name string) bool {
 	return strings.HasPrefix(name, "def-") || strings.HasPrefix(name, "def:")
@@ -47,12 +55,7 @@ func isTapOptionsTable(entries map[string]*EntryNode) bool {
 }
 
 func isNoArgAction(name string) bool {
-	switch name {
-	case "noop", "exit", "pause", "resume", PassthroughActionName, "_":
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(NoArgActions, name)
 }
 
 func isDelayShorthand(s string) bool {

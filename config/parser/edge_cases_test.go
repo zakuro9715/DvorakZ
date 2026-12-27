@@ -708,3 +708,11 @@ func TestValidationAndActionLimits(t *testing.T) {
 		assert.Contains(t, err.Error(), "configuration limit")
 	})
 }
+
+func TestNoArgActionsMatchAST(t *testing.T) {
+	t.Parallel()
+	assert.Len(t, noArgActions, len(ast.NoArgActions))
+	for _, name := range ast.NoArgActions {
+		assert.Contains(t, noArgActions, name)
+	}
+}

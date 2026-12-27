@@ -47,16 +47,16 @@ var argActions = []string{
 }
 
 var noArgActions = map[string]config.Action{
-	"noop":                    config.NewNoopAction(),
-	"exit":                    config.NewExitAction(),
-	"pause":                   config.NewPauseAction(),
-	"resume":                  config.NewResumeAction(),
+	ast.NoopActionName:        config.NewNoopAction(),
+	ast.ExitActionName:        config.NewExitAction(),
+	ast.PauseActionName:       config.NewPauseAction(),
+	ast.ResumeActionName:      config.NewResumeAction(),
 	ast.PassthroughActionName: config.NewPassthroughAction(),
-	"_":                       config.NewPassthroughAction(),
+	ast.PassthroughShorthand:  config.NewPassthroughAction(),
 }
 
 func (v *validator) addError(path string, sp ast.Span, message string) {
-	at := diag.Location{Path: v.rootSource.Path, Line: 1, Column: 1, Length: 1, Text: ast.LineText(v.rootSource.Lines(), 1)}
+	at := v.rootSource.Location(0, 1)
 	if sp.Valid() {
 		at = sp.Location()
 	}
@@ -255,7 +255,7 @@ func (v *validator) buildNoArgAction(kind string, hasArgs bool, sp ast.Span, pat
 	}
 	if hasArgs {
 		label := kind
-		if label == "_" {
+		if label == ast.PassthroughShorthand {
 			label = ast.PassthroughActionName
 		}
 		v.addError(path, sp, label+" action does not accept arguments")
@@ -353,7 +353,7 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 	if len(node.Entries) == 0 {
 		v.addRequiredError(path, node.Span, fmt.Sprintf("action %q must contain exactly one action", actionName))
 		// Keep the name defined in other environments so references to it stay valid.
-		return noArgActions["noop"], v.otherEnv
+		return noArgActions[ast.NoopActionName], v.otherEnv
 	}
 	if len(node.Entries) != 1 {
 		v.addError(path, node.Span, fmt.Sprintf("action %q must contain exactly one action", actionName))
