@@ -2268,3 +2268,24 @@ func TestModelUsesPhysicalKeyPosition(t *testing.T) {
 	_ = m.openTUIEditor()
 	assert.False(t, m.View().KeyboardEnhancements.ReportAlternateKeys)
 }
+
+func TestNumpadWithoutNumLock(t *testing.T) {
+	var layout keyboardLayout
+	for code, want := range map[rune]string{
+		tea.KeyKpInsert: "kp0",
+		tea.KeyKpEnd:    "kp1",
+		tea.KeyKpDown:   "kp2",
+		tea.KeyKpPgDown: "kp3",
+		tea.KeyKpLeft:   "kp4",
+		tea.KeyKpBegin:  "kp5",
+		tea.KeyKpRight:  "kp6",
+		tea.KeyKpHome:   "kp7",
+		tea.KeyKpUp:     "kp8",
+		tea.KeyKpPgUp:   "kp9",
+		tea.KeyKpDelete: "kp.",
+	} {
+		name, _, ok := teaKeyToName(tea.Key{Code: code}, layout)
+		assert.True(t, ok)
+		assert.Equal(t, want, name)
+	}
+}

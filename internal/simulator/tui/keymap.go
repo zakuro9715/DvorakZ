@@ -10,29 +10,30 @@ import (
 )
 
 const (
-	keyEsc    = "esc"
-	keyGrv    = "grv"
-	keyBspc   = "bspc"
-	keyTab    = "tab"
-	keyCaps   = "caps"
-	keyQuote  = "quote"
-	keyEnter  = "enter"
-	keyShift  = "shift"
-	keyRShift = "rshift"
-	keyCtrl   = "ctrl"
-	keyLMet   = "lmet"
-	keyAlt    = "alt"
-	keySpace  = "space"
-	keyRAlt   = "ralt"
-	keyRMet   = "rmet"
-	keyRCtrl  = "rctl"
-	keyHome   = "home"
-	keyPgUp   = "pgup"
-	keyDel    = "del"
-	keyEnd    = "end"
-	keyLeft   = "left"
-	keyDown   = "down"
-	keyRight  = "right"
+	keyEsc       = "esc"
+	keyGrv       = "grv"
+	keyBspc      = "bspc"
+	keyTab       = "tab"
+	keyCaps      = "caps"
+	keyQuote     = "quote"
+	keyKpDecimal = "kp."
+	keyEnter     = "enter"
+	keyShift     = "shift"
+	keyRShift    = "rshift"
+	keyCtrl      = "ctrl"
+	keyLMet      = "lmet"
+	keyAlt       = "alt"
+	keySpace     = "space"
+	keyRAlt      = "ralt"
+	keyRMet      = "rmet"
+	keyRCtrl     = "rctl"
+	keyHome      = "home"
+	keyPgUp      = "pgup"
+	keyDel       = "del"
+	keyEnd       = "end"
+	keyLeft      = "left"
+	keyDown      = "down"
+	keyRight     = "right"
 )
 
 type keySpec struct {
@@ -236,7 +237,7 @@ var specialTeaKeyMap = map[rune]string{
 	tea.KeyKpMultiply:  "kp*",
 	tea.KeyKpPlus:      "kp+",
 	tea.KeyKpMinus:     "kp-",
-	tea.KeyKpDecimal:   "kp.",
+	tea.KeyKpDecimal:   keyKpDecimal,
 	tea.KeyKpDivide:    "kp/",
 	tea.KeyKp0:         "kp0",
 	tea.KeyKp1:         "kp1",
@@ -248,14 +249,26 @@ var specialTeaKeyMap = map[rune]string{
 	tea.KeyKp7:         "kp7",
 	tea.KeyKp8:         "kp8",
 	tea.KeyKp9:         "kp9",
-	tea.KeyLeftShift:   keyShift,
-	tea.KeyRightShift:  keyRShift,
-	tea.KeyLeftCtrl:    keyCtrl,
-	tea.KeyRightCtrl:   keyRCtrl,
-	tea.KeyLeftAlt:     keyAlt,
-	tea.KeyRightAlt:    keyRAlt,
-	tea.KeyLeftSuper:   keyLMet,
-	tea.KeyRightSuper:  keyRMet,
+	// The numpad reports navigation keys while NumLock is off.
+	tea.KeyKpInsert:   "kp0",
+	tea.KeyKpEnd:      "kp1",
+	tea.KeyKpDown:     "kp2",
+	tea.KeyKpPgDown:   "kp3",
+	tea.KeyKpLeft:     "kp4",
+	tea.KeyKpBegin:    "kp5",
+	tea.KeyKpRight:    "kp6",
+	tea.KeyKpHome:     "kp7",
+	tea.KeyKpUp:       "kp8",
+	tea.KeyKpPgUp:     "kp9",
+	tea.KeyKpDelete:   keyKpDecimal,
+	tea.KeyLeftShift:  keyShift,
+	tea.KeyRightShift: keyRShift,
+	tea.KeyLeftCtrl:   keyCtrl,
+	tea.KeyRightCtrl:  keyRCtrl,
+	tea.KeyLeftAlt:    keyAlt,
+	tea.KeyRightAlt:   keyRAlt,
+	tea.KeyLeftSuper:  keyLMet,
+	tea.KeyRightSuper: keyRMet,
 }
 
 var shiftedRuneToBase = map[rune]string{
@@ -402,22 +415,22 @@ var shiftedChars = map[string]string{
 }
 
 var unshiftedChars = map[string]string{
-	"-":      "-",
-	"=":      "=",
-	"[":      "[",
-	"]":      "]",
-	"\\":     "\\",
-	";":      ";",
-	keyQuote: "'",
-	",":      ",",
-	".":      ".",
-	"/":      "/",
-	keyGrv:   "`",
-	"kp-":    "-",
-	"kp+":    "+",
-	"kp.":    ".",
-	"kp*":    "*",
-	"kp/":    "/",
+	"-":          "-",
+	"=":          "=",
+	"[":          "[",
+	"]":          "]",
+	"\\":         "\\",
+	";":          ";",
+	keyQuote:     "'",
+	",":          ",",
+	".":          ".",
+	"/":          "/",
+	keyGrv:       "`",
+	"kp-":        "-",
+	"kp+":        "+",
+	keyKpDecimal: ".",
+	"kp*":        "*",
+	"kp/":        "/",
 }
 
 func (b *textBuffer) clear() {
