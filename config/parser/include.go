@@ -283,7 +283,7 @@ func mergeDocument(target *ast.Document, incoming ast.Document) {
 	for name, layer := range incoming.Layers {
 		if existing, ok := target.Layers[name]; ok {
 			alignLayerKeys(existing, layer)
-			mergeEntry(existing, layer)
+			mergeEntry(existing, layer, 0)
 		} else {
 			target.Layers[name] = cloneEntry(layer)
 		}
@@ -375,28 +375,38 @@ func mergeOptionalEntry(target **ast.EntryNode, incoming *ast.EntryNode) {
 		*target = cloneEntry(incoming)
 		return
 	}
-	mergeEntry(*target, incoming)
+	mergeEntry(*target, incoming, 0)
 }
 
-func mergeEntry(target, incoming *ast.EntryNode) {
-	if target.Value.Kind == ast.ValueTable && incoming.Value.Kind == ast.ValueTable {
-		mergeTableEntries(target.Value.Entries, incoming.Value.Entries)
-		return
-	}
+// bindingDepth is the depth of remaps, taps, and actions entries below a section such as [global].
+const bindingDepth = 2
+
+// mergeEntry overrides target with incoming. Sections and tap options merge by key, while
+// other values, including action tables, are replaced as a whole.
+func mergeEntry(target, incoming *ast.EntryNode, depth int) {
 	target.KeySpan = incoming.KeySpan
 	target.KeyQuoted = incoming.KeyQuoted
 	target.KeyTokens = incoming.KeyTokens
-	target.Value = cloneValue(incoming.Value)
-}
-
-func mergeTableEntries(target, incoming map[string]*ast.EntryNode) {
-	for key, entry := range incoming {
-		if existing, ok := target[key]; ok {
-			mergeEntry(existing, entry)
+	if !mergesByKey(target.Value, incoming.Value, depth) {
+		target.Value = cloneValue(incoming.Value)
+		return
+	}
+	target.Value.Span = incoming.Value.Span
+	target.Value.FromTOML = incoming.Value.FromTOML
+	for key, entry := range incoming.Value.Entries {
+		if existing, ok := target.Value.Entries[key]; ok {
+			mergeEntry(existing, entry, depth+1)
 		} else {
-			target[key] = cloneEntry(entry)
+			target.Value.Entries[key] = cloneEntry(entry)
 		}
 	}
+}
+
+func mergesByKey(target, incoming *ast.ValueNode, depth int) bool {
+	if target.Kind != ast.ValueTable || incoming.Kind != ast.ValueTable {
+		return false
+	}
+	return depth < bindingDepth || (ast.IsTapOptionsTable(target.Entries) && ast.IsTapOptionsTable(incoming.Entries))
 }
 
 func cloneEntry(entry *ast.EntryNode) *ast.EntryNode {

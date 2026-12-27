@@ -1,0 +1,15 @@
+include = "base.toml"
+
+[global.remaps]
+a = { keys = "b", send-keys = "c" }
+
+[global.taps]
+"a b" = { timeout = "2s" }
+
+# Expected:
+# [errors/includes/override-location/config.toml:4, 5]: action "a" must contain exactly one action
+#    4 | a = { keys = "b", send-keys = "c" }
+#      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# [errors/includes/override-location/config.toml:7, 9]: tap entry "a b" requires a "to" field
+#    7 | "a b" = { timeout = "2s" }
+#      |         ^^^^^^^^^^^^^^^^^^

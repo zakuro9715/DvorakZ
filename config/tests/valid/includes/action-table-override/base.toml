@@ -1,0 +1,10 @@
+[global.actions]
+send = { keys = "a" }
+
+[global.remaps]
+escape = { keys = "b" }
+x = { keys = "b" }
+
+[global.taps]
+"a b" = { to = { keys = "x" }, timeout = "1s" }
+"c d" = { keys = "x" }
