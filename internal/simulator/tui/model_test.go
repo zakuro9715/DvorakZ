@@ -1513,3 +1513,52 @@ func TestModelOpenConfigConfirm(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, draft, string(saved))
 }
+
+func TestModelSaveAsExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "current.toml")
+	otherPath := filepath.Join(dir, "other.toml")
+	source := "[global.remaps]\na = 'b'\n"
+	other := "[global.remaps]\na = 'c'\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(source), 0o600))
+	require.NoError(t, os.WriteFile(otherPath, []byte(other), 0o600))
+
+	m := mustNewModel(t, cfgPath, source)
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	// Saving to the current file needs no confirmation.
+	_ = m.openSaveAs()
+	m.saveAsInput.SetValue(cfgPath)
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.False(t, m.saveAsOpen)
+
+	// The first save to another existing file only warns.
+	_ = m.openSaveAs()
+	m.saveAsInput.SetValue(otherPath)
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.True(t, m.saveAsOpen)
+	assert.Contains(t, m.saveAsErr, "already exists")
+	assert.Contains(t, m.View().Content, "Overwrite")
+	disk, err := os.ReadFile(otherPath)
+	require.NoError(t, err)
+	assert.Equal(t, other, string(disk))
+
+	// Moving the cursor keeps the warning; editing the path resets it.
+	m, _ = updateModel(m, keyPress(tea.KeyLeft))
+	assert.NotEmpty(t, m.overwritePath)
+	m, _ = updateModel(m, keyPress(tea.KeyBackspace))
+	assert.Empty(t, m.overwritePath)
+	assert.Empty(t, m.saveAsErr)
+	assert.NotContains(t, m.View().Content, "Overwrite")
+
+	// Saving the same path twice overwrites it.
+	m.saveAsInput.SetValue(otherPath)
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.True(t, m.saveAsOpen)
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.False(t, m.saveAsOpen)
+	assert.Equal(t, otherPath, m.configPath)
+	disk, err = os.ReadFile(otherPath)
+	require.NoError(t, err)
+	assert.Equal(t, source, string(disk))
+}

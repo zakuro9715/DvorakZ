@@ -193,6 +193,7 @@ type model struct {
 	saveAsInput     textinput.Model
 	saveAsOpen      bool
 	saveAsErr       string
+	overwritePath   string
 
 	logView viewport.Model
 
@@ -413,9 +414,7 @@ func (m model) updateSaveAs(msg tea.Msg) (model, tea.Cmd) {
 	if kp, ok := msg.(tea.KeyPressMsg); ok {
 		return m.handleSaveAsKeyPress(kp)
 	}
-	var cmd tea.Cmd
-	m.saveAsInput, cmd = m.saveAsInput.Update(msg)
-	return m, cmd
+	return m, m.updateSaveAsInput(msg)
 }
 
 func (m model) handleSaveAsKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
@@ -428,9 +427,7 @@ func (m model) handleSaveAsKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	case "enter":
 		return m, m.confirmSaveAs()
 	}
-	var cmd tea.Cmd
-	m.saveAsInput, cmd = m.saveAsInput.Update(msg)
-	return m, cmd
+	return m, m.updateSaveAsInput(msg)
 }
 
 func (m model) updateEditor(msg tea.Msg) (model, tea.Cmd) {
@@ -1302,7 +1299,11 @@ func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 	title := m.styles.panelTitle.Render("Save Configuration As")
 	inputView := m.saveAsInput.View()
-	saveBtn := m.buttonStyle(btnSaveAsConfirm, true).Render("Save")
+	saveLabel := "Save"
+	if m.overwritePath != "" {
+		saveLabel = "Overwrite"
+	}
+	saveBtn := m.buttonStyle(btnSaveAsConfirm, true).Render(saveLabel)
 	cancelBtn := m.buttonStyle(btnSaveAsCancel, false).Render("Cancel")
 
 	innerWidth := max(m.width-2, 20)

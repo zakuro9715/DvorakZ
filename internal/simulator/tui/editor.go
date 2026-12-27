@@ -284,6 +284,7 @@ func (m *model) openSaveAs() tea.Cmd {
 	m.configErr = ""
 	m.statusNotice = ""
 	m.saveAsErr = ""
+	m.overwritePath = ""
 	initialPath := defaultConfigName
 	if m.configPath != "" {
 		initialPath = displayConfigPath(m.configPath)
@@ -296,10 +297,39 @@ func (m *model) openSaveAs() tea.Cmd {
 func (m *model) closeSaveAs() {
 	m.saveAsOpen = false
 	m.saveAsErr = ""
+	m.overwritePath = ""
 	m.saveAsInput.Blur()
 }
 
+func (m *model) updateSaveAsInput(msg tea.Msg) tea.Cmd {
+	before := m.saveAsInput.Value()
+	var cmd tea.Cmd
+	m.saveAsInput, cmd = m.saveAsInput.Update(msg)
+	if m.saveAsInput.Value() != before {
+		m.saveAsErr = ""
+		m.overwritePath = ""
+	}
+	return cmd
+}
+
+// overwritesOtherFile reports whether path is an existing file other than the current config.
+func (m model) overwritesOtherFile(path string) bool {
+	target, err := os.Stat(path)
+	if err != nil || target.IsDir() {
+		return false
+	}
+	current, err := os.Stat(m.configPath)
+	return err != nil || !os.SameFile(target, current)
+}
+
 func (m *model) confirmSaveAs() tea.Cmd {
+	path := filepath.Clean(strings.TrimSpace(m.saveAsInput.Value()))
+	if m.overwritePath != path && m.overwritesOtherFile(path) {
+		m.overwritePath = path
+		m.saveAsErr = displayConfigPath(path) + " already exists. Save again to overwrite."
+		return nil
+	}
+	m.overwritePath = ""
 	cmd, err := m.saveToPath(m.saveAsInput.Value())
 	if err != nil {
 		m.saveAsErr = "Save config: " + err.Error()
