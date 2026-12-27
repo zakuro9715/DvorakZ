@@ -1077,3 +1077,109 @@ func TestModelTUIEditorMouseCursor(t *testing.T) {
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: clickX, Y: clickY, Button: tea.MouseWheelUp})
 	assert.Equal(t, 0, m.editorArea.Line())
 }
+
+func TestModelConfigPickerMouse(t *testing.T) {
+	dir := t.TempDir()
+	subDir := filepath.Join(dir, "01-sub")
+	require.NoError(t, os.MkdirAll(subDir, 0o755))
+	badPath := filepath.Join(dir, "02-bad.toml")
+	goodPath := filepath.Join(dir, "03-good.toml")
+	initPath := filepath.Join(dir, "04-init.toml")
+	subPath := filepath.Join(subDir, "sub.toml")
+	require.NoError(t, os.WriteFile(badPath, []byte("[global]\nunknown = true\n"), 0o600))
+	require.NoError(t, os.WriteFile(goodPath, []byte("[global.remaps]\na = 'y'\n"), 0o600))
+	require.NoError(t, os.WriteFile(initPath, []byte("[global.remaps]\n"), 0o600))
+	require.NoError(t, os.WriteFile(subPath, []byte("[global.remaps]\na = 's'\n"), 0o600))
+
+	m := mustNewModel(t, initPath, "[global.remaps]\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	var cmd tea.Cmd
+	m, cmd = updateModel(m, keyPress('o', tea.ModCtrl))
+	require.NotNil(t, cmd)
+	m, _ = updateModel(m, cmd())
+	_, regions := m.renderLayout()
+
+	// Blank row click below the 4 entries is a safe no-op.
+	m, cmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.pickerList.x1 + 1,
+		Y:      regions.pickerList.y1 + 5,
+		Button: tea.MouseLeft,
+	})
+	assert.Nil(t, cmd)
+	assert.True(t, m.pickerOpen)
+
+	// Clicking row 0 (01-sub) opens the subdirectory.
+	m, cmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.pickerList.x1 + 1,
+		Y:      regions.pickerList.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, cmd)
+	assert.Equal(t, subDir, m.picker.CurrentDirectory)
+	m, _ = updateModel(m, cmd())
+
+	// Clicking '..' returns to parent directory.
+	_, regions = m.renderLayout()
+	m, cmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.pickerParent.x1 + 1,
+		Y:      regions.pickerParent.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, cmd)
+	assert.Equal(t, dir, m.picker.CurrentDirectory)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	require.NotEmpty(t, batch)
+	m, _ = updateModel(m, batch[0]())
+
+	// Mouse hover moves highlight onto the hovered row and ignores blank rows.
+	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1 + 2})
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1 + 5})
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1})
+	assert.Equal(t, subDir, m.picker.HighlightedPath())
+
+	// Mouse wheel moves highlight down and up.
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelUp})
+	assert.Equal(t, badPath, m.picker.HighlightedPath())
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelLeft})
+
+	// Move highlight down to row 2 (03-good.toml), then click row 1 (02-bad.toml) moving cursor up to verify invalid error.
+	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.pickerList.x1 + 1,
+		Y:      regions.pickerList.y1 + 1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, m.pickerOpen)
+	assert.Contains(t, m.pickerErr, "02-bad.toml")
+
+	// Clicking row 2 (03-good.toml) selects and loads it.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.pickerList.x1 + 1,
+		Y:      regions.pickerList.y1 + 2,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.pickerOpen)
+	assert.Equal(t, goodPath, m.configPath)
+	assert.Equal(t, "y", m.bindings["a"].Label)
+
+	// Re-open picker and click Cancel button to close.
+	m, cmd = updateModel(m, keyPress('o', tea.ModCtrl))
+	require.NotNil(t, cmd)
+	m, _ = updateModel(m, cmd())
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.pickerCancel.x1 + 1,
+		Y:      regions.pickerCancel.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.False(t, m.pickerOpen)
+}

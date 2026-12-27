@@ -18,6 +18,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/keyboard"
@@ -50,6 +51,8 @@ type buttonID int
 const (
 	btnNone buttonID = iota
 	btnConfig
+	btnPickerParent
+	btnPickerCancel
 	btnEditConfig
 	btnExtEditConfig
 	btnEditorApply
@@ -90,6 +93,10 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 		return btnQuitCancel
 	case r.configBtn.contains(x, y):
 		return btnConfig
+	case r.pickerParent.contains(x, y):
+		return btnPickerParent
+	case r.pickerCancel.contains(x, y):
+		return btnPickerCancel
 	case r.editConfig.contains(x, y):
 		return btnEditConfig
 	case r.extEditConfig.contains(x, y):
@@ -117,6 +124,9 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 
 type uiRegions struct {
 	configBtn     rectRegion
+	pickerParent  rectRegion
+	pickerCancel  rectRegion
+	pickerList    rectRegion
 	editConfig    rectRegion
 	extEditConfig rectRegion
 	editorApply   rectRegion
@@ -287,6 +297,9 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		mouse := msg.Mouse()
 		_, regions := m.renderLayout()
 		m.hoveredBtn = regions.buttonAt(mouse.X, mouse.Y)
+		if m.pickerOpen && !m.quitConfirmOpen && regions.pickerList.contains(mouse.X, mouse.Y) {
+			m.movePickerToRow(mouse.Y - regions.pickerList.y1)
+		}
 		if m.editorOpen && !m.quitConfirmOpen {
 			m.editorArea.ExtendSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
 		}
@@ -302,8 +315,22 @@ func (m model) updatePicker(msg tea.Msg) (model, tea.Cmd) {
 	if next, cmd, ok := m.handleCommonMsg(msg); ok {
 		return next, cmd
 	}
-	if kp, ok := msg.(tea.KeyPressMsg); ok {
-		return m.handlePickerKeyPress(kp)
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return m.handlePickerKeyPress(msg)
+	case tea.MouseWheelMsg:
+		mouse := msg.Mouse()
+		if mouse.Button == tea.MouseWheelUp {
+			var cmd tea.Cmd
+			m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+			return m, cmd
+		}
+		if mouse.Button == tea.MouseWheelDown {
+			var cmd tea.Cmd
+			m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+			return m, cmd
+		}
+		return m, nil
 	}
 	var cmd tea.Cmd
 	m.picker, cmd = m.picker.Update(msg)
@@ -477,6 +504,9 @@ func (m model) handleMouseClick(msg tea.MouseClickMsg) (model, tea.Cmd) {
 		if handled, cmd := m.handleButtonClick(mouse.X, mouse.Y, regions); handled {
 			return m, cmd
 		}
+		if m.pickerOpen && !m.quitConfirmOpen && regions.pickerList.contains(mouse.X, mouse.Y) {
+			return m, m.handlePickerClick(mouse.Y - regions.pickerList.y1)
+		}
 		if m.editorOpen && !m.quitConfirmOpen && regions.editorArea.contains(mouse.X, mouse.Y) {
 			m.editorArea.BeginSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
 			return m, nil
@@ -528,6 +558,14 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 			return true, m.flashButton(btnConfig)
 		}
 		return true, tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
+	case btnPickerParent:
+		var cmd tea.Cmd
+		m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		return true, tea.Batch(cmd, m.flashButton(btnPickerParent))
+	case btnPickerCancel:
+		m.pickerOpen = false
+		m.pickerErr = ""
+		return true, m.flashButton(btnPickerCancel)
 	case btnEditConfig:
 		m.quitConfirmOpen = false
 		if m.editorOpen {
@@ -898,8 +936,8 @@ func (m model) renderLayout() (string, uiRegions) {
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
 	}
 	if m.pickerOpen {
-		pickerPanel := m.renderPickerPanel()
-		pickerHelp := m.styles.hint.Render("Up/Down: move  Enter: open/select .toml  Backspace/Left: parent dir  Esc/Ctrl+O: cancel")
+		pickerPanel := m.renderPickerPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
+		pickerHelp := m.styles.hint.Render("Click / Enter: open or select .toml  |  Wheel / Up / Down: move  |  .. / Backspace: parent dir  |  Esc / Cancel: close")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, pickerPanel, pickerHelp), regions
 	}
 	if m.editorOpen {
@@ -1027,14 +1065,82 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	return rendered
 }
 
-func (m model) renderPickerPanel() string {
+func (m *model) movePickerToRow(relY int) bool {
+	lines := strings.Split(ansi.Strip(m.picker.View()), "\n")
+	if relY < 0 || relY >= len(lines) || strings.TrimSpace(lines[relY]) == "" {
+		return false
+	}
+	curRow := -1
+	for i, line := range lines {
+		if strings.HasPrefix(line, m.picker.Cursor) {
+			curRow = i
+			break
+		}
+	}
+	if curRow < 0 {
+		return false
+	}
+	if delta := relY - curRow; delta > 0 {
+		downMsg := tea.KeyPressMsg{Code: tea.KeyDown}
+		for range delta {
+			m.picker, _ = m.picker.Update(downMsg)
+		}
+	} else if delta < 0 {
+		upMsg := tea.KeyPressMsg{Code: tea.KeyUp}
+		for range -delta {
+			m.picker, _ = m.picker.Update(upMsg)
+		}
+	}
+	return true
+}
+
+func (m *model) handlePickerClick(relY int) tea.Cmd {
+	if !m.movePickerToRow(relY) {
+		return nil
+	}
+	enterMsg := tea.KeyPressMsg{Code: tea.KeyEnter}
+	var cmd tea.Cmd
+	m.picker, cmd = m.picker.Update(enterMsg)
+	if didSelect, path := m.picker.DidSelectFile(enterMsg); didSelect {
+		if err := m.loadConfigFile(path); err != nil {
+			m.pickerErr = err.Error()
+		} else {
+			m.pickerOpen = false
+			m.pickerErr = ""
+		}
+	}
+	return cmd
+}
+
+func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 	title := m.styles.panelTitle.Render("Select Configuration (.toml)")
+	parentBtn := m.buttonStyle(btnPickerParent, false).Render("..")
+	cancelBtn := m.buttonStyle(btnPickerCancel, false).Render("Cancel")
+	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", parentBtn, " ", cancelBtn)
+
+	btnHeight := lipgloss.Height(parentBtn)
+	btnY := startY + 1 + (lipgloss.Height(header)-btnHeight)/2
+	parentX := 2 + lipgloss.Width(title) + 2
+	parentW := lipgloss.Width(parentBtn)
+	regions.pickerParent = rectRegion{x1: parentX, y1: btnY, x2: parentX + parentW, y2: btnY + btnHeight}
+	cancelX := parentX + parentW + 1
+	regions.pickerCancel = rectRegion{x1: cancelX, y1: btnY, x2: cancelX + lipgloss.Width(cancelBtn), y2: btnY + btnHeight}
+
 	dirLine := m.styles.hint.Render("Directory: " + m.picker.CurrentDirectory)
-	parts := []string{title, dirLine, m.picker.View()}
+	pickerView := m.picker.View()
+	innerWidth := max(m.width-2, 20)
+	listY := startY + 1 + lipgloss.Height(header) + lipgloss.Height(dirLine)
+	regions.pickerList = rectRegion{
+		x1: 2,
+		y1: listY,
+		x2: 2 + max(innerWidth-4, 1),
+		y2: listY + lipgloss.Height(pickerView),
+	}
+
+	parts := []string{header, dirLine, pickerView}
 	if m.pickerErr != "" {
 		parts = append(parts, m.styles.errorText.Render(m.pickerErr))
 	}
-	innerWidth := max(m.width-2, 20)
 	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
 }
 
