@@ -109,7 +109,7 @@ func (p *validator) appNotEntry(value any, path string) ([]config.Conditions, bo
 	if table == nil {
 		return nil, false
 	}
-	if !p.otherEnv && !hasCondition(table) {
+	if len(table) == 0 || !p.otherEnv && !hasCondition(table) {
 		p.reportf(path, "%s requires exe, class, or title", path)
 	}
 	return p.appConditions(table, path)
