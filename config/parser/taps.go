@@ -109,11 +109,7 @@ func (v *validator) parseChordSequence(item *ast.EntryNode, entryPath, label str
 	}
 	seq := make([]keys.Chord, len(tokens))
 	for i, kt := range tokens {
-		tok, ok := v.unescapeToken(kt.Value, kt.Span, entryPath, fromTOML, kt.Quoted)
-		if !ok {
-			return nil, false
-		}
-		chord, ok := v.parseChordToken(tok, entryPath, label)
+		chord, ok := v.parseChordArg(kt.Value, kt.Span, entryPath, label, fromTOML, kt.Quoted)
 		if !ok {
 			return nil, false
 		}

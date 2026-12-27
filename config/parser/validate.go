@@ -335,11 +335,7 @@ func (v *validator) remaps(entry *ast.EntryNode, path string) config.Remaps {
 }
 
 func (v *validator) remapSource(item *ast.EntryNode, path string) (keys.Chord, bool) {
-	tok, ok := v.unescapeToken(item.Key, item.KeySpan, path, item.Value.FromTOML, item.KeyQuoted)
-	if !ok {
-		return keys.Chord{}, false
-	}
-	return v.parseChordToken(tok, path, "remap source")
+	return v.parseChordArg(item.Key, item.KeySpan, path, "remap source", item.Value.FromTOML, item.KeyQuoted)
 }
 
 func (v *validator) parseCompositeAction(node *ast.ValueNode, path, name string) (config.Binding, bool, bool) {

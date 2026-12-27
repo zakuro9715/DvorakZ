@@ -297,11 +297,7 @@ func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSp
 	context := keysActionContext(cmd)
 	resolved := make([]keys.Chord, len(args))
 	for i, arg := range args {
-		tok, ok := v.unescapeToken(arg.Value, arg.Span, path, false, arg.Quoted)
-		if !ok {
-			return config.Action{}, false
-		}
-		chord, ok := v.parseChordToken(tok, path, context)
+		chord, ok := v.parseChordArg(arg.Value, arg.Span, path, context, false, arg.Quoted)
 		if !ok {
 			return config.Action{}, false
 		}
@@ -336,11 +332,7 @@ func (v *validator) parseStringAction(value string, sp ast.Span, path string, al
 	}
 	resolved := make([]keys.Chord, len(fields))
 	for i, field := range fields {
-		tok, ok := v.unescapeToken(field, sp, path, allowMultiKey, quoted)
-		if !ok {
-			return config.Action{}, true, false
-		}
-		chord, ok := v.parseChordToken(tok, path, "")
+		chord, ok := v.parseChordArg(field, sp, path, "", allowMultiKey, quoted)
 		if !ok {
 			return config.Action{}, true, false
 		}
@@ -582,11 +574,7 @@ func (v *validator) parseActionKeys(args []actionArg, containerSpan ast.Span, pa
 			errSpan = spans[i]
 			argNode = args[i].node
 		}
-		tok, ok := v.unescapeToken(name, errSpan, errPath, argNode.FromTOML, argNode.Quoted)
-		if !ok {
-			return nil, false
-		}
-		chord, ok := v.parseChordToken(tok, errPath, context)
+		chord, ok := v.parseChordArg(name, errSpan, errPath, context, argNode.FromTOML, argNode.Quoted)
 		if !ok {
 			return nil, false
 		}

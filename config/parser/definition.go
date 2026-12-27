@@ -3,7 +3,16 @@ package parser
 import (
 	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 	"github.com/zakuro9715/DvorakZ/config/parser/internal/toml"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
+
+func (v *validator) parseChordArg(raw string, sp ast.Span, path, context string, fromTOML, quoted bool) (keys.Chord, bool) {
+	tok, ok := v.unescapeToken(raw, sp, path, fromTOML, quoted)
+	if !ok {
+		return keys.Chord{}, false
+	}
+	return v.parseChordToken(tok, path, context)
+}
 
 func (v *validator) unescapeToken(raw string, sp ast.Span, path string, fromTOML, quoted bool) (ast.DefToken, bool) {
 	if !fromTOML && quoted {
