@@ -719,15 +719,8 @@ func TestModelTUIEditor(t *testing.T) {
 	assert.Equal(t, initialSrc, m.editorArea.Value())
 	assert.Contains(t, m.View().Content, "Edit Configuration (TOML)")
 
-	// Clicking Edit again toggles TUI editor closed; Esc also closes it.
+	// Clicking Edit again keeps the TUI editor open; Esc closes it.
 	_, regions = m.renderLayout()
-	m, _ = updateModel(m, tea.MouseClickMsg{
-		X:      regions.editConfig.x1 + 1,
-		Y:      regions.editConfig.y1,
-		Button: tea.MouseLeft,
-	})
-	assert.False(t, m.editorOpen)
-
 	m, _ = updateModel(m, tea.MouseClickMsg{
 		X:      regions.editConfig.x1 + 1,
 		Y:      regions.editConfig.y1,
@@ -1017,7 +1010,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	revertModel.draftDirty = true
 	revertModel.editorArea.SetValue(tuiFinal)
 	revertModel.quitConfirmOpen = true
-	cmd = revertModel.saveAndQuit()
+	cmd = revertModel.saveAndContinue()
 	require.NotNil(t, cmd)
 	assert.IsType(t, tea.QuitMsg{}, cmd())
 
@@ -1026,7 +1019,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	defer errModel.cleanupTempFile()
 	errModel.draftDirty = true
 	errModel.quitConfirmOpen = true
-	assert.Nil(t, errModel.saveAndQuit())
+	assert.Nil(t, errModel.saveAndContinue())
 	assert.False(t, errModel.quitConfirmOpen)
 	assert.Contains(t, errModel.configErr, "Save config")
 
@@ -1044,7 +1037,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	assert.Equal(t, btnQuitCancel, noPath.quitFocus)
 	noPath, _ = updateModel(noPath, keyPress(tea.KeyTab))
 	assert.Equal(t, btnQuitDiscard, noPath.quitFocus)
-	assert.Nil(t, noPath.saveAndQuit())
+	assert.Nil(t, noPath.saveAndContinue())
 	noPath, cmd = updateModel(noPath, keyPress('y'))
 	assert.Nil(t, cmd)
 	assert.True(t, noPath.quitConfirmOpen)
@@ -1454,4 +1447,69 @@ func TestModelTUIEditorPreservesSourceFormat(t *testing.T) {
 	saved, err := os.ReadFile(cfgPath)
 	require.NoError(t, err)
 	assert.Equal(t, "[global.remaps]\r\na = 'd'\r\n", string(saved))
+}
+
+func TestModelOpenConfigConfirm(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "open.toml")
+	source := "[global.remaps]\na = 'b'\n"
+	draft := "[global.remaps]\na = 'c'\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(source), 0o600))
+
+	m := mustNewModel(t, cfgPath, source)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	click := func(m model, region func(uiRegions) rectRegion) (model, tea.Cmd) {
+		_, regions := m.renderLayout()
+		r := region(regions)
+		return updateModel(m, tea.MouseClickMsg{X: r.x1 + 1, Y: r.y1, Button: tea.MouseLeft})
+	}
+	configBtn := func(r uiRegions) rectRegion { return r.configBtn }
+
+	// Edit and Config keep text typed in the TUI editor.
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue(draft)
+	m, _ = click(m, func(r uiRegions) rectRegion { return r.editConfig })
+	assert.True(t, m.editorOpen)
+	m, _ = click(m, configBtn)
+	assert.True(t, m.quitConfirmOpen)
+	assert.False(t, m.pickerOpen)
+	rendered := m.View().Content
+	assert.Contains(t, rendered, "Save & Open")
+	assert.Contains(t, rendered, "Discard & Open")
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	assert.True(t, m.editorOpen)
+	assert.Equal(t, draft, m.editorArea.Value())
+
+	// Ctrl+Q in the open prompt switches to the quit prompt.
+	m, _ = click(m, configBtn)
+	m, cmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, cmd)
+	assert.True(t, m.quitConfirmOpen)
+	assert.Contains(t, m.View().Content, "Discard & Quit")
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+
+	// Discard closes the editor and opens the picker.
+	discarded, _ := click(m, configBtn)
+	discarded, _ = click(discarded, func(r uiRegions) rectRegion { return r.quitDiscard })
+	assert.False(t, discarded.quitConfirmOpen)
+	assert.False(t, discarded.editorOpen)
+	assert.True(t, discarded.pickerOpen)
+
+	// An applied draft survives discarding until another file is loaded.
+	m.applyTUIEditor()
+	discarded, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.True(t, discarded.quitConfirmOpen)
+	discarded, _ = updateModel(discarded, keyPress('d'))
+	assert.True(t, discarded.pickerOpen)
+	assert.True(t, discarded.draftDirty)
+
+	// Save writes the draft before opening the picker.
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.False(t, m.quitConfirmOpen)
+	assert.True(t, m.pickerOpen)
+	assert.False(t, m.draftDirty)
+	saved, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, draft, string(saved))
 }

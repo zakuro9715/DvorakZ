@@ -346,10 +346,10 @@ func (m *model) moveQuitFocus(delta int) {
 
 func (m *model) activateQuitFocus() tea.Cmd {
 	if m.quitFocus == btnQuitSave {
-		return m.saveAndQuit()
+		return m.saveAndContinue()
 	}
 	if m.quitFocus == btnQuitDiscard {
-		return tea.Quit
+		return m.finishConfirm()
 	}
 	if m.quitFocus == btnQuitCancel {
 		m.quitConfirmOpen = false
@@ -358,15 +358,34 @@ func (m *model) activateQuitFocus() tea.Cmd {
 }
 
 func (m *model) requestQuit() tea.Cmd {
+	return m.confirmUnsaved(confirmQuit)
+}
+
+func (m *model) requestConfigPicker() tea.Cmd {
+	return m.confirmUnsaved(confirmOpenConfig)
+}
+
+// confirmUnsaved runs action, asking first when there are unsaved changes.
+func (m *model) confirmUnsaved(action confirmAction) tea.Cmd {
+	m.confirmAction = action
 	if !m.hasUnsavedChanges() {
-		return tea.Quit
+		return m.finishConfirm()
 	}
 	m.quitConfirmOpen = true
 	m.quitFocus = m.quitConfirmButtons()[0]
 	return nil
 }
 
-func (m *model) saveAndQuit() tea.Cmd {
+func (m *model) finishConfirm() tea.Cmd {
+	if m.confirmAction == confirmOpenConfig {
+		m.quitConfirmOpen = false
+		m.closeTUIEditor()
+		return m.openConfigPicker()
+	}
+	return tea.Quit
+}
+
+func (m *model) saveAndContinue() tea.Cmd {
 	if !m.canSaveOnQuit() {
 		return nil
 	}
@@ -377,7 +396,7 @@ func (m *model) saveAndQuit() tea.Cmd {
 			return nil
 		}
 		if !m.draftDirty {
-			return tea.Quit
+			return m.finishConfirm()
 		}
 	}
 	m.saveDraft()
@@ -385,5 +404,5 @@ func (m *model) saveAndQuit() tea.Cmd {
 		m.quitConfirmOpen = false
 		return nil
 	}
-	return tea.Quit
+	return m.finishConfirm()
 }

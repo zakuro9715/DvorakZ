@@ -40,6 +40,14 @@ const (
 	logFilterOutput
 )
 
+// confirmAction is what continues after the unsaved changes prompt.
+type confirmAction int
+
+const (
+	confirmQuit confirmAction = iota
+	confirmOpenConfig
+)
+
 type asyncUpdateMsg struct {
 	update simulator.Update
 }
@@ -180,6 +188,7 @@ type model struct {
 	editorOpen      bool
 	editorErr       string
 	quitConfirmOpen bool
+	confirmAction   confirmAction
 	quitFocus       buttonID
 	saveAsInput     textinput.Model
 	saveAsOpen      bool
@@ -381,10 +390,15 @@ func (m model) handleQuitConfirmKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 		return m, m.activateQuitFocus()
 	case "s", "S", "y", "Y":
 		if m.canSaveOnQuit() {
-			return m, m.saveAndQuit()
+			return m, m.saveAndContinue()
 		}
-	case "d", "D", keyCtrlC, keyCtrlQ:
-		return m, tea.Quit
+	case "d", "D":
+		return m, m.finishConfirm()
+	case keyCtrlC, keyCtrlQ:
+		if m.confirmAction == confirmQuit {
+			return m, tea.Quit
+		}
+		return m, m.requestQuit()
 	case keyEsc, "n", "N":
 		m.quitConfirmOpen = false
 		return m, nil
@@ -518,7 +532,7 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	case keyCtrlC, keyCtrlQ:
 		return m, m.requestQuit()
 	case "ctrl+o":
-		return m, m.openConfigPicker()
+		return m, m.requestConfigPicker()
 	}
 	key := msg.Key()
 	if m.supportsEventTypes {
@@ -593,9 +607,9 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	case btnQuit:
 		return true, m.requestQuit()
 	case btnQuitSave:
-		return true, m.saveAndQuit()
+		return true, m.saveAndContinue()
 	case btnQuitDiscard:
-		return true, tea.Quit
+		return true, m.finishConfirm()
 	case btnQuitCancel:
 		m.quitConfirmOpen = false
 		return true, m.flashButton(btnQuitCancel)
@@ -610,7 +624,7 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.pickerErr = ""
 		return true, m.flashButton(btnPickerCancel)
 	case btnEditConfig:
-		return true, m.toggleTUIEditor()
+		return true, m.showTUIEditor()
 	case btnExtEditConfig:
 		m.quitConfirmOpen = false
 		m.closeSaveAs()
@@ -659,20 +673,18 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 func (m *model) toggleConfigPicker() tea.Cmd {
 	m.quitConfirmOpen = false
 	m.closeSaveAs()
-	m.closeTUIEditor()
 	if m.pickerOpen {
 		m.pickerOpen = false
 		m.pickerErr = ""
 		return m.flashButton(btnConfig)
 	}
-	return tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
+	return tea.Batch(m.requestConfigPicker(), m.flashButton(btnConfig))
 }
 
-func (m *model) toggleTUIEditor() tea.Cmd {
+func (m *model) showTUIEditor() tea.Cmd {
 	m.quitConfirmOpen = false
 	m.closeSaveAs()
 	if m.editorOpen {
-		m.closeTUIEditor()
 		return m.flashButton(btnEditConfig)
 	}
 	return tea.Batch(m.openTUIEditor(), m.flashButton(btnEditConfig))
@@ -1009,10 +1021,15 @@ func (m model) renderLayout() (string, uiRegions) {
 	statusBar := m.renderStatusBar(&regions, lipgloss.Height(header))
 	if m.quitConfirmOpen {
 		quitPanel := m.renderQuitConfirmPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
-		quitHelp := "Tab / Shift+Tab: move  |  Enter: select  |  d / Ctrl+Q: discard & quit  |  Esc / n: cancel"
-		if m.canSaveOnQuit() {
-			quitHelp = "Tab / Shift+Tab: move  |  Enter: select  |  s / y: save & quit  |  d / Ctrl+Q: discard & quit  |  Esc / n: cancel"
+		verb, discardKeys := "quit", "d / Ctrl+Q"
+		if m.confirmAction == confirmOpenConfig {
+			verb, discardKeys = "open", "d"
 		}
+		saveHelp := ""
+		if m.canSaveOnQuit() {
+			saveHelp = "s / y: save & " + verb + "  |  "
+		}
+		quitHelp := "Tab / Shift+Tab: move  |  Enter: select  |  " + saveHelp + discardKeys + ": discard & " + verb + "  |  Esc / n: cancel"
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
 	}
 	if m.saveAsOpen {
@@ -1166,9 +1183,13 @@ func (m model) quitButtonStyle(id buttonID) lipgloss.Style {
 
 func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	title := m.styles.badgeWarn.Render("WARNING") + " " + m.styles.panelTitle.Render("Unsaved Configuration Changes")
-	body := "You have unsaved configuration changes. Save before quitting?"
+	question, verb := "Save before quitting?", "Quit"
+	if m.confirmAction == confirmOpenConfig {
+		question, verb = "Save before opening another configuration?", "Open"
+	}
+	body := "You have unsaved configuration changes. " + question
 	if m.configPath != "" {
-		body = "You have unsaved changes for " + displayConfigPath(m.configPath) + ". Save before quitting?"
+		body = "You have unsaved changes for " + displayConfigPath(m.configPath) + ". " + question
 	}
 
 	innerWidth := max(m.width-2, 20)
@@ -1178,14 +1199,14 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	var items []layoutItem
 	if m.canSaveOnQuit() {
 		items = append(items, layoutItem{
-			rendered: m.quitButtonStyle(btnQuitSave).Render("Save & Quit"),
+			rendered: m.quitButtonStyle(btnQuitSave).Render("Save & " + verb),
 			gapAfter: 1,
 			region:   &regions.quitSave,
 		})
 	}
 	items = append(items,
 		layoutItem{
-			rendered: m.quitButtonStyle(btnQuitDiscard).Render("Discard & Quit"),
+			rendered: m.quitButtonStyle(btnQuitDiscard).Render("Discard & " + verb),
 			gapAfter: 1,
 			region:   &regions.quitDiscard,
 		},
