@@ -31,8 +31,9 @@ func runCLI(ctx context.Context, args []string, runner Runner) error {
 func newCommand(runner Runner) *urfavecli.Command {
 	var printing printFlag
 	return &urfavecli.Command{
-		Name:  "dvorakz",
-		Usage: "remap keyboard keys",
+		Name:      "dvorakz",
+		Usage:     "remap keyboard keys",
+		ArgsUsage: "[config-file]",
 		Flags: []urfavecli.Flag{
 			&urfavecli.StringFlag{
 				Name:  "config",
@@ -60,6 +61,19 @@ func newCommand(runner Runner) *urfavecli.Command {
 
 func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
 	configPath := command.String("config")
+	args := command.Args()
+	if args.Len() > 1 {
+		return errors.New("expected at most one configuration file")
+	}
+	if args.Len() == 1 {
+		if command.IsSet("config") {
+			return errors.New("cannot combine a positional configuration file with --config")
+		}
+		configPath = args.First()
+		if configPath == "" {
+			return errors.New("configuration file path cannot be empty")
+		}
+	}
 	displayPath := ""
 	if configPath == "" {
 		displayPath = "config.toml"
