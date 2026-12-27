@@ -45,6 +45,8 @@ default: base
 // [invalid-shifting-definitions.dvk:17, 12]: source and layer definitions have different lengths: 2 and 1
 //   17 |   def-ctrl { a }
 //      |            ^^^^^
+//   src: 1 2
+//   def: a <missing>
 // [invalid-shifting-definitions.dvk:18, 17]: unsupported layer key "badkey"
 //   18 |   def-shift { a badkey }
 //      |                 ^^^^^^

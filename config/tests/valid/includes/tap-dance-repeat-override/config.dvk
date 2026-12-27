@@ -1,0 +1,9 @@
+include { base.dvk }
+
+global { tap-dance { a a: p q, b: p q } }
+
+// Expected:
+// global:
+//   tap-dance:
+//     [a, a] (200ms) -> [p, q]
+//     [b, b] (200ms) -> [p, q]

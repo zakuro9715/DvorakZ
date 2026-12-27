@@ -1,0 +1,33 @@
+src {
+  a b
+  // A comment between source rows.
+
+  c d
+}
+
+base {
+  def { x }
+  def-shift {
+    x _
+    (send-keys a) y
+    z
+  }
+}
+
+// Expected:
+// [multiline-length-mismatch.dvk:9, 7]: source and layer definitions have different lengths: 4 and 1
+//    9 |   def { x }
+//      |       ^^^^^
+//   src: a b
+//   def: x <missing>
+//   src: c         d
+//   def: <missing> <missing>
+// [multiline-length-mismatch.dvk:10, 13]: source and layer definitions have different lengths: 4 and 5
+//   10 |   def-shift {
+//      |             ^
+//   src: a b
+//   def: x _
+//   src: c             d
+//   def: (send-keys a) y
+//   src: <extra>
+//   def: z

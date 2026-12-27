@@ -11,6 +11,10 @@ global {
     mixed { C-c, @quit
       (ctrl c), layer-switch nav, }
     single { x }
+    line-comment {// steps
+      x
+    }
+    block-comment {/* steps */ x }
     escaped {
       {pause}
       {,}
@@ -41,7 +45,9 @@ nav {}
 // default: nav
 // global:
 //   actions:
+//     block-comment: multi(keys(x))
 //     escaped: multi(keys(pause), keys(,), keys(,))
+//     line-comment: multi(keys(x))
 //     mixed: multi(keys(C-c), send-keys(esc), delay(50ms), send-keys(w, q, enter), keys(ctrl, c), layer-switch(nav))
 //     quit: multi(send-keys(esc), delay(50ms), send-keys(w, q, enter))
 //     single: multi(keys(x))

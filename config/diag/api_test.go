@@ -242,6 +242,17 @@ func TestFormatError(t *testing.T) {
 		}
 	})
 
+	t.Run("colored definition markers", func(t *testing.T) {
+		t.Parallel()
+		at := diag.Location{Path: "config.toml", Line: 1, Column: 1, Length: 1, Text: "def"}
+		message := "length mismatch\n  src: a <extra>\n  def: <missing> b"
+		want := "\x1b[31m[config.toml:1, 1]: length mismatch\x1b[0m\n   1 | def\n     | \x1b[31m^\x1b[0m" +
+			"\n\x1b[36m  src: a \x1b[33m<extra>\x1b[36m\x1b[0m\n\x1b[35m  def: \x1b[31m<missing>\x1b[35m b\x1b[0m"
+		if got := diag.FormatLocation(at, message, true); got != want {
+			t.Errorf("FormatLocation() = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("standalone field error", func(t *testing.T) {
 		t.Parallel()
 		err := diag.NewFieldError(diag.Location{

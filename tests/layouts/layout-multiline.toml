@@ -10,9 +10,7 @@ def = """
 [layer]
 def = """
   # Destination row
-  , | x
-
-  y
+  , | x y
 """
 
 # Input:
