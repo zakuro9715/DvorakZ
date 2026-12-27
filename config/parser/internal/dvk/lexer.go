@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	missingSeparator      = `expected ":" or "{"`
-	missingChildSeparator = `expected ":" or "{"; use "(step1, step2)" for a multi-action`
-	missingTapSeparator   = `expected ":" or "{"; use "to { ... }" for a multi-action`
+	missingSeparator        = `expected ":" or "{"`
+	missingChildSeparator   = `expected ":" or "{"; use "(step1, step2)" for a multi-action`
+	missingTapSeparator     = `expected ":" or "{"; use "to { ... }" for a multi-action`
+	unexpectedTrailingQuote = "unexpected trailing token after quoted string"
 )
 
 type dvkParser struct {
@@ -470,7 +471,7 @@ func (p *dvkParser) parseDefBlock(openOffset int, allowParens bool) (*ast.ValueN
 		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
 		switch {
 		case r == '"' && tok.Len() == 0:
-			item, err := p.readDefQuotedNode()
+			item, err := p.readQuotedNode(p.atDefBoundary, "unexpected token after quoted string")
 			if err != nil {
 				return nil, err
 			}
@@ -574,13 +575,21 @@ func (p *dvkParser) consumeParenSeparator() (bool, error) {
 	return false, p.syntaxError(p.pos, 1, `expected "," or ")"`)
 }
 
-func (p *dvkParser) readDefQuotedNode() (*ast.ValueNode, error) {
+func (p *dvkParser) readQuotedStringBounded(atBoundary func() bool, errMsg string) (string, ast.Span, ast.Span, error) {
 	val, sp, content, err := p.readQuotedString()
 	if err != nil {
-		return nil, err
+		return "", ast.Span{}, ast.Span{}, err
 	}
-	if !p.atDefBoundary() {
-		return nil, p.syntaxError(p.pos, 1, "unexpected token after quoted string")
+	if !atBoundary() {
+		return "", ast.Span{}, ast.Span{}, p.syntaxError(p.pos, 1, errMsg)
+	}
+	return val, sp, content, nil
+}
+
+func (p *dvkParser) readQuotedNode(atBoundary func() bool, errMsg string) (*ast.ValueNode, error) {
+	val, sp, content, err := p.readQuotedStringBounded(atBoundary, errMsg)
+	if err != nil {
+		return nil, err
 	}
 	return &ast.ValueNode{Kind: ast.ValueScalar, Span: sp, Content: content, Quoted: true, Scalar: val}, nil
 }
@@ -814,14 +823,7 @@ func (p *dvkParser) parseTargetListItem() (*ast.ValueNode, error) {
 		}
 		return node, nil
 	case '"':
-		val, sp, content, err := p.readQuotedString()
-		if err != nil {
-			return nil, err
-		}
-		if !p.atTargetListBoundary() {
-			return nil, p.syntaxError(p.pos, 1, "unexpected token after quoted string")
-		}
-		return &ast.ValueNode{Kind: ast.ValueScalar, Span: sp, Content: content, Quoted: true, Scalar: val}, nil
+		return p.readQuotedNode(p.atTargetListBoundary, "unexpected token after quoted string")
 	default:
 		start := p.pos
 		if p.takeEscapedKey() == "" && p.src[p.pos] == '{' {
@@ -998,12 +1000,9 @@ func (p *dvkParser) readSequenceKeyTokens() ([]ast.CommandToken, error) {
 			break
 		}
 		if ch == '"' {
-			val, sp, _, err := p.readQuotedString()
+			val, sp, _, err := p.readQuotedStringBounded(p.atSeqKeyBoundary, unexpectedTrailingQuote)
 			if err != nil {
 				return nil, err
-			}
-			if !p.atSeqKeyBoundary() {
-				return nil, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
 			}
 			tokens = append(tokens, ast.CommandToken{Value: val, Quoted: true, Span: sp})
 			continue
@@ -1058,7 +1057,7 @@ func (p *dvkParser) parseQuotedValue() (*ast.ValueNode, error) {
 		return nil, err
 	}
 	if !p.atValueBoundary() {
-		return nil, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
+		return nil, p.syntaxError(p.pos, 1, unexpectedTrailingQuote)
 	}
 	return &ast.ValueNode{
 		Kind:    ast.ValueScalar,
@@ -1155,12 +1154,11 @@ func (p *dvkParser) readCommandTokens(stop func() bool, inParen bool) ([]ast.Com
 }
 
 func (p *dvkParser) readCommandQuotedToken(stop func() bool) (ast.CommandToken, ast.Span, error) {
-	val, sp, content, err := p.readQuotedString()
+	val, sp, content, err := p.readQuotedStringBounded(func() bool {
+		return p.eof() || stop() || p.atComment() || strings.IndexByte(" \t\r\n", p.src[p.pos]) >= 0
+	}, unexpectedTrailingQuote)
 	if err != nil {
 		return ast.CommandToken{}, ast.Span{}, err
-	}
-	if !p.eof() && !stop() && !p.atComment() && strings.IndexByte(" \t\r\n", p.src[p.pos]) < 0 {
-		return ast.CommandToken{}, ast.Span{}, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
 	}
 	return ast.CommandToken{Value: val, Quoted: true, Span: sp}, content, nil
 }

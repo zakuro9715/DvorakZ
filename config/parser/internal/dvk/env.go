@@ -62,12 +62,9 @@ func (p *dvkParser) skipEnvKeyword() bool {
 func (p *dvkParser) readEnvCondition() (ast.EnvCondition, error) {
 	start := p.pos
 	if p.src[p.pos] == '"' {
-		text, sp, _, err := p.readQuotedString()
+		text, sp, _, err := p.readQuotedStringBounded(p.atSeqKeyBoundary, unexpectedTrailingQuote)
 		if err != nil {
 			return ast.EnvCondition{}, err
-		}
-		if !p.atSeqKeyBoundary() {
-			return ast.EnvCondition{}, p.syntaxError(p.pos, 1, "unexpected trailing token after quoted string")
 		}
 		return p.newEnvCondition(text, sp)
 	}
