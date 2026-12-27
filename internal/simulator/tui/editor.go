@@ -330,11 +330,36 @@ func writeConfigFile(path, source string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	perm := os.FileMode(0o644)
-	if info, err := os.Stat(path); err == nil {
-		perm = info.Mode().Perm()
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return os.WriteFile(path, []byte(source), 0o644) // There is no file to protect yet.
 	}
-	return os.WriteFile(path, []byte(source), perm)
+	return replaceFile(target, source)
+}
+
+// replaceFile swaps in the new content at once, so that a failed write keeps the
+// old file and other programs never read a partial one.
+func replaceFile(path, source string) error {
+	// Renaming would also replace a read-only file, so check for write access.
+	existing, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	info, statErr := existing.Stat()
+	if err := errors.Join(statErr, existing.Close()); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(temp.Name()) }()
+	_, err = temp.WriteString(source)
+	err = errors.Join(err, temp.Sync(), temp.Close(), os.Chmod(temp.Name(), info.Mode().Perm()))
+	if err != nil {
+		return err
+	}
+	return os.Rename(temp.Name(), path)
 }
 
 func (m *model) saveToPath(path string) (tea.Cmd, error) {

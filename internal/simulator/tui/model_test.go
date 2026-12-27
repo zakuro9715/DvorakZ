@@ -2353,3 +2353,47 @@ func TestModelPickerReturnsToParent(t *testing.T) {
 	content, _ := m.renderLayout()
 	assert.Equal(t, 24, lipgloss.Height(content))
 }
+
+func TestWriteConfigFileReplacesSafely(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.toml")
+	require.NoError(t, os.WriteFile(target, []byte("old"), 0o600))
+	assertTarget := func(want string) {
+		t.Helper()
+		data, err := os.ReadFile(target)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(data))
+		leftovers, err := filepath.Glob(filepath.Join(dir, ".*.tmp"))
+		require.NoError(t, err)
+		assert.Empty(t, leftovers)
+	}
+
+	require.NoError(t, writeConfigFile(target, "new"))
+	assertTarget("new")
+
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs Unix permissions and symlinks")
+	}
+	info, err := os.Stat(target)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	// A symlink keeps pointing to the replaced file.
+	link := filepath.Join(dir, "link.toml")
+	require.NoError(t, os.Symlink("target.toml", link))
+	require.NoError(t, writeConfigFile(link, "linked"))
+	assertTarget("linked")
+	destination, err := os.Readlink(link)
+	require.NoError(t, err)
+	assert.Equal(t, "target.toml", destination)
+
+	// Failed saves keep the old content.
+	require.NoError(t, os.Chmod(target, 0o400))
+	require.Error(t, writeConfigFile(target, "read-only file"))
+	assertTarget("linked")
+	require.NoError(t, os.Chmod(target, 0o600))
+	require.NoError(t, os.Chmod(dir, 0o500))       //nolint:gosec // directories need the execute bit
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // directories need the execute bit
+	require.Error(t, writeConfigFile(target, "read-only directory"))
+	assertTarget("linked")
+}
