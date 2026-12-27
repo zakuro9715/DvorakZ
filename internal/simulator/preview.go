@@ -124,16 +124,16 @@ func describeStep(step keyboard.StepPreview) (string, string) {
 		return step.Text, "unicode: " + step.Text
 	}
 	if step.Wheel != (keys.Key{}) {
-		label := keys.Name(step.Wheel) + " " + formatNotches(step.WheelDelta)
+		label := formatWheel(step.Wheel, step.WheelDelta)
 		return label, "wheel: " + strings.TrimPrefix(label, "wheel")
 	}
 	label := formatHoldKeys(step.Keys)
 	return label, "keys: " + formatKeyList(step.Keys)
 }
 
-func formatNotches(delta int32) string {
+func formatWheel(key keys.Key, delta int32) string {
 	notches := float64(delta) / float64(config.DefaultWheelDelta)
-	return strconv.FormatFloat(math.Round(notches*100)/100, 'f', -1, 64)
+	return keys.Name(key) + " " + strconv.FormatFloat(math.Round(notches*100)/100, 'f', -1, 64)
 }
 
 var controlActionLabels = map[config.ActionKind]string{
