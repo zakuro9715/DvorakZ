@@ -320,10 +320,6 @@ func newMouseHookManager(
 	}
 }
 
-func (m *mouseHookManager) setWant(want bool) bool {
-	return m.want.Swap(want) != want
-}
-
 func (m *mouseHookManager) handle(rawCode, wParam uintptr, event *mouseHook) uintptr {
 	result := handleMouseHookEvent(m.simulated, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
 	// Uninstall outside the hook callback once deferred releases have arrived.

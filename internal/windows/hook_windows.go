@@ -197,9 +197,9 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 	defer mouseHooks.stop()
 
 	defer watchUpdates(ctx, updates, simulated, threadID, func(nextCfg config.Config) {
-		if mouseHooks.setWant(usesMouseInput(nextCfg)) {
-			_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmSyncMouseHook, 0, 0)
-		}
+		mouseHooks.want.Store(usesMouseInput(nextCfg))
+		// Sync on every reload so that a failed install is retried.
+		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmSyncMouseHook, 0, 0)
 	})()
 
 	for {

@@ -589,20 +589,32 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 			return 1
 		case 3:
 			checkMouseUninstalls(t, mouseUninstalls, 1)
-			// Duplicate keyboard-only update does not post wmSyncMouseHook; next mouseCfg reinstalls.
+			// Syncing an unchanged config keeps the hook uninstalled.
 			updates <- kbOnlyCfg
-			updates <- mouseCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
 			return 1
 		case 4:
+			checkMouseUninstalls(t, mouseUninstalls, 1)
+			updates <- mouseCfg
+			<-syncPosted
+			msg.Message = wmSyncMouseHook
+			return 1
+		case 5:
 			// Reload back to keyboard-only and fail on subsequent reinstall to cover error logging.
 			updates <- kbOnlyCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
 			return 1
-		case 5:
+		case 6:
 			failNextMouseInstall = true
+			updates <- mouseCfg
+			<-syncPosted
+			msg.Message = wmSyncMouseHook
+			return 1
+		case 7:
+			// Reloading the same config retries the failed install.
+			failNextMouseInstall = false
 			updates <- mouseCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
@@ -621,8 +633,8 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 	if !slices.Equal(sent, wantSent) {
 		t.Errorf("sent = %v, want %v", sent, wantSent)
 	}
-	if mouseInstalls != 3 || mouseUninstalls != 2 {
-		t.Errorf("mouseInstalls=%d mouseUninstalls=%d, want 3 and 2", mouseInstalls, mouseUninstalls)
+	if mouseInstalls != 4 || mouseUninstalls != 3 {
+		t.Errorf("mouseInstalls=%d mouseUninstalls=%d, want 4 and 3", mouseInstalls, mouseUninstalls)
 	}
 	logText := log.String()
 	for _, want := range []string{
