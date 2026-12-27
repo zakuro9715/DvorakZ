@@ -1590,3 +1590,32 @@ func TestModelKeyboardEnhancements(t *testing.T) {
 	_ = m.openTUIEditor()
 	assert.False(t, m.View().KeyboardEnhancements.ReportAllKeysAsEscapeCodes)
 }
+
+func TestModelReleasesHeldKeysForDialogs(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+	latched := map[string]bool{"b": true}
+	hold := func() {
+		m, _ = updateModel(m, keyPress(tea.KeyLeftCtrl, tea.ModCtrl))
+		_ = m.pressVirtualKey("a")
+		require.Len(t, m.physicalPressed, 3)
+	}
+	_ = m.toggleLatch("b")
+
+	// Opening a dialog releases held keys but keeps latched ones.
+	hold()
+	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
+	assert.True(t, m.pickerOpen)
+	assert.Equal(t, latched, m.physicalPressed)
+	assert.Empty(t, m.mouseHeld)
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	assert.Equal(t, latched, m.physicalPressed)
+
+	// So does launching the external editor.
+	hold()
+	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	require.NotNil(t, m.openConfigEditor())
+	assert.Equal(t, latched, m.physicalPressed)
+}

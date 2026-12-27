@@ -270,6 +270,14 @@ func (m model) Init() tea.Cmd {
 
 //nolint:ireturn // implements tea.Model
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.dispatch(msg)
+	if !m.dialogOpen() && next.dialogOpen() {
+		cmd = tea.Batch(cmd, next.releaseHeldKeys())
+	}
+	return next, cmd
+}
+
+func (m model) dispatch(msg tea.Msg) (model, tea.Cmd) {
 	if m.quitConfirmOpen {
 		return m.updateQuitConfirm(msg)
 	}
@@ -812,6 +820,19 @@ func (m *model) pressVirtualKey(keyName string) tea.Cmd {
 		return m.sendKey(keyName, keyboard.Press)
 	}
 	return nil
+}
+
+// releaseHeldKeys releases every key that is not latched. Use it before handing
+// input to something else, since the actual releases will not be seen.
+func (m *model) releaseHeldKeys() tea.Cmd {
+	clear(m.mouseHeld)
+	var cmds []tea.Cmd
+	for _, keyName := range slices.Sorted(maps.Keys(m.physicalPressed)) {
+		if !m.latchedKeys[keyName] {
+			cmds = append(cmds, m.sendKey(keyName, keyboard.Release))
+		}
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *model) releaseMouseHeld() {

@@ -163,9 +163,9 @@ func (m *model) openConfigEditor() tea.Cmd {
 		cmdBuilder = defaultEditorCmd
 	}
 	cmd := cmdBuilder(tempPath)
-	return tea.ExecProcess(cmd, func(err error) tea.Msg {
+	return tea.Batch(m.releaseHeldKeys(), tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return editorFinishedMsg{err: err}
-	})
+	}))
 }
 
 func (m *model) applyEditedConfig(edited string) (bool, string) {
