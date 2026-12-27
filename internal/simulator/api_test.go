@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -69,4 +70,34 @@ func TestLoadConfigWithPath(t *testing.T) {
 	res = s.LoadConfigWithPath("", "[global]\nunknown = true\n")
 	assert.False(t, res.OK)
 	assert.Contains(t, res.Error, "config.toml")
+}
+
+func TestLoadConfigAs(t *testing.T) {
+	s := simulator.NewSession()
+	s.SetPreviewKeys([]string{"a"})
+	for _, tt := range []struct {
+		path   string
+		format formats.Format
+		source string
+	}{
+		{"", formats.DVK, "global { remaps { a: b } }"},
+		{"", formats.TOML, "[global.remaps]\na = 'b'\n"},
+		{"config.dvk", formats.Auto, "global { remaps { a: b } }"},
+		{"config.dvk", formats.TOML, "[global.remaps]\na = 'b'\n"},
+	} {
+		res := s.LoadConfigAs(tt.path, tt.format, tt.source)
+		require.True(t, res.OK, res.Error)
+		assert.Equal(t, "b", res.Update.Bindings["a"].Label)
+	}
+
+	res := s.LoadConfigAs("", formats.DVK, "global { unknown: 1 }")
+	assert.False(t, res.OK)
+	assert.Contains(t, res.Error, "config.dvk")
+}
+
+func TestDefaultConfigName(t *testing.T) {
+	assert.Equal(t, "config.toml", simulator.DefaultConfigName(formats.Auto))
+	assert.Equal(t, "config.toml", simulator.DefaultConfigName(formats.TOML))
+	assert.Equal(t, "config.dvk", simulator.DefaultConfigName(formats.DVK))
+	assert.Equal(t, "config.dvk", simulator.DefaultConfigName(formats.DvorakZ))
 }

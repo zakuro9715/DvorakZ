@@ -19,16 +19,16 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 const (
-	maxLogEntries     = 300
-	keyFlashDuration  = 150 * time.Millisecond
-	keyCtrlC          = "ctrl+c"
-	keyCtrlQ          = "ctrl+q"
-	defaultConfigName = "config.toml"
+	maxLogEntries    = 300
+	keyFlashDuration = 150 * time.Millisecond
+	keyCtrlC         = "ctrl+c"
+	keyCtrlQ         = "ctrl+q"
 )
 
 type logFilterMode int
@@ -124,6 +124,7 @@ type model struct {
 	session         *simulator.Session
 	styles          uiStyles
 	configPath      string
+	configFormat    formats.Format // formats.Auto follows the extension of configPath
 	configSource    string
 	savedSource     string
 	tempConfigPath  string
@@ -175,7 +176,7 @@ type model struct {
 	height         int
 }
 
-func newModel(configPath, configSource string) (model, error) {
+func newModel(configPath, configSource string, format formats.Format) (model, error) {
 	lv := viewport.New(viewport.WithWidth(76), viewport.WithHeight(6))
 	lv.MouseWheelEnabled = true
 
@@ -183,13 +184,14 @@ func newModel(configPath, configSource string) (model, error) {
 	update := sess.SetPreviewKeys(allPreviewKeys())
 
 	if configPath == "" && configSource != "" {
-		configPath = defaultConfigName
+		configPath = simulator.DefaultConfigName(format)
 	}
 
 	m := model{
 		session:         sess,
 		styles:          newUIStyles(),
 		configPath:      configPath,
+		configFormat:    format,
 		configSource:    configSource,
 		savedSource:     configSource,
 		editorCmd:       defaultEditorCmd,
@@ -206,7 +208,7 @@ func newModel(configPath, configSource string) (model, error) {
 	}
 	m.applyUpdate(update)
 	if configPath != "" || configSource != "" {
-		res := sess.LoadConfigWithPath(configPath, configSource)
+		res := sess.LoadConfigAs(configPath, format, configSource)
 		if !res.OK {
 			return model{}, errors.New(res.Error)
 		}
@@ -723,12 +725,14 @@ func (m *model) loadConfigFile(path string) (tea.Cmd, error) {
 		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
 	source := string(data)
-	res := m.session.LoadConfigWithPath(path, source)
+	format := m.formatFor(path)
+	res := m.session.LoadConfigAs(path, format, source)
 	if !res.OK {
 		return nil, errors.New(res.Error)
 	}
 	m.cleanupTempFile()
 	m.configPath = path
+	m.configFormat = format
 	m.configSource = source
 	m.savedSource = source
 	m.overwriteSource = ""
@@ -1047,11 +1051,11 @@ func (m model) renderLayout() (string, uiRegions) {
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, saveAsPanel, saveAsHelp), regions
 	case dialogPicker:
 		pickerPanel := m.renderPickerPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
-		pickerHelp := m.styles.hint.Render("Click / Enter: open or select .toml  |  Wheel / Up / Down: move  |  .. / Backspace: parent dir  |  Esc / Cancel: close")
+		pickerHelp := m.styles.hint.Render("Click / Enter: open or select config  |  Wheel / Up / Down: move  |  .. / Backspace: parent dir  |  Esc / Cancel: close")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, pickerPanel, pickerHelp), regions
 	case dialogEditor:
 		editorPanel := m.renderEditorPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
-		editorHelp := m.styles.hint.Render("Type to edit TOML  |  Ctrl+S / Apply: apply to simulator  |  Esc / Cancel: close  |  Ctrl+Q / Ctrl+C: quit")
+		editorHelp := m.styles.hint.Render("Type to edit  |  Ctrl+S / Apply: apply to simulator  |  Esc / Cancel: close  |  Ctrl+Q / Ctrl+C: quit")
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, editorPanel, editorHelp), regions
 	case dialogNone:
 	}
@@ -1303,7 +1307,7 @@ func (m *model) handlePickerClick(relY int) tea.Cmd {
 }
 
 func (m model) renderPickerAbove(regions *uiRegions, startY, contentWidth int) string {
-	title := m.styles.panelTitle.Render("Select Configuration (.toml)")
+	title := m.styles.panelTitle.Render("Select Configuration (.toml, .dvk, .dvorakz)")
 	parentBtn := m.buttonStyle(btnPickerParent, false).Render("..")
 	cancelBtn := m.buttonStyle(btnPickerCancel, false).Render("Cancel")
 	header := renderWrappedRow([]layoutItem{
@@ -1368,7 +1372,7 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 }
 
 func (m model) renderEditorAbove(regions *uiRegions, startY, contentWidth int) string {
-	title := m.styles.panelTitle.Render("Edit Configuration (TOML)")
+	title := m.styles.panelTitle.Render("Edit Configuration (" + formatLabel(m.currentFormat()) + ")")
 	applyBtn := m.buttonStyle(btnEditorApply, true).Render("Apply")
 	cancelBtn := m.buttonStyle(btnEditorCancel, false).Render("Cancel")
 	header := renderWrappedRow([]layoutItem{

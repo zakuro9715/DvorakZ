@@ -1,4 +1,4 @@
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -7,7 +7,7 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;')
 }
 
-function span(cls: string, text: string): string {
+export function span(cls: string, text: string): string {
   return `<span class="${cls}">${escapeHtml(text)}</span>`
 }
 

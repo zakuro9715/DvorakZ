@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -66,7 +67,7 @@ type Update struct {
 	Events          []LogEvent             `json:"events"`
 }
 
-// ConfigResult reports the outcome of loading a TOML configuration string.
+// ConfigResult reports the outcome of loading configuration text.
 type ConfigResult struct {
 	OK          bool         `json:"ok"`
 	Error       string       `json:"error,omitempty"`
@@ -193,12 +194,18 @@ func (s *Session) LoadConfig(source string) ConfigResult {
 	return s.LoadConfigWithPath("config.toml", source)
 }
 
-// LoadConfigWithPath parses and validates TOML configuration text using path for relative includes and diagnostics.
+// LoadConfigWithPath parses and validates configuration text using path for its format, relative includes, and diagnostics.
 func (s *Session) LoadConfigWithPath(path, source string) ConfigResult {
+	return s.LoadConfigAs(path, formats.Auto, source)
+}
+
+// LoadConfigAs is like LoadConfigWithPath, but parses source as format regardless of the extension of path.
+// An empty path selects the default file name for format.
+func (s *Session) LoadConfigAs(path string, format formats.Format, source string) ConfigResult {
 	if path == "" {
-		path = "config.toml"
+		path = DefaultConfigName(format)
 	}
-	cfg, err := parser.ParseFile(path, []byte(source))
+	cfg, err := parser.ParseFileAs(path, []byte(source), format)
 	if err != nil {
 		msg, diags := formatConfigError(err)
 		return ConfigResult{

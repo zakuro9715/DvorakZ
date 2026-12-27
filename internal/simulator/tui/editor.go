@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 )
 
@@ -99,7 +101,7 @@ func (m *model) ensureTempConfigFile() (string, error) {
 		}
 		m.tempConfigPath = ""
 	}
-	f, err := os.CreateTemp("", "dvorakz-config-*.toml")
+	f, err := os.CreateTemp("", "dvorakz-config-*."+string(m.currentFormat()))
 	if err != nil {
 		return "", err
 	}
@@ -129,7 +131,7 @@ func newConfigTextarea(source string, width int) textarea.Model {
 	ta.ShowLineNumbers = true
 	ta.CharLimit = 0
 	ta.MaxHeight = 0
-	ta.Placeholder = "# Edit DvorakZ TOML configuration..."
+	ta.Placeholder = "Edit DvorakZ configuration..."
 	ta.SetWidth(max(width-6, 20))
 	ta.SetHeight(minDialogRows)
 	// The textarea turns each CR and LF into its own line break.
@@ -285,7 +287,7 @@ func (m *model) applyEditedConfig(edited string) (tea.Cmd, bool, string) {
 	if edited == m.savedSource {
 		return m.revertToSavedConfig()
 	}
-	res := m.session.LoadConfigWithPath(m.configPath, edited)
+	res := m.session.LoadConfigAs(m.configPath, m.configFormat, edited)
 	if !res.OK {
 		return nil, false, res.Error
 	}
@@ -361,7 +363,7 @@ func (m *model) reopenRejectedEdit(reason string) tea.Cmd {
 
 func (m *model) revertToSavedConfig() (tea.Cmd, bool, string) {
 	// Reload even unchanged text because an included file may have changed.
-	if res := m.session.LoadConfigWithPath(m.configPath, m.savedSource); !res.OK {
+	if res := m.session.LoadConfigAs(m.configPath, m.configFormat, m.savedSource); !res.OK {
 		return nil, false, res.Error
 	}
 	cmd := m.resetAfterConfigLoad()
@@ -376,8 +378,8 @@ func (m model) canSaveDraft() bool {
 	return m.draftDirty && m.configPath != ""
 }
 
-func (m *model) reloadSourceAt(path string) (tea.Cmd, error) {
-	res := m.session.LoadConfigWithPath(path, m.configSource)
+func (m *model) reloadSourceAt(path string, format formats.Format) (tea.Cmd, error) {
+	res := m.session.LoadConfigAs(path, format, m.configSource)
 	if !res.OK {
 		return nil, errors.New(res.Error)
 	}
@@ -420,6 +422,42 @@ func replaceFile(path, source string) error {
 	return os.Rename(temp.Name(), path)
 }
 
+// currentFormat returns the format of the current configuration text.
+func (m model) currentFormat() formats.Format {
+	path := m.configPath
+	if path == "" {
+		path = simulator.DefaultConfigName(m.configFormat)
+	}
+	format, _ := formats.Resolve(path, m.configFormat) // Loading already rejected unsupported formats.
+	return format
+}
+
+// formatFor keeps an explicit format only for the file it was given for.
+func (m model) formatFor(path string) formats.Format {
+	if path == m.configPath || sameFile(path, m.configPath) {
+		return m.configFormat
+	}
+	return formats.Auto
+}
+
+// checkSaveFormat rejects a destination that would be read in another format, because
+// saving does not convert the text.
+func (m model) checkSaveFormat(path string, format formats.Format) error {
+	destination, err := formats.Resolve(path, format)
+	if err != nil {
+		return err
+	}
+	if current := m.currentFormat(); destination != current {
+		return fmt.Errorf("cannot save %s text as a %s file; use a .%s file name",
+			formatLabel(current), formatLabel(destination), current)
+	}
+	return nil
+}
+
+func formatLabel(format formats.Format) string {
+	return strings.ToUpper(string(format))
+}
+
 func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	if path == "" {
 		return nil, errors.New("file path is empty")
@@ -432,8 +470,12 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	}
 	// Validate at the destination without mutating the live session until write succeeds.
 	moved := cleanPath != m.configPath
+	format := m.formatFor(cleanPath)
 	if moved {
-		if res := simulator.NewSession().LoadConfigWithPath(cleanPath, m.configSource); !res.OK {
+		if err := m.checkSaveFormat(cleanPath, format); err != nil {
+			return nil, err
+		}
+		if res := simulator.NewSession().LoadConfigAs(cleanPath, format, m.configSource); !res.OK {
 			return nil, errors.New(res.Error)
 		}
 	}
@@ -442,9 +484,10 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	}
 	var reloadCmd tea.Cmd
 	if moved {
-		reloadCmd, _ = m.reloadSourceAt(cleanPath)
+		reloadCmd, _ = m.reloadSourceAt(cleanPath, format)
 	}
 	m.configPath = cleanPath
+	m.configFormat = format
 	m.savedSource = m.configSource
 	m.overwriteSource = ""
 	m.overwriteWarned = false
@@ -482,10 +525,10 @@ func (m *model) saveDraft() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func newSaveAsInput(initialPath string, width int) textinput.Model {
+func newSaveAsInput(initialPath, placeholder string, width int) textinput.Model {
 	ti := textinput.New()
 	ti.Prompt = "Path: "
-	ti.Placeholder = defaultConfigName
+	ti.Placeholder = placeholder
 	ti.CharLimit = 0
 	ti.SetWidth(max(width-14, 20))
 	ti.SetValue(initialPath)
@@ -514,11 +557,12 @@ func (m *model) openSaveAs() tea.Cmd {
 	m.statusNotice = ""
 	m.saveAsErr = ""
 	m.overwritePath = ""
-	initialPath := defaultConfigName
+	defaultName := simulator.DefaultConfigName(m.currentFormat())
+	initialPath := defaultName
 	if m.configPath != "" {
 		initialPath = displayConfigPath(m.configPath)
 	}
-	m.saveAsInput = newSaveAsInput(initialPath, m.width)
+	m.saveAsInput = newSaveAsInput(initialPath, defaultName, m.width)
 	m.dialog = dialogSaveAs
 	return m.saveAsInput.Focus()
 }

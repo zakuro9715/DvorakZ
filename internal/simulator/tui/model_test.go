@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -30,7 +31,7 @@ func updateModel(m model, msg tea.Msg) (model, tea.Cmd) {
 
 func mustNewModel(t *testing.T, customPath, customSource string) model {
 	t.Helper()
-	m, err := newModel(customPath, customSource)
+	m, err := newModel(customPath, customSource, formats.Auto)
 	require.NoError(t, err)
 	return m
 }
@@ -236,7 +237,7 @@ func TestModelNormalAndCaptureModes(t *testing.T) {
 }
 
 func TestModelInvalidInitialConfig(t *testing.T) {
-	_, err := newModel("bad.toml", "[global]\nunknown = true\n")
+	_, err := newModel("bad.toml", "[global]\nunknown = true\n", formats.Auto)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "bad.toml")
 }
@@ -256,7 +257,7 @@ func TestModelConfigFileSwitcher(t *testing.T) {
 	// Open picker via Ctrl+O.
 	m, _ = updateModel(m, keyPress('o', tea.ModCtrl))
 	assert.Equal(t, dialogPicker, m.dialog)
-	assert.Contains(t, m.View().Content, "Select Configuration (.toml)")
+	assert.Contains(t, m.View().Content, "Select Configuration (.toml, .dvk, .dvorakz)")
 
 	// Selecting 01-bad.toml (first alphabetically) displays error and keeps picker open.
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))

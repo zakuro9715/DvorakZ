@@ -27,14 +27,22 @@ dvorakz simulator --config config.toml
 ```
 
 A positional path also works. Without a path, the simulator starts with an empty
-configuration. Use **Config** or **Ctrl+O** to choose another TOML file. Relative
+configuration. Use **Config** or **Ctrl+O** to choose another TOML or DVK file. Relative
 `include` paths are resolved from the configuration file. Use **Edit** to modify
-the TOML and apply it to the simulator, then **Save** or **Save As** to write
+the configuration and apply it to the simulator, then **Save** or **Save As** to write
 it to disk. **Open Editor** uses `VISUAL` or `EDITOR` when configured and reads
 edits when the editor command exits. Known GUI editors can run alongside the
 simulator. If the editor launcher returns immediately, use its wait option,
 such as `code --wait`. Otherwise, edits are read only when you save, quit, or
 open another configuration.
+
+The file extension selects the format. Use `--format dvk` or `--format toml` to
+override it, or to choose the format of a new configuration. Saving does not
+convert between formats.
+
+```sh
+dvorakz simulator --format dvk
+```
 
 Set `--keyboard` to the active layout for character-based input and the text
 preview.
@@ -65,8 +73,8 @@ release it.
 
 ## Browser
 
-Choose a preset or paste a self-contained TOML configuration into
-**Configuration (TOML)**. Edits are validated and applied automatically when
+Choose a preset or paste a self-contained configuration into
+**Configuration**. Select **TOML** or **DVK** under **Format**. Edits are validated and applied automatically when
 valid. The browser editor cannot resolve includes from your local filesystem.
 Use the terminal simulator for configurations split across local files.
 

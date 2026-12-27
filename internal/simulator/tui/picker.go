@@ -192,7 +192,12 @@ func (p *configPicker) openSelected(allowFile bool) (string, error) {
 }
 
 func isConfigFileName(name string) bool {
-	return strings.EqualFold(filepath.Ext(name), ".toml")
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".toml", ".dvk", ".dvorakz":
+		return true
+	default:
+		return false
+	}
 }
 
 func (p configPicker) view(width int, styles uiStyles) string {

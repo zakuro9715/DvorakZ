@@ -123,6 +123,13 @@ func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner sim
 		}
 		opts = append(opts, opt)
 	}
+	if name := command.String("format"); name != "" {
+		format, err := formats.Parse(name)
+		if err != nil {
+			return err
+		}
+		opts = append(opts, tui.WithConfigFormat(format))
+	}
 	if configPath == "" {
 		return simRunner(ctx, opts...)
 	}

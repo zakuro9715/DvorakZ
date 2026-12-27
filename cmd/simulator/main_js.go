@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"syscall/js"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -27,7 +28,11 @@ func main() {
 			if len(args) > 0 && args[0].Type() == js.TypeString {
 				source = args[0].String()
 			}
-			return mustJSON(session.LoadConfig(source))
+			format := formats.TOML
+			if len(args) > 1 && args[1].Type() == js.TypeString {
+				format = formats.Format(args[1].String())
+			}
+			return mustJSON(session.LoadConfigAs("", format, source))
 		}),
 		"handleKey": js.FuncOf(func(_ js.Value, args []js.Value) any {
 			if len(args) < 2 {

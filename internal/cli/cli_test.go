@@ -377,6 +377,31 @@ func TestSimulatorSubcommand(t *testing.T) {
 	}
 }
 
+func TestSimulatorFormat(t *testing.T) {
+	for _, tt := range []struct {
+		args    []string
+		options int
+		err     string
+	}{
+		{args: []string{"simulator", "--format=dvk"}, options: 1},
+		{args: []string{"--format=toml", "simulator"}, options: 1},
+		{args: []string{"simulator", "--format=yaml"}, err: "unsupported config format"},
+	} {
+		got := 0
+		command := newCommandWithSimulator(nil, func(_ context.Context, opts ...tui.Option) error {
+			got = len(opts)
+			return nil
+		})
+		err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...))
+		if tt.err == "" && err != nil || tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)) {
+			t.Fatalf("%v: got error %v, want %q", tt.args, err, tt.err)
+		}
+		if got != tt.options {
+			t.Fatalf("%v: got %d options, want %d", tt.args, got, tt.options)
+		}
+	}
+}
+
 func TestSimulatorConfigArgument(t *testing.T) {
 	// A directory cannot be read as a file, so the error shows which path was used.
 	path := t.TempDir()

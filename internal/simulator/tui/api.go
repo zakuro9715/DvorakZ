@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
 // Option configures the terminal simulator program.
@@ -15,6 +17,7 @@ type Option func(*runConfig)
 type runConfig struct {
 	customPath     string
 	customSource   string
+	configFormat   formats.Format
 	keyboardLayout keyboardLayout
 	programOpts    []tea.ProgramOption
 }
@@ -24,6 +27,13 @@ func WithInitialConfig(path, source string) Option {
 	return func(c *runConfig) {
 		c.customPath = path
 		c.customSource = source
+	}
+}
+
+// WithConfigFormat reads the initial configuration as format regardless of its extension.
+func WithConfigFormat(format formats.Format) Option {
+	return func(c *runConfig) {
+		c.configFormat = format
 	}
 }
 
@@ -58,7 +68,7 @@ func run(ctx context.Context, opts ...Option) error {
 		}
 	}
 
-	m, err := newModel(cfg.customPath, cfg.customSource)
+	m, err := newModel(cfg.customPath, cfg.customSource, cfg.configFormat)
 	if err != nil {
 		return err
 	}

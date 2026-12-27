@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 )
 
@@ -32,6 +33,16 @@ func TestRunExitsOnQuitKey(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.NoError(t, ctx.Err())
+}
+
+func TestRunWithConfigFormat(t *testing.T) {
+	err := tui.Run(
+		t.Context(),
+		tui.WithInitialConfig("config.txt", "[global]\nunknown = true\n"),
+		tui.WithConfigFormat(formats.TOML),
+	)
+	require.ErrorContains(t, err, "unknown")
+	require.ErrorContains(t, err, "config.txt")
 }
 
 func TestRunExitsOnContextCancel(t *testing.T) {
