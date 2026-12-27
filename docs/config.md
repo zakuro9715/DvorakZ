@@ -776,7 +776,7 @@ ignore-case = true
 layer = "github"
 ```
 
-- `exe`: Executable file name or absolute path. The direction of slashes is ignored.
+- `exe`: Executable file name or absolute path. The direction of slashes is ignored. `bin` is an alias.
 - `class`: Class name of the focused top-level window.
 - `title`: Title of the focused top-level window.
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.

@@ -1,0 +1,46 @@
+default = "base"
+
+[base]
+
+[[app]]
+exe = "a.exe"
+bin = "b.exe"
+layer = "base"
+
+[[app]]
+bin = "bin/c.exe"
+layer = "base"
+
+[[app]]
+bin = 1
+layer = "base"
+
+[[app]]
+exe = "d.exe"
+layer = "base"
+not = { exe = "e.exe", bin = "e.exe" }
+
+[[app]]
+bin = "D.exe"
+layer = "base"
+
+[[app]]
+exe = "d.exe"
+layer = "base"
+
+# Expected:
+# [invalid-bin.toml:7, 1]: app[0].bin is an alias for exe and cannot be used with it
+#    7 | bin = "b.exe"
+#      | ^^^
+# [invalid-bin.toml:11, 8]: app[1].bin must be a file name or an absolute path, got "bin/c.exe"
+#   11 | bin = "bin/c.exe"
+#      |        ^^^^^^^^^
+# [invalid-bin.toml:15, 7]: app[2].bin must be a non-empty string
+#   15 | bin = 1
+#      |       ^
+# [invalid-bin.toml:21, 24]: app[3].not.bin is an alias for exe and cannot be used with it
+#   21 | not = { exe = "e.exe", bin = "e.exe" }
+#      |                        ^^^
+# [invalid-bin.toml:27, 3]: duplicate application condition
+#   27 | [[app]]
+#      |   ^^^

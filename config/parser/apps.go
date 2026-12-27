@@ -23,7 +23,7 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 	seen := make(map[config.Conditions]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
-		table := p.table(entry, path, false, "exe", "class", "title", "layer", "regex", "ignore-case", "not")
+		table := p.table(entry, path, false, "exe", "bin", "class", "title", "layer", "regex", "ignore-case", "not")
 		if table == nil {
 			continue
 		}
@@ -78,7 +78,7 @@ func (p *validator) appNotEntries(entries []any, path string) ([]config.Conditio
 }
 
 func (p *validator) appNotEntry(value any, path string) (config.Conditions, bool) {
-	table := p.table(value, path, false, "exe", "class", "title", "regex", "ignore-case")
+	table := p.table(value, path, false, "exe", "bin", "class", "title", "regex", "ignore-case")
 	if table == nil {
 		return config.Conditions{}, false
 	}
@@ -89,15 +89,28 @@ func (p *validator) appNotEntry(value any, path string) (config.Conditions, bool
 }
 
 func hasCondition(table map[string]any) bool {
-	return table["exe"] != nil || table["class"] != nil || table["title"] != nil
+	return table[exeField(table)] != nil || table["class"] != nil || table["title"] != nil
+}
+
+// exeField returns the name that table uses for exe, which has the alias bin.
+func exeField(table map[string]any) string {
+	if table["exe"] == nil && table["bin"] != nil {
+		return "bin"
+	}
+	return "exe"
 }
 
 func (p *validator) appConditions(table map[string]any, path string) (config.Conditions, bool) {
-	exe, exeOK := p.appCondition(table, path, "exe", config.Condition{IgnoreCase: true})
+	if !p.standalone && table["exe"] != nil && table["bin"] != nil {
+		p.reportf(path+".bin", "%s.bin is an alias for exe and cannot be used with it", path)
+		return config.Conditions{}, false
+	}
+	field := exeField(table)
+	exe, exeOK := p.appCondition(table, path, field, config.Condition{IgnoreCase: true})
 	class, classOK := p.appCondition(table, path, "class", config.Condition{IgnoreCase: true})
 	title, titleOK := p.appCondition(table, path, "title", config.Condition{Regex: true})
 	if exeOK && exe.Pattern != "" && !exe.Regex && !isExeNameOrPath(exe.Pattern) {
-		p.reportContentf(path+".exe", "%s.exe must be a file name or an absolute path, got %q", path, exe.Pattern)
+		p.reportContentf(path+"."+field, "%s.%s must be a file name or an absolute path, got %q", path, field, exe.Pattern)
 		exeOK = false
 	}
 	regexOK := p.appFlag(table["regex"], path+".regex")
