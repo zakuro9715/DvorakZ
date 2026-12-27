@@ -1,12 +1,17 @@
 default = "main"
 
+[main.actions]
+scroll-fast = { wheel = "down 3" }
+
 [main.remaps]
 mouseback = "C-c"
 mouseforward = "C-v"
 f = "mouseleft"
+k = "wheelup"
+j = "@scroll-fast"
 
 # Input:
-# mouseback mouseforward f:down f:down f:up
+# mouseback mouseforward f:down f:down f:up k:down k:down k:up j
 
 # Output:
-# C-c C-v mouseleft:down mouseleft:up
+# C-c C-v mouseleft:down mouseleft:up wheelup:down wheelup:down wheelup:up wheeldown:360

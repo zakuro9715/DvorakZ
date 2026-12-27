@@ -6,10 +6,22 @@ import (
 	"strings"
 )
 
-// Key identifies a keyboard scan code or a Windows virtual-key code.
+// WheelDirection identifies a mouse wheel scroll direction.
+type WheelDirection uint8
+
+// Mouse wheel direction constants.
+const (
+	WheelUp WheelDirection = iota + 1
+	WheelDown
+	WheelLeft
+	WheelRight
+)
+
+// Key identifies a keyboard scan code, mouse wheel direction, or virtual-key code.
 type Key struct {
 	ScanCode       uint16
 	Extended       bool
+	Wheel          WheelDirection
 	VirtualKeyCode uint16
 }
 
@@ -186,9 +198,10 @@ func key(k Key, name string, aliases ...string) keyName {
 	return keyName{key: k, name: name, aliases: aliases}
 }
 
-func sc(code uint16) Key  { return Key{ScanCode: code} }
-func ext(code uint16) Key { return Key{ScanCode: code, Extended: true} }
-func vk(code uint16) Key  { return Key{VirtualKeyCode: code} }
+func sc(code uint16) Key           { return Key{ScanCode: code} }
+func ext(code uint16) Key          { return Key{ScanCode: code, Extended: true} }
+func vk(code uint16) Key           { return Key{VirtualKeyCode: code} }
+func wheel(dir WheelDirection) Key { return Key{Wheel: dir} }
 
 var named, canonical = indexKeyNames(keyNames)
 
@@ -213,8 +226,23 @@ func newKey(virtualKeyCode, scanCode uint16, extended bool) Key {
 	return Key{ScanCode: scanCode, Extended: extended}
 }
 
+func isWheel(key Key) bool {
+	if key.ScanCode != 0 || key.Extended || key.VirtualKeyCode != 0 {
+		return false
+	}
+	switch key.Wheel {
+	case WheelUp, WheelDown, WheelLeft, WheelRight:
+		return true
+	default:
+		return false
+	}
+}
+
 func isMouse(key Key) bool {
-	if key.ScanCode != 0 || key.Extended {
+	if isWheel(key) {
+		return true
+	}
+	if key.ScanCode != 0 || key.Extended || key.Wheel != 0 {
 		return false
 	}
 	switch key.VirtualKeyCode {

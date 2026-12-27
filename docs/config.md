@@ -546,6 +546,17 @@ Mouse buttons are configured as keys and work in `remaps`, `def`, `taps`, `tap-d
 
 Holding a keyboard key remapped to a mouse button sends a single press and holds it for dragging without repeating clicks. Use [`send-keys`](#send-keys) to repeat clicks while held.
 
+Mouse wheel directions are also configured as keys (`1` standard notch per event):
+
+| Direction | Canonical | Aliases |
+| --- | --- | --- |
+| Up | `wheelup` | `wheel-up`, `mwu`, `mwheelup`, `mwheel-up`, `mousewheelup`, `mouse-wheel-up`, `scrollup`, `scroll-up` |
+| Down | `wheeldown` | `wheel-down`, `mwd`, `mwheeldown`, `mwheel-down`, `mousewheeldown`, `mouse-wheel-down`, `scrolldown`, `scroll-down` |
+| Left | `wheelleft` | `wheel-left`, `mwl`, `mwheelleft`, `mwheel-left`, `mousewheelleft`, `mouse-wheel-left`, `scrollleft`, `scroll-left` |
+| Right | `wheelright` | `wheel-right`, `mwr`, `mwheelright`, `mwheel-right`, `mousewheelright`, `mouse-wheel-right`, `scrollright`, `scroll-right` |
+
+Holding a keyboard key remapped to a wheel key repeats scrolling while held. For custom or fractional scroll amounts, use the [`wheel`](#wheel) action.
+
 See also [/examples/mouse.toml](/examples/mouse.toml).
 
 ### Multi-tap
@@ -1151,6 +1162,29 @@ global {
 ```
 
 See also [/examples/delay.toml](/examples/delay.toml).
+
+#### wheel
+
+Sends a mouse wheel scroll event with a direction (`up`, `down`, `left`, or `right`) and an optional positive scroll amount in notches (default `1`, where `1` notch equals `120` Windows wheel delta). Fractional values such as `0.5` (`60` delta) are supported for fine scrolling.
+TOML accepts `{ wheel = 'up 3' }`, `{ wheel = ['down', '0.5'] }`, or `{ wheel = 'left' }`.
+DVK accepts `wheel up 3`, `(wheel down 0.5)`, or `wheel left`.
+
+```toml
+[global.actions]
+scroll-fast = { wheel = 'up 3' }
+scroll-fine = { wheel = ['down', '0.5'] }
+```
+
+```dvk
+global {
+    actions {
+        scroll-fast: wheel up 3
+        scroll-fine: (wheel down 0.5)
+    }
+}
+```
+
+Holding a key bound to `wheel` repeats the scroll event on keyboard auto-repeat. See also [/examples/mouse.toml](/examples/mouse.toml).
 
 #### pause
 

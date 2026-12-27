@@ -6,7 +6,12 @@ func New(virtualKeyCode, scanCode uint16, extended bool) Key {
 	return newKey(virtualKeyCode, scanCode, extended)
 }
 
-// IsMouse reports whether key represents a mouse button.
+// IsWheel reports whether key represents a mouse wheel scroll direction.
+func IsWheel(key Key) bool {
+	return isWheel(key)
+}
+
+// IsMouse reports whether key represents a mouse button or wheel direction.
 func IsMouse(key Key) bool {
 	return isMouse(key)
 }

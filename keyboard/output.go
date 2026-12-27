@@ -186,7 +186,7 @@ func (o *outputState) releaseKeys(held []keys.Key) error {
 
 func (o *outputState) repeatKeys(target []keys.Key) error {
 	for _, key := range target {
-		if o.suppressed[key] > 0 || keys.IsMouse(key) {
+		if o.suppressed[key] > 0 || (keys.IsMouse(key) && !keys.IsWheel(key)) {
 			continue
 		}
 		if err := o.sink.Send(Event{Key: key, Kind: Press}); err != nil {

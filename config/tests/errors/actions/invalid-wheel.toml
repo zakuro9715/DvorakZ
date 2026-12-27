@@ -1,0 +1,43 @@
+[global.actions]
+empty = { wheel = [] }
+empty-str = { wheel = "" }
+non-str = { wheel = [1] }
+too-many = { wheel = "up 1 2" }
+bad-dir = { wheel = "north 1" }
+bad-amount = { wheel = "up abc" }
+zero = { wheel = "up 0" }
+neg = { wheel = "down -1" }
+too-small = { wheel = "up 0.001" }
+too-large = { wheel = "up 1000" }
+
+# Expected:
+# [invalid-wheel.toml:2, 19]: wheel must specify a direction
+#    2 | empty = { wheel = [] }
+#      |                   ^^
+# [invalid-wheel.toml:3, 23]: wheel must specify a direction
+#    3 | empty-str = { wheel = "" }
+#      |                       ^^
+# [invalid-wheel.toml:4, 22]: wheel argument at position 0 must be a string
+#    4 | non-str = { wheel = [1] }
+#      |                      ^
+# [invalid-wheel.toml:5, 22]: wheel accepts at most direction and amount
+#    5 | too-many = { wheel = "up 1 2" }
+#      |                      ^^^^^^^^
+# [invalid-wheel.toml:6, 22]: wheel direction must be "up", "down", "left", or "right", got "north"
+#    6 | bad-dir = { wheel = "north 1" }
+#      |                      ^^^^^^^
+# [invalid-wheel.toml:7, 25]: wheel amount must be a positive number, got "abc"
+#    7 | bad-amount = { wheel = "up abc" }
+#      |                         ^^^^^^
+# [invalid-wheel.toml:8, 19]: wheel amount must be a positive number, got "0"
+#    8 | zero = { wheel = "up 0" }
+#      |                   ^^^^
+# [invalid-wheel.toml:9, 18]: wheel amount must be a positive number, got "-1"
+#    9 | neg = { wheel = "down -1" }
+#      |                  ^^^^^^^
+# [invalid-wheel.toml:10, 24]: wheel amount "0.001" is too small
+#   10 | too-small = { wheel = "up 0.001" }
+#      |                        ^^^^^^^^
+# [invalid-wheel.toml:11, 24]: wheel amount "1000" is too large
+#   11 | too-large = { wheel = "up 1000" }
+#      |                        ^^^^^^^

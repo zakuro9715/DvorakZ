@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"syscall"
@@ -26,8 +27,10 @@ const (
 	wmRButtonUp   = 0x0205
 	wmMButtonDown = 0x0207
 	wmMButtonUp   = 0x0208
+	wmMouseWheel  = 0x020A
 	wmXButtonDown = 0x020B
 	wmXButtonUp   = 0x020C
+	wmMouseHWheel = 0x020E
 
 	mouseeventfLeftDown   = 0x0002
 	mouseeventfLeftUp     = 0x0004
@@ -37,6 +40,8 @@ const (
 	mouseeventfMiddleUp   = 0x0040
 	mouseeventfXDown      = 0x0080
 	mouseeventfXUp        = 0x0100
+	mouseeventfWheel      = 0x0800
+	mouseeventfHWheel     = 0x1000
 
 	xbutton1 = 0x0001
 	xbutton2 = 0x0002
@@ -61,9 +66,27 @@ type mouseHook struct {
 	ExtraInfo uintptr
 }
 
-func mouseSendParams(key keys.Key, kind keyboard.EventKind) (flags, mouseData uint32) {
-	isUp := kind == keyboard.Release
-	switch key.VirtualKeyCode {
+func mouseSendParams(event keyboard.Event) (flags, mouseData uint32) {
+	if keys.IsWheel(event.Key) {
+		delta := event.Delta
+		if delta == 0 {
+			delta = config.DefaultWheelDelta
+		}
+		switch event.Key.Wheel {
+		case keys.WheelUp:
+			return mouseeventfWheel, uint32(delta)
+		case keys.WheelDown:
+			return mouseeventfWheel, uint32(-delta)
+		case keys.WheelRight:
+			return mouseeventfHWheel, uint32(delta)
+		case keys.WheelLeft:
+			return mouseeventfHWheel, uint32(-delta)
+		default:
+			return 0, 0
+		}
+	}
+	isUp := event.Kind == keyboard.Release
+	switch event.Key.VirtualKeyCode {
 	case keys.VirtualKeyMouseLeft:
 		if isUp {
 			return mouseeventfLeftUp, 0
@@ -93,7 +116,10 @@ func mouseSendParams(key keys.Key, kind keyboard.EventKind) (flags, mouseData ui
 }
 
 func sendMouse(event keyboard.Event, logOptions logging.Options) error {
-	flags, mouseData := mouseSendParams(event.Key, event.Kind)
+	if keys.IsWheel(event.Key) && event.Kind == keyboard.Release {
+		return nil
+	}
+	flags, mouseData := mouseSendParams(event)
 	eventInput := mouseEventInput{
 		Type: inputMouse,
 		Mi: mouseInput{
@@ -107,6 +133,9 @@ func sendMouse(event keyboard.Event, logOptions logging.Options) error {
 		return err
 	}
 	eventType := eventTypeName(event.Kind)
+	if event.Delta != 0 {
+		eventType = fmt.Sprintf("%s delta=%d", eventType, event.Delta)
+	}
 	if logOptions.Level == logging.Trace {
 		debugf(logOptions.Output, "output key=%s (%s) sent", keys.Name(event.Key), eventType)
 	} else if logOptions.Output != nil {
@@ -115,7 +144,7 @@ func sendMouse(event keyboard.Event, logOptions logging.Options) error {
 	return nil
 }
 
-func mouseButtonEvent(wParam uintptr, mouseData uint32) (keys.Key, keyboard.EventKind, bool) {
+func mouseHookEvent(wParam uintptr, mouseData uint32) (keys.Key, keyboard.EventKind, bool) {
 	switch wParam {
 	case wmLButtonDown:
 		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}, keyboard.Press, true
@@ -142,6 +171,24 @@ func mouseButtonEvent(wParam uintptr, mouseData uint32) (keys.Key, keyboard.Even
 		default:
 			return keys.Key{}, 0, false
 		}
+	case wmMouseWheel:
+		switch delta := int16(mouseData >> 16); {
+		case delta > 0:
+			return keys.Key{Wheel: keys.WheelUp}, keyboard.Press, true
+		case delta < 0:
+			return keys.Key{Wheel: keys.WheelDown}, keyboard.Press, true
+		default:
+			return keys.Key{}, 0, false
+		}
+	case wmMouseHWheel:
+		switch delta := int16(mouseData >> 16); {
+		case delta > 0:
+			return keys.Key{Wheel: keys.WheelRight}, keyboard.Press, true
+		case delta < 0:
+			return keys.Key{Wheel: keys.WheelLeft}, keyboard.Press, true
+		default:
+			return keys.Key{}, 0, false
+		}
 	default:
 		return keys.Key{}, 0, false
 	}
@@ -159,7 +206,7 @@ func handleMouseHookEvent(
 	if code < 0 || event.ExtraInfo == injectionMarker {
 		return callNextMouse(code, wParam, event)
 	}
-	key, kind, ok := mouseButtonEvent(wParam, event.MouseData)
+	key, kind, ok := mouseHookEvent(wParam, event.MouseData)
 	if !ok {
 		return callNextMouse(code, wParam, event)
 	}
@@ -171,7 +218,12 @@ func handleMouseHookEvent(
 	if logOptions.Level == logging.Trace {
 		debugf(logOptions.Output, "input key=%s (%s)", keys.Name(key), eventType)
 	}
-	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, time.Now())
+	now := time.Now()
+	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, now)
+	if keys.IsWheel(key) {
+		_, relErr := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Release}, now)
+		err = errors.Join(err, relErr)
+	}
 	timer.sync(simulated.NextDeadline())
 	if err != nil {
 		debugf(logOptions.Output, "SendInput failed for key=%s: %v", keys.Name(key), err)

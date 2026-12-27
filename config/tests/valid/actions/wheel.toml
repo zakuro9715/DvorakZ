@@ -1,0 +1,24 @@
+[global.actions]
+up1 = { wheel = "up" }
+up3 = { wheel = "up 3" }
+down-half = { wheel = ["down", "0.5"] }
+left-arr = { wheel = ["left"] }
+right-fine = { wheel = "right 0.1" }
+
+[global.remaps]
+mwu = "mwd"
+wheel-left = "scrollright"
+C-wheel-up = "C-wheeldown"
+
+# Expected:
+# global:
+#   actions:
+#     down-half: wheel(wheeldown, 60)
+#     left-arr: wheel(wheelleft, 120)
+#     right-fine: wheel(wheelright, 12)
+#     up1: wheel(wheelup, 120)
+#     up3: wheel(wheelup, 360)
+#   remaps:
+#     C-wheelup -> C-wheeldown
+#     wheelleft -> wheelright
+#     wheelup -> wheeldown

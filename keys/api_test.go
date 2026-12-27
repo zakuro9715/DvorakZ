@@ -146,6 +146,14 @@ func TestLookupNamedKeys(t *testing.T) {
 		{name: "xbutton1", want: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack}},
 		{name: "mouseforward", want: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseForward}},
 		{name: "xbtn2", want: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseForward}},
+		{name: "wheelup", want: keys.Key{Wheel: keys.WheelUp}},
+		{name: "mwu", want: keys.Key{Wheel: keys.WheelUp}},
+		{name: "wheeldown", want: keys.Key{Wheel: keys.WheelDown}},
+		{name: "scrolldown", want: keys.Key{Wheel: keys.WheelDown}},
+		{name: "wheelleft", want: keys.Key{Wheel: keys.WheelLeft}},
+		{name: "mwl", want: keys.Key{Wheel: keys.WheelLeft}},
+		{name: "wheelright", want: keys.Key{Wheel: keys.WheelRight}},
+		{name: "mouse-wheel-right", want: keys.Key{Wheel: keys.WheelRight}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -216,6 +224,10 @@ func TestNameNamedKeys(t *testing.T) {
 		{key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseMiddle}, want: "mousemiddle"},
 		{key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack}, want: "mouseback"},
 		{key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseForward}, want: "mouseforward"},
+		{key: keys.Key{Wheel: keys.WheelUp}, want: "wheelup"},
+		{key: keys.Key{Wheel: keys.WheelDown}, want: "wheeldown"},
+		{key: keys.Key{Wheel: keys.WheelLeft}, want: "wheelleft"},
+		{key: keys.Key{Wheel: keys.WheelRight}, want: "wheelright"},
 	}
 	for _, test := range tests {
 		if got := keys.Name(test.key); got != test.want {
@@ -361,6 +373,9 @@ func TestParseChordValid(t *testing.T) {
 		{name: "mouse-left", want: keys.NewChord(keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft})},
 		{name: "C-mouse-left", want: keys.NewChord(keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}, keys.ModCtrl)},
 		{name: "C-lmb", want: keys.NewChord(keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}, keys.ModCtrl)},
+		{name: "wheel-up", want: keys.NewChord(keys.Key{Wheel: keys.WheelUp})},
+		{name: "C-wheel-up", want: keys.NewChord(keys.Key{Wheel: keys.WheelUp}, keys.ModCtrl)},
+		{name: "C-mwd", want: keys.NewChord(keys.Key{Wheel: keys.WheelDown}, keys.ModCtrl)},
 	}
 
 	for _, tc := range tests {
@@ -480,6 +495,8 @@ func TestParseShiftValid(t *testing.T) {
 		{name: "⌃\uFE0F⇧", want: keys.Chord{Modifiers: keys.ModCtrl | keys.ModShift}},
 		{name: "mouseback", want: keys.NewChord(keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack})},
 		{name: "ctrl-mouse-back", want: keys.NewChord(keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack}, keys.ModCtrl)},
+		{name: "wheelup", want: keys.NewChord(keys.Key{Wheel: keys.WheelUp})},
+		{name: "ctrl-wheel-up", want: keys.NewChord(keys.Key{Wheel: keys.WheelUp}, keys.ModCtrl)},
 	}
 
 	for _, tc := range tests {
@@ -579,18 +596,52 @@ func TestIsMouse(t *testing.T) {
 		{name: "mousemiddle", key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseMiddle}, want: true},
 		{name: "mouseback", key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack}, want: true},
 		{name: "mouseforward", key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseForward}, want: true},
+		{name: "wheelup", key: keys.Key{Wheel: keys.WheelUp}, want: true},
+		{name: "wheeldown", key: keys.Key{Wheel: keys.WheelDown}, want: true},
+		{name: "wheelleft", key: keys.Key{Wheel: keys.WheelLeft}, want: true},
+		{name: "wheelright", key: keys.Key{Wheel: keys.WheelRight}, want: true},
 		{name: "scan code", key: keys.Key{ScanCode: keys.A}, want: false},
 		{name: "extended scan code", key: keys.Key{ScanCode: keys.ArrowLeft, Extended: true}, want: false},
 		{name: "cancel vk", key: keys.Key{VirtualKeyCode: keys.VirtualKeyCancel}, want: false},
 		{name: "pause vk", key: keys.Key{VirtualKeyCode: keys.VirtualKeyPause}, want: false},
 		{name: "mouse vk with scancode", key: keys.Key{ScanCode: 1, VirtualKeyCode: keys.VirtualKeyMouseLeft}, want: false},
 		{name: "mouse vk with extended", key: keys.Key{Extended: true, VirtualKeyCode: keys.VirtualKeyMouseLeft}, want: false},
+		{name: "mouse vk with wheel", key: keys.Key{Wheel: keys.WheelUp, VirtualKeyCode: keys.VirtualKeyMouseLeft}, want: false},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := keys.IsMouse(tc.key); got != tc.want {
 				t.Errorf("IsMouse(%#v) = %t, want %t", tc.key, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestIsWheel(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		key  keys.Key
+		want bool
+	}{
+		{name: "wheelup", key: keys.Key{Wheel: keys.WheelUp}, want: true},
+		{name: "wheeldown", key: keys.Key{Wheel: keys.WheelDown}, want: true},
+		{name: "wheelleft", key: keys.Key{Wheel: keys.WheelLeft}, want: true},
+		{name: "wheelright", key: keys.Key{Wheel: keys.WheelRight}, want: true},
+		{name: "mouse button", key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}, want: false},
+		{name: "scan code", key: keys.Key{ScanCode: keys.A}, want: false},
+		{name: "wheel with scancode", key: keys.Key{ScanCode: 1, Wheel: keys.WheelUp}, want: false},
+		{name: "wheel with extended", key: keys.Key{Extended: true, Wheel: keys.WheelUp}, want: false},
+		{name: "wheel with vk", key: keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft, Wheel: keys.WheelUp}, want: false},
+		{name: "unknown wheel dir", key: keys.Key{Wheel: 99}, want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := keys.IsWheel(tc.key); got != tc.want {
+				t.Errorf("IsWheel(%#v) = %t, want %t", tc.key, got, tc.want)
 			}
 		})
 	}

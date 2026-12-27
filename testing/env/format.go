@@ -1,6 +1,7 @@
 package env
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -28,6 +29,8 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceTo
 		key := keys.Name(event.Key)
 		tokenLen := eventTokenLength(events, index)
 		switch {
+		case event.Delta != 0:
+			tokens = append(tokens, fmt.Sprintf("%s:%d", key, event.Delta))
 		case tokenLen == 2:
 			tokens = append(tokens, key)
 			index += tokenLen - 1
@@ -56,9 +59,11 @@ func matchSourceToken(events, sourceEvents []keyboard.Event, sourceTokens []sour
 }
 
 func eventTokenLength(events []keyboard.Event, index int) int {
-	if index+1 < len(events) &&
+	if events[index].Delta == 0 &&
+		index+1 < len(events) &&
 		events[index].Kind != keyboard.Release &&
 		events[index+1].Key == events[index].Key &&
+		events[index+1].Delta == 0 &&
 		events[index+1].Kind == keyboard.Release {
 		return 2
 	}

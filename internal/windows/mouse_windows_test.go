@@ -20,6 +20,7 @@ import (
 
 func TestSendMouse(t *testing.T) {
 	wantSize := 28 + 3*(unsafe.Sizeof(uintptr(0))-4)
+	negDelta := func(v int32) uint32 { return uint32(-v) }
 	tests := []struct {
 		name     string
 		event    keyboard.Event
@@ -93,6 +94,34 @@ func TestSendMouse(t *testing.T) {
 			want:  mouseInput{Flags: mouseeventfXUp, MouseData: xbutton2},
 			sent:  0,
 		},
+		{
+			name:    "wheel up default delta",
+			event:   keyboard.Event{Key: keys.Key{Wheel: keys.WheelUp}, Kind: keyboard.Press},
+			want:    mouseInput{Flags: mouseeventfWheel, MouseData: uint32(config.DefaultWheelDelta)},
+			sent:    1,
+			level:   logging.Debug,
+			wantLog: "send key=wheelup (down)",
+		},
+		{
+			name:    "wheel down custom delta trace",
+			event:   keyboard.Event{Key: keys.Key{Wheel: keys.WheelDown}, Kind: keyboard.Press, Delta: 60},
+			want:    mouseInput{Flags: mouseeventfWheel, MouseData: negDelta(60)},
+			sent:    1,
+			level:   logging.Trace,
+			wantLog: "output key=wheeldown (down delta=60) sent",
+		},
+		{
+			name:  "wheel left custom delta",
+			event: keyboard.Event{Key: keys.Key{Wheel: keys.WheelLeft}, Kind: keyboard.Press, Delta: 360},
+			want:  mouseInput{Flags: mouseeventfHWheel, MouseData: negDelta(360)},
+			sent:  1,
+		},
+		{
+			name:  "wheel right default delta",
+			event: keyboard.Event{Key: keys.Key{Wheel: keys.WheelRight}, Kind: keyboard.Press},
+			want:  mouseInput{Flags: mouseeventfHWheel, MouseData: uint32(config.DefaultWheelDelta)},
+			sent:  1,
+		},
 	}
 
 	for _, tc := range tests {
@@ -120,6 +149,18 @@ func TestSendMouse(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("wheel release is a no-op", func(t *testing.T) {
+		calls := 0
+		stubProcedure(t, &procSendInput, func(_ uintptr, _ *mouseEventInput, _ uintptr) uintptr {
+			calls++
+			return 1
+		})
+		ev := keyboard.Event{Key: keys.Key{Wheel: keys.WheelUp}, Kind: keyboard.Release}
+		if err := (output{}).Send(ev); err != nil || calls != 0 {
+			t.Fatalf("Send(wheel release) = %v after %d calls, want nil and 0 calls", err, calls)
+		}
+	})
 }
 
 func TestHandleMouseHookEvent(t *testing.T) {
@@ -238,6 +279,77 @@ func TestHandleMouseHookEvent(t *testing.T) {
 	})
 }
 
+func TestHandleMouseWheelHookEvent(t *testing.T) {
+	wheelUp := keys.Key{Wheel: keys.WheelUp}
+	wheelDown := keys.Key{Wheel: keys.WheelDown}
+	wheelLeft := keys.Key{Wheel: keys.WheelLeft}
+	keyA := keys.Key{ScanCode: keys.A}
+	keyB := keys.Key{ScanCode: keys.B}
+
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(wheelUp):   config.NewKeyBinding(keyA),
+		keys.NewChord(wheelDown): config.NewKeyBinding(keyB),
+		keys.NewChord(wheelLeft): config.NewInlineActionBinding(config.NewWheelAction(wheelUp, 60)),
+	}, nil, nil), nil)
+
+	var forwards int
+	var sent []keyboard.Event
+	stubProcedure(t, &procCallNextHookEx, func(_, _, _ uintptr, _ *mouseHook) uintptr {
+		forwards++
+		return forwardResult
+	})
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
+		if in.Type == inputMouse {
+			mi := (*mouseEventInput)(unsafe.Pointer(in)).Mi
+			sent = append(sent, keyboard.Event{Key: wheelUp, Kind: keyboard.Press, Delta: int32(mi.MouseData)})
+			return 1
+		}
+		kind := keyboard.Press
+		if in.Ki.Flags&keyeventfKeyUp != 0 {
+			kind = keyboard.Release
+		}
+		sent = append(sent, keyboard.Event{Key: keys.Key{ScanCode: in.Ki.ScanCode}, Kind: kind})
+		return 1
+	})
+
+	sim := keyboard.NewSimulatedKeyboard(cfg, output{})
+	timer := &hookTimer{threadID: threadID}
+
+	neg120 := int16(-120)
+	neg30 := int16(-30)
+	steps := []struct {
+		msg       uintptr
+		mouseData uint32
+		want      uintptr
+	}{
+		{wmMouseWheel, 0, forwardResult},
+		{wmMouseHWheel, 0, forwardResult},
+		{wmMouseHWheel, uint32(120) << 16, forwardResult}, // wheelright passthrough
+		{wmMouseWheel, uint32(30) << 16, 1},               // wheelup (+30 sub-notch) -> a
+		{wmMouseWheel, uint32(uint16(neg120)) << 16, 1},   // wheeldown (-120) -> b
+		{wmMouseHWheel, uint32(uint16(neg30)) << 16, 1},   // wheelleft (-30) -> wheelup delta=60
+	}
+	for i, step := range steps {
+		ev := mouseHook{MouseData: step.mouseData}
+		if got := handleMouseHookEvent(sim, timer, nil, logging.Options{}, 0, step.msg, &ev); got != step.want {
+			t.Errorf("step %d: got %d, want %d", i, got, step.want)
+		}
+	}
+	if forwards != 3 {
+		t.Errorf("forwards = %d, want 3", forwards)
+	}
+	wantSent := []keyboard.Event{
+		{Key: keyA, Kind: keyboard.Press},
+		{Key: keyA, Kind: keyboard.Release},
+		{Key: keyB, Kind: keyboard.Press},
+		{Key: keyB, Kind: keyboard.Release},
+		{Key: wheelUp, Kind: keyboard.Press, Delta: 60},
+	}
+	if !slices.Equal(sent, wantSent) {
+		t.Errorf("sent = %v, want %v", sent, wantSent)
+	}
+}
+
 func TestUsesMouseInput(t *testing.T) {
 	mouseLeft := keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}
 	keyA := keys.Key{ScanCode: keys.A}
@@ -315,6 +427,13 @@ func TestUsesMouseInput(t *testing.T) {
 					config.NewTapDanceBinding([]keys.Chord{keys.NewChord(mouseLeft)}, []config.Binding{config.NewKeyBinding(keyA)}, time.Millisecond),
 				}),
 			}),
+			want: true,
+		},
+		{
+			name: "wheel remap",
+			cfg: config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+				keys.NewChord(keys.Key{Wheel: keys.WheelUp}): config.NewKeyBinding(keyA),
+			}, nil), nil),
 			want: true,
 		},
 	}

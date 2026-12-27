@@ -136,7 +136,7 @@ func tapSequenceKey(seq []keys.Chord) string {
 		if i > 0 {
 			b.WriteByte(' ')
 		}
-		fmt.Fprintf(&b, "%x:%x:%x:%t", chord.Modifiers, chord.Key.ScanCode, chord.Key.VirtualKeyCode, chord.Key.Extended)
+		fmt.Fprintf(&b, "%x:%x:%x:%x:%t", chord.Modifiers, chord.Key.ScanCode, chord.Key.VirtualKeyCode, chord.Key.Wheel, chord.Key.Extended)
 	}
 	return b.String()
 }
