@@ -1,0 +1,22 @@
+global {
+  remaps {
+    lmb: mouse-left
+    rclick: rmb
+    mmid: mouse3
+    xbutton1: mouse-back
+    xbtn2: mfwd
+    C-mouse-left: C-lclick
+    f: mouseleft
+  }
+}
+
+// Expected:
+// global:
+//   remaps:
+//     C-mouseleft -> C-mouseleft
+//     f -> mouseleft
+//     mouseback -> mouseback
+//     mouseforward -> mouseforward
+//     mouseleft -> mouseleft
+//     mousemiddle -> mousemiddle
+//     mouseright -> mouseright

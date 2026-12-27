@@ -1,0 +1,302 @@
+//go:build windows
+
+package windows
+
+import (
+	"fmt"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
+	"github.com/zakuro9715/DvorakZ/keyboard"
+	"github.com/zakuro9715/DvorakZ/keys"
+)
+
+const (
+	whMouseLL = 14
+
+	inputMouse = 0
+
+	wmLButtonDown = 0x0201
+	wmLButtonUp   = 0x0202
+	wmRButtonDown = 0x0204
+	wmRButtonUp   = 0x0205
+	wmMButtonDown = 0x0207
+	wmMButtonUp   = 0x0208
+	wmXButtonDown = 0x020B
+	wmXButtonUp   = 0x020C
+
+	mouseeventfLeftDown   = 0x0002
+	mouseeventfLeftUp     = 0x0004
+	mouseeventfRightDown  = 0x0008
+	mouseeventfRightUp    = 0x0010
+	mouseeventfMiddleDown = 0x0020
+	mouseeventfMiddleUp   = 0x0040
+	mouseeventfXDown      = 0x0080
+	mouseeventfXUp        = 0x0100
+
+	xbutton1 = 0x0001
+	xbutton2 = 0x0002
+
+	wmSyncMouseHook = wmForegroundRetry + 1
+)
+
+type mouseInput struct {
+	DX        int32
+	DY        int32
+	MouseData uint32
+	Flags     uint32
+	Time      uint32
+	ExtraInfo uintptr
+}
+
+type mouseHook struct {
+	Point     point
+	MouseData uint32
+	Flags     uint32
+	Time      uint32
+	ExtraInfo uintptr
+}
+
+func mouseSendParams(key keys.Key, kind keyboard.EventKind) (flags, mouseData uint32) {
+	isUp := kind == keyboard.Release
+	switch key.VirtualKeyCode {
+	case keys.VirtualKeyMouseLeft:
+		if isUp {
+			return mouseeventfLeftUp, 0
+		}
+		return mouseeventfLeftDown, 0
+	case keys.VirtualKeyMouseRight:
+		if isUp {
+			return mouseeventfRightUp, 0
+		}
+		return mouseeventfRightDown, 0
+	case keys.VirtualKeyMouseMiddle:
+		if isUp {
+			return mouseeventfMiddleUp, 0
+		}
+		return mouseeventfMiddleDown, 0
+	case keys.VirtualKeyMouseBack:
+		if isUp {
+			return mouseeventfXUp, xbutton1
+		}
+		return mouseeventfXDown, xbutton1
+	default: // VirtualKeyMouseForward
+		if isUp {
+			return mouseeventfXUp, xbutton2
+		}
+		return mouseeventfXDown, xbutton2
+	}
+}
+
+func sendMouse(event keyboard.Event, logOptions logging.Options) error {
+	flags, mouseData := mouseSendParams(event.Key, event.Kind)
+	eventInput := mouseEventInput{
+		Type: inputMouse,
+		Mi: mouseInput{
+			MouseData: mouseData,
+			Flags:     flags,
+			ExtraInfo: injectionMarker,
+		},
+	}
+	sent, _, err := syscall.SyscallN(procSendInput.Addr(), 1, uintptr(unsafe.Pointer(&eventInput)), unsafe.Sizeof(eventInput))
+	if sent == 0 {
+		return err
+	}
+	eventType := eventTypeName(event.Kind)
+	if logOptions.Level == logging.Trace {
+		debugf(logOptions.Output, "output key=%s (%s) sent", keys.Name(event.Key), eventType)
+	} else if logOptions.Output != nil {
+		debugf(logOptions.Output, "send key=%s (%s)", keys.Name(event.Key), eventType)
+	}
+	return nil
+}
+
+func mouseButtonEvent(wParam uintptr, mouseData uint32) (keys.Key, keyboard.EventKind, bool) {
+	switch wParam {
+	case wmLButtonDown:
+		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}, keyboard.Press, true
+	case wmLButtonUp:
+		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}, keyboard.Release, true
+	case wmRButtonDown:
+		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseRight}, keyboard.Press, true
+	case wmRButtonUp:
+		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseRight}, keyboard.Release, true
+	case wmMButtonDown:
+		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseMiddle}, keyboard.Press, true
+	case wmMButtonUp:
+		return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseMiddle}, keyboard.Release, true
+	case wmXButtonDown, wmXButtonUp:
+		kind := keyboard.Press
+		if wParam == wmXButtonUp {
+			kind = keyboard.Release
+		}
+		switch mouseData >> 16 {
+		case xbutton1:
+			return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseBack}, kind, true
+		case xbutton2:
+			return keys.Key{VirtualKeyCode: keys.VirtualKeyMouseForward}, kind, true
+		default:
+			return keys.Key{}, 0, false
+		}
+	default:
+		return keys.Key{}, 0, false
+	}
+}
+
+func handleMouseHookEvent(
+	simulated *keyboard.SimulatedKeyboard,
+	timer *hookTimer,
+	foreground *foregroundWatcher,
+	logOptions logging.Options,
+	rawCode, wParam uintptr,
+	event *mouseHook,
+) uintptr {
+	code := int(int32(rawCode))
+	if code < 0 || event.ExtraInfo == injectionMarker {
+		return callNextMouse(code, wParam, event)
+	}
+	key, kind, ok := mouseButtonEvent(wParam, event.MouseData)
+	if !ok {
+		return callNextMouse(code, wParam, event)
+	}
+	// Foreground notifications can arrive after mouse input.
+	if foreground != nil {
+		foreground.syncWindow()
+	}
+	eventType := eventTypeName(kind)
+	if logOptions.Level == logging.Trace {
+		debugf(logOptions.Output, "input key=%s (%s)", keys.Name(key), eventType)
+	}
+	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, time.Now())
+	timer.sync(simulated.NextDeadline())
+	if err != nil {
+		debugf(logOptions.Output, "SendInput failed for key=%s: %v", keys.Name(key), err)
+	}
+	if handled == keyboard.PassThrough {
+		if logOptions.Level == logging.Trace {
+			debugf(logOptions.Output, "output key=%s (%s) passed through", keys.Name(key), eventType)
+		}
+		return callNextMouse(code, wParam, event)
+	}
+	if logOptions.Output != nil {
+		debugf(logOptions.Output, "remap key=%s (%s)", keys.Name(key), eventType)
+	}
+	return 1
+}
+
+func callNextMouse(code int, wParam uintptr, event *mouseHook) uintptr {
+	result, _, _ := syscall.SyscallN(procCallNextHookEx.Addr(), 0, uintptr(code), wParam, uintptr(unsafe.Pointer(event)))
+	return result
+}
+
+func usesMouseInput(cfg config.Config) bool {
+	if layerUsesMouseInput(cfg.Global) {
+		return true
+	}
+	for _, layer := range cfg.Layers {
+		if layerUsesMouseInput(layer) {
+			return true
+		}
+	}
+	return false
+}
+
+func layerUsesMouseInput(layer config.Layer) bool {
+	for key := range layer.Definition {
+		if keys.IsMouse(key) {
+			return true
+		}
+	}
+	for cond, bindings := range layer.ShiftedDefinitions {
+		if keys.IsMouse(cond.Key) {
+			return true
+		}
+		for key := range bindings {
+			if keys.IsMouse(key) {
+				return true
+			}
+		}
+	}
+	for chord := range layer.Remaps {
+		if keys.IsMouse(chord.Key) {
+			return true
+		}
+	}
+	for _, tap := range layer.Taps {
+		for _, chord := range tap.Sequence {
+			if keys.IsMouse(chord.Key) {
+				return true
+			}
+		}
+	}
+	for _, dance := range layer.TapDances {
+		for _, chord := range dance.Sequence {
+			if keys.IsMouse(chord.Key) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// mouseHookManager installs and uninstalls WH_MOUSE_LL on the hook thread
+// only while the active configuration contains mouse button triggers.
+type mouseHookManager struct {
+	simulated  *keyboard.SimulatedKeyboard
+	timer      *hookTimer
+	foreground **foregroundWatcher
+	logOptions logging.Options
+	callback   uintptr
+	hook       uintptr
+	want       atomic.Bool
+}
+
+func newMouseHookManager(
+	simulated *keyboard.SimulatedKeyboard,
+	timer *hookTimer,
+	foreground **foregroundWatcher,
+	logOptions logging.Options,
+) *mouseHookManager {
+	return &mouseHookManager{
+		simulated:  simulated,
+		timer:      timer,
+		foreground: foreground,
+		logOptions: logOptions,
+	}
+}
+
+func (m *mouseHookManager) setWant(want bool) bool {
+	return m.want.Swap(want) != want
+}
+
+func (m *mouseHookManager) sync() error {
+	want := m.want.Load()
+	if want && m.hook == 0 {
+		if m.callback == 0 {
+			m.callback = syscall.NewCallback(func(rawCode, wParam uintptr, event *mouseHook) uintptr {
+				return handleMouseHookEvent(m.simulated, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
+			})
+		}
+		hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whMouseLL, m.callback, 0, 0)
+		if hook == 0 {
+			return fmt.Errorf("install low-level mouse hook: %w", err)
+		}
+		m.hook = hook
+		debugf(m.logOptions.Output, "mouse hook installed")
+	} else if !want && m.hook != 0 {
+		m.stop()
+	}
+	return nil
+}
+
+func (m *mouseHookManager) stop() {
+	if m.hook != 0 {
+		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), m.hook)
+		m.hook = 0
+		debugf(m.logOptions.Output, "mouse hook stopped")
+	}
+}

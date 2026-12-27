@@ -364,7 +364,7 @@ func TestWatchUpdates(t *testing.T) {
 		return 1
 	})
 
-	stop := watchUpdates(ctx, updates, simulated, threadID)
+	stop := watchUpdates(ctx, updates, simulated, threadID, nil)
 	defer stop()
 
 	// Two unbuffered sends ensure the first ReplaceConfig completed before testing.

@@ -927,3 +927,35 @@ C-b = "C-c"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestRepeatSkipsMouseButton(t *testing.T) {
+	t.Parallel()
+
+	f, a := key(keys.F), key(keys.A)
+	left := keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}
+	cfg := parseConfig(t, `
+[global.actions]
+hold = "a mouseleft"
+[global.remaps]
+f = "@hold"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{pressEvent(f), pressEvent(f), pressEvent(f), releaseEvent(f)} {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Key: a, Kind: keyboard.Press},
+		{Key: left, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Press},
+		{Key: left, Kind: keyboard.Release},
+		{Key: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}

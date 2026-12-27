@@ -88,6 +88,9 @@ func (o output) Send(event keyboard.Event) error {
 	if event.Text != "" {
 		return o.sendText(event.Text)
 	}
+	if keys.IsMouse(event.Key) {
+		return sendMouse(event, o.logOptions)
+	}
 	flags := uint32(0)
 	inputKey := keyboardInput{ExtraInfo: injectionMarker}
 	if event.Key.VirtualKeyCode != 0 {
@@ -99,9 +102,8 @@ func (o output) Send(event keyboard.Event) error {
 			flags |= keyeventfExtendedKey
 		}
 	}
-	eventType := "down"
+	eventType := eventTypeName(event.Kind)
 	if event.Kind == keyboard.Release {
-		eventType = "up"
 		flags |= keyeventfKeyUp
 	}
 	inputKey.Flags = flags
@@ -187,7 +189,18 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 	foreground = watchForeground(simulated, timer, logOptions.Output)
 	defer foreground.stop()
 
-	defer watchUpdates(ctx, updates, simulated, threadID)()
+	mouseHooks := newMouseHookManager(simulated, timer, &foreground, logOptions)
+	mouseHooks.want.Store(usesMouseInput(cfg))
+	if err := mouseHooks.sync(); err != nil {
+		return err
+	}
+	defer mouseHooks.stop()
+
+	defer watchUpdates(ctx, updates, simulated, threadID, func(nextCfg config.Config) {
+		if mouseHooks.setWant(usesMouseInput(nextCfg)) {
+			_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmSyncMouseHook, 0, 0)
+		}
+	})()
 
 	for {
 		result, _, err := syscall.SyscallN(procGetMessageW.Addr(), uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
@@ -205,6 +218,10 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 					debugf(logOptions.Output, "delayed SendInput failed: %v", err)
 				}
 				timer.sync(simulated.NextDeadline())
+			case wmSyncMouseHook:
+				if err := mouseHooks.sync(); err != nil {
+					debugf(logOptions.Output, "sync mouse hook: %v", err)
+				}
 			}
 		}
 	}
@@ -269,11 +286,10 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, fo
 	}
 	keyUp := event.Flags&0x80 != 0
 	kind := keyboard.Press
-	eventType := "down"
 	if keyUp {
 		kind = keyboard.Release
-		eventType = "up"
 	}
+	eventType := eventTypeName(kind)
 	key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
 	if logOptions.Level == logging.Trace {
 		debugf(logOptions.Output, "input sc=0x%02X key=%s (%s)", event.ScanCode, keys.Name(key), eventType)
@@ -295,7 +311,7 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, fo
 	return 1
 }
 
-func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *keyboard.SimulatedKeyboard, threadID uintptr) func() {
+func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *keyboard.SimulatedKeyboard, threadID uintptr, onConfig func(config.Config)) func() {
 	done := make(chan struct{})
 	joined := make(chan struct{})
 	go func() {
@@ -312,6 +328,9 @@ func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *
 			case cfg, ok := <-updates:
 				if ok {
 					simulated.ReplaceConfig(cfg)
+					if onConfig != nil {
+						onConfig(cfg)
+					}
 				} else {
 					updates = nil
 				}
@@ -325,6 +344,13 @@ func watchUpdates(ctx context.Context, updates <-chan config.Config, simulated *
 func callNext(code int, wParam uintptr, event *keyboardHook) uintptr {
 	result, _, _ := syscall.SyscallN(procCallNextHookEx.Addr(), 0, uintptr(code), wParam, uintptr(unsafe.Pointer(event)))
 	return result
+}
+
+func eventTypeName(kind keyboard.EventKind) string {
+	if kind == keyboard.Release {
+		return "up"
+	}
+	return "down"
 }
 
 func debugf(output io.Writer, format string, args ...any) {

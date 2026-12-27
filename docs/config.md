@@ -534,6 +534,20 @@ layer-caps {
 
 See also [/examples/shifted-letters.toml](/examples/shifted-letters.toml).
 
+Mouse buttons are configured as keys and work in `remaps`, `def`, `taps`, `tap-dance`, `keys`, `send-keys`, modifier chords, and `def-<key>` conditions:
+
+| Button | Canonical | Aliases |
+| --- | --- | --- |
+| Left | `mouseleft` | `mouse-left`, `lclick`, `leftclick`, `left-click`, `mlft`, `lmb`, `mb1`, `mouse1` |
+| Right | `mouseright` | `mouse-right`, `rclick`, `rightclick`, `right-click`, `mrgt`, `rmb`, `mb2`, `mouse2` |
+| Middle | `mousemiddle` | `mouse-middle`, `mclick`, `middleclick`, `middle-click`, `mmid`, `mmb`, `mb3`, `mouse3` |
+| Back (X1) | `mouseback` | `mouse-back`, `mbck`, `mb4`, `mouse4`, `xbutton1`, `xbtn1` |
+| Forward (X2) | `mouseforward` | `mouse-forward`, `mfwd`, `mb5`, `mouse5`, `xbutton2`, `xbtn2` |
+
+Holding a keyboard key remapped to a mouse button sends a single press and holds it for dragging without repeating clicks. Use [`send-keys`](#send-keys) to repeat clicks while held.
+
+See also [/examples/mouse.toml](/examples/mouse.toml).
+
 ### Multi-tap
 
 `taps` maps a sequence of two or more space-separated keys (or modifier chords) entered within a timeout to a key or action.

@@ -6,6 +6,11 @@ func New(virtualKeyCode, scanCode uint16, extended bool) Key {
 	return newKey(virtualKeyCode, scanCode, extended)
 }
 
+// IsMouse reports whether key represents a mouse button.
+func IsMouse(key Key) bool {
+	return isMouse(key)
+}
+
 // Lookup returns the key for a configured key name.
 // Letter key names (a-z) are case-sensitive; all other key names are case-insensitive.
 func Lookup(name string) (Key, bool) {
