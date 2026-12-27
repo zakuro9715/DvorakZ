@@ -94,49 +94,24 @@ func (v *validator) tapDances(entry *ast.EntryNode, path string, tapPrefixes map
 }
 
 func (v *validator) parseChordSequence(item *ast.EntryNode, entryPath, label string, minLen int) ([]keys.Chord, bool) {
-	if len(item.KeyTokens) > 1 || (len(item.KeyTokens) == 1 && !item.KeyTokens[0].Quoted) {
-		return v.parseSequenceTokens(item, entryPath, label, minLen)
+	tokens := item.KeyTokens
+	fromTOML := false
+	if len(tokens) == 0 || (len(tokens) == 1 && tokens[0].Quoted) {
+		fields := strings.Fields(item.Key)
+		tokens = make([]ast.CommandToken, len(fields))
+		for i, field := range fields {
+			tokens[i] = ast.CommandToken{Value: field, Quoted: true, Span: item.KeySpan}
+		}
+		fromTOML = item.Value.FromTOML
 	}
-	return v.parseSequenceString(item, entryPath, label, minLen)
-}
-
-func (v *validator) parseSequenceTokens(item *ast.EntryNode, entryPath, label string, minLen int) ([]keys.Chord, bool) {
-	if !v.checkSequenceLength(len(item.KeyTokens), minLen, item.Key, item.KeySpan, entryPath, label) {
+	if !v.checkSequenceLength(len(tokens), minLen, item.Key, item.KeySpan, entryPath, label) {
 		return nil, false
 	}
-	seq := make([]keys.Chord, len(item.KeyTokens))
-	for i, kt := range item.KeyTokens {
-		tok := ast.DefToken{Value: kt.Value, Span: kt.Span}
-		if !kt.Quoted {
-			var ok bool
-			if tok, ok = v.literalToken(kt.Value, kt.Span, entryPath); !ok {
-				return nil, false
-			}
-		}
-		chord, ok := v.parseChordToken(tok, entryPath, label)
+	seq := make([]keys.Chord, len(tokens))
+	for i, kt := range tokens {
+		tok, ok := v.unescapeToken(kt.Value, kt.Span, entryPath, fromTOML, kt.Quoted)
 		if !ok {
 			return nil, false
-		}
-		seq[i] = chord
-	}
-	return seq, true
-}
-
-func (v *validator) parseSequenceString(item *ast.EntryNode, entryPath, label string, minLen int) ([]keys.Chord, bool) {
-	fields := strings.Fields(item.Key)
-	if !v.checkSequenceLength(len(fields), minLen, item.Key, item.KeySpan, entryPath, label) {
-		return nil, false
-	}
-	seq := make([]keys.Chord, len(fields))
-	for i, field := range fields {
-		tok := ast.DefToken{Value: field, Span: item.KeySpan}
-		if item.Value.FromTOML {
-			keyName, err := ast.UnescapeRemapKey(field)
-			if err != nil {
-				v.addError(entryPath, item.KeySpan, err.Error())
-				return nil, false
-			}
-			tok = ast.DefToken{Value: keyName, Escaped: keyName != field, Span: item.KeySpan}
 		}
 		chord, ok := v.parseChordToken(tok, entryPath, label)
 		if !ok {

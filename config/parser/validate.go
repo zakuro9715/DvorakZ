@@ -293,25 +293,14 @@ func (v *validator) defEntryBinding(item *ast.ValueNode, itemPath string) (confi
 	if item.Escaped {
 		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Escaped: true, Span: item.Span}, itemPath, "layer", false)
 	}
-	if !item.Quoted && item.Scalar == "_" {
-		return config.Binding{}, false
-	}
+	sp := item.Span
 	if item.Quoted && !item.FromTOML {
-		if item.Scalar == "_" {
-			return config.Binding{}, false
-		}
-		return v.parseTokenBinding(ast.DefToken{Value: item.Scalar, Span: item.ContentSpan()}, itemPath, "layer", false)
+		sp = item.ContentSpan()
 	}
-	unescape := ast.UnescapeKeyName
-	if item.FromTOML {
-		unescape = ast.UnescapeRemapKey
-	}
-	name, err := unescape(item.Scalar)
-	if err != nil {
-		v.addError(itemPath, item.Span, err.Error())
+	tok, ok := v.unescapeToken(item.Scalar, sp, itemPath, item.FromTOML, item.Quoted)
+	if !ok {
 		return config.Binding{}, false
 	}
-	tok := ast.DefToken{Value: name, Escaped: name != item.Scalar, Span: item.Span}
 	if !tok.Escaped && tok.Value == "_" {
 		return config.Binding{}, false
 	}
@@ -346,20 +335,9 @@ func (v *validator) remaps(entry *ast.EntryNode, path string) config.Remaps {
 }
 
 func (v *validator) remapSource(item *ast.EntryNode, path string) (keys.Chord, bool) {
-	tok := ast.DefToken{Value: item.Key, Span: item.KeySpan}
-	switch {
-	case item.Value.FromTOML:
-		name, err := ast.UnescapeRemapKey(item.Key)
-		if err != nil {
-			v.addError(path, item.KeySpan, err.Error())
-			return keys.Chord{}, false
-		}
-		tok.Value, tok.Escaped = name, name != item.Key
-	case !item.KeyQuoted:
-		var ok bool
-		if tok, ok = v.literalToken(item.Key, item.KeySpan, path); !ok {
-			return keys.Chord{}, false
-		}
+	tok, ok := v.unescapeToken(item.Key, item.KeySpan, path, item.Value.FromTOML, item.KeyQuoted)
+	if !ok {
+		return keys.Chord{}, false
 	}
 	return v.parseChordToken(tok, path, "remap source")
 }
@@ -410,22 +388,10 @@ func (v *validator) parseTargetBinding(node *ast.ValueNode, path, name, errPrefi
 		v.addMultiKeyError(path, node.Span)
 		return config.Binding{}, false
 	}
-	if node.Quoted && !node.FromTOML {
-		tok := ast.DefToken{Value: node.Scalar, Span: node.ContentSpan()}
-		return v.parseTokenBinding(tok, path, "remap destination", false)
-	}
-	var keyName string
-	var err error
-	if node.FromTOML {
-		keyName, err = ast.UnescapeRemapKey(node.Scalar)
-	} else {
-		keyName, err = ast.UnescapeKeyName(node.Scalar)
-	}
-	if err != nil {
-		v.addError(path, node.ContentSpan(), err.Error())
+	tok, ok := v.unescapeToken(node.Scalar, node.ContentSpan(), path, node.FromTOML, node.Quoted)
+	if !ok {
 		return config.Binding{}, false
 	}
-	tok := ast.DefToken{Value: keyName, Escaped: keyName != node.Scalar, Span: node.ContentSpan()}
 	return v.parseTokenBinding(tok, path, "remap destination", node.FromTOML)
 }
 

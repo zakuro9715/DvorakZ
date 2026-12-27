@@ -5,8 +5,15 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 )
 
-func (v *validator) literalToken(raw string, sp ast.Span, path string) (ast.DefToken, bool) {
-	name, err := ast.UnescapeKeyName(raw)
+func (v *validator) unescapeToken(raw string, sp ast.Span, path string, fromTOML, quoted bool) (ast.DefToken, bool) {
+	if !fromTOML && quoted {
+		return ast.DefToken{Value: raw, Span: sp}, true
+	}
+	unescape := ast.UnescapeKeyName
+	if fromTOML {
+		unescape = ast.UnescapeRemapKey
+	}
+	name, err := unescape(raw)
 	if err != nil {
 		v.addError(path, sp, err.Error())
 		return ast.DefToken{}, false
@@ -45,7 +52,7 @@ func (v *validator) definitionTokens(node *ast.ValueNode, path string) []ast.Def
 				continue
 			}
 			var ok bool
-			tokens[i], ok = v.literalToken(item.Scalar, item.Span, itemPath)
+			tokens[i], ok = v.unescapeToken(item.Scalar, item.Span, itemPath, false, false)
 			valid = valid && ok
 		}
 		if !valid {
