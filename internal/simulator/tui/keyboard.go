@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 )
@@ -190,15 +191,8 @@ func renderKeyboardLegend(styles uiStyles) string {
 }
 
 func truncateCell(s string, maxCols int) string {
-	if maxCols <= 0 {
-		return ""
+	if maxCols <= 1 {
+		return ansi.Truncate(s, maxCols, "")
 	}
-	runes := []rune(s)
-	if len(runes) <= maxCols {
-		return s
-	}
-	if maxCols == 1 {
-		return string(runes[:1])
-	}
-	return string(runes[:maxCols-1]) + "…"
+	return ansi.Truncate(s, maxCols, "…")
 }

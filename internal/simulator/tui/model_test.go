@@ -2906,3 +2906,39 @@ func TestModelVirtualKeysAfterExit(t *testing.T) {
 		assert.Equal(t, latched, m.physicalPressed["a"])
 	}
 }
+
+func TestVirtualKeyboardWideLabels(t *testing.T) {
+	const source = "[global.remaps]\ncaps = { layer-toggle = '日本語' }\na = { layer-toggle = '日本語' }\n['日本語']\n"
+	plain, wide := mustNewModel(t, "", ""), mustNewModel(t, "", source)
+	require.Contains(t, wide.bindings["caps"].Label, "日本語")
+	for _, width := range []int{48, 62, 80, 96, 120} {
+		for _, keyHeight := range []int{1, 3, 4} {
+			size := func(m model) (int, int) {
+				return lipgloss.Size(renderVirtualKeyboard(keyboardRenderParams{
+					bindings: m.bindings, styles: m.styles, availWidth: width, keyHeight: keyHeight,
+				}).content)
+			}
+			wantCols, wantRows := size(plain)
+			cols, rows := size(wide)
+			assert.Equal(t, []int{wantCols, wantRows}, []int{cols, rows}, "width %d, key height %d", width, keyHeight)
+		}
+	}
+}
+
+func TestTruncateCell(t *testing.T) {
+	for _, tt := range []struct {
+		text string
+		cols int
+		want string
+	}{
+		{"abc", 3, "abc"},
+		{"abcd", 3, "ab…"},
+		{"⇅ 日本語", 7, "⇅ 日本…"},
+		{"⇅ 日本語", 6, "⇅ 日…"},
+		{"abc", 1, "a"},
+		{"日本", 1, ""},
+		{"abc", 0, ""},
+	} {
+		assert.Equal(t, tt.want, truncateCell(tt.text, tt.cols))
+	}
+}
