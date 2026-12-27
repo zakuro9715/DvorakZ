@@ -222,15 +222,16 @@ type envIssues struct {
 }
 
 // add reports each issue once, naming the first condition that causes it.
+// Details are ignored when comparing issues because they can vary between environments.
 func (e *envIssues) add(err error, when string) {
 	for _, issue := range diag.Issues(err) {
-		key := issueKey{message: issue.Error()}
+		summary, details, hasDetails := strings.Cut(issue.Error(), "\n")
+		key := issueKey{message: summary}
 		if located, ok := issue.(interface{ Location() diag.Location }); ok {
 			key.at = located.Location()
 		}
 		if !e.reported[key] {
 			e.reported[key] = true
-			summary, details, hasDetails := strings.Cut(key.message, "\n")
 			message := fmt.Sprintf("%s (when %s)", summary, when)
 			if hasDetails {
 				message += "\n" + details

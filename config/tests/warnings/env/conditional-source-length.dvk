@@ -1,0 +1,20 @@
+src { a b }
+
+env X=1 {
+  src { c d }
+}
+
+env X=2 {
+  src { e f }
+}
+
+env X {
+  global { def { 1 } }
+}
+
+// Expected:
+// [conditional-source-length.dvk:12, 16]: source and layer definitions have different lengths: 2 and 1 (when X=1)
+//   12 |   global { def { 1 } }
+//      |                ^^^^^
+//   src: c d
+//   def: 1 <missing>
