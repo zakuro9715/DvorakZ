@@ -145,26 +145,24 @@ func (s *clipboardSlots) restoreLease(lease *clipboardLease, final, sendsKeys bo
 			return err
 		}
 	}
-	s.leases = slices.DeleteFunc(s.leases, func(l *clipboardLease) bool { return l == lease })
+	s.leases = withoutLease(s.leases, lease)
 	return nil
 }
 
 func (s *clipboardSlots) swap(owner *keyPress, slot string, sendsKeys bool) error {
 	s.dropReplaced()
-	if hidden := s.hiddenContent(owner); hidden != nil {
-		current := hidden.items
-		if err := s.put(owner, s.saved[slot], sendsKeys); err != nil {
+	hidden := s.hiddenContent(owner)
+	var current []ClipboardItem
+	if hidden != nil {
+		current = hidden.items
+	} else {
+		var err error
+		if current, err = s.clipboard.Read(); err != nil {
 			return err
 		}
-		s.set(owner, slot, &userContent{items: current})
-		return nil
 	}
-	current, err := s.clipboard.Read()
-	if err != nil {
-		return err
-	}
-	if err := s.apply(owner, s.saved[slot]); err != nil {
-		if errors.Is(err, ErrClipboardCleared) {
+	if err := s.put(owner, s.saved[slot], sendsKeys); err != nil {
+		if hidden == nil && errors.Is(err, ErrClipboardCleared) {
 			err = errors.Join(err, s.apply(owner, current))
 		}
 		return err
@@ -180,9 +178,6 @@ func (s *clipboardSlots) swapSlots(owner *keyPress, a, b string) {
 		s.set(owner, a, &userContent{items: second})
 	} else {
 		delete(s.saved, a)
-	}
-	if a == b {
-		return
 	}
 	if hasFirst {
 		s.set(owner, b, &userContent{items: first})
@@ -269,7 +264,7 @@ func (k *SimulatedKeyboard) runClipboardStep(trigger keys.Key, p *keyPress, inde
 		return false, err
 	}
 	if job == nil {
-		p.dropLease(lease)
+		p.leases = withoutLease(p.leases, lease)
 		return false, nil
 	}
 	job.press = p
@@ -305,10 +300,7 @@ func (k *SimulatedKeyboard) clipboardOperation(p *keyPress, index int) (func() e
 	rest := p.steps[index+1:]
 	sendsKeys := hasKeyOutput(rest)
 	slot := step.clipboardSlot()
-	var lease *clipboardLease
-	if i := p.leaseIndex(slot); i >= 0 {
-		lease = p.leases[i]
-	}
+	lease := leaseForSlot(p.leases, slot)
 	if step.clipboard == config.ClipboardAction {
 		return func() error {
 			return k.slots.put(p, k.slots.clipboard.EncodeText(step.clipboardText), sendsKeys)
@@ -328,10 +320,12 @@ func (k *SimulatedKeyboard) clipboardOperation(p *keyPress, index int) (func() e
 		if lease == nil {
 			return func() error { return k.slots.restore(p, slot, sendsKeys) }, nil
 		}
-		if restoresNext(rest, slot) {
-			return func() error { return k.slots.restoreLease(lease, false, sendsKeys) }, nil
+		final := !restoresNext(rest, slot)
+		operation := func() error { return k.slots.restoreLease(lease, final, sendsKeys) }
+		if final {
+			return operation, lease
 		}
-		return func() error { return k.slots.restoreLease(lease, true, sendsKeys) }, lease
+		return operation, nil
 	}
 	// config.ClipboardSwapAction
 	if len(step.clipboardIDs) == 2 {
@@ -370,9 +364,8 @@ func (k *SimulatedKeyboard) finishRestores(p *keyPress) {
 			if step.delay > 0 {
 				task.steps = append(task.steps, clipboardRestoreStep{delay: step.delay})
 			} else if step.clipboard == config.ClipboardRestoreAction {
-				slot := step.clipboardSlot()
-				if i := slices.IndexFunc(task.leases, func(l *clipboardLease) bool { return l.slot == slot }); i >= 0 {
-					task.steps = append(task.steps, clipboardRestoreStep{lease: task.leases[i]})
+				if lease := leaseForSlot(task.leases, step.clipboardSlot()); lease != nil {
+					task.steps = append(task.steps, clipboardRestoreStep{lease: lease})
 				}
 			}
 		}
@@ -424,22 +417,23 @@ func (k *SimulatedKeyboard) resumeRestore(task *clipboardRestoreTask, now time.T
 			k.restores[task] = false
 			return nil
 		}
-		task.dropLease(restored)
+		task.leases = withoutLease(task.leases, restored)
 	}
 	delete(k.restores, task)
 	return nil
 }
 
-func (task *clipboardRestoreTask) dropLease(lease *clipboardLease) {
-	task.leases = slices.DeleteFunc(task.leases, func(l *clipboardLease) bool { return l == lease })
+func withoutLease(leases []*clipboardLease, lease *clipboardLease) []*clipboardLease {
+	return slices.DeleteFunc(leases, func(l *clipboardLease) bool { return l == lease })
 }
 
-func (p *keyPress) dropLease(lease *clipboardLease) {
-	p.leases = slices.DeleteFunc(p.leases, func(l *clipboardLease) bool { return l == lease })
-}
-
-func (p *keyPress) leaseIndex(slot string) int {
-	return slices.IndexFunc(p.leases, func(l *clipboardLease) bool { return l.slot == slot })
+// leaseForSlot returns the lease that restores slot, or nil.
+func leaseForSlot(leases []*clipboardLease, slot string) *clipboardLease {
+	index := slices.IndexFunc(leases, func(l *clipboardLease) bool { return l.slot == slot })
+	if index < 0 {
+		return nil
+	}
+	return leases[index]
 }
 
 func (s actionStep) clipboardSlot() string {

@@ -14,11 +14,11 @@ func formatEvents(events []recordedEvent, sourceEvents []keyboard.Event, sourceT
 	sourceIndex := 0
 	for index := 0; index < len(events); index++ {
 		event := events[index]
-		if event.kind == recordedClipWrite {
+		if event.clip == clipSet {
 			tokens = append(tokens, clipPrefix+strconv.Quote(event.clipText))
 			continue
 		}
-		if event.kind == recordedClipClear {
+		if event.clip == clipClear {
 			tokens = append(tokens, clipClearToken)
 			continue
 		}
@@ -64,8 +64,7 @@ func matchSourceToken(events []recordedEvent, sourceEvents []keyboard.Event, sou
 		return "", 0, sourceIndex, false
 	}
 	for i := range length {
-		ev := events[index+i]
-		if ev.kind != recordedKey || ev.keyEvent != sourceEvents[token.start+i] {
+		if events[index+i] != (recordedEvent{keyEvent: sourceEvents[token.start+i]}) {
 			return "", 0, sourceIndex, false
 		}
 	}
@@ -74,9 +73,9 @@ func matchSourceToken(events []recordedEvent, sourceEvents []keyboard.Event, sou
 
 func eventTokenLength(events []recordedEvent, index int) int {
 	if index+1 < len(events) &&
-		events[index].kind == recordedKey &&
+		events[index].clip == clipNone &&
 		events[index].keyEvent.Delta == 0 &&
-		events[index+1].kind == recordedKey &&
+		events[index+1].clip == clipNone &&
 		events[index+1].keyEvent.Delta == 0 &&
 		events[index].keyEvent.Kind != keyboard.Release &&
 		events[index+1].keyEvent.Key == events[index].keyEvent.Key &&

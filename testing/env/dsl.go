@@ -9,6 +9,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
+	"github.com/zakuro9715/DvorakZ/testing/internal/dsl"
 )
 
 type inputStep struct {
@@ -28,16 +29,9 @@ const (
 	clipClear
 )
 
-type recordedEventKind uint8
-
-const (
-	recordedKey recordedEventKind = iota
-	recordedClipWrite
-	recordedClipClear
-)
-
+// recordedEvent is a clipboard operation, or keyEvent if clip is clipNone.
 type recordedEvent struct {
-	kind     recordedEventKind
+	clip     clipOp
 	keyEvent keyboard.Event
 	clipText string
 }
@@ -63,7 +57,7 @@ var modifierNames = map[string]string{
 
 func parseExpectedOutput(t testingT, text string) ([]recordedEvent, bool) {
 	t.Helper()
-	tokens := tokenizeDSL(t, stripComments(text))
+	tokens := dsl.Tokens(text)
 	exit := len(tokens) > 0 && tokens[len(tokens)-1] == exitToken
 	if exit {
 		tokens = tokens[:len(tokens)-1]
@@ -71,19 +65,15 @@ func parseExpectedOutput(t testingT, text string) ([]recordedEvent, bool) {
 	events := make([]recordedEvent, 0, len(tokens))
 	for _, token := range tokens {
 		if text, ok := strings.CutPrefix(token, unicodePrefix); ok && text != "" {
-			events = append(events, recordedEvent{kind: recordedKey, keyEvent: keyboard.Event{Text: text}})
+			events = append(events, recordedEvent{keyEvent: keyboard.Event{Text: text}})
 			continue
 		}
 		if op, clipText, ok := parseClipToken(t, token); ok {
-			if op == clipClear {
-				events = append(events, recordedEvent{kind: recordedClipClear})
-			} else {
-				events = append(events, recordedEvent{kind: recordedClipWrite, clipText: clipText})
-			}
+			events = append(events, recordedEvent{clip: op, clipText: clipText})
 			continue
 		}
 		for _, ev := range parseEventToken(t, token) {
-			events = append(events, recordedEvent{kind: recordedKey, keyEvent: ev})
+			events = append(events, recordedEvent{keyEvent: ev})
 		}
 	}
 	return events, exit
@@ -92,7 +82,7 @@ func parseExpectedOutput(t testingT, text string) ([]recordedEvent, bool) {
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
 	var steps []inputStep
-	for _, token := range tokenizeDSL(t, stripComments(text)) {
+	for _, token := range dsl.Tokens(text) {
 		if op, clipText, ok := parseClipToken(t, token); ok {
 			steps = append(steps, inputStep{clip: op, clipText: clipText, token: token})
 			continue
@@ -139,47 +129,6 @@ func parseClipToken(t testingT, token string) (clipOp, string, bool) {
 		t.Fatalf("invalid clipboard token %q: %v", token, err)
 	}
 	return clipSet, unquoted, true
-}
-
-func tokenizeDSL(t testingT, text string) []string {
-	t.Helper()
-	var tokens []string
-	var buf strings.Builder
-	inQuote := false
-	for i := 0; i < len(text); i++ {
-		ch := text[i]
-		if inQuote {
-			buf.WriteByte(ch)
-			if ch == '\\' && i+1 < len(text) {
-				i++
-				buf.WriteByte(text[i])
-				continue
-			}
-			if ch == '"' {
-				inQuote = false
-			}
-			continue
-		}
-		switch ch {
-		case ' ', '\t', '\r', '\n':
-			if buf.Len() > 0 {
-				tokens = append(tokens, buf.String())
-				buf.Reset()
-			}
-		case '"':
-			inQuote = true
-			buf.WriteByte(ch)
-		default:
-			buf.WriteByte(ch)
-		}
-	}
-	if inQuote {
-		t.Fatalf("unterminated quoted token %q", buf.String())
-	}
-	if buf.Len() > 0 {
-		tokens = append(tokens, buf.String())
-	}
-	return tokens
 }
 
 func parseDurationToken(token string) (time.Duration, bool, bool) {
@@ -265,35 +214,6 @@ func parseModifiers(name string) (string, []keys.Key) {
 		modifiers = append(modifiers, key)
 		name = rest
 	}
-}
-
-func stripComments(text string) string {
-	lines := strings.Split(text, "\n")
-	for index, line := range lines {
-		inQuote := false
-		for i := 0; i < len(line); i++ {
-			ch := line[i]
-			if inQuote {
-				if ch == '\\' && i+1 < len(line) {
-					i++
-					continue
-				}
-				if ch == '"' {
-					inQuote = false
-				}
-				continue
-			}
-			if ch == '"' {
-				inQuote = true
-				continue
-			}
-			if ch == '#' {
-				lines[index] = line[:i]
-				break
-			}
-		}
-	}
-	return strings.Join(lines, "\n")
 }
 
 func parseKey(name string) (keys.Key, bool) {

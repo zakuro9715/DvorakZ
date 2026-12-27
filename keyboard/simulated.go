@@ -271,7 +271,7 @@ func (k *SimulatedKeyboard) completeClipboardJobs(now time.Time) error {
 				if job.err != nil {
 					k.retryRestores(task, restoreRetryDelay)
 				} else {
-					task.dropLease(job.lease)
+					task.leases = withoutLease(task.leases, job.lease)
 					totalErr = errors.Join(totalErr, k.resumeRestore(task, now))
 				}
 			}
@@ -288,7 +288,7 @@ func (k *SimulatedKeyboard) completeClipboardJobs(now time.Time) error {
 			totalErr = errors.Join(totalErr, k.releasePress(trigger, p))
 			continue
 		}
-		p.dropLease(job.lease)
+		p.leases = withoutLease(p.leases, job.lease)
 		totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, p, now))
 	}
 	return totalErr

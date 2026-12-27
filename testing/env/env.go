@@ -15,6 +15,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 	"github.com/zakuro9715/DvorakZ/testing/diff"
+	"github.com/zakuro9715/DvorakZ/testing/internal/dsl"
 )
 
 // Environment applies keyboard events to a simulated keyboard and records its output.
@@ -200,7 +201,7 @@ func (environment *Environment) expect(text string) *Environment {
 		if environment.exited {
 			actual = strings.TrimSpace(actual + " " + exitToken)
 		}
-		difference := environment.formatter.FormatUnified(stripComments(text), actual)
+		difference := environment.formatter.FormatUnified(dsl.StripComments(text), actual)
 		environment.t.Errorf("output events mismatch:\n%s", difference)
 	}
 
@@ -222,7 +223,7 @@ type recordingOutput struct {
 }
 
 func (output *recordingOutput) Send(event keyboard.Event) error {
-	output.events = append(output.events, recordedEvent{kind: recordedKey, keyEvent: event})
+	output.events = append(output.events, recordedEvent{keyEvent: event})
 	return nil
 }
 
@@ -238,7 +239,7 @@ func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
 
 func (c *recordingClipboard) Write(items []keyboard.ClipboardItem) error {
 	c.set(items)
-	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: string(items[0].Data)})
+	c.output.events = append(c.output.events, recordedEvent{clip: clipSet, clipText: string(items[0].Data)})
 	return nil
 }
 
@@ -255,6 +256,6 @@ func (c *recordingClipboard) set(items []keyboard.ClipboardItem) {
 
 func (c *recordingClipboard) Clear() error {
 	c.set(nil)
-	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipClear})
+	c.output.events = append(c.output.events, recordedEvent{clip: clipClear})
 	return nil
 }

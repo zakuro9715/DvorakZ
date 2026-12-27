@@ -276,18 +276,11 @@ func appendActionSteps(layers map[string]config.Layer, action config.Action, pla
 }
 
 func appendClipboardStep(action config.Action, plan *compiledPlan) bool {
-	if action.Kind == config.ClipboardAction {
-		if action.Text == "" {
-			plan.steps = append(plan.steps, actionStep{clipboard: config.ClipboardClearAction})
-			return true
-		}
-		plan.steps = append(plan.steps, actionStep{
-			clipboard:     config.ClipboardAction,
-			clipboardText: action.Text,
-		})
+	if action.Kind == config.ClipboardAction && action.Text != "" {
+		plan.steps = append(plan.steps, actionStep{clipboard: action.Kind, clipboardText: action.Text})
 		return true
 	}
-	if action.Kind == config.ClipboardClearAction {
+	if action.Kind == config.ClipboardAction || action.Kind == config.ClipboardClearAction {
 		plan.steps = append(plan.steps, actionStep{clipboard: config.ClipboardClearAction})
 		return true
 	}

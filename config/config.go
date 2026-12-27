@@ -2,7 +2,6 @@
 package config
 
 import (
-	"slices"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -237,23 +236,16 @@ func newClipboardClearAction() Action {
 	return Action{Kind: ClipboardClearAction}
 }
 
-func cloneNonEmpty(ids []string) []string {
-	if len(ids) == 0 {
-		return nil
-	}
-	return slices.Clone(ids)
-}
-
 func newClipboardSaveAction(id ...string) Action {
-	return Action{Kind: ClipboardSaveAction, ClipboardIDs: cloneNonEmpty(id)}
+	return Action{Kind: ClipboardSaveAction, ClipboardIDs: append([]string(nil), id...)}
 }
 
 func newClipboardRestoreAction(id ...string) Action {
-	return Action{Kind: ClipboardRestoreAction, ClipboardIDs: cloneNonEmpty(id)}
+	return Action{Kind: ClipboardRestoreAction, ClipboardIDs: append([]string(nil), id...)}
 }
 
 func newClipboardSwapAction(ids ...string) Action {
-	return Action{Kind: ClipboardSwapAction, ClipboardIDs: cloneNonEmpty(ids)}
+	return Action{Kind: ClipboardSwapAction, ClipboardIDs: append([]string(nil), ids...)}
 }
 
 func newPassthroughAction() Action {

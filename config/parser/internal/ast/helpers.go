@@ -61,6 +61,13 @@ var NoArgActions = []string{
 	ClipboardClearActionName,
 }
 
+// ClipboardSlotActions lists the built-in actions that take optional clipboard IDs.
+var ClipboardSlotActions = []string{
+	ClipboardSaveActionName,
+	ClipboardRestoreActionName,
+	ClipboardSwapActionName,
+}
+
 func isShiftingDefinitionField(name string) bool {
 	return strings.HasPrefix(name, "def-") || strings.HasPrefix(name, "def:")
 }
@@ -95,9 +102,7 @@ func isDelayShorthand(s string) bool {
 
 func isActionWord(word string) bool {
 	return isNoArgAction(word) ||
-		word == ClipboardSaveActionName ||
-		word == ClipboardRestoreActionName ||
-		word == ClipboardSwapActionName ||
+		slices.Contains(ClipboardSlotActions, word) ||
 		isDelayShorthand(word) ||
 		(strings.HasPrefix(word, "@") && word != "@")
 }
