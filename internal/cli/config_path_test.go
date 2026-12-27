@@ -125,3 +125,14 @@ func TestConfigPathArguments(t *testing.T) {
 		})
 	}
 }
+
+func TestIsConsoleRejectsOtherStreams(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = reader.Close(), writer.Close() }()
+	if isConsole(reader) || isConsole(strings.NewReader("")) {
+		t.Error("expected only consoles to support interactive input")
+	}
+}

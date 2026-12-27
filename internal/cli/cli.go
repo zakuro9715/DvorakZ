@@ -111,7 +111,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		return fmt.Errorf("resolve executable path: %w", err)
 	}
 	var input io.Reader
-	if isTerminal(command.Reader) && isTerminal(command.ErrWriter) {
+	if isConsole(command.Reader) && isConsole(command.ErrWriter) {
 		input = command.Reader
 	}
 	configPath, err = resolveConfigPath(ctx, configPath, executablePath, input, command.ErrWriter)
@@ -282,9 +282,17 @@ func colorOutput(file *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
+// isTerminal reports whether stream is a console or a Cygwin terminal, which is enough for output.
 func isTerminal(stream any) bool {
 	file, ok := stream.(*os.File)
 	return ok && (isatty.IsTerminal(file.Fd()) || isatty.IsCygwinTerminal(file.Fd()))
+}
+
+// isConsole reports whether stream supports interactive input. Cygwin terminals without a
+// pseudo console do not, because they are pipes that cannot be switched to raw mode.
+func isConsole(stream any) bool {
+	file, ok := stream.(*os.File)
+	return ok && isatty.IsTerminal(file.Fd())
 }
 
 func resolveConfigPath(ctx context.Context, explicitPath, executablePath string, input io.Reader, prompt io.Writer) (string, error) {
