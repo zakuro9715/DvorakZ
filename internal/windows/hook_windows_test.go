@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -82,11 +83,12 @@ const (
 
 func TestRun(t *testing.T) {
 	for _, scenario := range []string{"install failure", "read failure", "quit without stop channel", "preclosed stop with events"} {
-		t.Run(scenario, func(t *testing.T) { testRunScenario(t, scenario) })
+		t.Run(scenario, func(t *testing.T) { testRunScenario(t, scenario, logging.Debug) })
 	}
+	t.Run("trace keys", func(t *testing.T) { testRunScenario(t, "preclosed stop with events", logging.Trace) })
 }
 
-func testRunScenario(t *testing.T, scenario string) {
+func testRunScenario(t *testing.T, scenario string, level logging.Level) {
 	t.Helper()
 	var log bytes.Buffer
 	var debug io.Writer = &log
@@ -163,7 +165,7 @@ func testRunScenario(t *testing.T, scenario string) {
 		return 0
 	})
 
-	err := run(ctx, cfg, nil, debug, nil)
+	err := run(ctx, cfg, nil, logging.Options{Output: debug, Level: level}, nil)
 	wantReads, wantUninstalls, wantError := 1, 1, ""
 	switch scenario {
 	case "install failure":
@@ -172,13 +174,31 @@ func testRunScenario(t *testing.T, scenario string) {
 		wantError = "read Windows message"
 	case "preclosed stop with events":
 		wantReads = 2
-		checkHookEvents(t, events, log.String())
+		checkHookEvents(t, events, log.String(), level)
 	}
 	if (err == nil) != (wantError == "") || (err != nil && !strings.Contains(err.Error(), wantError)) {
 		t.Errorf("Run returned %v, want error %q", err, wantError)
 	}
 	if installs != 1 || reads != wantReads || uninstalls != wantUninstalls {
 		t.Errorf("got %d installs, %d reads and %d uninstalls, want 1, %d and %d", installs, reads, uninstalls, wantReads, wantUninstalls)
+	}
+}
+
+func checkTraceEvents(t *testing.T, log string) {
+	t.Helper()
+	want := "input sc=0x1E key=a (down)\noutput sc=0x1E key=a (down) passed through\n" +
+		"input sc=0x4D key=right (down)\noutput key=b (down) sent\n" +
+		"input sc=0x4D key=right (up)\noutput key=b (up) sent\n" +
+		"input sc=0x2E key=c (down)\noutput sc=0x2E key=c (down) passed through"
+	var lines []string
+	for line := range strings.SplitSeq(log, "\n") {
+		line = strings.TrimPrefix(line, "dvorakz: debug: ")
+		if strings.HasPrefix(line, "input ") || strings.HasPrefix(line, "output ") {
+			lines = append(lines, line)
+		}
+	}
+	if actual := strings.Join(lines, "\n"); actual != want {
+		t.Errorf("trace events:\n%s\nwant:\n%s", actual, want)
 	}
 }
 
@@ -242,10 +262,14 @@ func driveHookEvents(t *testing.T, callback uintptr, events *hookEvents) {
 	}
 }
 
-func checkHookEvents(t *testing.T, events *hookEvents, log string) {
+func checkHookEvents(t *testing.T, events *hookEvents, log string, level logging.Level) {
 	t.Helper()
 	if events.sends != 3 || events.forwards != 4 {
 		t.Errorf("got %d sends and %d forwards, want 3 and 4", events.sends, events.forwards)
+	}
+	if level == logging.Trace {
+		checkTraceEvents(t, log)
+		return
 	}
 	for _, line := range []string{
 		"keyboard hook installed",
@@ -374,7 +398,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
 		sent = append(sent, in.Ki.ScanCode)
 		if len(sent) == 3 {
-			// Fail delayed 'c' press to verify Tick error logging on the hook loop.
+			// Fail delayed 'c' press to verify Tick error logOptions on the hook loop.
 			return 0
 		}
 		return 1
@@ -419,7 +443,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 		nil,
 	), nil)
 
-	if err := run(context.Background(), cfg, nil, &log, nil); err != nil {
+	if err := run(context.Background(), cfg, nil, logging.Options{Output: &log}, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	wantSent := []uint16{keys.B, keys.B, keys.C}
@@ -487,7 +511,7 @@ func testRunExitAction(t *testing.T, debug io.Writer) {
 			config.NewExitAction(),
 		)),
 	}, nil, nil), nil)
-	if err := run(context.Background(), cfg, nil, debug, nil); err != nil {
+	if err := run(context.Background(), cfg, nil, logging.Options{Output: debug}, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	want := []keyboardInput{
