@@ -357,3 +357,28 @@ func TestSimulatorSubcommand(t *testing.T) {
 		t.Fatalf("got error %v, want read error mentioning %q", err, dirPath)
 	}
 }
+
+func TestSimulatorConfigArgument(t *testing.T) {
+	// A directory cannot be read as a file, so the error shows which path was used.
+	path := t.TempDir()
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"flag before subcommand", []string{"--config", path, "simulator"}, path},
+		{"flag after subcommand", []string{"simulator", "--config", path}, path},
+		{"positional", []string{"simulator", path}, path},
+		{"both forms", []string{"--config", path, "simulator", path}, "cannot combine"},
+		{"too many", []string{"simulator", path, path}, "at most one"},
+		{"empty", []string{"simulator", ""}, "cannot be empty"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			command := newCommandWithSimulator(nil, func(context.Context, ...tui.Option) error { return nil })
+			err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("got error %v, want it to contain %q", err, tt.want)
+			}
+		})
+	}
+}

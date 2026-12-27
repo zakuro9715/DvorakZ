@@ -58,12 +58,6 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 			{
 				Name:  "simulator",
 				Usage: "launch interactive terminal keyboard simulator",
-				Flags: []urfavecli.Flag{
-					&urfavecli.StringFlag{
-						Name:  "config",
-						Usage: "path to TOML configuration file",
-					},
-				},
 				Action: func(ctx context.Context, command *urfavecli.Command) error {
 					return runSimulator(ctx, command, simRunner)
 				},
@@ -76,7 +70,10 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 }
 
 func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner simulatorRunner) error {
-	configPath := command.String("config")
+	configPath, err := configArgument(command)
+	if err != nil {
+		return err
+	}
 	if configPath == "" {
 		return simRunner(ctx)
 	}
@@ -91,20 +88,29 @@ func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner sim
 	return simRunner(ctx, tui.WithInitialConfig(cleanPath, string(data)))
 }
 
-func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
-	configPath := command.String("config")
+// configArgument returns the configuration path given as --config or as a
+// positional argument, or an empty string when there is none.
+func configArgument(command *urfavecli.Command) (string, error) {
 	args := command.Args()
 	if args.Len() > 1 {
-		return errors.New("expected at most one configuration file")
+		return "", errors.New("expected at most one configuration file")
 	}
-	if args.Len() == 1 {
-		if command.IsSet("config") {
-			return errors.New("cannot combine a positional configuration file with --config")
-		}
-		configPath = args.First()
-		if configPath == "" {
-			return errors.New("configuration file path cannot be empty")
-		}
+	if args.Len() == 0 {
+		return command.String("config"), nil
+	}
+	if command.IsSet("config") {
+		return "", errors.New("cannot combine a positional configuration file with --config")
+	}
+	if args.First() == "" {
+		return "", errors.New("configuration file path cannot be empty")
+	}
+	return args.First(), nil
+}
+
+func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
+	configPath, err := configArgument(command)
+	if err != nil {
+		return err
 	}
 	displayPath := ""
 	if configPath == "" {
