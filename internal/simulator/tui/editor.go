@@ -444,6 +444,7 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	m.configPath = cleanPath
 	m.savedSource = m.configSource
 	m.overwriteSource = ""
+	m.overwriteWarned = false
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
@@ -549,10 +550,11 @@ func sameFile(a, b string) bool {
 func (m *model) checkDiskChanges() error {
 	data, err := os.ReadFile(m.configPath)
 	disk := string(data)
-	if err != nil || disk == "" || disk == m.savedSource || disk == m.overwriteSource {
+	if err != nil || disk == m.savedSource || (m.overwriteWarned && disk == m.overwriteSource) {
 		return nil //nolint:nilerr // writing reports unreadable files
 	}
 	m.overwriteSource = disk
+	m.overwriteWarned = true
 	return errors.New(displayConfigPath(m.configPath) + " changed on disk. Save again to overwrite.")
 }
 

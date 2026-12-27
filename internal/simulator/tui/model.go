@@ -143,6 +143,7 @@ type model struct {
 	saveAsErr       string
 	overwritePath   string
 	overwriteSource string
+	overwriteWarned bool
 	dialog          dialogKind
 
 	externalEditorRunning bool
@@ -734,6 +735,7 @@ func (m *model) loadConfigFile(path string) error {
 	m.configSource = source
 	m.savedSource = source
 	m.overwriteSource = ""
+	m.overwriteWarned = false
 	m.draftDirty = false
 	m.configErr = ""
 	m.statusNotice = ""

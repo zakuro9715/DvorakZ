@@ -2065,6 +2065,15 @@ func TestModelSaveWarnsAboutDiskChanges(t *testing.T) {
 	require.NoError(t, os.Remove(cfgPath))
 	assert.NotNil(t, m.saveDraft())
 	assertDisk("# mine 3\n")
+
+	// Truncating the file to empty still warns once before overwriting.
+	edit("# mine 4\n")
+	write("")
+	assert.Nil(t, m.saveDraft())
+	assert.Contains(t, m.configErr, "changed on disk")
+	assertDisk("")
+	assert.NotNil(t, m.saveDraft())
+	assertDisk("# mine 4\n")
 }
 
 func TestModelSaveAsExpandsHome(t *testing.T) {
