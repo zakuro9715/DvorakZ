@@ -148,7 +148,7 @@ include = [
 
 ```dvk
 include { base.dvk }
-# or
+// or
 include {
     base1.dvk
     base2.toml

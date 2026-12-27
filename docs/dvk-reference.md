@@ -37,7 +37,7 @@ tap-dance { d: {,} ' }       // Targets
 ```
 
 - `{x}` must be a whole token without spaces: `{,}x` and `C-{,}` are errors. Write chords as `C-'`, `C-[`, `C-comma`, or `"C-,"`.
-- Both `{x}` and `"..."` work in multi-key `taps` / `tap-dance` sequences (e.g. `a {,}: x`, `a ",": x`). Outside `src` and `def`, `,` is always a separator, so write `comma`, `","`, or `{,}` instead.
+- Both `{x}` and `"..."` work in multi-key `taps` / `tap-dance` sequences (e.g. `a {,}: x`, `a ",": x`).
 - `//` starts a line comment and `/*` starts a nested block comment (`*/` closes it), so quote any `include` path containing `//` or `/*`.
 
 | Key | `src` / `def` | Left side of `:` | Right side of `:` |
