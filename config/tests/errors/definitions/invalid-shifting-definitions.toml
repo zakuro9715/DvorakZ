@@ -55,6 +55,8 @@ def-shift = "a badkey"
 # [invalid-shifting-definitions.toml:20, 12]: source and layer definitions have different lengths: 2 and 1
 #   20 | def-ctrl = "a"
 #      |            ^^^
+#   src: 1 2
+#   def: a <missing>
 # [invalid-shifting-definitions.toml:21, 16]: unsupported layer key "badkey"
 #   21 | def-shift = "a badkey"
 #      |                ^^^^^^

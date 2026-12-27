@@ -24,6 +24,8 @@ default: base
 // [definition-errors.dvk:6, 7]: source and layer definitions have different lengths: 3 and 1
 //    6 |   def { a }
 //      |       ^^^^^
+//   src: 1 2         3
+//   def: a <missing> <missing>
 // [definition-errors.dvk:7, 3]: duplicate modifier in shifting definition key "def-ctrl-ctrl"
 //    7 |   def-ctrl-ctrl { a b c }
 //      |   ^^^^^^^^^^^^^
@@ -39,6 +41,8 @@ default: base
 // [definition-errors.dvk:17, 7]: source and layer definitions have different lengths: 3 and 1
 //   17 |   def { bad }
 //      |       ^^^^^^^
+//   src: 1   2         3
+//   def: bad <missing> <missing>
 // [definition-errors.dvk:17, 9]: unsupported layer key "bad"
 //   17 |   def { bad }
 //      |         ^^^

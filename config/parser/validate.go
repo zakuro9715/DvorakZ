@@ -227,6 +227,7 @@ func (v *validator) parseSource(srcEntry *ast.EntryNode) []keys.Key {
 			seen[key] = true
 		}
 	}
+	v.sourceTokens = tokens
 	if !valid {
 		return nil
 	}
@@ -246,7 +247,7 @@ func (v *validator) layerDefinition(node *ast.ValueNode, path string) config.Bin
 		if tokens == nil {
 			return nil
 		}
-		aligned := v.checkDefinitionLength(path, node.Span, len(tokens))
+		aligned := v.checkDefinitionLength(path, node, tokens)
 		for i, tok := range tokens {
 			if !tok.Escaped && tok.Value == "_" {
 				continue
@@ -265,21 +266,13 @@ func (v *validator) layerDefinition(node *ast.ValueNode, path string) config.Bin
 		v.addError(path, node.Span, path+" must contain at least one key")
 		return nil
 	}
-	aligned := v.checkDefinitionLength(path, node.Span, len(node.Items))
+	aligned := v.checkDefinitionLength(path, node, nil)
 	for i, item := range node.Items {
 		if binding, ok := v.defEntryBinding(item, ast.IndexPath(path, i)); ok && aligned {
 			bindings[v.source[i]] = binding
 		}
 	}
 	return bindings
-}
-
-func (v *validator) checkDefinitionLength(path string, sp ast.Span, count int) bool {
-	aligned := v.source != nil && len(v.source) == count
-	if v.source != nil && !aligned && !v.standalone {
-		v.addError(path, sp, fmt.Sprintf("source and layer definitions have different lengths: %d and %d", len(v.source), count))
-	}
-	return aligned
 }
 
 func (v *validator) defEntryBinding(item *ast.ValueNode, itemPath string) (config.Binding, bool) {

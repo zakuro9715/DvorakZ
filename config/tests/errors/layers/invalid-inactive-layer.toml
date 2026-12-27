@@ -11,6 +11,8 @@ invalid = "ctrl"
 # [invalid-inactive-layer.toml:6, 7]: source and layer definitions have different lengths: 2 and 1
 #    6 | def = ['unknown']
 #      |       ^^^^^^^^^^^
+#   src: a         b
+#   def: 'unknown' <missing>
 # [invalid-inactive-layer.toml:6, 8]: unsupported layer key "unknown"
 #    6 | def = ['unknown']
 #      |        ^^^^^^^^^
