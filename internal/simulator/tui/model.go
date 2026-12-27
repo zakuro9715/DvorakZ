@@ -1,4 +1,4 @@
-package simtui
+package tui
 
 import (
 	"errors"

@@ -1,5 +1,5 @@
-// Package simtui implements the interactive terminal UI for the DvorakZ simulator.
-package simtui
+// Package tui implements the interactive terminal UI for the DvorakZ simulator.
+package tui
 
 import (
 	"context"

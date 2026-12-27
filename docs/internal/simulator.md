@@ -7,7 +7,7 @@ The simulator runs the DvorakZ configuration parser ([/config/parser](/config/pa
 ```mermaid
 flowchart LR
     WebUI["VitePress / Vue 3 UI\n(/website/simulator)"] <-->|"JSON + onUpdate"| WASM["cmd/simulator\n(/cmd/simulator/main_js.go)"]
-    CLI["internal/cli\n(dvorakz simulator)"] --> TUI["internal/simtui\n(Bubble Tea v2 TUI)"]
+    CLI["internal/cli\n(dvorakz simulator)"] --> TUI["internal/simulator/tui\n(Bubble Tea v2 TUI)"]
     WASM --> Session["internal/simulator\n(/internal/simulator/session.go)"]
     TUI --> Session
     Session --> KB["keyboard.SimulatedKeyboard\n(/keyboard/simulated.go)"]
@@ -19,14 +19,14 @@ flowchart LR
 | Package / Directory | Role |
 | --- | --- |
 | [/internal/simulator](/internal/simulator) | Platform-independent simulation session managing config loading, physical/output key tracking, event logging, binding previews, and structured diagnostics without importing `syscall/js`, `internal/cli`, or Bubble Tea. |
-| [/internal/simtui](/internal/simtui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, interactive `.toml` switching (`Config: <path>` button / `Ctrl+O`), layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
+| [/internal/simulator/tui](/internal/simulator/tui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, interactive `.toml` switching (`Config: <path>` button / `Ctrl+O`), layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
 | [/cmd/simulator](/cmd/simulator) | `//go:build js && wasm` entrypoint registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
 | [/website/build-wasm.mjs](/website/build-wasm.mjs) | Copies `wasm_exec.js` from `GOROOT` and builds `website/public/simulator/dvorakz.wasm`. |
 | [/website/simulator](/website/simulator) | VitePress/Vue 3 frontend: singleton SSR-safe WASM loader, ANSI TKL virtual keyboard, output text preview, TOML editor with live diagnostics, and event log. |
 
 ## CLI Simulator (`dvorakz simulator`)
 
-The terminal simulator reuses `internal/simulator.Session` through `internal/simtui`:
+The terminal simulator reuses `internal/simulator.Session` through `internal/simulator/tui`:
 
 - **Declarative View & Input Modes**: `View()` enables alt-screen, cell-motion mouse tracking, and progressive keyboard enhancements (`KeyboardEnhancements.ReportEventTypes = true`).
 - **Always-On Input Capture**: Key presses are forwarded directly to the remapping engine without needing to focus a specific panel (`Ctrl+Q` or `Ctrl+C` exits). When the terminal reports `KeyboardEnhancementsMsg.SupportsEventTypes() == true` (Kitty Keyboard Protocol), press and release events—including standalone modifiers—are forwarded individually. On terminals without release reporting, `teaKeyToTapSteps` synthesizes a press/release tap sequence (wrapping any active modifiers), virtual keys flash briefly on press, and right-clicking keys on the virtual keyboard provides latchable hold testing.

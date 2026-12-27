@@ -1,4 +1,4 @@
-package simtui_test
+package tui_test
 
 import (
 	"context"
@@ -10,18 +10,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
-	"github.com/zakuro9715/DvorakZ/internal/simtui"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 )
 
 func TestRunExitsOnQuitKey(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err := simtui.Run(
+	err := tui.Run(
 		ctx,
 		nil,
-		simtui.WithInitialConfig("custom.toml", "[global.remaps]\na = 'b'\n"),
-		simtui.WithProgramOptions(
+		tui.WithInitialConfig("custom.toml", "[global.remaps]\na = 'b'\n"),
+		tui.WithProgramOptions(
 			tea.WithInput(strings.NewReader("\x11")),
 			tea.WithOutput(io.Discard),
 			tea.WithoutRenderer(),
@@ -37,9 +37,9 @@ func TestRunExitsOnContextCancel(t *testing.T) {
 		cancel()
 	}()
 
-	err := simtui.Run(
+	err := tui.Run(
 		ctx,
-		simtui.WithProgramOptions(
+		tui.WithProgramOptions(
 			tea.WithInput(nil),
 			tea.WithOutput(io.Discard),
 			tea.WithoutRenderer(),
@@ -49,10 +49,10 @@ func TestRunExitsOnContextCancel(t *testing.T) {
 }
 
 func TestRunReturnsErrorOnInvalidConfig(t *testing.T) {
-	err := simtui.Run(
+	err := tui.Run(
 		t.Context(),
-		simtui.WithInitialConfig("bad.toml", "[global]\nunknown = true\n"),
-		simtui.WithProgramOptions(
+		tui.WithInitialConfig("bad.toml", "[global]\nunknown = true\n"),
+		tui.WithProgramOptions(
 			tea.WithInput(nil),
 			tea.WithOutput(io.Discard),
 			tea.WithoutRenderer(),

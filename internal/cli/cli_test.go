@@ -15,7 +15,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/simtui"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -314,8 +314,8 @@ func assertErrorOutput(t *testing.T, got, want string) {
 }
 
 func TestSimulatorSubcommand(t *testing.T) {
-	var gotOpts []simtui.Option
-	simRunner := func(_ context.Context, opts ...simtui.Option) error {
+	var gotOpts []tui.Option
+	simRunner := func(_ context.Context, opts ...tui.Option) error {
 		gotOpts = opts
 		return nil
 	}

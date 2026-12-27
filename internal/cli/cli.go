@@ -19,20 +19,20 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/simtui"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 )
 
 // Runner starts the platform-specific remapping backend.
 type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, debug io.Writer) error
 
-type simulatorRunner func(ctx context.Context, opts ...simtui.Option) error
+type simulatorRunner func(ctx context.Context, opts ...tui.Option) error
 
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
 }
 
 func newCommand(runner Runner) *urfavecli.Command {
-	return newCommandWithSimulator(runner, simtui.Run)
+	return newCommandWithSimulator(runner, tui.Run)
 }
 
 func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecli.Command {
@@ -83,11 +83,11 @@ func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner sim
 	data, err := os.ReadFile(cleanPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return simRunner(ctx, simtui.WithInitialConfig(cleanPath, ""))
+			return simRunner(ctx, tui.WithInitialConfig(cleanPath, ""))
 		}
 		return fmt.Errorf("read config %q: %w", cleanPath, err)
 	}
-	return simRunner(ctx, simtui.WithInitialConfig(cleanPath, string(data)))
+	return simRunner(ctx, tui.WithInitialConfig(cleanPath, string(data)))
 }
 
 func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
