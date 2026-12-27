@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/mattn/go-runewidth"
@@ -118,6 +119,9 @@ func (v *validator) checkDefinitionLength(path string, node *ast.ValueNode, toke
 	}
 	sourceRows := definitionRows(sourceSpans)
 	targetRows := definitionRows(targetSpans)
+	if !definitionRowsAligned(sourceRows, targetRows) {
+		targetRows = splitDefinitionRows(slices.Concat(targetRows...), sourceRows)
+	}
 
 	var message strings.Builder
 	fmt.Fprintf(&message, "source and layer definitions have different lengths: %d and %d", len(v.sourceTokens), count)
@@ -150,6 +154,38 @@ func definitionRows(spans []ast.Span) [][]string {
 		}
 		rows = append(rows, entries)
 		start = end
+	}
+	return rows
+}
+
+// definitionRowsAligned reports whether comparing row by row marks only as many entries as the
+// lengths differ by. Otherwise the line breaks differ and present entries would be marked.
+func definitionRowsAligned(source, target [][]string) bool {
+	missing, extra := 0, 0
+	for i := range max(len(source), len(target)) {
+		diff := 0
+		if i < len(source) {
+			diff += len(source[i])
+		}
+		if i < len(target) {
+			diff -= len(target[i])
+		}
+		missing += max(0, diff)
+		extra += max(0, -diff)
+	}
+	return missing == 0 || extra == 0
+}
+
+// splitDefinitionRows breaks entries at the source row widths, with any extra entries on a final row.
+func splitDefinitionRows(entries []string, source [][]string) [][]string {
+	rows := make([][]string, 0, len(source)+1)
+	for _, row := range source {
+		width := min(len(row), len(entries))
+		rows = append(rows, entries[:width])
+		entries = entries[width:]
+	}
+	if len(entries) > 0 {
+		rows = append(rows, entries)
 	}
 	return rows
 }

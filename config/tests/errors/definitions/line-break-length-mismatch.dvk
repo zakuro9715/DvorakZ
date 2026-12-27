@@ -1,0 +1,20 @@
+default: extra
+
+src { a b c d }
+
+extra {
+  def {
+    1 2
+    3 4
+    5
+  }
+}
+
+// Expected:
+// [line-break-length-mismatch.dvk:6, 7]: source and layer definitions have different lengths: 4 and 5
+//    6 |   def {
+//      |       ^
+//   src: a b c d
+//   def: 1 2 3 4
+//   src: <extra>
+//   def: 5
