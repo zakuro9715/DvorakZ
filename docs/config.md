@@ -10,6 +10,8 @@ If more than one exists, choose one in the terminal or use `--config <path>`.
 DvorakZ supports TOML (`.toml`) and DVK (`.dvk` or `.dvorakz`). Both formats use the
 same configuration concepts and remapping behavior.
 
+Save configuration files as UTF-8, with or without a BOM. Other encodings are rejected.
+
 | Purpose | TOML | DVK |
 | --- | --- | --- |
 | Startup layer | `default = "base"` | `default: base` |

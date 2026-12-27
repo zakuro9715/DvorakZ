@@ -46,6 +46,18 @@ func TestParseSyntaxError(t *testing.T) {
 	require.True(t, ok)
 }
 
+func TestParseInvalidUTF8(t *testing.T) {
+	t.Parallel()
+
+	// "日" in Shift-JIS.
+	_, err := dvk.Parse(&ast.Source{Path: "sjis.dvk", Data: []byte("// \uFFFD 日\napp { exe: \x93\xFA.exe, layer: a }\n")})
+	syntaxErr, ok := errors.AsType[*diag.SyntaxError](err)
+	require.True(t, ok)
+	assert.Contains(t, err.Error(), "invalid UTF-8 character")
+	assert.Equal(t, 2, syntaxErr.Location().Line)
+	assert.Equal(t, 12, syntaxErr.Location().Column)
+}
+
 func TestWriteScalarDefTokensAndError(t *testing.T) {
 	t.Parallel()
 

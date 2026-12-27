@@ -32,6 +32,9 @@ func parseTopLevelTable(source *ast.Source) (*ast.ValueNode, error) {
 		source: source,
 		src:    string(source.Data),
 	}
+	if err := p.checkUTF8(); err != nil {
+		return nil, err
+	}
 	table := newTable()
 	for {
 		if err := p.skipTrivia(); err != nil {
@@ -47,6 +50,16 @@ func parseTopLevelTable(source *ast.Source) (*ast.ValueNode, error) {
 			return nil, err
 		}
 	}
+}
+
+func (p *dvkParser) checkUTF8() error {
+	for offset, char := range p.src {
+		// A valid U+FFFD is also decoded as RuneError, but is 3 bytes long.
+		if char == utf8.RuneError && !strings.HasPrefix(p.src[offset:], string(utf8.RuneError)) {
+			return p.syntaxError(offset, 1, "invalid UTF-8 character; save the file as UTF-8")
+		}
+	}
+	return nil
 }
 
 func newTable() *ast.ValueNode {
