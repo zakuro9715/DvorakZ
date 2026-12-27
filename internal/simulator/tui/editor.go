@@ -216,13 +216,14 @@ func (m *model) cancelTUIEditor() {
 	}
 }
 
-func (m *model) applyTUIEditor() {
-	ok, errMsg := m.applyEditedConfig(m.editedSource())
+func (m *model) applyTUIEditor() tea.Cmd {
+	cmd, ok, errMsg := m.applyEditedConfig(m.editedSource())
 	if !ok {
 		m.editorErr = errMsg
-		return
+		return cmd
 	}
 	m.closeTUIEditor()
+	return cmd
 }
 
 // isGUIEditor reports whether cmd is known to open its own window. Other editors
@@ -278,13 +279,13 @@ func (m *model) openConfigEditor() tea.Cmd {
 	}
 }
 
-func (m *model) applyEditedConfig(edited string) (bool, string) {
+func (m *model) applyEditedConfig(edited string) (tea.Cmd, bool, string) {
 	if edited == m.savedSource {
 		return m.revertToSavedConfig()
 	}
 	res := m.session.LoadConfigWithPath(m.configPath, edited)
 	if !res.OK {
-		return false, res.Error
+		return nil, false, res.Error
 	}
 	m.configSource = edited
 	m.draftDirty = true
@@ -292,8 +293,7 @@ func (m *model) applyEditedConfig(edited string) (bool, string) {
 	if m.tempConfigPath != "" {
 		_ = os.WriteFile(m.tempConfigPath, []byte(edited), 0o600)
 	}
-	m.resetAfterConfigLoad()
-	return true, ""
+	return m.resetAfterConfigLoad(), true, ""
 }
 
 func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
@@ -325,10 +325,11 @@ func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
 		m.statusNotice = noEditorChangesNotice
 		return nil
 	}
-	if ok, errMsg := m.applyEditedConfig(edited); !ok {
-		return m.reopenRejectedEdit(errMsg)
+	cmd, ok, errMsg := m.applyEditedConfig(edited)
+	if !ok {
+		return tea.Batch(cmd, m.reopenRejectedEdit(errMsg))
 	}
-	return nil
+	return cmd
 }
 
 // importTempEdit applies text that an editor saved after its command had returned.
@@ -341,10 +342,11 @@ func (m *model) importTempEdit() (tea.Cmd, bool) {
 	if err != nil || string(data) == m.configSource {
 		return nil, true
 	}
-	if ok, errMsg := m.applyEditedConfig(string(data)); !ok {
-		return m.reopenRejectedEdit(errMsg), false
+	cmd, ok, errMsg := m.applyEditedConfig(string(data))
+	if !ok {
+		return tea.Batch(cmd, m.reopenRejectedEdit(errMsg)), false
 	}
-	return nil, true
+	return cmd, true
 }
 
 // reopenRejectedEdit shows the temp file in the TUI editor so its text counts as
@@ -355,30 +357,29 @@ func (m *model) reopenRejectedEdit(reason string) tea.Cmd {
 	return cmd
 }
 
-func (m *model) revertToSavedConfig() (bool, string) {
+func (m *model) revertToSavedConfig() (tea.Cmd, bool, string) {
 	// Reload even unchanged text because an included file may have changed.
 	if res := m.session.LoadConfigWithPath(m.configPath, m.savedSource); !res.OK {
-		return false, res.Error
+		return nil, false, res.Error
 	}
-	m.resetAfterConfigLoad()
+	cmd := m.resetAfterConfigLoad()
 	m.configSource = m.savedSource
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
-	return true, ""
+	return cmd, true, ""
 }
 
 func (m model) canSaveDraft() bool {
 	return m.draftDirty && m.configPath != ""
 }
 
-func (m *model) reloadSourceAt(path string) error {
+func (m *model) reloadSourceAt(path string) (tea.Cmd, error) {
 	res := m.session.LoadConfigWithPath(path, m.configSource)
 	if !res.OK {
-		return errors.New(res.Error)
+		return nil, errors.New(res.Error)
 	}
-	m.applyUpdate(*res.Update)
-	return nil
+	return m.applyUpdate(*res.Update), nil
 }
 
 func writeConfigFile(path, source string) error {
@@ -429,16 +430,20 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	}
 	// Relative includes resolve from the new location, so reload from there.
 	moved := cleanPath != m.configPath
+	var reloadCmd tea.Cmd
 	if moved {
-		if err := m.reloadSourceAt(cleanPath); err != nil {
+		var err error
+		reloadCmd, err = m.reloadSourceAt(cleanPath)
+		if err != nil {
 			return nil, err
 		}
 	}
 	if err := writeConfigFile(cleanPath, m.configSource); err != nil {
 		if moved {
-			_ = m.reloadSourceAt(m.configPath)
+			rollbackCmd, _ := m.reloadSourceAt(m.configPath)
+			return tea.Batch(reloadCmd, rollbackCmd), err
 		}
-		return nil, err
+		return reloadCmd, err
 	}
 	m.configPath = cleanPath
 	m.savedSource = m.configSource
@@ -447,31 +452,35 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
-	return m.showNotice("Saved: " + displayConfigPath(cleanPath)), nil
+	return tea.Batch(reloadCmd, m.showNotice("Saved: "+displayConfigPath(cleanPath))), nil
 }
 
 func (m *model) saveDraft() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
 	}
+	var cmds []tea.Cmd
 	if m.dialog == dialogEditor {
-		m.applyTUIEditor()
+		cmds = append(cmds, m.applyTUIEditor())
 		if m.editorErr != "" {
-			return nil
+			return tea.Batch(cmds...)
 		}
 	}
-	if cmd, ok := m.importTempEdit(); !ok {
-		return cmd
+	importCmd, ok := m.importTempEdit()
+	cmds = append(cmds, importCmd)
+	if !ok {
+		return tea.Batch(cmds...)
 	}
 	if !m.canSaveDraft() {
-		return nil
+		return tea.Batch(cmds...)
 	}
 	cmd, err := m.saveToPath(m.configPath)
+	cmds = append(cmds, cmd)
 	if err != nil {
 		m.configErr = "Save config: " + err.Error()
-		return nil
+		return tea.Batch(cmds...)
 	}
-	return cmd
+	return tea.Batch(cmds...)
 }
 
 func newSaveAsInput(initialPath string, width int) textinput.Model {
@@ -489,14 +498,17 @@ func (m *model) openSaveAs() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
 	}
+	var cmds []tea.Cmd
 	if m.dialog == dialogEditor {
-		m.applyTUIEditor()
+		cmds = append(cmds, m.applyTUIEditor())
 		if m.editorErr != "" {
-			return nil
+			return tea.Batch(cmds...)
 		}
 	}
-	if cmd, ok := m.importTempEdit(); !ok {
-		return cmd
+	importCmd, ok := m.importTempEdit()
+	cmds = append(cmds, importCmd)
+	if !ok {
+		return tea.Batch(cmds...)
 	}
 	m.closePicker()
 	m.configErr = ""
@@ -582,16 +594,17 @@ func (m *model) confirmSaveAs() tea.Cmd {
 		return nil
 	}
 	m.overwritePath = ""
-	if cmd, ok := m.importTempEdit(); !ok {
-		return cmd
+	importCmd, ok := m.importTempEdit()
+	if !ok {
+		return importCmd
 	}
-	cmd, err := m.saveToPath(input)
+	saveCmd, err := m.saveToPath(input)
 	if err != nil {
 		m.saveAsErr = "Save config: " + err.Error()
-		return nil
+		return tea.Batch(importCmd, saveCmd)
 	}
 	m.closeSaveAs()
-	return cmd
+	return tea.Batch(importCmd, saveCmd)
 }
 
 func (m *model) showNotice(text string) tea.Cmd {
@@ -690,19 +703,27 @@ func (m *model) saveAndContinue() tea.Cmd {
 		return nil
 	}
 	if m.dialog == dialogEditor {
-		m.applyTUIEditor()
+		applyCmd := m.applyTUIEditor()
 		if m.editorErr != "" {
 			m.quitConfirmOpen = false
-			return nil
+			return applyCmd
 		}
 		if !m.draftDirty {
-			return m.finishConfirm()
+			finishCmd := m.finishConfirm()
+			if m.confirmAction == confirmOpenConfig {
+				return tea.Batch(applyCmd, finishCmd)
+			}
+			return finishCmd
 		}
 	}
-	m.saveDraft()
+	saveCmd := m.saveDraft()
 	if m.configErr != "" {
 		m.quitConfirmOpen = false
-		return nil
+		return saveCmd
 	}
-	return m.finishConfirm()
+	finishCmd := m.finishConfirm()
+	if m.confirmAction == confirmOpenConfig {
+		return tea.Batch(saveCmd, finishCmd)
+	}
+	return finishCmd
 }

@@ -292,7 +292,7 @@ func TestModelConfigFileSwitcher(t *testing.T) {
 	m, _ = updateModel(m, keyFlashExpireMsg{})
 	m, _ = updateModel(m, buttonFlashExpireMsg{})
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: 1, Y: 1})
-	err := m.loadConfigFile(filepath.Join(dir, "missing.toml"))
+	_, err := m.loadConfigFile(filepath.Join(dir, "missing.toml"))
 	require.Error(t, err)
 
 	_, quitCmd := updateModel(m, keyPress('c', tea.ModCtrl))
@@ -659,9 +659,10 @@ func TestModelEditEdgeCases(t *testing.T) {
 	assert.NotEqual(t, firstTemp, m.tempConfigPath)
 	recreatedTemp := m.tempConfigPath
 	m.handleEditorFinished(editorFinishedMsg{})
-	require.NoError(t, m.loadConfigFile(otherPath))
+	_, err := m.loadConfigFile(otherPath)
+	require.NoError(t, err)
 	assert.Empty(t, m.tempConfigPath)
-	_, err := os.Stat(recreatedTemp)
+	_, err = os.Stat(recreatedTemp)
 	require.ErrorIs(t, err, os.ErrNotExist)
 
 	// Save failure (target is a directory) surfaces write error.
@@ -855,7 +856,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 
 	// Apply draft changes without saving.
-	ok, errMsg := m.applyEditedConfig(updatedSrc)
+	_, ok, errMsg := m.applyEditedConfig(updatedSrc)
 	require.True(t, ok)
 	require.Empty(t, errMsg)
 	assert.True(t, m.draftDirty)
@@ -1023,7 +1024,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	noPath := mustNewModel(t, "", "")
 	defer noPath.cleanupTempFile()
 	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 120, Height: 48})
-	ok, _ = noPath.applyEditedConfig(updatedSrc)
+	_, ok, _ = noPath.applyEditedConfig(updatedSrc)
 	require.True(t, ok)
 	noPath, cmd = updateModel(noPath, keyPress('q', tea.ModCtrl))
 	assert.Nil(t, cmd)
@@ -1182,7 +1183,7 @@ func TestModelSaveAs(t *testing.T) {
 	defer noPath.cleanupTempFile()
 	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 120, Height: 48})
 	draftSrc := "[global.remaps]\na = 'q'\n"
-	ok, errMsg := noPath.applyEditedConfig(draftSrc)
+	_, ok, errMsg := noPath.applyEditedConfig(draftSrc)
 	require.True(t, ok)
 	require.Empty(t, errMsg)
 
@@ -1225,7 +1226,7 @@ func TestModelSaveAs(t *testing.T) {
 	m := mustNewModel(t, origPath, origSrc)
 	defer m.cleanupTempFile()
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
-	ok, _ = m.applyEditedConfig(altSrc)
+	_, ok, _ = m.applyEditedConfig(altSrc)
 	require.True(t, ok)
 
 	_, regions = m.renderLayout()
@@ -1314,7 +1315,7 @@ func TestModelWrappedButtonRows(t *testing.T) {
 
 	m := mustNewModel(t, longPath, initialSrc)
 	defer m.cleanupTempFile()
-	ok, errMsg := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
+	_, ok, errMsg := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
 	require.True(t, ok)
 	require.Empty(t, errMsg)
 	m.textBuf.capsLock = true
@@ -1731,7 +1732,7 @@ func TestModelSaveRetryAfterFailure(t *testing.T) {
 
 	m := mustNewModel(t, cfgPath, "")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
-	ok, _ := m.applyEditedConfig(draft)
+	_, ok, _ := m.applyEditedConfig(draft)
 	require.True(t, ok)
 	assert.Nil(t, m.saveDraft())
 	assert.Contains(t, m.configErr, "Save config")
@@ -1971,7 +1972,7 @@ func TestModelSaveAppliesOpenEditor(t *testing.T) {
 	m := mustNewModel(t, cfgPath, "")
 	defer m.cleanupTempFile()
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
-	ok, _ := m.applyEditedConfig("[global.remaps]\na = 'b'\n")
+	_, ok, _ := m.applyEditedConfig("[global.remaps]\na = 'b'\n")
 	require.True(t, ok)
 	clickSave := func() {
 		_, regions := m.renderLayout()
@@ -2038,7 +2039,7 @@ func TestModelSaveWarnsAboutDiskChanges(t *testing.T) {
 	m := mustNewModel(t, cfgPath, "# v1\n")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 	edit := func(source string) {
-		ok, _ := m.applyEditedConfig(source)
+		_, ok, _ := m.applyEditedConfig(source)
 		require.True(t, ok)
 	}
 
@@ -2136,7 +2137,7 @@ func TestModelRevertReportsLoadError(t *testing.T) {
 	require.NoError(t, os.WriteFile(included, []byte("[global.remaps]\na = 'b'\n"), 0o600))
 	source := "include = ['included.toml']\n"
 	m := mustNewModel(t, filepath.Join(dir, "config.toml"), source)
-	ok, _ := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
+	_, ok, _ := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
 	require.True(t, ok)
 
 	// Going back to the saved text fails while its include is missing.
@@ -2869,7 +2870,7 @@ func TestModelImportsLateEditorSave(t *testing.T) {
 
 	t.Run("save", func(t *testing.T) {
 		m, editorSaves := newModel(t)
-		ok, _ := m.applyEditedConfig("[global.remaps]\na = 'd'\n")
+		_, ok, _ := m.applyEditedConfig("[global.remaps]\na = 'd'\n")
 		require.True(t, ok)
 		editorSaves(late)
 		require.NotNil(t, m.saveDraft())
@@ -3055,7 +3056,7 @@ func TestModelSavePreservesPathSpaces(t *testing.T) {
 	require.NoError(t, os.WriteFile(plain, []byte("# plain\n"), 0o600))
 
 	m := mustNewModel(t, spaced, "# spaced\n")
-	ok, _ := m.applyEditedConfig("# updated\n")
+	_, ok, _ := m.applyEditedConfig("# updated\n")
 	require.True(t, ok)
 
 	require.NotNil(t, m.saveDraft())
@@ -3066,4 +3067,38 @@ func TestModelSavePreservesPathSpaces(t *testing.T) {
 	plainData, err := os.ReadFile(plain)
 	require.NoError(t, err)
 	assert.Equal(t, "# plain\n", string(plainData))
+}
+
+func TestModelReleaseAllPropagatesFlashExpire(t *testing.T) {
+	const source = "[global.actions]\nlate = [\"1ms\", { send-keys = \"x\" }]\n[global.remaps]\nf1 = \"@late\"\n"
+	now := time.Unix(0, 0)
+	var fire func()
+	m := mustNewModel(t, "", source)
+	m.session = simulator.NewSession(
+		simulator.WithClock(
+			func() time.Time { return now },
+			func(delay time.Duration, fn func()) func() {
+				fire = func() {
+					now = now.Add(delay)
+					fn()
+				}
+				return func() {}
+			},
+		),
+	)
+	_ = m.applyUpdate(m.session.SetPreviewKeys(allPreviewKeys()))
+	res := m.session.LoadConfigWithPath(m.configPath, source)
+	require.True(t, res.OK, res.Error)
+	_ = m.applyUpdate(*res.Update)
+
+	m, _ = updateModel(m, keyPress(tea.KeyF1))
+	require.NotNil(t, fire)
+	fire()
+	assert.Empty(t, m.flashOutput)
+
+	cmd := m.releaseAllKeys()
+	assert.Contains(t, m.flashOutput, "x")
+	require.NotNil(t, cmd)
+	m, _ = updateModel(m, cmd())
+	assert.Empty(t, m.flashOutput)
 }

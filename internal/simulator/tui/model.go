@@ -434,8 +434,7 @@ func (m model) handleEditorKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 		m.cancelTUIEditor()
 		return m, nil
 	case "ctrl+s":
-		m.applyTUIEditor()
-		return m, nil
+		return m, m.applyTUIEditor()
 	}
 	var cmd tea.Cmd
 	m.editorArea, cmd = m.editorArea.Update(msg)
@@ -463,9 +462,9 @@ func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	case "backspace", keyLeft, "h":
 		m.pickerGoBack()
 	case "l", keyRight:
-		m.pickerSelect(false)
+		return m, m.pickerSelect(false)
 	case keyEnter:
-		m.pickerSelect(true)
+		return m, m.pickerSelect(true)
 	}
 	return m, nil
 }
@@ -478,21 +477,23 @@ func (m *model) pickerGoBack() {
 	m.pickerErr = ""
 }
 
-func (m *model) pickerSelect(allowFile bool) {
+func (m *model) pickerSelect(allowFile bool) tea.Cmd {
 	path, err := m.picker.openSelected(allowFile)
 	if err != nil {
 		m.pickerErr = err.Error()
-		return
+		return nil
 	}
 	if path == "" {
 		m.pickerErr = ""
-		return
+		return nil
 	}
-	if err := m.loadConfigFile(path); err != nil {
+	cmd, err := m.loadConfigFile(path)
+	if err != nil {
 		m.pickerErr = err.Error()
-		return
+		return cmd
 	}
 	m.closePicker()
+	return cmd
 }
 
 func (m model) dialogOpen() bool {
@@ -573,8 +574,7 @@ func (m model) handleMouseClick(msg tea.MouseClickMsg) (model, tea.Cmd) {
 			return m, cmd
 		}
 		if !m.quitConfirmOpen && m.dialog == dialogPicker && regions.pickerList.contains(mouse.X, mouse.Y) {
-			m.handlePickerClick(mouse.Y - regions.pickerList.y1)
-			return m, nil
+			return m, m.handlePickerClick(mouse.Y - regions.pickerList.y1)
 		}
 		if !m.quitConfirmOpen && m.dialog == dialogEditor && regions.editorArea.contains(mouse.X, mouse.Y) {
 			m.editorArea.BeginSelection(mouse.X-regions.editorArea.x1, mouse.Y-regions.editorArea.y1)
@@ -632,8 +632,7 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.closePicker()
 		return true, tea.Batch(m.openConfigEditor(), m.flashButton(btnExtEditConfig))
 	case btnEditorApply:
-		m.applyTUIEditor()
-		return true, m.flashButton(btnEditorApply)
+		return true, tea.Batch(m.applyTUIEditor(), m.flashButton(btnEditorApply))
 	case btnEditorCancel:
 		m.cancelTUIEditor()
 		return true, m.flashButton(btnEditorCancel)
@@ -649,11 +648,9 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.closeSaveAs()
 		return true, m.flashButton(btnSaveAsCancel)
 	case btnReleaseAll:
-		m.releaseAllKeys()
-		return true, m.flashButton(btnReleaseAll)
+		return true, tea.Batch(m.releaseAllKeys(), m.flashButton(btnReleaseAll))
 	case btnReset:
-		m.resetEngine()
-		return true, m.flashButton(btnReset)
+		return true, tea.Batch(m.resetEngine(), m.flashButton(btnReset))
 	case btnClearText:
 		m.clearTextBuffer()
 		return true, m.flashButton(btnClearText)
@@ -720,15 +717,15 @@ func (m *model) openConfigPicker() {
 	m.fitDialog()
 }
 
-func (m *model) loadConfigFile(path string) error {
+func (m *model) loadConfigFile(path string) (tea.Cmd, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("read config %q: %w", path, err)
+		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
 	source := string(data)
 	res := m.session.LoadConfigWithPath(path, source)
 	if !res.OK {
-		return errors.New(res.Error)
+		return nil, errors.New(res.Error)
 	}
 	m.cleanupTempFile()
 	m.configPath = path
@@ -739,18 +736,18 @@ func (m *model) loadConfigFile(path string) error {
 	m.draftDirty = false
 	m.configErr = ""
 	m.statusNotice = ""
-	m.resetAfterConfigLoad()
-	return nil
+	return m.resetAfterConfigLoad(), nil
 }
 
-func (m *model) resetAfterConfigLoad() {
+func (m *model) resetAfterConfigLoad() tea.Cmd {
 	clear(m.latchedKeys)
 	clear(m.mouseHeld)
 	clear(m.flashPhysical)
 	clear(m.flashOutput)
 	m.events = nil
-	m.applyUpdate(m.session.Reset())
+	cmd := m.applyUpdate(m.session.Reset())
 	m.syncLogViewportContent(false)
+	return cmd
 }
 
 func (m *model) flashButton(id buttonID) tea.Cmd {
@@ -841,20 +838,20 @@ func (m *model) toggleLatch(keyName string) tea.Cmd {
 	return nil
 }
 
-func (m *model) releaseAllKeys() {
+func (m *model) releaseAllKeys() tea.Cmd {
 	clear(m.latchedKeys)
 	clear(m.mouseHeld)
 	clear(m.flashPhysical)
 	clear(m.flashOutput)
-	m.applyUpdate(m.session.ReleaseAll())
+	return m.applyUpdate(m.session.ReleaseAll())
 }
 
-func (m *model) resetEngine() {
+func (m *model) resetEngine() tea.Cmd {
 	clear(m.latchedKeys)
 	clear(m.mouseHeld)
 	clear(m.flashPhysical)
 	clear(m.flashOutput)
-	m.applyUpdate(m.session.Reset())
+	return m.applyUpdate(m.session.Reset())
 }
 
 func (m *model) clearTextBuffer() {
@@ -1298,10 +1295,11 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
-func (m *model) handlePickerClick(relY int) {
+func (m *model) handlePickerClick(relY int) tea.Cmd {
 	if m.picker.hoverRow(relY) {
-		m.pickerSelect(true)
+		return m.pickerSelect(true)
 	}
+	return nil
 }
 
 func (m model) renderPickerAbove(regions *uiRegions, startY, contentWidth int) string {
