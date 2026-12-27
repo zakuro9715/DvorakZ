@@ -1833,15 +1833,32 @@ func TestModelDelayedOutputOrder(t *testing.T) {
 	const source = "[global.actions]\nlate = [\"1ms\", { send-keys = \"x\" }, { send-keys = \"caps\" }]\n[global.remaps]\nf1 = \"@late\"\n"
 	// The timer fires, but its message has not been handled yet.
 	newFired := func() model {
+		now := time.Unix(0, 0)
+		var fire func()
+		notified := 0
 		m := mustNewModel(t, "", source)
-		fired := make(chan struct{}, 1)
-		m.session.SetOnUpdate(func() { fired <- struct{}{} })
+		m.session = simulator.NewSession(
+			simulator.WithClock(
+				func() time.Time { return now },
+				func(delay time.Duration, fn func()) func() {
+					fire = func() {
+						now = now.Add(delay)
+						fn()
+					}
+					return func() {}
+				},
+			),
+			simulator.WithOnUpdate(func() { notified++ }),
+		)
+		_ = m.applyUpdate(m.session.SetPreviewKeys(allPreviewKeys()))
+		res := m.session.LoadConfigWithPath(m.configPath, source)
+		require.True(t, res.OK, res.Error)
+		_ = m.applyUpdate(*res.Update)
+
 		m, _ = updateModel(m, keyPress(tea.KeyF1))
-		select {
-		case <-fired:
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for the delayed action")
-		}
+		require.NotNil(t, fire)
+		fire()
+		require.Equal(t, 1, notified)
 		assert.Empty(t, m.textBuf.text)
 		return m
 	}
