@@ -596,6 +596,65 @@ func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	expectLayer("after a late identification", "calculator")
 }
 
+func TestForegroundEventKeepsUnidentifiedApplication(t *testing.T) {
+	stubNoForeground(t)
+	currentWindow := uintptr(frameWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
+	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
+	var callback uintptr
+	stubProcedure(t, &procSetWinEventHook, func(first, _, _, address, _, _, _ uintptr) uintptr {
+		if first == eventSystemForeground {
+			callback = address
+		}
+		return foregroundHookID
+	})
+	attached := true
+	stubFrameHost(t, &attached)
+	stubProcedure(t, &procGetWindowThreadProcessID, func(window uintptr, processID *uint32) uintptr {
+		if window == coreWindow {
+			return 0
+		}
+		*processID = uint32(os.Getpid())
+		return threadID
+	})
+	cfg := frameHostConfig()
+	cfg.Apps = []config.App{{Class: config.Condition{Pattern: "Test"}, Layer: "other"}}
+	cfg.Layers["manual"] = config.Layer{}
+	a := keys.Key{ScanCode: keys.A}
+	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
+	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.stop()
+	for range maxForegroundRetries {
+		watcher.retry()
+	}
+	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	// A late event of another window does not start the identification again.
+	_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, ownWindow, 0, 0, 0, 0)
+	if watcher.retryTimer == nil {
+		t.Error("no retry for the window of the event")
+	}
+	watcher.retry()
+	if watcher.retries != 0 {
+		t.Errorf("identification has %d retries after a late event, want 0", watcher.retries)
+	}
+	if got := simulated.State().ActiveLayer; got != "manual" {
+		t.Errorf("layer after a late event = %q, want manual", got)
+	}
+	for range maxForegroundRetries {
+		watcher.retry()
+	}
+	if watcher.retryTimer != nil {
+		t.Error("retry for the window of the event continued past the limit")
+	}
+}
+
 func TestWatchForegroundMatchesWindowClass(t *testing.T) {
 	stubNoForeground(t)
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })

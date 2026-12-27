@@ -56,10 +56,11 @@ type foregroundWatcher struct {
 	onTitle     uintptr
 	window      uintptr
 	announced   uintptr // The window of the last foreground event.
+	waits       int     // Remaining retries until announced gets the focus.
 	title       string
 	hosted      bool
 	logged      config.Window
-	retries     int
+	retries     int // Remaining retries until the focused application is identified.
 	retryTimer  *time.Timer
 }
 
@@ -74,7 +75,7 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 		w.syncWindow()
 		// It may also arrive before the window gets the focus, as with starting UWP applications.
 		if window != w.window {
-			w.retries = maxForegroundRetries
+			w.waits = maxForegroundRetries
 			w.scheduleRetry()
 		}
 		return 0
@@ -148,15 +149,19 @@ func (w *foregroundWatcher) unwatchTitle() {
 }
 
 func (w *foregroundWatcher) retry() {
-	if w.retries > 0 {
-		w.retries--
-		w.stopRetry()
-		// The window may have closed since the retry was scheduled.
-		w.syncWindow()
-		if w.announced != 0 && w.announced != w.window {
-			w.scheduleRetry()
-		}
+	if !w.retrying() {
+		return
 	}
+	w.retries = max(w.retries-1, 0)
+	w.waits = max(w.waits-1, 0)
+	w.stopRetry()
+	// The window may have closed since the retry was scheduled.
+	w.syncWindow()
+	w.scheduleRetry()
+}
+
+func (w *foregroundWatcher) retrying() bool {
+	return w.retries > 0 || w.waits > 0 && w.announced != w.window
 }
 
 func (w *foregroundWatcher) update() {
@@ -180,16 +185,15 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())
-	if hosted {
-		w.scheduleRetry()
-	} else {
+	if !hosted {
 		w.retries = 0
 		w.stopRetry()
 	}
+	w.scheduleRetry()
 }
 
 func (w *foregroundWatcher) scheduleRetry() {
-	if w.retries > 0 && w.retryTimer == nil {
+	if w.retrying() && w.retryTimer == nil {
 		threadID := w.timer.threadID
 		w.retryTimer = time.AfterFunc(foregroundRetryInterval, func() {
 			_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmForegroundRetry, 0, 0)
