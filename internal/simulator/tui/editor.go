@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
@@ -24,9 +25,45 @@ type noticeExpireMsg struct {
 	seq uint64
 }
 
+// splitCommand splits a command line on whitespace outside single or double quotes.
+// Backslashes are kept as is because they separate Windows paths.
+func splitCommand(command string) []string {
+	var quote rune
+	var fields []string
+	var field strings.Builder
+	flush := func() {
+		if field.Len() > 0 {
+			fields = append(fields, field.String())
+			field.Reset()
+		}
+	}
+	for _, r := range command {
+		switch {
+		case quote != 0 && r == quote:
+			quote = 0
+		case quote == 0 && (r == '"' || r == '\''):
+			quote = r
+		case quote == 0 && unicode.IsSpace(r):
+			flush()
+		default:
+			field.WriteRune(r)
+		}
+	}
+	flush()
+	return fields
+}
+
 func resolveEditorCommand(getenv func(string) string, lookPath func(string) (string, error)) (string, []string) {
 	for _, envName := range []string{"VISUAL", "EDITOR"} {
-		if fields := strings.Fields(getenv(envName)); len(fields) > 0 {
+		value := strings.TrimSpace(getenv(envName))
+		if value == "" {
+			continue
+		}
+		// An unquoted path may contain spaces.
+		if _, err := lookPath(value); err == nil {
+			return value, nil
+		}
+		if fields := splitCommand(value); len(fields) > 0 {
 			return fields[0], fields[1:]
 		}
 	}

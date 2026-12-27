@@ -1865,3 +1865,30 @@ func TestModelReleaseExpiresFlash(t *testing.T) {
 	m, cmd = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
 	assertExpires(m, cmd)
 }
+
+func TestResolveEditorCommandWithSpaces(t *testing.T) {
+	installed := `C:\Program Files\Vim\gvim.exe`
+	lookPath := func(name string) (string, error) {
+		if name == installed {
+			return name, nil
+		}
+		return "", exec.ErrNotFound
+	}
+	for _, tt := range []struct {
+		value string
+		want  []string
+	}{
+		{installed, []string{installed}},
+		{`"C:\Program Files\VS Code\bin\code.cmd" --wait`, []string{`C:\Program Files\VS Code\bin\code.cmd`, "--wait"}},
+		{`'/opt/my editor/edit'  -c "it's fine"`, []string{"/opt/my editor/edit", "-c", "it's fine"}},
+	} {
+		name, args := resolveEditorCommand(func(string) string { return tt.value }, lookPath)
+		assert.Equal(t, tt.want, append([]string{name}, args...))
+	}
+
+	// A value without a command is skipped.
+	name, _ := resolveEditorCommand(func(key string) string {
+		return map[string]string{"VISUAL": `""`, "EDITOR": "nano"}[key]
+	}, lookPath)
+	assert.Equal(t, "nano", name)
+}
