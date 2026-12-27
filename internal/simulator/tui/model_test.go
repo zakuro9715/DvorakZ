@@ -2161,8 +2161,10 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 
 	testBinary, err := os.Executable()
 	require.NoError(t, err)
+	guiEditor := filepath.Join(t.TempDir(), "code")
+	require.NoError(t, os.Symlink(testBinary, guiEditor))
 	m.editorCmd = func(string) *exec.Cmd {
-		return exec.CommandContext(t.Context(), testBinary, "-test.run=^$")
+		return exec.CommandContext(t.Context(), guiEditor, "-test.run=^$")
 	}
 	launch := m.openConfigEditor()
 	require.NotNil(t, launch)
@@ -2195,9 +2197,16 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 	}
 	require.NotNil(t, m.openConfigEditor())
 	assert.False(t, m.externalEditorRunning)
+}
 
-	assert.False(t, usesTerminalEditor(&exec.Cmd{Path: "emacs"}))
-	assert.True(t, usesTerminalEditor(&exec.Cmd{Path: "emacs.exe", Args: []string{"emacs", "-nw"}}))
+func TestIsGUIEditor(t *testing.T) {
+	for _, path := range []string{"code", "/usr/bin/code", "Code.cmd", "notepad.exe", "notepad++.exe"} {
+		assert.True(t, isGUIEditor(&exec.Cmd{Path: path}), path)
+	}
+	// Unknown editors and wrappers get the terminal.
+	for _, path := range []string{"vim", "vim.basic", "mg", "emacs", "env", "code-wrapper"} {
+		assert.False(t, isGUIEditor(&exec.Cmd{Path: path}), path)
+	}
 }
 
 func TestModelReleasesHeldKeysOnBlur(t *testing.T) {
@@ -2294,7 +2303,7 @@ func TestModelQuitWhileEditorRuns(t *testing.T) {
 	m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), "")
 	defer m.cleanupTempFile()
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
-	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	m.editorCmd = func(string) *exec.Cmd { return &exec.Cmd{Path: "code"} }
 	_ = m.openTUIEditor()
 	m.editorArea.SetValue("[global.remaps]\na = 'b'\n")
 	require.NotNil(t, m.openConfigEditor())

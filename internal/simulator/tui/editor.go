@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -198,14 +197,19 @@ func (m *model) applyTUIEditor() {
 	m.closeTUIEditor()
 }
 
-func usesTerminalEditor(cmd *exec.Cmd) bool {
-	name := strings.TrimSuffix(strings.ToLower(filepath.Base(cmd.Path)), ".exe")
+// isGUIEditor reports whether cmd is known to open its own window. Other editors
+// get the terminal, which also works for a GUI editor but blocks the simulator.
+func isGUIEditor(cmd *exec.Cmd) bool {
+	name := strings.ToLower(filepath.Base(cmd.Path))
+	switch extension := filepath.Ext(name); extension {
+	case ".exe", ".cmd", ".bat":
+		name = strings.TrimSuffix(name, extension)
+	}
 	switch name {
-	case "vi", "vim", "nvim", "view", "vim.basic", "vim.tiny", "nano", "pico", "micro", "helix", "hx", "kak", "ne", "joe", "ed":
+	case "code", "code-insiders", "codium", "vscodium", "cursor", "windsurf", "zed", "zeditor",
+		"subl", "sublime_text", "gvim", "mvim", "gedit", "gnome-text-editor", "kate", "kwrite",
+		"mousepad", "xed", "pluma", "geany", "bbedit", "mate", "notepad", "notepad++":
 		return true
-	case "emacs", "emacsclient":
-		return slices.Contains(cmd.Args, "-nw") || slices.Contains(cmd.Args, "--no-window-system") ||
-			slices.Contains(cmd.Args, "-t") || slices.Contains(cmd.Args, "--tty")
 	default:
 		return false
 	}
@@ -237,7 +241,7 @@ func (m *model) openConfigEditor() tea.Cmd {
 	finished := func(err error) tea.Msg {
 		return editorFinishedMsg{err: err}
 	}
-	if usesTerminalEditor(cmd) {
+	if !isGUIEditor(cmd) {
 		return tea.Batch(m.releaseHeldKeys(), tea.ExecProcess(cmd, finished))
 	}
 	m.externalEditorRunning = true
