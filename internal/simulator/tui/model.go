@@ -483,7 +483,7 @@ func (m model) handleEditorKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	case keyCtrlC, keyCtrlQ:
 		return m, m.requestQuit()
 	case keyEsc:
-		m.closeTUIEditor()
+		m.cancelTUIEditor()
 		return m, nil
 	case "ctrl+s":
 		m.applyTUIEditor()
@@ -658,7 +658,7 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.applyTUIEditor()
 		return true, m.flashButton(btnEditorApply)
 	case btnEditorCancel:
-		m.closeTUIEditor()
+		m.cancelTUIEditor()
 		return true, m.flashButton(btnEditorCancel)
 	case btnSaveConfig:
 		m.quitConfirmOpen = false

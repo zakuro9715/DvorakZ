@@ -2397,3 +2397,45 @@ func TestWriteConfigFileReplacesSafely(t *testing.T) {
 	require.Error(t, writeConfigFile(target, "read-only directory"))
 	assertTarget("linked")
 }
+
+func TestModelCancelDropsRejectedEdit(t *testing.T) {
+	source := "[global.remaps]\na = 'b'\n"
+	configBtn := func(r uiRegions) rectRegion { return r.configBtn }
+	cancelBtn := func(r uiRegions) rectRegion { return r.editorCancel }
+	click := func(m model, region func(uiRegions) rectRegion) model {
+		_, regions := m.renderLayout()
+		r := region(regions)
+		m, _ = updateModel(m, tea.MouseClickMsg{X: r.x1 + 1, Y: r.y1, Button: tea.MouseLeft})
+		return m
+	}
+	for name, cancel := range map[string]func(model) model{
+		"escape": func(m model) model {
+			m, _ = updateModel(m, keyPress(tea.KeyEscape))
+			return m
+		},
+		"button": func(m model) model { return click(m, cancelBtn) },
+		"discard and open": func(m model) model {
+			m, _ = updateModel(click(m, configBtn), keyPress('d'))
+			m, _ = updateModel(m, keyPress(tea.KeyEscape))
+			return m
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), source)
+			defer m.cleanupTempFile()
+			m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+			m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+			require.NotNil(t, m.openConfigEditor())
+			tempPath := m.tempConfigPath
+			require.NoError(t, os.WriteFile(tempPath, []byte("bad =\n"), 0o600))
+			m, _ = updateModel(m, editorFinishedMsg{})
+			require.Equal(t, "bad =\n", m.editorArea.Value())
+
+			m = cancel(m)
+			assert.False(t, m.editorOpen)
+			assert.NoFileExists(t, tempPath)
+			_ = m.openTUIEditor()
+			assert.Equal(t, source, m.editorArea.Value())
+		})
+	}
+}

@@ -180,6 +180,15 @@ func (m *model) closeTUIEditor() {
 	m.editorArea.Blur()
 }
 
+// cancelTUIEditor closes the editor and drops its text, including the copy in
+// the temp file that would otherwise be opened next time.
+func (m *model) cancelTUIEditor() {
+	if m.editorOpen {
+		m.closeTUIEditor()
+		m.cleanupTempFile()
+	}
+}
+
 func (m *model) applyTUIEditor() {
 	ok, errMsg := m.applyEditedConfig(m.editedSource())
 	if !ok {
@@ -602,7 +611,7 @@ func (m *model) confirmUnsaved(action confirmAction) tea.Cmd {
 func (m *model) finishConfirm() tea.Cmd {
 	if m.confirmAction == confirmOpenConfig {
 		m.quitConfirmOpen = false
-		m.closeTUIEditor()
+		m.cancelTUIEditor()
 		return m.openConfigPicker()
 	}
 	return tea.Quit
