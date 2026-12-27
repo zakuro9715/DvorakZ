@@ -1647,6 +1647,9 @@ func (m model) renderCapturePanel(regions *uiRegions, startY, previewRows int) s
 
 func (m model) keyboardPanelHeight(keyHeight int) int {
 	const borderRows = 2
+	if !m.keyboardFits() {
+		return lipgloss.Height(m.renderKeyboardPanel(&uiRegions{}, 0, keyHeight))
+	}
 	height := len(mainKeyboardRows)*keyHeight + borderRows
 	if keyHeight > 1 {
 		contentWidth := max(m.width-6, 16)
@@ -1655,17 +1658,27 @@ func (m model) keyboardPanelHeight(keyHeight int) int {
 	return height
 }
 
+// keyboardFits reports whether the keyboard rows fit without wrapping, which would
+// move the keys away from their hitboxes.
+func (m model) keyboardFits() bool {
+	return m.width-panelFrameCols >= minKeyboardCols
+}
+
 func (m model) renderKeyboardPanel(regions *uiRegions, startY, keyHeight int) string {
+	innerWidth := max(m.width-2, 20)
+	if !m.keyboardFits() {
+		notice := fmt.Sprintf("Widen the terminal to %d columns to show the keyboard.", minKeyboardCols+panelFrameCols)
+		return m.styles.panel.Width(innerWidth).Render(m.styles.hint.Render(notice))
+	}
 	kbRender := renderVirtualKeyboard(keyboardRenderParams{
 		bindings:        m.bindings,
 		physicalPressed: mergePressed(m.physicalPressed, m.flashPhysical),
 		outputPressed:   mergePressed(m.outputPressed, m.flashOutput),
 		latchedKeys:     m.latchedKeys,
 		styles:          m.styles,
-		availWidth:      m.width - 6,
+		availWidth:      m.width - panelFrameCols,
 		keyHeight:       keyHeight,
 	})
-	innerWidth := max(m.width-2, 20)
 	rendered := m.styles.panel.Width(innerWidth).Render(kbRender.content)
 	regions.keyboardX = 2
 	regions.keyboardY = startY + 1

@@ -19,6 +19,13 @@ type keyboardRender struct {
 	hitboxes []keyHitbox
 }
 
+const (
+	// minKeyboardCols is the width of the smallest keyboard.
+	minKeyboardCols = 48
+	// panelFrameCols is the terminal width a panel does not leave to its content.
+	panelFrameCols = 6
+)
+
 type keyboardRenderParams struct {
 	bindings        map[string]simulator.BindingInfo
 	physicalPressed map[string]bool

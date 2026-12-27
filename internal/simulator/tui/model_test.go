@@ -2695,3 +2695,29 @@ func TestModelPreviewShowsTypedCharacters(t *testing.T) {
 		})
 	}
 }
+
+func TestModelKeyboardFitsWidth(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	for width := 30; width <= 130; width++ {
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: width, Height: 40})
+		content, regions := m.renderLayout()
+		assert.LessOrEqual(t, lipgloss.Height(content), 40, "width %d", width)
+		if width < minKeyboardCols+panelFrameCols {
+			assert.Empty(t, regions.keyHitboxes)
+			assert.Contains(t, content, "Widen")
+			continue
+		}
+		require.NotEmpty(t, regions.keyHitboxes)
+		lines := strings.Split(ansi.Strip(content), "\n")
+		for _, hitbox := range regions.keyHitboxes {
+			if len(hitbox.keyName) != 1 || hitbox.keyName < "a" || hitbox.keyName > "z" {
+				continue
+			}
+			var drawn strings.Builder
+			for y := hitbox.y1; y < hitbox.y2; y++ {
+				drawn.WriteString(ansi.Cut(lines[regions.keyboardY+y], regions.keyboardX+hitbox.x1, regions.keyboardX+hitbox.x2))
+			}
+			assert.Contains(t, drawn.String(), strings.ToUpper(hitbox.keyName), "width %d", width)
+		}
+	}
+}
