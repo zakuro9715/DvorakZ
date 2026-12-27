@@ -110,8 +110,8 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		return fmt.Errorf("resolve executable path: %w", err)
 	}
 	var input io.Reader
-	if file, ok := command.Reader.(*os.File); ok && (isatty.IsTerminal(file.Fd()) || isatty.IsCygwinTerminal(file.Fd())) {
-		input = file
+	if isTerminal(command.Reader) && isTerminal(command.ErrWriter) {
+		input = command.Reader
 	}
 	configPath, err = resolveConfigPath(ctx, configPath, executablePath, input, command.ErrWriter)
 	if err != nil {
@@ -279,6 +279,11 @@ func colorOutput(file *os.File) bool {
 	}
 	info, err := file.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+func isTerminal(stream any) bool {
+	file, ok := stream.(*os.File)
+	return ok && (isatty.IsTerminal(file.Fd()) || isatty.IsCygwinTerminal(file.Fd()))
 }
 
 func resolveConfigPath(ctx context.Context, explicitPath, executablePath string, input io.Reader, prompt io.Writer) (string, error) {
