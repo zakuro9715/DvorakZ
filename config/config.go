@@ -168,6 +168,11 @@ const (
 	PauseAction
 	ResumeAction
 	UnicodeAction
+	ClipboardAction
+	ClipboardClearAction
+	ClipboardSaveAction
+	ClipboardRestoreAction
+	ClipboardSwapAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.
@@ -196,14 +201,15 @@ func newInlineActionBinding(action Action) Binding {
 
 // Action describes a named keyboard operation.
 type Action struct {
-	Kind       ActionKind
-	Keys       []keys.Chord
-	Wheel      keys.Key
-	WheelDelta int32
-	Layer      string
-	Delay      time.Duration
-	Text       string
-	Actions    []Action
+	Kind         ActionKind
+	Keys         []keys.Chord
+	Wheel        keys.Key
+	WheelDelta   int32
+	Layer        string
+	Delay        time.Duration
+	Text         string
+	ClipboardIDs []string
+	Actions      []Action
 }
 
 func newNoopAction() Action {
@@ -220,6 +226,26 @@ func newPauseAction() Action {
 
 func newResumeAction() Action {
 	return Action{Kind: ResumeAction}
+}
+
+func newClipboardAction(text string) Action {
+	return Action{Kind: ClipboardAction, Text: text}
+}
+
+func newClipboardClearAction() Action {
+	return Action{Kind: ClipboardClearAction}
+}
+
+func newClipboardSaveAction(id ...string) Action {
+	return Action{Kind: ClipboardSaveAction, ClipboardIDs: append([]string(nil), id...)}
+}
+
+func newClipboardRestoreAction(id ...string) Action {
+	return Action{Kind: ClipboardRestoreAction, ClipboardIDs: append([]string(nil), id...)}
+}
+
+func newClipboardSwapAction(ids ...string) Action {
+	return Action{Kind: ClipboardSwapAction, ClipboardIDs: append([]string(nil), ids...)}
 }
 
 func newPassthroughAction() Action {

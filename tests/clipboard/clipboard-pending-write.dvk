@@ -1,0 +1,32 @@
+// Content set during a macro is what the macro restores.
+global {
+  actions {
+    paste-hello {
+      clipboard-save
+      clipboard hello
+      send-keys C-v
+      100ms
+      clipboard-restore
+    }
+    paste-now {
+      clipboard now
+      send-keys C-v
+    }
+  }
+  remaps {
+    p: @paste-hello
+    1: clipboard later
+    2: @paste-now
+    3: clipboard-clear
+  }
+}
+
+// Input:
+// p 50ms 1 50ms
+// p 50ms 2 50ms
+// p 50ms 3 50ms
+
+// Output:
+// clip:"hello" C-v clip:"later"
+// clip:"hello" C-v clip:"now" C-v clip:"now"
+// clip:"hello" C-v clip:clear

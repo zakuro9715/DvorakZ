@@ -2,17 +2,26 @@ package env
 
 import (
 	"fmt"
-	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
-func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceToken) string {
+func formatEvents(events []recordedEvent, sourceEvents []keyboard.Event, sourceTokens []sourceToken) string {
 	tokens := make([]string, 0, len(events))
 	sourceIndex := 0
 	for index := 0; index < len(events); index++ {
+		event := events[index]
+		if event.clip == clipSet {
+			tokens = append(tokens, clipPrefix+strconv.Quote(event.clipText))
+			continue
+		}
+		if event.clip == clipClear {
+			tokens = append(tokens, clipClearToken)
+			continue
+		}
 		text, length, next, ok := matchSourceToken(events, sourceEvents, sourceTokens, index, sourceIndex)
 		sourceIndex = next
 		if ok {
@@ -21,20 +30,19 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceTo
 			continue
 		}
 
-		event := events[index]
-		if event.Text != "" {
-			tokens = append(tokens, unicodePrefix+event.Text)
+		if event.keyEvent.Text != "" {
+			tokens = append(tokens, unicodePrefix+event.keyEvent.Text)
 			continue
 		}
-		key := keys.Name(event.Key)
+		key := keys.Name(event.keyEvent.Key)
 		tokenLen := eventTokenLength(events, index)
 		switch {
-		case event.Delta != 0:
-			tokens = append(tokens, fmt.Sprintf("%s:%d", key, event.Delta))
+		case event.keyEvent.Delta != 0:
+			tokens = append(tokens, fmt.Sprintf("%s:%d", key, event.keyEvent.Delta))
 		case tokenLen == 2:
 			tokens = append(tokens, key)
 			index += tokenLen - 1
-		case event.Kind == keyboard.Release:
+		case event.keyEvent.Kind == keyboard.Release:
 			tokens = append(tokens, key+":up")
 		default:
 			tokens = append(tokens, key+":down")
@@ -43,7 +51,7 @@ func formatEvents(events, sourceEvents []keyboard.Event, sourceTokens []sourceTo
 	return strings.Join(tokens, " ")
 }
 
-func matchSourceToken(events, sourceEvents []keyboard.Event, sourceTokens []sourceToken, index, sourceIndex int) (string, int, int, bool) {
+func matchSourceToken(events []recordedEvent, sourceEvents []keyboard.Event, sourceTokens []sourceToken, index, sourceIndex int) (string, int, int, bool) {
 	for sourceIndex < len(sourceTokens) && sourceTokens[sourceIndex].start < index {
 		sourceIndex++
 	}
@@ -52,19 +60,26 @@ func matchSourceToken(events, sourceEvents []keyboard.Event, sourceTokens []sour
 	}
 	token := sourceTokens[sourceIndex]
 	length := token.end - token.start
-	if index+length > len(events) || !slices.Equal(events[index:index+length], sourceEvents[token.start:token.end]) {
+	if index+length > len(events) {
 		return "", 0, sourceIndex, false
+	}
+	for i := range length {
+		if events[index+i] != (recordedEvent{keyEvent: sourceEvents[token.start+i]}) {
+			return "", 0, sourceIndex, false
+		}
 	}
 	return token.text, length, sourceIndex, true
 }
 
-func eventTokenLength(events []keyboard.Event, index int) int {
-	if events[index].Delta == 0 &&
-		index+1 < len(events) &&
-		events[index].Kind != keyboard.Release &&
-		events[index+1].Key == events[index].Key &&
-		events[index+1].Delta == 0 &&
-		events[index+1].Kind == keyboard.Release {
+func eventTokenLength(events []recordedEvent, index int) int {
+	if index+1 < len(events) &&
+		events[index].clip == clipNone &&
+		events[index].keyEvent.Delta == 0 &&
+		events[index+1].clip == clipNone &&
+		events[index+1].keyEvent.Delta == 0 &&
+		events[index].keyEvent.Kind != keyboard.Release &&
+		events[index+1].keyEvent.Key == events[index].keyEvent.Key &&
+		events[index+1].keyEvent.Kind == keyboard.Release {
 		return 2
 	}
 	return 1

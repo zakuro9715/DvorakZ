@@ -45,6 +45,15 @@ func TestFormatConfigFull(t *testing.T) {
 					config.NewExitAction(),
 					config.NewPauseAction(),
 					config.NewResumeAction(),
+					config.NewClipboardAction("hello\nworld"),
+					config.NewClipboardClearAction(),
+					config.NewClipboardSaveAction(),
+					config.NewClipboardSaveAction("slot1"),
+					config.NewClipboardRestoreAction(),
+					config.NewClipboardRestoreAction("slot1"),
+					config.NewClipboardSwapAction(),
+					config.NewClipboardSwapAction("a"),
+					config.NewClipboardSwapAction("a", "b"),
 				),
 			),
 		},
@@ -99,7 +108,7 @@ global:
     LC-RC-LS-RS-M-LM-RM-W-LW-RW-a:
       a -> b
   remaps:
-    C-S-a -> inline(multi(keys(c), wheel(wheelup, 60), delay(25ms), passthrough, layer-switch(base), layer-toggle(nav), exit, pause, resume))
+    C-S-a -> inline(multi(keys(c), wheel(wheelup, 60), delay(25ms), passthrough, layer-switch(base), layer-toggle(nav), exit, pause, resume, clipboard("hello\nworld"), clipboard-clear, clipboard-save, clipboard-save("slot1"), clipboard-restore, clipboard-restore("slot1"), clipboard-swap, clipboard-swap("a"), clipboard-swap("a", "b")))
   taps:
     [a, b] (150ms) -> c
   tap-dance:

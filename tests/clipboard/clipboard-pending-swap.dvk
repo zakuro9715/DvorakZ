@@ -1,0 +1,24 @@
+// Swaps during a macro use the original content, not the temporary text.
+global {
+  actions {
+    paste-hello {
+      clipboard-save
+      clipboard hello
+      send-keys C-v
+      100ms
+      clipboard-restore
+    }
+  }
+  remaps {
+    p: @paste-hello
+    1: clipboard-save a
+    2: clipboard-swap a
+    3: clipboard-restore a
+  }
+}
+
+// Input:
+// clip:"slot" 1 clip:"original" p 50ms 2 50ms 3
+
+// Output:
+// clip:"hello" C-v clip:"slot" clip:"original"

@@ -1,0 +1,27 @@
+# A macro saves what it copied, even while another macro has temporary text on the clipboard.
+[global.actions]
+paste-hello = [
+  "clipboard-save",
+  { clipboard = "hello" },
+  { send-keys = "C-v" },
+  "100ms",
+  "clipboard-restore",
+]
+copy-selection = [
+  "clipboard-save",
+  { send-keys = "C-c" },
+  "10ms",
+  { clipboard-save = "copied" },
+  "clipboard-restore",
+]
+
+[global.remaps]
+p = "@paste-hello"
+c = "@copy-selection"
+1 = { clipboard-restore = "copied" }
+
+# Input:
+# clip:"original" p 50ms c 5ms clip:"selected" 45ms 1
+
+# Output:
+# clip:"hello" C-v C-c clip:"original" clip:"selected"

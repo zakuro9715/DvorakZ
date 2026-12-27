@@ -67,7 +67,7 @@ func isSingleHoldRemap(preview keyboard.BindingPreview) bool {
 		return false
 	}
 	step := preview.Steps[0]
-	return len(step.Taps) == 0 && step.Text == "" && step.Wheel == (keys.Key{}) && step.Delay == 0 && step.Control == 0
+	return len(step.Taps) == 0 && step.Text == "" && step.Wheel == (keys.Key{}) && step.Delay == 0 && step.Control == 0 && step.Clipboard == 0
 }
 
 func isSingleControlStep(preview keyboard.BindingPreview) bool {
@@ -108,6 +108,9 @@ func describeStep(step keyboard.StepPreview) (string, string) {
 		label := formatControlAction(step.Control)
 		return label, label
 	}
+	if step.Clipboard != 0 {
+		return describeClipboardStep(step)
+	}
 	if step.Delay > 0 {
 		label := step.Delay.String()
 		return "⏱ " + label, "delay " + label
@@ -129,6 +132,32 @@ func describeStep(step keyboard.StepPreview) (string, string) {
 	}
 	label := formatHoldKeys(step.Keys)
 	return label, "keys: " + formatKeyList(step.Keys)
+}
+
+var clipboardActionLabels = map[config.ActionKind]string{
+	config.ClipboardSaveAction:    "clipboard-save",
+	config.ClipboardRestoreAction: "clipboard-restore",
+	config.ClipboardSwapAction:    "clipboard-swap",
+}
+
+func describeClipboardStep(step keyboard.StepPreview) (string, string) {
+	if step.Clipboard == config.ClipboardAction {
+		quoted := strconv.Quote(step.ClipboardText)
+		return "📋 " + quoted, "clipboard: " + quoted
+	}
+	if step.Clipboard == config.ClipboardClearAction {
+		return "📋 clear", "clipboard-clear"
+	}
+	name := clipboardActionLabels[step.Clipboard]
+	if len(step.ClipboardIDs) == 0 {
+		return "📋 " + name, name
+	}
+	quoted := make([]string, len(step.ClipboardIDs))
+	for i, id := range step.ClipboardIDs {
+		quoted[i] = strconv.Quote(id)
+	}
+	detail := name + "(" + strings.Join(quoted, ", ") + ")"
+	return "📋 " + detail, detail
 }
 
 func formatWheel(key keys.Key, delta int32) string {

@@ -9,13 +9,31 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
+	"github.com/zakuro9715/DvorakZ/testing/internal/dsl"
 )
 
 type inputStep struct {
-	events []keyboard.Event
-	token  string
-	wait   time.Duration
-	focus  config.Window
+	events   []keyboard.Event
+	token    string
+	wait     time.Duration
+	focus    config.Window
+	clip     clipOp
+	clipText string
+}
+
+type clipOp uint8
+
+const (
+	clipNone clipOp = iota
+	clipSet
+	clipClear
+)
+
+// recordedEvent is a clipboard operation, or keyEvent if clip is clipNone.
+type recordedEvent struct {
+	clip     clipOp
+	keyEvent keyboard.Event
+	clipText string
 }
 
 type sourceToken struct {
@@ -24,9 +42,11 @@ type sourceToken struct {
 }
 
 const (
-	exitToken     = "exit"
-	focusPrefix   = "focus:"
-	unicodePrefix = "unicode:"
+	exitToken      = "exit"
+	focusPrefix    = "focus:"
+	unicodePrefix  = "unicode:"
+	clipPrefix     = "clip:"
+	clipClearToken = "clip:clear"
 )
 
 var modifierNames = map[string]string{
@@ -35,20 +55,26 @@ var modifierNames = map[string]string{
 	"M": "alt",
 }
 
-func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
+func parseExpectedOutput(t testingT, text string) ([]recordedEvent, bool) {
 	t.Helper()
-	tokens := strings.Fields(stripComments(text))
+	tokens := dsl.Tokens(text)
 	exit := len(tokens) > 0 && tokens[len(tokens)-1] == exitToken
 	if exit {
 		tokens = tokens[:len(tokens)-1]
 	}
-	events := make([]keyboard.Event, 0, len(tokens))
+	events := make([]recordedEvent, 0, len(tokens))
 	for _, token := range tokens {
 		if text, ok := strings.CutPrefix(token, unicodePrefix); ok && text != "" {
-			events = append(events, keyboard.Event{Text: text})
+			events = append(events, recordedEvent{keyEvent: keyboard.Event{Text: text}})
 			continue
 		}
-		events = append(events, parseEventToken(t, token)...)
+		if op, clipText, ok := parseClipToken(t, token); ok {
+			events = append(events, recordedEvent{clip: op, clipText: clipText})
+			continue
+		}
+		for _, ev := range parseEventToken(t, token) {
+			events = append(events, recordedEvent{keyEvent: ev})
+		}
 	}
 	return events, exit
 }
@@ -56,7 +82,11 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
 	var steps []inputStep
-	for token := range strings.FieldsSeq(stripComments(text)) {
+	for _, token := range dsl.Tokens(text) {
+		if op, clipText, ok := parseClipToken(t, token); ok {
+			steps = append(steps, inputStep{clip: op, clipText: clipText, token: token})
+			continue
+		}
 		if wait, isDuration, ok := parseDurationToken(token); isDuration {
 			if !ok {
 				t.Fatalf("invalid delay %q", token)
@@ -80,6 +110,25 @@ func parseInputSteps(t testingT, text string) []inputStep {
 		})
 	}
 	return steps
+}
+
+func parseClipToken(t testingT, token string) (clipOp, string, bool) {
+	t.Helper()
+	rest, ok := strings.CutPrefix(token, clipPrefix)
+	if !ok {
+		return clipNone, "", false
+	}
+	if rest == "clear" {
+		return clipClear, "", true
+	}
+	if !strings.HasPrefix(rest, `"`) {
+		t.Fatalf("invalid clipboard token %q", token)
+	}
+	unquoted, err := strconv.Unquote(rest)
+	if err != nil {
+		t.Fatalf("invalid clipboard token %q: %v", token, err)
+	}
+	return clipSet, unquoted, true
 }
 
 func parseDurationToken(token string) (time.Duration, bool, bool) {
@@ -165,16 +214,6 @@ func parseModifiers(name string) (string, []keys.Key) {
 		modifiers = append(modifiers, key)
 		name = rest
 	}
-}
-
-func stripComments(text string) string {
-	lines := strings.Split(text, "\n")
-	for index, line := range lines {
-		if before, _, found := strings.Cut(line, "#"); found {
-			lines[index] = before
-		}
-	}
-	return strings.Join(lines, "\n")
 }
 
 func parseKey(name string) (keys.Key, bool) {

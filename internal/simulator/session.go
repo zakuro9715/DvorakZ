@@ -4,6 +4,7 @@ package simulator
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -26,11 +27,12 @@ const (
 )
 
 const (
-	eventKindPress   = "press"
-	eventKindRelease = "release"
-	eventKindText    = "text"
-	eventKindExit    = "exit"
-	eventKindError   = "error"
+	eventKindPress     = "press"
+	eventKindRelease   = "release"
+	eventKindText      = "text"
+	eventKindExit      = "exit"
+	eventKindError     = "error"
+	eventKindClipboard = "clipboard"
 
 	dispositionConsume     = "consume"
 	dispositionPassthrough = "passthrough"
@@ -136,6 +138,33 @@ func (o *sessionOutput) Send(event keyboard.Event) error {
 	return nil
 }
 
+type sessionClipboard struct {
+	session *Session
+	owner   *keyboard.SimulatedKeyboard
+	items   []keyboard.ClipboardItem
+}
+
+func (c *sessionClipboard) Read() ([]keyboard.ClipboardItem, error) {
+	return c.items, nil
+}
+
+func (c *sessionClipboard) Write(items []keyboard.ClipboardItem, _ uint32) error {
+	c.items = items
+	if len(items) == 0 {
+		c.session.recordClipboard(c.owner, "clipboard-clear")
+		return nil
+	}
+	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(string(items[0].Data)))
+	return nil
+}
+
+func (c *sessionClipboard) EncodeText(text string) []keyboard.ClipboardItem {
+	return []keyboard.ClipboardItem{{Data: []byte(text)}}
+}
+
+// Sequence is constant because nothing else changes the clipboard.
+func (c *sessionClipboard) Sequence() uint32 { return 0 }
+
 func defaultAfterFunc(d time.Duration, f func()) func() {
 	t := time.AfterFunc(d, f)
 	return func() { t.Stop() }
@@ -163,8 +192,10 @@ func (s *Session) newKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
 }
 
 func (s *Session) newKeyboardWithOutput(cfg config.Config, out *sessionOutput) *keyboard.SimulatedKeyboard {
-	kb := keyboard.NewSimulatedKeyboard(cfg, out)
+	clip := &sessionClipboard{session: s}
+	kb := keyboard.NewSimulatedKeyboard(cfg, out, keyboard.WithClipboard(clip))
 	out.owner = kb
+	clip.owner = kb
 	return kb
 }
 
@@ -390,6 +421,19 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 		Source: SourceSynthetic,
 		Key:    name,
 		Kind:   eventKindString(event.Kind),
+	})
+}
+
+func (s *Session) recordClipboard(origin *keyboard.SimulatedKeyboard, message string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.kb != origin {
+		return
+	}
+	s.appendEventLocked(LogEvent{
+		Source:  SourceControl,
+		Kind:    eventKindClipboard,
+		Message: message,
 	})
 }
 

@@ -1,0 +1,23 @@
+default: main
+
+main {
+  actions {
+    paste-greeting {
+      clipboard-save
+      clipboard "Hello!"
+      send-keys C-v
+      100ms
+      clipboard-restore
+    }
+  }
+  remaps {
+    h: @paste-greeting
+    c: clipboard-clear
+  }
+}
+
+// Input:
+// clip:"saved" h 100ms c
+
+// Output:
+// clip:"Hello!" C-v clip:"saved" clip:clear

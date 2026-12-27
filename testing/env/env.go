@@ -15,6 +15,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 	"github.com/zakuro9715/DvorakZ/testing/diff"
+	"github.com/zakuro9715/DvorakZ/testing/internal/dsl"
 )
 
 // Environment applies keyboard events to a simulated keyboard and records its output.
@@ -22,6 +23,7 @@ type Environment struct {
 	t           testingT
 	now         time.Duration
 	output      *recordingOutput
+	clipboard   *recordingClipboard
 	keyboard    *keyboard.SimulatedKeyboard
 	config      config.Config
 	formatter   *diff.Formatter
@@ -49,12 +51,14 @@ func addDuration(base, delta time.Duration) (time.Duration, bool) {
 func newEnvironment(t testingT) *Environment {
 	t.Helper()
 	output := new(recordingOutput)
+	clip := &recordingClipboard{output: output}
 	return &Environment{
 		t:         t,
 		color:     true,
 		output:    output,
+		clipboard: clip,
 		formatter: diff.NewFormatter(),
-		keyboard:  keyboard.NewSimulatedKeyboard(config.Config{}, output),
+		keyboard:  keyboard.NewSimulatedKeyboard(config.Config{}, output, keyboard.WithClipboard(clip)),
 	}
 }
 
@@ -110,47 +114,53 @@ func (environment *Environment) Simulate(text string) *Environment {
 	if environment.exited {
 		return environment
 	}
-	for _, step := range parseInputSteps(environment.t, text) {
-		if step.wait > 0 {
-			environment.Advance(step.wait)
-			if environment.exited {
-				return environment
-			}
-			continue
-		}
-		now := time.Time{}.Add(environment.now)
-		if step.focus != (config.Window{}) {
-			if err := environment.keyboard.SetApplication(step.focus, now); err != nil {
-				environment.t.Fatalf("%s: %v", step.token, err)
-			}
-			if environment.finishIfRequested() {
-				return environment
-			}
-			continue
-		}
-		start := len(environment.inputEvents)
-		for _, event := range step.events {
-			environment.inputEvents = append(environment.inputEvents, event)
-			handled, err := environment.keyboard.Handle(event, now)
-			if err != nil {
-				environment.t.Fatalf("simulate event %#v: %v", event, err)
-			}
-			if handled == keyboard.PassThrough {
-				if err := environment.output.Send(event); err != nil {
-					environment.t.Fatalf("record passthrough event %#v: %v", event, err)
-				}
-			}
-			if environment.finishIfRequested() {
-				return environment
-			}
-		}
-		environment.inputTokens = append(environment.inputTokens, sourceToken{
-			text:  step.token,
-			start: start,
-			end:   len(environment.inputEvents),
-		})
-	}
+	_ = slices.ContainsFunc(parseInputSteps(environment.t, text), environment.simulateStep)
 	return environment
+}
+
+func (environment *Environment) simulateStep(step inputStep) bool {
+	environment.t.Helper()
+	if step.clip == clipSet {
+		environment.clipboard.set(environment.clipboard.EncodeText(step.clipText))
+		return false
+	}
+	if step.clip == clipClear {
+		environment.clipboard.set(nil)
+		return false
+	}
+	if step.wait > 0 {
+		environment.Advance(step.wait)
+		return environment.exited
+	}
+	now := time.Time{}.Add(environment.now)
+	if step.focus != (config.Window{}) {
+		if err := environment.keyboard.SetApplication(step.focus, now); err != nil {
+			environment.t.Fatalf("%s: %v", step.token, err)
+		}
+		return environment.finishIfRequested()
+	}
+	start := len(environment.inputEvents)
+	for _, event := range step.events {
+		environment.inputEvents = append(environment.inputEvents, event)
+		handled, err := environment.keyboard.Handle(event, now)
+		if err != nil {
+			environment.t.Fatalf("simulate event %#v: %v", event, err)
+		}
+		if handled == keyboard.PassThrough {
+			if err := environment.output.Send(event); err != nil {
+				environment.t.Fatalf("record passthrough event %#v: %v", event, err)
+			}
+		}
+		if environment.finishIfRequested() {
+			return true
+		}
+	}
+	environment.inputTokens = append(environment.inputTokens, sourceToken{
+		text:  step.token,
+		start: start,
+		end:   len(environment.inputEvents),
+	})
+	return false
 }
 
 func (environment *Environment) finishIfRequested() bool {
@@ -162,9 +172,14 @@ func (environment *Environment) finishIfRequested() bool {
 		if err := environment.keyboard.ReleaseAll(); err != nil {
 			environment.t.Fatalf("release keys on exit: %v", err)
 		}
-		// ReleaseAll does not guarantee an order for the remaining held keys.
-		slices.SortFunc(environment.output.events[start:], func(a, b keyboard.Event) int {
-			return strings.Compare(keys.Name(a.Key), keys.Name(b.Key))
+		// ReleaseAll restores the clipboard before it releases keys.
+		released := environment.output.events[start:]
+		for len(released) > 0 && released[0].clip != clipNone {
+			released = released[1:]
+		}
+		// It does not guarantee an order for the remaining held keys.
+		slices.SortFunc(released, func(a, b recordedEvent) int {
+			return strings.Compare(keys.Name(a.keyEvent.Key), keys.Name(b.keyEvent.Key))
 		})
 		return true
 	default:
@@ -191,7 +206,7 @@ func (environment *Environment) expect(text string) *Environment {
 		if environment.exited {
 			actual = strings.TrimSpace(actual + " " + exitToken)
 		}
-		difference := environment.formatter.FormatUnified(stripComments(text), actual)
+		difference := environment.formatter.FormatUnified(dsl.StripComments(text), actual)
 		environment.t.Errorf("output events mismatch:\n%s", difference)
 	}
 
@@ -203,15 +218,47 @@ func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.config = loaded
 	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
+	environment.clipboard.set(nil)
 	environment.inputTokens = nil
 	environment.inputEvents = nil
 }
 
 type recordingOutput struct {
-	events []keyboard.Event
+	events []recordedEvent
 }
 
 func (output *recordingOutput) Send(event keyboard.Event) error {
-	output.events = append(output.events, event)
+	output.events = append(output.events, recordedEvent{keyEvent: event})
 	return nil
+}
+
+type recordingClipboard struct {
+	output   *recordingOutput
+	items    []keyboard.ClipboardItem
+	sequence uint32
+}
+
+func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
+	return c.items, nil
+}
+
+func (c *recordingClipboard) Write(items []keyboard.ClipboardItem, _ uint32) error {
+	c.set(items)
+	event := recordedEvent{clip: clipClear}
+	if len(items) > 0 {
+		event = recordedEvent{clip: clipSet, clipText: string(items[0].Data)}
+	}
+	c.output.events = append(c.output.events, event)
+	return nil
+}
+
+func (c *recordingClipboard) EncodeText(text string) []keyboard.ClipboardItem {
+	return []keyboard.ClipboardItem{{Data: []byte(text)}}
+}
+
+func (c *recordingClipboard) Sequence() uint32 { return c.sequence }
+
+func (c *recordingClipboard) set(items []keyboard.ClipboardItem) {
+	c.items = items
+	c.sequence++
 }

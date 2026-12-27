@@ -1,0 +1,12 @@
+# Basic clipboard write, newline preservation, and clear actions.
+[global.remaps]
+a = { clipboard = "hello" }
+b = { clipboard = "line1\nline2" }
+c = { clipboard = "" }
+d = "clipboard-clear"
+
+# Input:
+# a b c d
+
+# Output:
+# clip:"hello" clip:"line1\nline2" clip:clear clip:clear

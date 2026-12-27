@@ -16,6 +16,9 @@ type actionStep struct {
 	wheelDelta     int32
 	delay          time.Duration
 	control        config.ActionKind
+	clipboard      config.ActionKind
+	clipboardText  string
+	clipboardIDs   []string
 	passthroughKey bool
 }
 

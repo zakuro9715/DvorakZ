@@ -27,9 +27,12 @@ type StepPreview struct {
 	Text  string
 	Wheel keys.Key
 	// WheelDelta is the scroll amount in Windows wheel units.
-	WheelDelta int32
-	Delay      time.Duration
-	Control    config.ActionKind
+	WheelDelta    int32
+	Delay         time.Duration
+	Control       config.ActionKind
+	Clipboard     config.ActionKind
+	ClipboardText string
+	ClipboardIDs  []string
 }
 
 // BindingPreview describes what pressing a key would do in the current state.
@@ -92,13 +95,16 @@ func (k *SimulatedKeyboard) Preview(key keys.Key) BindingPreview {
 		steps = make([]StepPreview, len(plan.steps))
 		for i, step := range plan.steps {
 			steps[i] = StepPreview{
-				Keys:       slices.Clone(step.keys),
-				Taps:       slices.Clone(step.taps),
-				Text:       step.text,
-				Wheel:      step.wheelKey,
-				WheelDelta: step.wheelDelta,
-				Delay:      step.delay,
-				Control:    step.control,
+				Keys:          slices.Clone(step.keys),
+				Taps:          slices.Clone(step.taps),
+				Text:          step.text,
+				Wheel:         step.wheelKey,
+				WheelDelta:    step.wheelDelta,
+				Delay:         step.delay,
+				Control:       step.control,
+				Clipboard:     step.clipboard,
+				ClipboardText: step.clipboardText,
+				ClipboardIDs:  slices.Clone(step.clipboardIDs),
 			}
 		}
 	}

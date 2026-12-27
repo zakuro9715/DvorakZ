@@ -240,6 +240,27 @@ func TestNewPauseAndResumeActions(t *testing.T) {
 	}
 }
 
+func TestNewClipboardActions(t *testing.T) {
+	if got := config.NewClipboardAction("hello"); !reflect.DeepEqual(got, config.Action{Kind: config.ClipboardAction, Text: "hello"}) {
+		t.Errorf("NewClipboardAction() = %#v", got)
+	}
+	if got := config.NewClipboardClearAction(); !reflect.DeepEqual(got, config.Action{Kind: config.ClipboardClearAction}) {
+		t.Errorf("NewClipboardClearAction() = %#v", got)
+	}
+	if got := config.NewClipboardSaveAction(); !reflect.DeepEqual(got, config.Action{Kind: config.ClipboardSaveAction}) {
+		t.Errorf("NewClipboardSaveAction() = %#v", got)
+	}
+	if got := config.NewClipboardSaveAction("slot1"); !reflect.DeepEqual(got, config.Action{Kind: config.ClipboardSaveAction, ClipboardIDs: []string{"slot1"}}) {
+		t.Errorf("NewClipboardSaveAction(slot1) = %#v", got)
+	}
+	if got := config.NewClipboardRestoreAction("slot1"); !reflect.DeepEqual(got, config.Action{Kind: config.ClipboardRestoreAction, ClipboardIDs: []string{"slot1"}}) {
+		t.Errorf("NewClipboardRestoreAction(slot1) = %#v", got)
+	}
+	if got := config.NewClipboardSwapAction("a", "b"); !reflect.DeepEqual(got, config.Action{Kind: config.ClipboardSwapAction, ClipboardIDs: []string{"a", "b"}}) {
+		t.Errorf("NewClipboardSwapAction(a, b) = %#v", got)
+	}
+}
+
 func TestNewUnicodeAction(t *testing.T) {
 	action := config.NewUnicodeAction("é")
 	if action.Kind != config.UnicodeAction || action.Text != "é" {

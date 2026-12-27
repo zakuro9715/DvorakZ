@@ -1,0 +1,27 @@
+# Swap between the system clipboard and slots or between two slots.
+[global.remaps]
+1 = { clipboard-save = "a" }
+2 = { clipboard-save = "b" }
+3 = { clipboard-restore = "a" }
+4 = { clipboard-restore = "b" }
+5 = "clipboard-swap"
+6 = { clipboard-swap = "a" }
+7 = { clipboard-swap = ["a", "b"] }
+8 = { clipboard-swap = ["a", "empty"] }
+9 = { clipboard-restore = "empty" }
+0 = { clipboard-swap = ["a", "a"] }
+
+# Input:
+# clip:"alpha" 1 clip:"beta" 2
+# 7 3 4
+# 8 3 9
+# 0 9
+# clip:"cur" 6 3 6
+# clip:"now" 5 5
+
+# Output:
+# clip:"beta" clip:"alpha"
+# clip:"beta"
+# clip:"beta"
+# clip:clear clip:"cur" clip:"cur"
+# clip:clear clip:"now"

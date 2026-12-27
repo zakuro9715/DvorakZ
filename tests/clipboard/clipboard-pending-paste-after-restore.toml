@@ -1,0 +1,27 @@
+# A macro that pastes after its restore gets the original content while another macro is running.
+[global.actions]
+paste-slow = [
+  "clipboard-save",
+  { clipboard = "hello" },
+  { send-keys = "C-v" },
+  "500ms",
+  "clipboard-restore",
+]
+paste-both = [
+  "clipboard-save",
+  { clipboard = "x" },
+  { send-keys = "C-v" },
+  "100ms",
+  "clipboard-restore",
+  { send-keys = "C-v" },
+]
+
+[global.remaps]
+1 = "@paste-slow"
+2 = "@paste-both"
+
+# Input:
+# clip:"original" 1 50ms 2 450ms
+
+# Output:
+# clip:"hello" C-v clip:"x" C-v clip:"original" C-v clip:"original"

@@ -5,6 +5,7 @@ package windows
 import (
 	"io"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -16,8 +17,10 @@ const (
 // debugWriter queues debug lines so that a stalled destination cannot block key handling.
 // Lines are dropped while the queue is full.
 type debugWriter struct {
-	lines chan []byte
-	done  chan struct{}
+	mu     sync.Mutex
+	closed bool
+	lines  chan []byte
+	done   chan struct{}
 }
 
 func newDebugWriter(destination io.Writer) *debugWriter {
@@ -32,6 +35,11 @@ func newDebugWriter(destination io.Writer) *debugWriter {
 }
 
 func (w *debugWriter) Write(line []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.closed {
+		return len(line), nil
+	}
 	select {
 	case w.lines <- slices.Clone(line):
 	default:
@@ -40,9 +48,12 @@ func (w *debugWriter) Write(line []byte) (int, error) {
 }
 
 // close flushes queued lines, giving up on a stalled destination after debugFlushTimeout.
-// Write must not be called after close.
+// Later writes, such as from a clipboard job that outlives the hook, are dropped.
 func (w *debugWriter) close() {
+	w.mu.Lock()
+	w.closed = true
 	close(w.lines)
+	w.mu.Unlock()
 	select {
 	case <-w.done:
 	case <-time.After(debugFlushTimeout):

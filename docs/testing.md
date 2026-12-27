@@ -44,6 +44,8 @@ C-a    # same as `ctrl:down a:down a:up ctrl:up`
 focus:firefox.exe # focus an application by file name or path without spaces (input only)
 focus:firefox.exe|MozillaWindowClass # also set the window class; the file name can be omitted
 focus:msedge.exe||GitHub # also set the title, without spaces; repeat with another title to change it
+clip:"hello world"       # set simulated clipboard text (input) or expect a clipboard write (output)
+clip:clear               # clear simulated clipboard (input) or expect a clipboard clear (output)
 unicode:é # text sent by the unicode action, without spaces or `#` (output only)
 exit   # expect the keyboard to exit (last token in output only)
 

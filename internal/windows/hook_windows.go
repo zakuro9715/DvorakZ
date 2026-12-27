@@ -159,12 +159,20 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
 	debugf(logOptions.Output, "keyboard hook starting on thread %d", threadID)
 	timer := &hookTimer{threadID: threadID}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{logOptions: logOptions})
+	clipboardJobs := startClipboardWorker(timer.post)
+	simulated := keyboard.NewSimulatedKeyboard(
+		cfg,
+		output{logOptions: logOptions},
+		keyboard.WithClipboard(&winClipboard{logOptions: logOptions}),
+		keyboard.WithClipboardQueue(clipboardJobs.enqueue),
+	)
 	defer func() {
 		timer.stop()
 		if err := simulated.ReleaseAll(); err != nil {
 			debugf(logOptions.Output, "release simulated keys: %v", err)
 		}
+		// The last job performs a pending clipboard restore.
+		finishClipboardJobs(clipboardJobs, simulated, logOptions.Output)
 	}()
 	if startTray != nil {
 		defer startTray(simulated)()
@@ -215,7 +223,7 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 				foreground.retry()
 			case wmTimerCallback:
 				if err := simulated.Tick(time.Now()); err != nil {
-					debugf(logOptions.Output, "delayed SendInput failed: %v", err)
+					debugf(logOptions.Output, "delayed action failed: %v", err)
 				}
 				timer.sync(simulated.NextDeadline())
 			case wmSyncMouseHook:
@@ -259,6 +267,15 @@ func (t *hookTimer) sync(deadline time.Time, ok bool) {
 		}
 	})
 	t.mu.Unlock()
+}
+
+// post requests a Tick on the hook thread.
+func (t *hookTimer) post() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.closed {
+		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), t.threadID, wmTimerCallback, 0, 0)
+	}
 }
 
 func (t *hookTimer) stop() {

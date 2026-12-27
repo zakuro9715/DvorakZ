@@ -464,6 +464,70 @@ f1 = "@delayed"
 	s.handleExitIfNeeded(kb2)
 }
 
+func TestSessionClipboardAndPreview(t *testing.T) {
+	s := NewSession()
+	res := s.LoadConfig(`
+[global.actions]
+paste-hi = ["clipboard-save", { clipboard = "hi" }, "ctrl v", "clipboard-restore"]
+
+[global.remaps]
+a = "@paste-hi"
+b = "clipboard-clear"
+c = { clipboard-save = "s1" }
+d = { clipboard-swap = ["s1", "s2"] }
+e = { clipboard = "orig" }
+`)
+	require.True(t, res.OK, res.Error)
+
+	u := s.SetPreviewKeys([]string{"a", "b", "c", "d"})
+	assert.Equal(t, BindingInfo{
+		Kind:   "action",
+		Label:  "📋 clipboard-save",
+		Detail: `clipboard-save → clipboard: "hi" → keys: ctrl v → clipboard-restore`,
+	}, u.Bindings["a"])
+	assert.Equal(t, BindingInfo{
+		Kind:   "action",
+		Label:  "📋 clear",
+		Detail: "clipboard-clear",
+	}, u.Bindings["b"])
+	assert.Equal(t, BindingInfo{
+		Kind:   "action",
+		Label:  `📋 clipboard-save("s1")`,
+		Detail: `clipboard-save("s1")`,
+	}, u.Bindings["c"])
+	assert.Equal(t, BindingInfo{
+		Kind:   "action",
+		Label:  `📋 clipboard-swap("s1", "s2")`,
+		Detail: `clipboard-swap("s1", "s2")`,
+	}, u.Bindings["d"])
+
+	// Execute paste-hi on empty clipboard: save -> write "hi" -> ctrl v -> restore (clear).
+	u, err := s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	_, err = s.HandleKey("a", keyboard.Release)
+	require.NoError(t, err)
+
+	var clipMessages []string
+	for _, ev := range u.Events {
+		if ev.Kind == eventKindClipboard {
+			clipMessages = append(clipMessages, ev.Message)
+		}
+	}
+	assert.Equal(t, []string{`clipboard: "hi"`, "clipboard-clear"}, clipMessages)
+
+	// Execute paste-hi on existing text: the restore writes it back.
+	_, err = s.HandleKey("e", keyboard.Press)
+	require.NoError(t, err)
+	u, err = s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	assert.Equal(t, `clipboard: "orig"`, u.Events[len(u.Events)-1].Message)
+
+	assert.Zero(t, new(sessionClipboard).Sequence())
+
+	// Stale recordClipboard guard.
+	s.recordClipboard(nil, "ignored")
+}
+
 func TestSessionUnicodeAction(t *testing.T) {
 	s := NewSession()
 	s.SetPreviewKeys([]string{"a"})

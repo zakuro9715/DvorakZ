@@ -6,10 +6,10 @@
 
 ### Public API
 
-- `NewSimulatedKeyboard(cfg config.Config, output Output) *SimulatedKeyboard` — constructs an engine and compiles the initial configuration snapshot.
+- `NewSimulatedKeyboard(cfg config.Config, output Output, opts ...Option) *SimulatedKeyboard` — constructs an engine and compiles the initial configuration snapshot.
 - `Handle(event Event, now time.Time) (Disposition, error)` — processes a physical `Press` or `Release` transition at timestamp `now` and returns `Consume` (`true`) or `PassThrough` (`false`).
 - `NextDeadline() (time.Time, bool)` — returns the earliest scheduled delay or multi-tap timeout deadline, or `false` when nothing is pending or exit has been requested.
-- `Tick(now time.Time) error` — executes all pending delayed steps and multi-tap timeouts due at or before `now` in `(deadline, sequence)` order.
+- `Tick(now time.Time) error` — resumes presses whose queued clipboard jobs finished, then executes all pending delayed steps and multi-tap timeouts due at or before `now` in `(deadline, sequence)` order.
 - `ReplaceConfig(cfg config.Config)` — cancels active tap trackers, compiles and atomically installs a new `config.Config` snapshot, and prunes removed layers.
 - `SetApplication(window config.Window, now time.Time) error` — selects the base layer configured for the focused window (see [/docs/internal/application-layer.md](/docs/internal/application-layer.md)).
 - `ReleaseAll() error` — cancels pending delayed steps and tap trackers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
@@ -32,7 +32,7 @@ Core public types defined in [/keyboard/event.go](/keyboard/event.go) and [/keyb
 
 ## Code Organization and Pipeline
 
-The [/keyboard](/keyboard) package separates concerns across ten implementation files:
+The [/keyboard](/keyboard) package separates concerns across eleven implementation files:
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
@@ -45,6 +45,7 @@ The [/keyboard](/keyboard) package separates concerns across ten implementation 
 | [/keyboard/tap_trie.go](/keyboard/tap_trie.go) | Multi-Tap Trie | `compileTaps`, `tapNode` prefix trie, exact chord edge matching, and modifier transparency checks. |
 | [/keyboard/taps.go](/keyboard/taps.go) | Multi-Tap Tracker | `tapTracker` state machine (`taps [2]tapTracker`), Sans-IO deadline tracking, and backtracking/replay. |
 | [/keyboard/steps.go](/keyboard/steps.go) | Step & Pending Executor | `keyPress`, unified `startPlan`/`executeLivePlan`/`executeSyntheticPlan`, `runStepsFrom`, `resumePressLocked`, `releasePress`, and rollover auto-release. |
+| [/keyboard/clipboard.go](/keyboard/clipboard.go) | Clipboard Steps | Slots, pending restores, and queued jobs (see [/docs/internal/clipboard.md](/docs/internal/clipboard.md)). |
 | [/keyboard/simulated.go](/keyboard/simulated.go) | Stage 2: Lifecycle Orchestrator | `SimulatedKeyboard` mutex synchronization, `Handle`, `NextDeadline`, `Tick`, non-tap fast path (`!hasTaps`), 6-stage press pipeline, `repeat`/`release`, and `ReleaseAll`. |
 | [/keyboard/output.go](/keyboard/output.go) | Stage 3: Output State & Modifier Guard | `outputState` managing OS-visible key state, `physicalMods`, `syntheticHeld`, `suppressed`, `emitted`, and `Output.Send` error rollback. |
 
@@ -58,7 +59,7 @@ See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tap
 - `focused` (`config.Window`): Executable path, class, and title of the focused window.
 - `layers` (`layerStack`): Base layer name, application layer override, and stack of `{trigger keys.Key, layer string}` toggled entries ordered by priority.
 - `pressed` (`map[keys.Key]*keyPress`): Active physical presses mapped by trigger key.
-- `inFlight` (`map[*keyPress]keys.Key`): Presses with a pending delay step (`p.pending == true`), including already-released presses finishing on `Tick`.
+- `inFlight` (`map[*keyPress]keys.Key`): Presses with a pending delay step or clipboard job (`p.pending == true`), including already-released presses finishing on `Tick`.
 - `out` (`outputState`): Stage 3 output sink, physical modifier mask, synthetic hold counts, suppression counts, and emitted key tracking.
 - `taps` (`[2]tapTracker`): Global and layer multi-tap / tap-dance trackers with Sans-IO deadlines.
 - `nextSeq` (`uint64`): Monotonic registration counter used by `Tick` to break equal-deadline ties deterministically.

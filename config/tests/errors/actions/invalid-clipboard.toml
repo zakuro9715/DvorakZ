@@ -1,0 +1,55 @@
+[global.actions]
+clip-empty-arr = { clipboard = [] }
+clip-multi = { clipboard = ["a", "b"] }
+clip-num = { clipboard = 123 }
+clip-num-arr = { clipboard = [123] }
+clear-arg = { clipboard-clear = "unexpected" }
+save-empty-id = { clipboard-save = "" }
+save-too-many = { clipboard-save = ["a", "b"] }
+save-num = { clipboard-save = 1 }
+save-num-arr = { clipboard-save = [1] }
+restore-empty-id = { clipboard-restore = "" }
+restore-too-many = { clipboard-restore = ["a", "b"] }
+swap-empty-id = { clipboard-swap = ["a", ""] }
+swap-too-many = { clipboard-swap = ["a", "b", "c"] }
+
+# Expected:
+# [invalid-clipboard.toml:2, 32]: clipboard must contain exactly one text
+#    2 | clip-empty-arr = { clipboard = [] }
+#      |                                ^^
+# [invalid-clipboard.toml:3, 28]: clipboard must contain exactly one text
+#    3 | clip-multi = { clipboard = ["a", "b"] }
+#      |                            ^^^^^^^^^^
+# [invalid-clipboard.toml:4, 26]: clipboard argument must be a string
+#    4 | clip-num = { clipboard = 123 }
+#      |                          ^^^
+# [invalid-clipboard.toml:5, 31]: clipboard argument must be a string
+#    5 | clip-num-arr = { clipboard = [123] }
+#      |                               ^^^
+# [invalid-clipboard.toml:6, 33]: clipboard-clear action does not accept arguments
+#    6 | clear-arg = { clipboard-clear = "unexpected" }
+#      |                                 ^^^^^^^^^^^^
+# [invalid-clipboard.toml:7, 36]: clipboard-save clipboard ID must not be empty
+#    7 | save-empty-id = { clipboard-save = "" }
+#      |                                    ^^
+# [invalid-clipboard.toml:8, 36]: clipboard-save accepts at most 1 clipboard ID
+#    8 | save-too-many = { clipboard-save = ["a", "b"] }
+#      |                                    ^^^^^^^^^^
+# [invalid-clipboard.toml:9, 31]: clipboard-save argument must be a string
+#    9 | save-num = { clipboard-save = 1 }
+#      |                               ^
+# [invalid-clipboard.toml:10, 36]: clipboard-save argument must be a string
+#   10 | save-num-arr = { clipboard-save = [1] }
+#      |                                    ^
+# [invalid-clipboard.toml:11, 42]: clipboard-restore clipboard ID must not be empty
+#   11 | restore-empty-id = { clipboard-restore = "" }
+#      |                                          ^^
+# [invalid-clipboard.toml:12, 42]: clipboard-restore accepts at most 1 clipboard ID
+#   12 | restore-too-many = { clipboard-restore = ["a", "b"] }
+#      |                                          ^^^^^^^^^^
+# [invalid-clipboard.toml:13, 42]: clipboard-swap clipboard ID must not be empty
+#   13 | swap-empty-id = { clipboard-swap = ["a", ""] }
+#      |                                          ^^
+# [invalid-clipboard.toml:14, 36]: clipboard-swap accepts at most 2 clipboard IDs
+#   14 | swap-too-many = { clipboard-swap = ["a", "b", "c"] }
+#      |                                    ^^^^^^^^^^^^^^^

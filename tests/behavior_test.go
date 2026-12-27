@@ -13,6 +13,7 @@ var fixtures embed.FS
 var fixtureDirectories = []string{
 	"actions",
 	"app",
+	"clipboard",
 	"control",
 	"definitions",
 	"delay",

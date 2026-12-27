@@ -15,6 +15,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/testing/env"
+	"github.com/zakuro9715/DvorakZ/testing/internal/dsl"
 )
 
 const (
@@ -155,12 +156,7 @@ func (recorder *mismatchRecorder) Errorf(string, ...any) {
 }
 
 func mutateEvents(events string, random *rand.Rand) string {
-	var tokens []string
-	for line := range strings.SplitSeq(events, "\n") {
-		content, _, _ := strings.Cut(line, "#")
-		tokens = append(tokens, strings.Fields(content)...)
-	}
-
+	tokens := dsl.Tokens(events)
 	if len(tokens) == 0 {
 		return string(alphabet[random.IntN(len(alphabet))])
 	}

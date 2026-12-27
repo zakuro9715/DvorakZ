@@ -1,0 +1,42 @@
+global {
+  actions {
+    clip-empty: (clipboard)
+    clip-multi: clipboard a b
+    clear-arg: clipboard-clear unexpected
+    save-empty-id: clipboard-save ""
+    save-too-many: clipboard-save a b
+    restore-empty-id: (clipboard-restore "")
+    restore-too-many: (clipboard-restore a b)
+    swap-empty-id: clipboard-swap a ""
+    swap-too-many: clipboard-swap a b c
+  }
+}
+
+// Expected:
+// [invalid-clipboard.dvk:3, 17]: clipboard must contain exactly one text
+//    3 |     clip-empty: (clipboard)
+//      |                 ^^^^^^^^^^^
+// [invalid-clipboard.dvk:4, 17]: clipboard must contain exactly one text
+//    4 |     clip-multi: clipboard a b
+//      |                 ^^^^^^^^^^^^^
+// [invalid-clipboard.dvk:5, 16]: clipboard-clear action does not accept arguments
+//    5 |     clear-arg: clipboard-clear unexpected
+//      |                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+// [invalid-clipboard.dvk:6, 35]: clipboard-save clipboard ID must not be empty
+//    6 |     save-empty-id: clipboard-save ""
+//      |                                   ^^
+// [invalid-clipboard.dvk:7, 20]: clipboard-save accepts at most 1 clipboard ID
+//    7 |     save-too-many: clipboard-save a b
+//      |                    ^^^^^^^^^^^^^^^^^^
+// [invalid-clipboard.dvk:8, 42]: clipboard-restore clipboard ID must not be empty
+//    8 |     restore-empty-id: (clipboard-restore "")
+//      |                                          ^^
+// [invalid-clipboard.dvk:9, 23]: clipboard-restore accepts at most 1 clipboard ID
+//    9 |     restore-too-many: (clipboard-restore a b)
+//      |                       ^^^^^^^^^^^^^^^^^^^^^^^
+// [invalid-clipboard.dvk:10, 37]: clipboard-swap clipboard ID must not be empty
+//   10 |     swap-empty-id: clipboard-swap a ""
+//      |                                     ^^
+// [invalid-clipboard.dvk:11, 20]: clipboard-swap accepts at most 2 clipboard IDs
+//   11 |     swap-too-many: clipboard-swap a b c
+//      |                    ^^^^^^^^^^^^^^^^^^^^

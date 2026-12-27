@@ -203,6 +203,8 @@ func appendActionSteps(layers map[string]config.Layer, action config.Action, pla
 	case config.PauseAction, config.ResumeAction:
 		plan.steps = append(plan.steps, actionStep{control: action.Kind})
 		return true
+	case config.ClipboardAction, config.ClipboardClearAction, config.ClipboardSaveAction, config.ClipboardRestoreAction, config.ClipboardSwapAction:
+		return appendClipboardStep(action, plan)
 	case config.ExitAction:
 		plan.steps = append(plan.steps, actionStep{control: action.Kind})
 		plan.switchLayer = ""
@@ -271,6 +273,29 @@ func appendActionSteps(layers map[string]config.Layer, action config.Action, pla
 	default:
 		return false
 	}
+}
+
+func appendClipboardStep(action config.Action, plan *compiledPlan) bool {
+	if action.Kind == config.ClipboardAction && action.Text != "" {
+		plan.steps = append(plan.steps, actionStep{clipboard: action.Kind, clipboardText: action.Text})
+		return true
+	}
+	if action.Kind == config.ClipboardAction || action.Kind == config.ClipboardClearAction {
+		plan.steps = append(plan.steps, actionStep{clipboard: config.ClipboardClearAction})
+		return true
+	}
+	maxIDs := 1
+	if action.Kind == config.ClipboardSwapAction {
+		maxIDs = 2
+	}
+	if len(action.ClipboardIDs) > maxIDs || slices.Contains(action.ClipboardIDs, "") {
+		return false
+	}
+	plan.steps = append(plan.steps, actionStep{
+		clipboard:    action.Kind,
+		clipboardIDs: slices.Clone(action.ClipboardIDs),
+	})
+	return true
 }
 
 // expandHoldChords flattens chords into the keys to hold, adding each missing

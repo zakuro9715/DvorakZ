@@ -28,6 +28,8 @@ type keyPress struct {
 	resumeStep      int
 	tapEntry        *bufferedTap
 	tapStage        tapStage
+	leases          []*clipboardLease
+	clipboardJob    *clipboardJob
 }
 
 func (p *keyPress) isPassiveHold() bool {
@@ -45,6 +47,8 @@ func (p *keyPress) isDelayingInitial() bool {
 func (p *keyPress) invalidate() {
 	p.pending = false
 	p.released = true
+	p.clipboardJob = nil
+	p.leases = nil
 }
 
 func (k *SimulatedKeyboard) executeEntryPlan(entry *bufferedTap, plan pressPlan, isLive bool, now time.Time) (Disposition, error) {
@@ -99,6 +103,10 @@ func (k *SimulatedKeyboard) executeLivePlan(key keys.Key, plan pressPlan, now ti
 	}
 
 	p, waiting, err := k.startPlan(key, plan, plan.suppressMods, nil, now)
+	if _, ok := errors.AsType[clipboardError](err); ok {
+		k.pressed[key] = &keyPress{released: true}
+		return Consume, err
+	}
 	if err != nil {
 		return k.pressPassthrough(key), err
 	}
@@ -157,7 +165,7 @@ func (k *SimulatedKeyboard) executeSyntheticPlan(entry *bufferedTap, plan pressP
 }
 
 func (k *SimulatedKeyboard) rollbackPress(p *keyPress) error {
-	k.cancelPending(p)
+	k.finishRestores(p)
 	return errors.Join(
 		k.out.releaseKeys(p.held),
 		k.out.unsuppressModifiers(p.suppressed),
@@ -165,6 +173,7 @@ func (k *SimulatedKeyboard) rollbackPress(p *keyPress) error {
 }
 
 func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
+	k.finishRestores(p)
 	k.cancelPending(p)
 	if p.toggled {
 		k.layers.releaseTrigger(trigger)
@@ -187,16 +196,23 @@ func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
 func (k *SimulatedKeyboard) releaseSuppressedPresses() error {
 	var result error
 	for trigger, p := range k.pressed {
-		if p.hasSuppression() {
-			result = errors.Join(result, k.releasePress(trigger, p))
-		}
+		result = errors.Join(result, k.releaseSuppressedPress(trigger, p))
 	}
 	for p, trigger := range k.inFlight {
-		if p.hasSuppression() {
-			result = errors.Join(result, k.releasePress(trigger, p))
-		}
+		result = errors.Join(result, k.releaseSuppressedPress(trigger, p))
 	}
 	return result
+}
+
+func (k *SimulatedKeyboard) releaseSuppressedPress(trigger keys.Key, p *keyPress) error {
+	if !p.hasSuppression() {
+		return nil
+	}
+	if p.clipboardJob != nil {
+		// Its keys are late only because the clipboard is slow, so send them after the job.
+		return k.unsuppressKeys(p, p.suppressed, true)
+	}
+	return k.releasePress(trigger, p)
 }
 
 func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start int, repeat bool, now time.Time) (bool, error) {
@@ -218,33 +234,37 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			k.setPausedLocked(false)
 			continue
 		}
+		if step.clipboard != 0 {
+			if repeat {
+				continue
+			}
+			if waiting, err := k.runClipboardStep(trigger, p, i); waiting || err != nil {
+				return waiting, err
+			}
+			continue
+		}
 		if step.delay > 0 {
 			k.scheduleResume(trigger, p, i+1, now, step.delay)
 			return true, nil
 		}
-		if len(step.taps) > 0 {
-			if err := k.runTapStep(p, step.taps); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if step.text != "" {
-			if err := k.runTextStep(p, step.text); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if step.wheelKey != (keys.Key{}) {
-			if err := k.runWheelStep(p, step.wheelKey, step.wheelDelta); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if err := k.runKeyStep(p, step.keys, repeat); err != nil {
+		if err := k.runOutputStep(p, step, repeat); err != nil {
 			return false, err
 		}
 	}
 	return false, nil
+}
+
+func (k *SimulatedKeyboard) runOutputStep(p *keyPress, step actionStep, repeat bool) error {
+	if len(step.taps) > 0 {
+		return k.runTapStep(p, step.taps)
+	}
+	if step.text != "" {
+		return k.runTextStep(p, step.text)
+	}
+	if step.wheelKey != (keys.Key{}) {
+		return k.runWheelStep(p, step.wheelKey, step.wheelDelta)
+	}
+	return k.runKeyStep(p, step.keys, repeat)
 }
 
 func (k *SimulatedKeyboard) runKeyStep(p *keyPress, target []keys.Key, repeat bool) error {

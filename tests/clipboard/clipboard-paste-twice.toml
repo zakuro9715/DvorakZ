@@ -1,0 +1,22 @@
+# Overlapping macros keep the first saved content, and the last one restores it.
+[global.actions]
+paste-hello = [
+  "clipboard-save",
+  { clipboard = "hello" },
+  "ctrl",
+  { send-keys = "v" },
+  "100ms",
+  "clipboard-restore",
+]
+
+[global.remaps]
+p = "@paste-hello"
+
+# Input:
+# clip:"original" p 50ms p 50ms
+# a 50ms
+
+# Output:
+# clip:"hello" ctrl:down v
+# clip:"hello" v
+# a clip:"original" ctrl:up

@@ -67,6 +67,16 @@ a = "c"
 			input:  "a focus:firefox.exe a",
 		},
 		{
+			name: "clipboard",
+			config: `[global.actions]
+act = ["clipboard-save", { clipboard = "hi" }, "clipboard-clear", "clipboard-restore"]
+
+[global.remaps]
+1 = "@act"
+`,
+			input: `clip:"orig" 1`,
+		},
+		{
 			name:   "empty-input",
 			config: "",
 			input:  "",

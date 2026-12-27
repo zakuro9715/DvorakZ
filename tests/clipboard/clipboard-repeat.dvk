@@ -1,0 +1,15 @@
+// Key auto-repeat skips clipboard steps while repeating key output steps.
+global {
+  actions {
+    paste-once: ((clipboard once), (send-keys a))
+  }
+  remaps {
+    x: @paste-once
+  }
+}
+
+// Input:
+// x:down x:down x:up
+
+// Output:
+// clip:"once" a a

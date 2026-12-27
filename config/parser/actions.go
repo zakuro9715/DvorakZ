@@ -56,15 +56,26 @@ var argActions = []string{
 	ast.DelayActionName,
 	ast.LayerSwitchActionName,
 	ast.LayerToggleActionName,
+	ast.ClipboardActionName,
+	ast.ClipboardSaveActionName,
+	ast.ClipboardRestoreActionName,
+	ast.ClipboardSwapActionName,
 }
 
 var noArgActions = map[string]config.Action{
-	ast.NoopActionName:        config.NewNoopAction(),
-	ast.ExitActionName:        config.NewExitAction(),
-	ast.PauseActionName:       config.NewPauseAction(),
-	ast.ResumeActionName:      config.NewResumeAction(),
-	ast.PassthroughActionName: config.NewPassthroughAction(),
-	ast.PassthroughShorthand:  config.NewPassthroughAction(),
+	ast.NoopActionName:           config.NewNoopAction(),
+	ast.ExitActionName:           config.NewExitAction(),
+	ast.PauseActionName:          config.NewPauseAction(),
+	ast.ResumeActionName:         config.NewResumeAction(),
+	ast.PassthroughActionName:    config.NewPassthroughAction(),
+	ast.PassthroughShorthand:     config.NewPassthroughAction(),
+	ast.ClipboardClearActionName: config.NewClipboardClearAction(),
+}
+
+var clipboardSlotActions = map[string]func(...string) config.Action{
+	ast.ClipboardSaveActionName:    config.NewClipboardSaveAction,
+	ast.ClipboardRestoreActionName: config.NewClipboardRestoreAction,
+	ast.ClipboardSwapActionName:    config.NewClipboardSwapAction,
 }
 
 func (v *validator) addError(path string, sp ast.Span, message string) {
@@ -265,6 +276,9 @@ func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan as
 		}
 		act, ok := v.buildLayerAction(cmd, args[0].Value, args[0].Span, path)
 		return act, true, ok
+	case ast.ClipboardActionName, ast.ClipboardSaveActionName, ast.ClipboardRestoreActionName, ast.ClipboardSwapActionName:
+		act, ok := v.parseClipboardCommand(cmd, args, fullSpan, path)
+		return act, true, ok
 	default:
 		return config.Action{}, false, false
 	}
@@ -370,6 +384,9 @@ func (v *validator) parseStringAction(value string, sp ast.Span, path string, al
 	if act, ok := noArgActions[value]; ok {
 		return act, true, true
 	}
+	if ctor, ok := clipboardSlotActions[value]; ok {
+		return ctor(), true, true
+	}
 	if ast.IsDelayShorthand(value) {
 		d, ok := v.parsePositiveDuration(value, sp, path, ast.DelayActionName)
 		return config.NewDelayAction(d), true, ok
@@ -452,6 +469,8 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 			return config.Action{}, false
 		}
 		return v.buildLayerAction(kind, name, sp, argPath)
+	case ast.ClipboardActionName, ast.ClipboardSaveActionName, ast.ClipboardRestoreActionName, ast.ClipboardSwapActionName:
+		return v.buildClipboardAction(kind, args, entry.Value.Span, kindPath)
 	default:
 		v.addError(kindPath, entry.KeySpan, fmt.Sprintf("unsupported action in %q", actionName))
 		return config.Action{}, false
@@ -687,6 +706,56 @@ func (v *validator) parsePositiveDuration(raw string, sp ast.Span, path, label s
 		return 0, false
 	}
 	return d, true
+}
+
+func (v *validator) parseClipboardCommand(kind string, tokens []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
+	args := make([]actionArg, len(tokens))
+	for i, token := range tokens {
+		args[i] = actionArg{node: &ast.ValueNode{Kind: ast.ValueScalar, Scalar: token.Value, Span: token.Span}, path: path}
+	}
+	return v.buildClipboardAction(kind, args, fullSpan, path)
+}
+
+func (v *validator) buildClipboardAction(kind string, args []actionArg, sp ast.Span, path string) (config.Action, bool) {
+	if kind == ast.ClipboardActionName {
+		text, _, _, ok := v.singleStringArg(args, path, sp, kind, "text")
+		if !ok {
+			return config.Action{}, false
+		}
+		if text == "" {
+			return config.NewClipboardClearAction(), true
+		}
+		return config.NewClipboardAction(text), true
+	}
+	ids, ok := v.parseClipboardIDs(args, sp, path, kind)
+	if !ok {
+		return config.Action{}, false
+	}
+	return clipboardSlotActions[kind](ids...), true
+}
+
+func (v *validator) parseClipboardIDs(args []actionArg, sp ast.Span, path, kind string) ([]string, bool) {
+	maxArgs, limit := 1, "1 clipboard ID"
+	if kind == ast.ClipboardSwapActionName {
+		maxArgs, limit = 2, "2 clipboard IDs"
+	}
+	if len(args) > maxArgs {
+		v.addError(path, sp, kind+" accepts at most "+limit)
+		return nil, false
+	}
+	ids := make([]string, len(args))
+	for i, arg := range args {
+		if arg.node.Kind != ast.ValueScalar {
+			v.addError(arg.path, arg.node.Span, kind+" argument must be a string")
+			return nil, false
+		}
+		if arg.node.Scalar == "" {
+			v.addError(arg.path, arg.node.ContentSpan(), kind+" clipboard ID must not be empty")
+			return nil, false
+		}
+		ids[i] = arg.node.Scalar
+	}
+	return ids, true
 }
 
 func (v *validator) parseWheelCommand(args []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
