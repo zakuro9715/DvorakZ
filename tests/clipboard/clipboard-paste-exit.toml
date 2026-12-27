@@ -1,0 +1,20 @@
+# Exiting during a macro restores the clipboard.
+[global.actions]
+paste-hello = [
+  "clipboard-save",
+  { clipboard = "hello" },
+  "ctrl",
+  { send-keys = "v" },
+  "100ms",
+  "clipboard-restore",
+]
+
+[global.remaps]
+p = "@paste-hello"
+q = "exit"
+
+# Input:
+# clip:"original" p 20ms q
+
+# Output:
+# clip:"hello" ctrl:down v clip:"original" ctrl:up exit

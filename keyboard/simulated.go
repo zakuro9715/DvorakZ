@@ -21,18 +21,14 @@ type SimulatedKeyboard struct {
 	pressed        map[keys.Key]*keyPress
 	inFlight       map[*keyPress]keys.Key
 	out            outputState
-	clipboard      Clipboard
-	savedClipboard map[string]clipboardSnapshot
+	slots          clipboardSlots
+	clipboardQueue func(job func())
+	clipboardDone  []*clipboardJob
 	exitRequested  chan struct{}
 	pauseChanged   chan struct{}
 	paused         bool
 	taps           [2]tapTracker
 	nextSeq        uint64
-}
-
-type clipboardSnapshot struct {
-	text string
-	has  bool
 }
 
 type resolveEnv struct {
@@ -43,7 +39,13 @@ type resolveEnv struct {
 
 func withClipboard(clipboard Clipboard) Option {
 	return func(k *SimulatedKeyboard) {
-		k.clipboard = clipboard
+		k.slots.clipboard = clipboard
+	}
+}
+
+func withClipboardQueue(enqueue func(job func())) Option {
+	return func(k *SimulatedKeyboard) {
+		k.clipboardQueue = enqueue
 	}
 }
 
@@ -157,7 +159,8 @@ func (k *SimulatedKeyboard) exiting() bool {
 	}
 }
 
-// ReleaseAll cancels pending work, releases synthetic output, and clears physical state.
+// ReleaseAll cancels pending work, performs a pending clipboard restore, releases synthetic
+// output, and clears physical state.
 func (k *SimulatedKeyboard) ReleaseAll() error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -170,9 +173,12 @@ func (k *SimulatedKeyboard) ReleaseAll() error {
 	}
 	clear(k.inFlight)
 	clear(k.pressed)
-	clear(k.savedClipboard)
+	var clipboardErr error
+	if k.slots.clipboard != nil {
+		_, clipboardErr = k.runClipboardJob(nil, k.slots.reset)
+	}
 	k.layers.clearToggles()
-	return k.out.releaseAll()
+	return errors.Join(clipboardErr, k.out.releaseAll())
 }
 
 func (k *SimulatedKeyboard) nextPendingLocked() (time.Time, tapStage, keys.Key, *keyPress, bool) {
@@ -195,7 +201,7 @@ func (k *SimulatedKeyboard) nextPendingLocked() (time.Time, tapStage, keys.Key, 
 	}
 
 	for p, trigger := range k.inFlight {
-		if p.pending {
+		if p.pending && p.clipboardJob == nil {
 			consider(p.resumeAt, p.resumeSeq, 0, trigger, p)
 		}
 	}
@@ -218,12 +224,13 @@ func (k *SimulatedKeyboard) NextDeadline() (time.Time, bool) {
 	return deadline, ok
 }
 
-// Tick executes all pending delayed steps and multi-tap timeouts due at or before now.
+// Tick resumes presses whose queued clipboard jobs finished, then executes all pending
+// delayed steps and multi-tap timeouts due at or before now.
 func (k *SimulatedKeyboard) Tick(now time.Time) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
-	var totalErr error
+	totalErr := k.resumeClipboardPresses(now)
 	for !k.exiting() {
 		deadline, stage, trigger, p, ok := k.nextPendingLocked()
 		if !ok || deadline.After(now) {
@@ -237,6 +244,28 @@ func (k *SimulatedKeyboard) Tick(now time.Time) error {
 		}
 		k.taps[stage].hasDeadline = false
 		totalErr = errors.Join(totalErr, k.resolvePendingTap(&k.taps[stage], deadline))
+	}
+	return totalErr
+}
+
+func (k *SimulatedKeyboard) resumeClipboardPresses(now time.Time) error {
+	var totalErr error
+	for len(k.clipboardDone) > 0 && !k.exiting() {
+		job := k.clipboardDone[0]
+		k.clipboardDone = k.clipboardDone[1:]
+		totalErr = errors.Join(totalErr, job.err)
+		p := job.press
+		if p == nil || p.clipboardJob != job {
+			continue
+		}
+		trigger := k.inFlight[p]
+		k.cancelPending(p)
+		p.clipboardJob = nil
+		if job.err != nil {
+			totalErr = errors.Join(totalErr, k.releasePress(trigger, p))
+			continue
+		}
+		totalErr = errors.Join(totalErr, k.resumePressLocked(trigger, p, now))
 	}
 	return totalErr
 }
@@ -482,8 +511,12 @@ func (k *SimulatedKeyboard) repeat(key keys.Key, p *keyPress, now time.Time) (Di
 		return Consume, nil
 	}
 	k.cancelImmediateTapTrackers()
-	p.repeating = true
-	paused, err := k.runStepsFrom(key, p, 0, true, now)
+	var paused bool
+	var err error
+	if !changesClipboardAfterKeys(p.steps) {
+		p.repeating = true
+		paused, err = k.runStepsFrom(key, p, 0, true, now)
+	}
 	if !paused {
 		p.repeating = false
 		if err == nil && p.toggled {

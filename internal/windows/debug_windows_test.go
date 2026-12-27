@@ -27,6 +27,7 @@ func TestDebugWriterFlushesOnClose(t *testing.T) {
 	debugf(w, "first")
 	debugf(w, "second")
 	w.close()
+	debugf(w, "after close")
 	if got, want := log.String(), "dvorakz: debug: first\ndvorakz: debug: second\n"; got != want {
 		t.Errorf("log = %q, want %q", got, want)
 	}

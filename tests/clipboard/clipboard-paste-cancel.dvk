@@ -1,0 +1,22 @@
+// Typing another key cancels a macro with a consumed modifier, but still restores on time.
+global {
+  actions {
+    paste-hello {
+      clipboard-save
+      clipboard hello
+      ctrl
+      send-keys v
+      100ms
+      clipboard-restore
+    }
+  }
+  remaps {
+    S-p: @paste-hello
+  }
+}
+
+// Input:
+// clip:"original" shift:down p shift:up 20ms a 70ms b 10ms c
+
+// Output:
+// shift:down clip:"hello" shift:up ctrl:down v ctrl:up a b clip:"original" c

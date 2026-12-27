@@ -452,7 +452,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 	if !slices.Equal(sent, wantSent) {
 		t.Errorf("sent scancodes = %v, want %v", sent, wantSent)
 	}
-	if !strings.Contains(log.String(), "delayed SendInput failed") {
+	if !strings.Contains(log.String(), "delayed action failed") {
 		t.Errorf("missing delayed error log:\n%s", log.String())
 	}
 }

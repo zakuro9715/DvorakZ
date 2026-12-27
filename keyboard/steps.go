@@ -28,6 +28,8 @@ type keyPress struct {
 	resumeStep      int
 	tapEntry        *bufferedTap
 	tapStage        tapStage
+	leases          []*clipboardLease
+	clipboardJob    *clipboardJob
 }
 
 func (p *keyPress) isPassiveHold() bool {
@@ -45,6 +47,8 @@ func (p *keyPress) isDelayingInitial() bool {
 func (p *keyPress) invalidate() {
 	p.pending = false
 	p.released = true
+	p.clipboardJob = nil
+	p.leases = nil
 }
 
 func (k *SimulatedKeyboard) executeEntryPlan(entry *bufferedTap, plan pressPlan, isLive bool, now time.Time) (Disposition, error) {
@@ -99,6 +103,10 @@ func (k *SimulatedKeyboard) executeLivePlan(key keys.Key, plan pressPlan, now ti
 	}
 
 	p, waiting, err := k.startPlan(key, plan, plan.suppressMods, nil, now)
+	if _, ok := errors.AsType[clipboardError](err); ok {
+		k.pressed[key] = &keyPress{released: true}
+		return Consume, err
+	}
 	if err != nil {
 		return k.pressPassthrough(key), err
 	}
@@ -157,14 +165,15 @@ func (k *SimulatedKeyboard) executeSyntheticPlan(entry *bufferedTap, plan pressP
 }
 
 func (k *SimulatedKeyboard) rollbackPress(p *keyPress) error {
-	k.cancelPending(p)
 	return errors.Join(
+		k.finishRestores(p),
 		k.out.releaseKeys(p.held),
 		k.out.unsuppressModifiers(p.suppressed),
 	)
 }
 
 func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
+	clipboardErr := k.finishRestores(p)
 	k.cancelPending(p)
 	if p.toggled {
 		k.layers.releaseTrigger(trigger)
@@ -173,7 +182,7 @@ func (k *SimulatedKeyboard) releasePress(trigger keys.Key, p *keyPress) error {
 	releaseErr := k.out.releaseKeys(p.held)
 	restoreErr := k.out.unsuppressModifiers(p.suppressed)
 	*p = keyPress{released: true}
-	return errors.Join(releaseErr, restoreErr)
+	return errors.Join(clipboardErr, releaseErr, restoreErr)
 }
 
 func shouldReleaseSuppressed(key keys.Key, plan pressPlan) bool {
@@ -219,10 +228,11 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			continue
 		}
 		if step.clipboard != 0 {
-			if !repeat {
-				if err := k.runClipboardStep(step); err != nil {
-					return false, err
-				}
+			if repeat {
+				continue
+			}
+			if waiting, err := k.runClipboardStep(trigger, p, i); waiting || err != nil {
+				return waiting, err
 			}
 			continue
 		}
@@ -241,84 +251,6 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 		}
 	}
 	return false, nil
-}
-
-func (k *SimulatedKeyboard) runClipboardStep(step actionStep) error {
-	if step.clipboard == config.ClipboardSwapAction && len(step.clipboardIDs) == 2 {
-		k.swapSavedClipboardSlots(step.clipboardIDs[0], step.clipboardIDs[1])
-		return nil
-	}
-	if k.clipboard == nil {
-		return nil
-	}
-	slotID := ""
-	if len(step.clipboardIDs) > 0 {
-		slotID = step.clipboardIDs[0]
-	}
-	if step.clipboard == config.ClipboardAction {
-		return k.clipboard.WriteText(step.clipboardText)
-	}
-	if step.clipboard == config.ClipboardClearAction {
-		return k.clipboard.Clear()
-	}
-	if step.clipboard == config.ClipboardSaveAction {
-		text, ok, err := k.clipboard.ReadText()
-		if err != nil {
-			return err
-		}
-		k.setSavedClipboardSlot(slotID, clipboardSnapshot{text: text, has: ok})
-		return nil
-	}
-	if step.clipboard == config.ClipboardRestoreAction {
-		snap, ok := k.savedClipboard[slotID]
-		if !ok {
-			return nil
-		}
-		return k.applyClipboardSnapshot(snap)
-	}
-	// config.ClipboardSwapAction (0 or 1 ID)
-	curText, curHas, err := k.clipboard.ReadText()
-	if err != nil {
-		return err
-	}
-	snap := k.savedClipboard[slotID]
-	if err := k.applyClipboardSnapshot(snap); err != nil {
-		return err
-	}
-	k.setSavedClipboardSlot(slotID, clipboardSnapshot{text: curText, has: curHas})
-	return nil
-}
-
-func (k *SimulatedKeyboard) setSavedClipboardSlot(id string, snap clipboardSnapshot) {
-	if k.savedClipboard == nil {
-		k.savedClipboard = make(map[string]clipboardSnapshot)
-	}
-	k.savedClipboard[id] = snap
-}
-
-func (k *SimulatedKeyboard) applyClipboardSnapshot(snap clipboardSnapshot) error {
-	if snap.has {
-		return k.clipboard.WriteText(snap.text)
-	}
-	return k.clipboard.Clear()
-}
-
-func (k *SimulatedKeyboard) swapSavedClipboardSlots(a, b string) {
-	if a == b || k.savedClipboard == nil {
-		return
-	}
-	snapA, okA := k.savedClipboard[a]
-	snapB, okB := k.savedClipboard[b]
-	if okB {
-		k.savedClipboard[a] = snapB
-	} else {
-		delete(k.savedClipboard, a)
-	}
-	if okA {
-		k.savedClipboard[b] = snapA
-	} else {
-		delete(k.savedClipboard, b)
-	}
 }
 
 func (k *SimulatedKeyboard) runKeyStep(p *keyPress, target []keys.Key, repeat bool) error {

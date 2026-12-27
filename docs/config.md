@@ -1147,7 +1147,7 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 #### clipboard
 
-Writes a text string to the system clipboard as-is (without newline conversion) on key press, ignoring auto-repeat. Passing an empty string `""` clears the clipboard.
+Writes a text string to the system clipboard as-is (without newline conversion) on key press, ignoring auto-repeat. A macro that uses the clipboard after sending keys does not repeat. Passing an empty string `""` clears the clipboard.
 
 ```toml
 [global.remaps]
@@ -1183,7 +1183,11 @@ global {
 
 #### clipboard-save / clipboard-restore
 
-`clipboard-save` saves the current clipboard text (`CF_UNICODETEXT`, or empty if unavailable) into an optional named slot (default slot when omitted). `clipboard-restore` restores the saved slot without consuming it; restoring an unsaved slot does nothing. Saved slots are cleared on `ReleaseAll`.
+`clipboard-save` saves the current clipboard text (`CF_UNICODETEXT`, or empty if unavailable) into an optional named slot (default slot when omitted). `clipboard-restore` restores the saved slot without consuming it; restoring an unsaved slot does nothing. Saved slots are cleared on exit.
+
+- Only text is saved. If the clipboard has only an image or files, `clipboard-restore` does nothing, so content replaced by `clipboard` is lost.
+- Text excluded from clipboard history stays excluded when restored.
+- When a macro saves and later restores a slot, the restore also runs if the macro is interrupted. If such macros overlap, the last one restores the original text.
 
 ```toml
 [global.actions]
@@ -1221,6 +1225,8 @@ global {
 Swaps clipboard text on key press:
 - Zero or one ID (`clipboard-swap`, `{ clipboard-swap = "slot1" }` / `clipboard-swap slot1`): swaps the system clipboard with the named slot (default slot when omitted).
 - Two IDs (`{ clipboard-swap = ["slot1", "slot2"] }` / `clipboard-swap slot1 slot2`): swaps two saved slots without modifying the system clipboard.
+
+Swapping with the system clipboard does nothing if the clipboard or the slot has only non-text content.
 
 See also [/examples/clipboard.toml](/examples/clipboard.toml).
 

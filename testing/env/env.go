@@ -120,13 +120,11 @@ func (environment *Environment) Simulate(text string) *Environment {
 func (environment *Environment) simulateStep(step inputStep) bool {
 	environment.t.Helper()
 	if step.clip == clipSet {
-		environment.clipboard.text = step.clipText
-		environment.clipboard.has = true
+		environment.clipboard.content = keyboard.ClipboardContent{Format: keyboard.ClipboardText, Text: step.clipText}
 		return false
 	}
 	if step.clip == clipClear {
-		environment.clipboard.text = ""
-		environment.clipboard.has = false
+		environment.clipboard.content = keyboard.ClipboardContent{}
 		return false
 	}
 	if step.wait > 0 {
@@ -214,8 +212,7 @@ func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.config = loaded
 	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
-	environment.clipboard.text = ""
-	environment.clipboard.has = false
+	environment.clipboard.content = keyboard.ClipboardContent{}
 	environment.inputTokens = nil
 	environment.inputEvents = nil
 }
@@ -230,25 +227,22 @@ func (output *recordingOutput) Send(event keyboard.Event) error {
 }
 
 type recordingClipboard struct {
-	output *recordingOutput
-	text   string
-	has    bool
+	output  *recordingOutput
+	content keyboard.ClipboardContent
 }
 
-func (c *recordingClipboard) ReadText() (string, bool, error) {
-	return c.text, c.has, nil
+func (c *recordingClipboard) Read() (keyboard.ClipboardContent, error) {
+	return c.content, nil
 }
 
-func (c *recordingClipboard) WriteText(text string) error {
-	c.text = text
-	c.has = true
-	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: text})
+func (c *recordingClipboard) Write(content keyboard.ClipboardContent) error {
+	c.content = content
+	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: content.Text})
 	return nil
 }
 
 func (c *recordingClipboard) Clear() error {
-	c.text = ""
-	c.has = false
+	c.content = keyboard.ClipboardContent{}
 	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipClear})
 	return nil
 }

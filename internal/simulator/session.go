@@ -138,24 +138,21 @@ func (o *sessionOutput) Send(event keyboard.Event) error {
 type sessionClipboard struct {
 	session *Session
 	owner   *keyboard.SimulatedKeyboard
-	text    string
-	has     bool
+	content keyboard.ClipboardContent
 }
 
-func (c *sessionClipboard) ReadText() (string, bool, error) {
-	return c.text, c.has, nil
+func (c *sessionClipboard) Read() (keyboard.ClipboardContent, error) {
+	return c.content, nil
 }
 
-func (c *sessionClipboard) WriteText(text string) error {
-	c.text = text
-	c.has = true
-	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(text))
+func (c *sessionClipboard) Write(content keyboard.ClipboardContent) error {
+	c.content = content
+	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(content.Text))
 	return nil
 }
 
 func (c *sessionClipboard) Clear() error {
-	c.text = ""
-	c.has = false
+	c.content = keyboard.ClipboardContent{}
 	c.session.recordClipboard(c.owner, "clipboard-clear")
 	return nil
 }
