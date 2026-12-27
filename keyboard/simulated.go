@@ -78,6 +78,23 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if k.exiting() {
 		return nil
 	}
+	err := k.setApplicationLocked(window, now)
+	if window.Overdue {
+		k.settleOverdue(window)
+	}
+	return err
+}
+
+// settleOverdue records that the last identified application was left, while the layer and
+// the switches of the starting application stay in layerStack.starting.
+func (k *SimulatedKeyboard) settleOverdue(window config.Window) {
+	if app := k.config.matchApp(window); app != k.config.matchApp(k.settled) {
+		k.layers.selectApp(app.layerName())
+	}
+	k.settled = window
+}
+
+func (k *SimulatedKeyboard) setApplicationLocked(window config.Window, now time.Time) error {
 	previous, settled := k.focused, k.settled
 	k.focused = window
 	if !window.Pending {

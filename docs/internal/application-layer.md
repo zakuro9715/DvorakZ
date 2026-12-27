@@ -29,7 +29,7 @@ five seconds, and after that on each key event. Each retry is posted to the hook
 replaces pending retries. Until the child appears, the
 application is treated as unknown and `config.Window.Pending` is set (see
 [Starting applications](#starting-applications)). The lookup is also repeated if the
-process of the child cannot be identified. After five seconds `Pending` is cleared, so
+process of the child cannot be identified. After five seconds `Overdue` is also set, so
 leaving a frame that never gets a child counts as leaving another application.
 
 A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
@@ -96,3 +96,7 @@ A switch pressed in the pending window is recorded in `starting` and applied to 
 only if `config.Window.Handle` shows that the same window was identified, or if the
 next window matches the same entry. Otherwise, switches that are still delayed or
 buffered when the focus leaves the pending window change only `base`.
+
+If the window is still not identified after the retries, `config.Window.Overdue` makes it the
+last identified window, with the entry that matches without the executable. `starting` remains,
+so switches pressed in the window still apply if it is identified later.

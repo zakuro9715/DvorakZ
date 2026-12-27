@@ -171,8 +171,6 @@ func (w *foregroundWatcher) update() {
 		w.retries = maxForegroundRetries
 	}
 	w.hosted = hosted
-	// An application that still cannot be identified after the retries is unknown, not starting.
-	pending := hosted && w.retries > 0
 	if err != nil {
 		debugf(w.debugOutput, "identify focused application: %v", err)
 	}
@@ -185,7 +183,7 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "focused window: exe=%q class=%q title=%q", path, class, w.title)
 		w.logged = focused
 	}
-	if err := w.simulated.SetApplication(config.Window{Handle: w.window, Exe: path, Class: class, Title: w.title, Pending: pending}, time.Now()); err != nil {
+	if err := w.simulated.SetApplication(config.Window{Handle: w.window, Exe: path, Class: class, Title: w.title, Pending: hosted, Overdue: hosted && w.retries == 0}, time.Now()); err != nil {
 		debugf(w.debugOutput, "apply focused application: %v", err)
 	}
 	w.timer.sync(w.simulated.NextDeadline())

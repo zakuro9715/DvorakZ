@@ -28,6 +28,7 @@ const (
 	focusPrefix   = "focus:"
 	startedPrefix = "started:"
 	pendingExe    = "?"
+	overdueExe    = "??"
 )
 
 var modifierNames = map[string]string{
@@ -77,8 +78,8 @@ func parseInputStepsWithHandle(t testingT, text string, handle *uintptr) []input
 			exe, rest, _ := strings.Cut(target, "|")
 			class, title, _ := strings.Cut(rest, "|")
 			focus := config.Window{Exe: exe, Class: class, Title: title}
-			if exe == pendingExe {
-				focus.Exe, focus.Pending = "", true
+			if exe == pendingExe || exe == overdueExe {
+				focus.Exe, focus.Pending, focus.Overdue = "", true, exe == overdueExe
 			}
 			if focus == (config.Window{}) {
 				t.Fatalf("invalid focus %q", token)

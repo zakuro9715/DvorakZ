@@ -51,6 +51,9 @@ type Window struct {
 	Title string
 	// Pending reports that Exe is unknown only until the application has started.
 	Pending bool
+	// Overdue reports that a Pending application was not identified in time. Leaving its window
+	// then counts as leaving another application.
+	Overdue bool
 }
 
 func newConfig(defaultLayer string, global Layer, layers map[string]Layer) Config {

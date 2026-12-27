@@ -42,6 +42,7 @@ focus:firefox.exe # focus an application by file name or path without spaces (in
 focus:firefox.exe|MozillaWindowClass # also set the window class; the file name can be omitted
 focus:?|ApplicationFrameWindow # use ? for an application that is still starting
 started:calc.exe # identify the application that was focused with ?
+started:?? # give up waiting for the application that was focused with ?; it can still be identified later
 focus:msedge.exe||GitHub # also set the title, without spaces; repeat with another title to change it
 exit   # expect the keyboard to exit (last token in output only)
 

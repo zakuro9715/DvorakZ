@@ -638,6 +638,20 @@ func TestFrameWithoutApplicationBecomesUnknown(t *testing.T) {
 	attached = true
 	watcher.syncWindow()
 	expectLayer("after returning from a frame without an application", "calculator")
+
+	attached = false
+	watcher.focus(frameWindow)
+	for _, kind := range []keyboard.EventKind{keyboard.Release, keyboard.Press} {
+		if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: kind}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range maxForegroundRetries {
+		watcher.retry()
+	}
+	attached = true
+	watcher.syncWindow()
+	expectLayer("after a switch during a slow start", "manual")
 }
 
 func TestForegroundEventKeepsUnidentifiedApplication(t *testing.T) {
