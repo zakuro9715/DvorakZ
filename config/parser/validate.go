@@ -23,7 +23,7 @@ func (v *validator) resolve(doc ast.Document) config.Config {
 
 	if doc.Global != nil {
 		if table := v.layerTable(doc.Global.Value, ast.GlobalSection, true, ast.LayerFields...); table != nil {
-			loaded.Global = v.parseLayer(table, ast.GlobalSection, nil)
+			loaded.Global = v.parseLayer(table, ast.GlobalSection, nil, true)
 		}
 	}
 
@@ -31,7 +31,7 @@ func (v *validator) resolve(doc ast.Document) config.Config {
 		entry := doc.Layers[name]
 		path := ast.JoinPath("", name)
 		if table := v.layerTable(entry.Value, path, true, ast.LayerFields...); table != nil {
-			loaded.Layers[name] = v.parseLayer(table, path, loaded.Global.Actions)
+			loaded.Layers[name] = v.parseLayer(table, path, loaded.Global.Actions, false)
 		}
 	}
 
@@ -102,12 +102,12 @@ func (v *validator) sectionTable(entry *ast.EntryNode, path string) map[string]*
 	return entry.Value.Entries
 }
 
-func (v *validator) parseLayer(table map[string]*ast.EntryNode, path string, globalActions config.Actions) config.Layer {
+func (v *validator) parseLayer(table map[string]*ast.EntryNode, path string, globalActions config.Actions, isGlobal bool) config.Layer {
 	actions := v.parseActions(table[ast.ActionsField], path+".actions", globalActions)
 	v.scope = config.NewActionScope(actions, globalActions)
 	var definition config.Bindings
 	defEntry := table[ast.DefField]
-	if path != ast.GlobalSection || defEntry != nil {
+	if !isGlobal || defEntry != nil {
 		var defNode *ast.ValueNode
 		if defEntry != nil {
 			defNode = defEntry.Value
