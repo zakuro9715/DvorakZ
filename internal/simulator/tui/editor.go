@@ -225,20 +225,43 @@ func (m model) canSaveDraft() bool {
 	return m.draftDirty && m.configPath != "" && m.configErr == ""
 }
 
+func (m *model) reloadSourceAt(path string) error {
+	res := m.session.LoadConfigWithPath(path, m.configSource)
+	if !res.OK {
+		return errors.New(res.Error)
+	}
+	m.applyUpdate(*res.Update)
+	return nil
+}
+
+func writeConfigFile(path, source string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	perm := os.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		perm = info.Mode().Perm()
+	}
+	return os.WriteFile(path, []byte(source), perm)
+}
+
 func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	cleanPath := strings.TrimSpace(path)
 	if cleanPath == "" {
 		return nil, errors.New("file path is empty")
 	}
 	cleanPath = filepath.Clean(cleanPath)
-	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o755); err != nil {
-		return nil, err
+	// Relative includes resolve from the new location, so reload from there.
+	moved := cleanPath != m.configPath
+	if moved {
+		if err := m.reloadSourceAt(cleanPath); err != nil {
+			return nil, err
+		}
 	}
-	perm := os.FileMode(0o644)
-	if info, err := os.Stat(cleanPath); err == nil {
-		perm = info.Mode().Perm()
-	}
-	if err := os.WriteFile(cleanPath, []byte(m.configSource), perm); err != nil {
+	if err := writeConfigFile(cleanPath, m.configSource); err != nil {
+		if moved {
+			_ = m.reloadSourceAt(m.configPath)
+		}
 		return nil, err
 	}
 	m.configPath = cleanPath

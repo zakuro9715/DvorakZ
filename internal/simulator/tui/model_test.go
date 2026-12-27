@@ -1675,3 +1675,48 @@ func TestModelVisiblePreview(t *testing.T) {
 	m.textBuf.insert("abcdefgh")
 	assert.Equal(t, "efgh\n ", ansi.Strip(m.visiblePreview(4, 2)))
 }
+
+func TestModelSaveAsResolvesIncludes(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, source string) string {
+		path := filepath.Join(dir, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		return path
+	}
+	write("x.toml", "[global.remaps]\na = 'b'\n")
+	write("other/x.toml", "[global.remaps]\na = 'c'\n")
+	source := "include = ['x.toml']\n"
+	cfgPath := write("main.toml", source)
+
+	m := mustNewModel(t, cfgPath, source)
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	saveAs := func(path string) {
+		_ = m.openSaveAs()
+		m.saveAsInput.SetValue(path)
+		m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	}
+
+	// A missing include is reported before anything is written.
+	saveAs(filepath.Join(dir, "missing", "main.toml"))
+	assert.True(t, m.saveAsOpen)
+	assert.Contains(t, m.saveAsErr, "does not exist")
+	assert.NoDirExists(t, filepath.Join(dir, "missing"))
+	assert.Equal(t, cfgPath, m.configPath)
+
+	// A failed write keeps the bindings of the current location.
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "other", "folder"), 0o700))
+	saveAs(filepath.Join(dir, "other", "folder"))
+	assert.True(t, m.saveAsOpen)
+	assert.Contains(t, m.saveAsErr, "Save config")
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	// Saving next to another include applies that include.
+	saveAs(filepath.Join(dir, "other", "main.toml"))
+	assert.False(t, m.saveAsOpen)
+	assert.Equal(t, "c", m.bindings["a"].Label)
+	assert.FileExists(t, filepath.Join(dir, "other", "main.toml"))
+
+	// A file cannot be used as the parent directory.
+	require.Error(t, writeConfigFile(filepath.Join(cfgPath, "child.toml"), source))
+}
