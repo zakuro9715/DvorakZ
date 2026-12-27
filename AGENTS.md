@@ -5,13 +5,13 @@ DvorakZ is a keyboard remapper.
 ## Core Rules
 
 - Keep it simple.
+- Keep user-facing text concise. This applies to `README.md` and documents under `docs/` except `docs/internal`.
 
 ## Documentation
 
 Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
 
 - Use the same repository-root path for both the label and destination of links to files and directories, such as `[/docs/testing.md](/docs/testing.md)`.
-- `docs/` is for user-facing documentation. Keep it simple and avoid unnecessary detail.
 
 ### Implementation Documentation
 
