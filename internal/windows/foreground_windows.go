@@ -74,7 +74,7 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 		// It may also arrive before the window gets the focus, as with starting UWP applications,
 		// and events of other windows can follow in between.
 		w.waits = maxForegroundRetries
-		w.scheduleRetry()
+		w.syncRetry()
 		return 0
 	}
 	w.onTitle = syscall.NewCallback(func(_, _, window, object, child, _, _ uintptr) uintptr {
@@ -103,7 +103,7 @@ func (w *foregroundWatcher) syncWindow() {
 	window, _, _ := syscall.SyscallN(procGetForegroundWindow.Addr())
 	switch {
 	case window == 0, window != w.window && isTaskSwitcher(window):
-		w.scheduleRetry()
+		w.syncRetry()
 	case window != w.window:
 		w.focus(window)
 	case w.hosted || windowTitle(window) != w.title:
@@ -155,7 +155,7 @@ func (w *foregroundWatcher) retry() {
 	w.stopRetry()
 	// The window may have closed since the retry was scheduled.
 	w.syncWindow()
-	w.scheduleRetry()
+	w.syncRetry()
 }
 
 func (w *foregroundWatcher) retrying() bool {
@@ -187,13 +187,16 @@ func (w *foregroundWatcher) update() {
 	w.timer.sync(w.simulated.NextDeadline())
 	if !hosted {
 		w.retries = 0
-		w.stopRetry()
 	}
-	w.scheduleRetry()
+	w.syncRetry()
 }
 
-func (w *foregroundWatcher) scheduleRetry() {
-	if w.retrying() && w.retryTimer == nil {
+func (w *foregroundWatcher) syncRetry() {
+	if !w.retrying() {
+		w.stopRetry()
+		return
+	}
+	if w.retryTimer == nil {
 		threadID := w.timer.threadID
 		w.retryTimer = time.AfterFunc(foregroundRetryInterval, func() {
 			_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), threadID, wmForegroundRetry, 0, 0)
