@@ -1802,3 +1802,27 @@ func TestModelPickerParentFromRelativePath(t *testing.T) {
 		assert.Equal(t, filepath.Dir(tt.dir), m.picker.CurrentDirectory)
 	}
 }
+
+func TestModelLogFollowsHeight(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 55})
+	for range 20 {
+		m, _ = updateModel(m, keyPress('a'))
+	}
+	newest := func() string { return fmt.Sprintf("#%d ", m.events[len(m.events)-1].Seq) }
+
+	// The newest event stays visible when the preview or the window takes rows.
+	rows := m.logView.Height()
+	for range 4 {
+		m, _ = updateModel(m, keyPress(tea.KeyEnter))
+		assert.Contains(t, ansi.Strip(m.View().Content), newest())
+	}
+	assert.Less(t, m.logView.Height(), rows)
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	assert.Contains(t, ansi.Strip(m.View().Content), newest())
+
+	// A log scrolled up keeps its position.
+	m.logView.SetYOffset(3)
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 55})
+	assert.Equal(t, 3, m.logView.YOffset())
+}

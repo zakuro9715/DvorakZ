@@ -274,6 +274,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !m.dialogOpen() && next.dialogOpen() {
 		cmd = tea.Batch(cmd, next.releaseHeldKeys())
 	}
+	next.fitLogView()
 	return next, cmd
 }
 
@@ -526,7 +527,6 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	m.height = msg.Height
 	innerWidth := max(msg.Width-4, 20)
 	m.logView.SetWidth(innerWidth)
-	m.logView.SetHeight(m.computeLogViewHeight())
 	m.picker.SetHeight(max(msg.Height-12, 6))
 	if m.editorOpen {
 		m.editorArea.SetWidth(max(msg.Width-6, 20))
@@ -1132,8 +1132,18 @@ func (m model) planLayout() layoutPlan {
 	return layoutPlan{keyHeight: 1, previewRows: min(max(1+spare, 1), maxPreviewRows)}
 }
 
-func (m model) computeLogViewHeight() int {
-	return max(m.planLayout().logRows, 1)
+// fitLogView matches the log viewport to its drawn height, staying at the bottom
+// if it was there.
+func (m *model) fitLogView() {
+	rows := max(m.planLayout().logRows, 1)
+	if rows == m.logView.Height() {
+		return
+	}
+	atBottom := m.logView.AtBottom()
+	m.logView.SetHeight(rows)
+	if atBottom {
+		m.logView.GotoBottom()
+	}
 }
 
 type layoutItem struct {
