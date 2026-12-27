@@ -875,6 +875,7 @@ func (m *model) toggleLogFilter() {
 
 func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
 	replayOutput := maps.Clone(m.outputPressed)
+	justExited := update.State.Exited && !m.state.Exited
 	m.state = update.State
 	if update.Bindings != nil {
 		m.bindings = update.Bindings
@@ -884,7 +885,7 @@ func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
 	m.physicalPressed = sliceToSet(update.PhysicalPressed)
 	m.outputPressed = sliceToSet(update.OutputPressed)
 
-	if update.State.Exited {
+	if justExited {
 		clear(m.latchedKeys)
 		clear(m.mouseHeld)
 		clear(m.flashPhysical)

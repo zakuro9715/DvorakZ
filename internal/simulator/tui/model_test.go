@@ -2880,3 +2880,29 @@ func TestModelImportsLateEditorSave(t *testing.T) {
 		})
 	}
 }
+
+func TestModelVirtualKeysAfterExit(t *testing.T) {
+	m := mustNewModel(t, "", "[global.remaps]\nf1 = 'exit'\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	_ = m.toggleLatch("s")
+	m, _ = updateModel(m, keyPress(tea.KeyF1))
+	require.True(t, m.state.Exited)
+	assert.Empty(t, m.latchedKeys)
+	assert.Empty(t, m.physicalPressed)
+
+	_, regions := m.renderLayout()
+	index := slices.IndexFunc(regions.keyHitboxes, func(h keyHitbox) bool { return h.keyName == "a" })
+	require.GreaterOrEqual(t, index, 0)
+	hitbox := regions.keyHitboxes[index]
+	x, y := regions.keyboardX+hitbox.x1, regions.keyboardY+hitbox.y1
+	m, _ = updateModel(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	assert.True(t, m.physicalPressed["a"])
+	m, _ = updateModel(m, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	assert.Empty(t, m.physicalPressed)
+
+	for _, latched := range []bool{true, false} {
+		m, _ = updateModel(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseRight})
+		assert.Equal(t, latched, m.latchedKeys["a"])
+		assert.Equal(t, latched, m.physicalPressed["a"])
+	}
+}
