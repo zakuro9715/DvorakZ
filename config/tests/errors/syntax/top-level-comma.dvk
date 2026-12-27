@@ -1,0 +1,7 @@
+default: a
+a {},b {}
+
+// Expected:
+// [top-level-comma.dvk:2, 5]: expected identifier
+//    2 | a {},b {}
+//      |     ^

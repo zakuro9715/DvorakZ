@@ -353,7 +353,7 @@ func (p *dvkParser) readHeaderToken() (string, bool, ast.Span, error) {
 	start := p.pos
 	for !p.eof() {
 		ch := p.src[p.pos]
-		if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ':' || ch == '{' || ch == '}' || p.atComment() {
+		if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ':' || ch == '{' || ch == '}' || ch == ',' || p.atComment() {
 			break
 		}
 		p.pos++
