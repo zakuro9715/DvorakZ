@@ -14,49 +14,62 @@ type windowMatcher struct {
 }
 
 type compiledApp struct {
-	config.App
-
-	include windowMatcher
-	not     []windowMatcher
+	layer string
+	not   []windowMatcher
 }
 
-// compileApps sorts entries from the most to the least specific and skips invalid ones.
-func compileApps(apps []config.App, layers map[string]config.Layer) []compiledApp {
-	compiled := make([]compiledApp, 0, len(apps))
+// appMatcher is one of the alternative conditions of an entry. Alternatives share app, so
+// moving between windows that match different ones stays in the same entry.
+type appMatcher struct {
+	app        *compiledApp
+	conditions config.Conditions
+	include    windowMatcher
+}
+
+// compileApps sorts the conditions from the most to the least specific and skips invalid entries.
+func compileApps(apps []config.App, layers map[string]config.Layer) []appMatcher {
+	compiled := make([]appMatcher, 0, len(apps))
 	for _, app := range apps {
 		if _, ok := layers[app.Layer]; !ok {
 			continue
 		}
-		if entry, ok := compileApp(app); ok {
-			compiled = append(compiled, entry)
+		if matchers, ok := compileApp(app); ok {
+			compiled = append(compiled, matchers...)
 		}
 	}
-	slices.SortStableFunc(compiled, func(a, b compiledApp) int { return compareConditions(a.Conditions, b.Conditions) })
+	slices.SortStableFunc(compiled, func(a, b appMatcher) int { return compareConditions(a.conditions, b.conditions) })
 	return compiled
 }
 
-func compileApp(app config.App) (compiledApp, bool) {
-	include, ok := compileConditions(app.Conditions)
-	if !ok || conditionCount(app.Conditions)+len(app.Not) == 0 {
-		return compiledApp{}, false
-	}
-	compiled := compiledApp{App: app, include: include}
+func compileApp(app config.App) ([]appMatcher, bool) {
+	compiled := &compiledApp{layer: app.Layer}
 	for _, conditions := range app.Not {
 		not, ok := compileConditions(conditions)
-		if !ok || conditionCount(conditions) == 0 {
-			return compiledApp{}, false
+		if !ok {
+			return nil, false
 		}
 		compiled.not = append(compiled.not, not)
 	}
-	return compiled, true
+	if len(app.Any) == 0 {
+		return []appMatcher{{app: compiled}}, len(app.Not) > 0
+	}
+	matchers := make([]appMatcher, len(app.Any))
+	for i, conditions := range app.Any {
+		include, ok := compileConditions(conditions)
+		if !ok {
+			return nil, false
+		}
+		matchers[i] = appMatcher{app: compiled, conditions: conditions, include: include}
+	}
+	return matchers, true
 }
 
-// compileConditions reports false if a pattern is invalid.
+// compileConditions reports false if there is no condition or a pattern is invalid.
 func compileConditions(conditions config.Conditions) (windowMatcher, bool) {
 	exe, exeOK := compileCondition(conditions.Exe, exeExpression)
 	class, classOK := compileCondition(conditions.Class, func(name string) string { return "^" + regexp.QuoteMeta(name) + "$" })
 	title, titleOK := compileCondition(conditions.Title, regexp.QuoteMeta)
-	return windowMatcher{exe: exe, class: class, title: title}, exeOK && classOK && titleOK
+	return windowMatcher{exe: exe, class: class, title: title}, exeOK && classOK && titleOK && conditionCount(conditions) > 0
 }
 
 // compileCondition converts a condition to a regular expression, using literal unless
@@ -158,9 +171,9 @@ func (m windowMatcher) mayMatch(window config.Window) bool {
 	return m.matches(window)
 }
 
-func (app *compiledApp) matches(window config.Window) bool {
-	return app.include.matches(window) &&
-		!slices.ContainsFunc(app.not, func(m windowMatcher) bool { return m.mayMatch(window) })
+func (m *appMatcher) matches(window config.Window) bool {
+	return m.include.matches(window) &&
+		!slices.ContainsFunc(m.app.not, func(m windowMatcher) bool { return m.mayMatch(window) })
 }
 
 // matchApp returns the most specific entry that matches window, or nil.
@@ -170,8 +183,8 @@ func (c compiledConfig) matchApp(window config.Window) *compiledApp {
 		return nil
 	}
 	for i := range c.apps {
-		if app := &c.apps[i]; app.matches(window) {
-			return app
+		if matcher := &c.apps[i]; matcher.matches(window) {
+			return matcher.app
 		}
 	}
 	return nil
@@ -181,5 +194,5 @@ func (app *compiledApp) layerName() string {
 	if app == nil {
 		return ""
 	}
-	return app.Layer
+	return app.layer
 }

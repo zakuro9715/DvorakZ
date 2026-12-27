@@ -820,14 +820,14 @@ func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 
 	cfg := parseConfig(t, "default = 'base'\n[base]\n[other]\n")
 	cfg.Apps = []config.App{
-		{Exe: config.Condition{Pattern: "firefox.exe"}, Layer: "missing"},
+		{Any: []config.Conditions{{Exe: config.Condition{Pattern: "firefox.exe"}}}, Layer: "missing"},
 		{Layer: "other"},
 		{
-			Exe:   config.Condition{Pattern: "firefox.exe"},
+			Any:   []config.Conditions{{Exe: config.Condition{Pattern: "firefox.exe"}}},
 			Not:   []config.Conditions{{}},
 			Layer: "other",
 		},
-		{Title: config.Condition{Pattern: "(", Regex: true}, Layer: "other"},
+		{Any: []config.Conditions{{Title: config.Condition{Pattern: "(", Regex: true}}}, Layer: "other"},
 	}
 	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	if err := k.SetApplication(config.Window{Exe: "firefox.exe"}, time.Time{}); err != nil {

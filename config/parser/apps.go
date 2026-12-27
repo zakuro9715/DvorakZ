@@ -37,18 +37,39 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 		if !ok {
 			continue
 		}
-		key := conditionsKey(conditions)
-		if !p.standalone && seen[key] {
-			p.reportf(path, "duplicate application condition")
+		if !p.standalone && p.duplicateApp(conditions, path, seen) {
 			continue
 		}
 		// A later entry with the same conditions can still match windows rejected by this one.
-		seen[key] = notOK && len(not) == 0
+		if notOK && len(not) == 0 {
+			for _, alternative := range conditions {
+				seen[conditionsKey(alternative)] = true
+			}
+		}
+		if !hasCondition(table) {
+			conditions = nil
+		}
 		if notOK && layerOK {
-			apps = append(apps, config.App{Conditions: conditions, Not: not, Layer: layer})
+			apps = append(apps, config.App{Any: conditions, Not: not, Layer: layer})
 		}
 	}
 	return apps
+}
+
+func (p *validator) duplicateApp(conditions []config.Conditions, path string, seen map[config.Conditions]bool) bool {
+	duplicate := false
+	for _, alternative := range conditions {
+		if !seen[conditionsKey(alternative)] {
+			continue
+		}
+		duplicate = true
+		if len(conditions) == 1 {
+			p.reportf(path, "duplicate application condition")
+		} else {
+			p.reportf(path, "duplicate application condition for exe %q", alternative.Exe.Pattern)
+		}
+	}
+	return duplicate
 }
 
 func (p *validator) appNot(value any, path string) ([]config.Conditions, bool) {
@@ -56,8 +77,7 @@ func (p *validator) appNot(value any, path string) ([]config.Conditions, bool) {
 	case nil:
 		return nil, true
 	case map[string]any:
-		conditions, ok := p.appNotEntry(value, path)
-		return []config.Conditions{conditions}, ok
+		return p.appNotEntry(value, path)
 	case []any:
 		return p.appNotEntries(value, path)
 	default:
@@ -72,15 +92,15 @@ func (p *validator) appNotEntries(entries []any, path string) ([]config.Conditio
 	for i, entry := range entries {
 		conditions, ok := p.appNotEntry(entry, indexPath(path, i))
 		valid = valid && ok
-		not = append(not, conditions)
+		not = append(not, conditions...)
 	}
 	return not, valid
 }
 
-func (p *validator) appNotEntry(value any, path string) (config.Conditions, bool) {
+func (p *validator) appNotEntry(value any, path string) ([]config.Conditions, bool) {
 	table := p.table(value, path, false, "exe", "bin", "class", "title", "regex", "ignore-case")
 	if table == nil {
-		return config.Conditions{}, false
+		return nil, false
 	}
 	if !p.otherEnv && !hasCondition(table) {
 		p.reportf(path, "%s requires exe, class, or title", path)
@@ -89,45 +109,78 @@ func (p *validator) appNotEntry(value any, path string) (config.Conditions, bool
 }
 
 func hasCondition(table map[string]any) bool {
-	return table[exeField(table)] != nil || table["class"] != nil || table["title"] != nil
+	return table["exe"] != nil || table["bin"] != nil || table["class"] != nil || table["title"] != nil
 }
 
-// exeField returns the name that table uses for exe, which has the alias bin.
-func exeField(table map[string]any) string {
-	if table["exe"] == nil && table["bin"] != nil {
-		return "bin"
-	}
-	return "exe"
-}
-
-func (p *validator) appConditions(table map[string]any, path string) (config.Conditions, bool) {
-	if !p.standalone && table["exe"] != nil && table["bin"] != nil {
-		p.reportf(path+".bin", "%s.bin is an alias for exe and cannot be used with it", path)
-		return config.Conditions{}, false
-	}
-	field := exeField(table)
-	exe, exeOK := p.appCondition(table, path, field, config.Condition{IgnoreCase: true})
-	class, classOK := p.appCondition(table, path, "class", config.Condition{IgnoreCase: true})
-	title, titleOK := p.appCondition(table, path, "title", config.Condition{Regex: true})
-	if exeOK && exe.Pattern != "" && !exe.Regex && !isExeNameOrPath(exe.Pattern) {
-		p.reportContentf(path+"."+field, "%s.%s must be a file name or an absolute path, got %q", path, field, exe.Pattern)
-		exeOK = false
-	}
+// appConditions returns one alternative for each executable, or a single one without exe.
+func (p *validator) appConditions(table map[string]any, path string) ([]config.Conditions, bool) {
+	exes, exeOK := p.appExes(table, path)
+	class, classOK := p.appCondition(table, table["class"], path+".class", config.Condition{IgnoreCase: true})
+	title, titleOK := p.appCondition(table, table["title"], path+".title", config.Condition{Regex: true})
 	regexOK := p.appFlag(table["regex"], path+".regex")
 	ignoreCaseOK := p.appFlag(table["ignore-case"], path+".ignore-case")
 	if !exeOK || !classOK || !titleOK || !regexOK || !ignoreCaseOK {
-		return config.Conditions{}, false
+		return nil, false
 	}
-	return config.Conditions{Exe: exe, Class: class, Title: title}, true
+	if len(exes) == 0 {
+		return []config.Conditions{{Class: class, Title: title}}, true
+	}
+	conditions := make([]config.Conditions, len(exes))
+	for i, exe := range exes {
+		conditions[i] = config.Conditions{Exe: exe, Class: class, Title: title}
+	}
+	return conditions, true
 }
 
-// appCondition reads one condition. The flags of the entry override those of defaults.
-func (p *validator) appCondition(table map[string]any, path, field string, defaults config.Condition) (config.Condition, bool) {
-	value := table[field]
+// appExes merges the executables in exe and its alias bin and drops repeated ones.
+func (p *validator) appExes(table map[string]any, path string) ([]config.Condition, bool) {
+	var exes []config.Condition
+	seen := make(map[config.Condition]bool)
+	valid := true
+	add := func(value any, path string) {
+		exe, ok := p.appExe(table, value, path)
+		valid = valid && ok
+		if key := exeKey(exe); ok && !seen[key] {
+			seen[key] = true
+			exes = append(exes, exe)
+		}
+	}
+	for _, field := range [...]string{"exe", "bin"} {
+		path := path + "." + field
+		switch value := table[field].(type) {
+		case nil:
+		case string:
+			add(value, path)
+		case []any:
+			if len(value) == 0 {
+				p.reportValuef(path, "%s must not be empty", path)
+				valid = false
+			}
+			for i, item := range value {
+				add(item, indexPath(path, i))
+			}
+		default:
+			p.reportValuef(path, "%s must be a string or an array of strings", path)
+			valid = false
+		}
+	}
+	return exes, valid
+}
+
+func (p *validator) appExe(table map[string]any, value any, path string) (config.Condition, bool) {
+	exe, ok := p.appCondition(table, value, path, config.Condition{IgnoreCase: true})
+	if ok && !exe.Regex && !isExeNameOrPath(exe.Pattern) {
+		p.reportContentf(path, "%s must be a file name or an absolute path, got %q", path, exe.Pattern)
+		return config.Condition{}, false
+	}
+	return exe, ok
+}
+
+// appCondition reads one condition. The flags in table override those of defaults.
+func (p *validator) appCondition(table map[string]any, value any, path string, defaults config.Condition) (config.Condition, bool) {
 	if value == nil {
 		return config.Condition{}, true
 	}
-	path = joinPath(path, field)
 	condition := defaults
 	condition.Pattern, _ = value.(string)
 	if condition.Pattern == "" {
@@ -159,14 +212,18 @@ func (p *validator) appFlag(value any, path string) bool {
 
 // conditionsKey returns the form used to find duplicates.
 func conditionsKey(conditions config.Conditions) config.Conditions {
-	if !conditions.Exe.Regex {
-		conditions.Exe.Pattern = strings.ReplaceAll(conditions.Exe.Pattern, "/", `\`)
-	}
 	return config.Conditions{
-		Exe:   conditionKey(conditions.Exe),
+		Exe:   exeKey(conditions.Exe),
 		Class: conditionKey(conditions.Class),
 		Title: conditionKey(conditions.Title),
 	}
+}
+
+func exeKey(exe config.Condition) config.Condition {
+	if !exe.Regex {
+		exe.Pattern = strings.ReplaceAll(exe.Pattern, "/", `\`)
+	}
+	return conditionKey(exe)
 }
 
 // conditionKey normalizes the letter case of a condition that ignores it. Lowercasing a regular

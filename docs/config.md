@@ -776,7 +776,7 @@ ignore-case = true
 layer = "github"
 ```
 
-- `exe`: Executable file name or absolute path. The direction of slashes is ignored. `bin` is an alias.
+- `exe`: Executable file name or absolute path, or an [array](#several-executables) of them. The direction of slashes is ignored. `bin` is an alias.
 - `class`: Class name of the focused top-level window.
 - `title`: Title of the focused top-level window.
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
@@ -810,6 +810,19 @@ Avoid full paths for these apps because the path contains the version number and
 The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
 
 See also [/examples/application-layer.toml](/examples/application-layer.toml).
+
+#### Several executables
+
+Use an array to match any of several executables:
+
+```toml
+[[app]]
+exe = ["chrome.exe", "firefox.exe"]
+layer = "browser"
+```
+
+- `exe` and its alias `bin` are merged if both are used, so `exe = "chrome.exe"` with `bin = "firefox.exe"` has the same meaning.
+- Each executable has its own precedence, so a full path in the array still takes precedence over a file name in another entry.
 
 #### Negation
 

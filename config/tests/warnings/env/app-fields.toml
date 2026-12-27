@@ -21,6 +21,6 @@ layer = "base"
 # [app-fields.toml:9, 19]: app[0].layer must be a non-empty string layer name (when W=1)
 #    9 | "layer:env:W=1" = ""
 #      |                   ^^
-# [app-fields.toml:12, 17]: app[1].exe must be a non-empty string (when W=1)
+# [app-fields.toml:12, 17]: app[1].exe must be a string or an array of strings (when W=1)
 #   12 | "exe:env:W=1" = 1
 #      |                 ^

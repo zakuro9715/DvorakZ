@@ -66,7 +66,7 @@ func applicationConfig(t *testing.T) config.Config {
 		t.Fatal(err)
 	}
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "own": {}})
-	cfg.Apps = []config.App{{Exe: config.Condition{Pattern: exe, IgnoreCase: true}, Layer: "own"}}
+	cfg.Apps = []config.App{{Any: []config.Conditions{{Exe: config.Condition{Pattern: exe, IgnoreCase: true}}}, Layer: "own"}}
 	return cfg
 }
 
@@ -379,7 +379,7 @@ func frameHostConfig() config.Config {
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "other": {}, "calculator": {}})
 	cfg.Apps = []config.App{
 		{Not: []config.Conditions{{Exe: config.Condition{Pattern: "CalculatorApp.exe", IgnoreCase: true}}}, Layer: "other"},
-		{Exe: config.Condition{Pattern: "CalculatorApp.exe", IgnoreCase: true}, Layer: "calculator"},
+		{Any: []config.Conditions{{Exe: config.Condition{Pattern: "CalculatorApp.exe", IgnoreCase: true}}}, Layer: "calculator"},
 	}
 	return cfg
 }
@@ -618,7 +618,7 @@ func TestForegroundEventKeepsUnidentifiedApplication(t *testing.T) {
 		return threadID
 	})
 	cfg := frameHostConfig()
-	cfg.Apps = []config.App{{Class: config.Condition{Pattern: "Test"}, Layer: "other"}}
+	cfg.Apps = []config.App{{Any: []config.Conditions{{Class: config.Condition{Pattern: "Test"}}}, Layer: "other"}}
 	cfg.Layers["manual"] = config.Layer{}
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
@@ -660,7 +660,7 @@ func TestWatchForegroundMatchesWindowClass(t *testing.T) {
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return ownWindow })
 	stubWindowProcess(t)
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "class": {}})
-	cfg.Apps = []config.App{{Class: config.Condition{Pattern: "test", IgnoreCase: true}, Layer: "class"}}
+	cfg.Apps = []config.App{{Any: []config.Conditions{{Class: config.Condition{Pattern: "test", IgnoreCase: true}}}, Layer: "class"}}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	if err != nil {
@@ -753,7 +753,7 @@ func TestHookUsesNewTitleBeforeTitleEvent(t *testing.T) {
 		"base":   {},
 		"github": {Remaps: config.Remaps{keys.NewChord(a): config.NewKeyBinding(b)}},
 	})
-	cfg.Apps = []config.App{{Title: config.Condition{Pattern: "GitHub", Regex: true}, Layer: "github"}}
+	cfg.Apps = []config.App{{Any: []config.Conditions{{Title: config.Condition{Pattern: "GitHub", Regex: true}}}, Layer: "github"}}
 	output := new(recordingOutput)
 	simulated := keyboard.NewSimulatedKeyboard(cfg, output)
 	timer := &hookTimer{threadID: threadID}
@@ -826,7 +826,7 @@ func TestWatchForegroundFollowsTitle(t *testing.T) {
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return window })
 
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "issues": {}})
-	cfg.Apps = []config.App{{Title: config.Condition{Pattern: `^Issue #\d+`, Regex: true}, Layer: "issues"}}
+	cfg.Apps = []config.App{{Any: []config.Conditions{{Title: config.Condition{Pattern: `^Issue #\d+`, Regex: true}}}, Layer: "issues"}}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
 	watcher, watchErr := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	if watchErr != nil {

@@ -45,7 +45,7 @@ type compiledConfig struct {
 	layers       map[string]compiledLayer
 	shiftKeys    map[keys.Key]struct{}
 	hasTaps      bool
-	apps         []compiledApp
+	apps         []appMatcher
 }
 
 func compareModifiers(a, b keys.Modifiers) int {

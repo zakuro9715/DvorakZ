@@ -1,0 +1,52 @@
+default = "base"
+
+[[app]]
+exe = ["note.exe", 'C:\Apps\edge.exe']
+layer = "listed"
+
+[[app]]
+exe = "edge.exe"
+layer = "name"
+
+[[app]]
+exe = "calc.exe"
+bin = ["paint.exe", "mail.exe"]
+class = "Frame"
+layer = "merged"
+
+[[app]]
+class = "Other"
+not = { exe = ["game.exe", "chat.exe"] }
+layer = "listed"
+
+[global.remaps]
+0 = { layer-switch = "manual" }
+
+[base.remaps]
+a = "1"
+
+[listed.remaps]
+a = "2"
+
+[name.remaps]
+a = "3"
+
+[merged.remaps]
+a = "4"
+
+[manual.remaps]
+a = "5"
+
+# Any of the executables matches. Each one has its own precedence, so the full path comes before
+# the file name of the second entry. Moving between them keeps a manual switch.
+# Input:
+# focus:note.exe a focus:C:\Apps\edge.exe a focus:D:\edge.exe a
+# focus:calc.exe|Frame a focus:paint.exe|Frame a focus:mail.exe|Frame a focus:mail.exe a
+# focus:game.exe|Other a focus:chat.exe|Other a focus:mail.exe|Other a
+# focus:note.exe 0 focus:C:\Apps\edge.exe a
+
+# Output:
+# 2 2 3
+# 4 4 4 1
+# 1 1 2
+# 5

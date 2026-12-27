@@ -64,10 +64,13 @@ func formatConfig(cfg config.Config) string {
 		b.WriteString("apps:\n")
 		for _, app := range cfg.Apps {
 			b.WriteString("  ")
-			parts := formatConditions(app.Conditions)
-			for _, not := range app.Not {
-				parts = append(parts, "not("+strings.Join(formatConditions(not), " ")+")")
+			var parts []string
+			if len(app.Any) == 1 {
+				parts = formatConditions(app.Any[0])
+			} else {
+				parts = formatConditionsList("any", app.Any)
 			}
+			parts = append(parts, formatConditionsList("not", app.Not)...)
 			b.WriteString(strings.Join(parts, " "))
 			b.WriteString(" -> ")
 			b.WriteString(app.Layer)
@@ -75,6 +78,14 @@ func formatConfig(cfg config.Config) string {
 		}
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func formatConditionsList(name string, list []config.Conditions) []string {
+	parts := make([]string, len(list))
+	for i, conditions := range list {
+		parts[i] = name + "(" + strings.Join(formatConditions(conditions), " ") + ")"
+	}
+	return parts
 }
 
 func formatConditions(conditions config.Conditions) []string {

@@ -45,6 +45,10 @@ The focus hook is always installed because a config reload can add `app` entries
 
 ## Layer selection
 
+The parser turns each executable of an entry into one alternative in `config.App.Any`.
+`compileApps` sorts the alternatives of all entries together, but those of one entry share
+a `compiledApp`, so moving between them does not count as leaving the entry.
+
 `SimulatedKeyboard.SetApplication` uses the first matching entry. `compileApps` ([/keyboard/apps.go](/keyboard/apps.go))
 compiles every condition to a regular expression—quoting literal conditions
 (`regex = false`) and anchoring literal `exe` and `class` conditions—and sorts the
