@@ -1781,3 +1781,24 @@ func TestModelLongTextKeepsClickTargets(t *testing.T) {
 	click("Cancel", 0)
 	assert.False(t, m.saveAsOpen)
 }
+
+func TestModelPickerParentFromRelativePath(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	work := filepath.Join(root, "work")
+	require.NoError(t, os.MkdirAll(filepath.Join(work, "sub"), 0o700))
+	t.Chdir(work)
+
+	for _, tt := range []struct{ configPath, dir string }{
+		{"config.toml", work},
+		{filepath.Join("sub", "config.toml"), filepath.Join(work, "sub")},
+		{filepath.Join("..", "config.toml"), root},
+	} {
+		m := mustNewModel(t, tt.configPath, "")
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+		_ = m.openConfigPicker()
+		assert.Equal(t, tt.dir, m.picker.CurrentDirectory)
+		m, _ = updateModel(m, keyPress(tea.KeyBackspace))
+		assert.Equal(t, filepath.Dir(tt.dir), m.picker.CurrentDirectory)
+	}
+}

@@ -738,6 +738,10 @@ func newConfigPicker(configPath string, height int) filepicker.Model {
 			dir = candidate
 		}
 	}
+	// The picker finds the parent directory from the path text alone.
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	fp.CurrentDirectory = dir
 	return fp
 }
