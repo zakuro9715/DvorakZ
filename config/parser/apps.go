@@ -38,7 +38,7 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 			continue
 		}
 		key := conditionsKey(conditions)
-		if seen[key] {
+		if !p.standalone && seen[key] {
 			p.reportf(path, "duplicate application condition")
 			continue
 		}
