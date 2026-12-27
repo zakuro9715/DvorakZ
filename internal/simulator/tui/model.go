@@ -194,6 +194,7 @@ type model struct {
 	saveAsOpen      bool
 	saveAsErr       string
 	overwritePath   string
+	overwriteSource string
 
 	logView viewport.Model
 
@@ -761,6 +762,7 @@ func (m *model) loadConfigFile(path string) error {
 	m.configPath = path
 	m.configSource = source
 	m.savedSource = source
+	m.overwriteSource = ""
 	m.draftDirty = false
 	m.configErr = ""
 	m.statusNotice = ""

@@ -310,6 +310,11 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 		return nil, errors.New("file path is empty")
 	}
 	cleanPath = filepath.Clean(cleanPath)
+	if sameFile(cleanPath, m.configPath) {
+		if err := m.checkDiskChanges(); err != nil {
+			return nil, err
+		}
+	}
 	// Relative includes resolve from the new location, so reload from there.
 	moved := cleanPath != m.configPath
 	if moved {
@@ -325,6 +330,7 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	}
 	m.configPath = cleanPath
 	m.savedSource = m.configSource
+	m.overwriteSource = ""
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
@@ -403,11 +409,25 @@ func (m *model) updateSaveAsInput(msg tea.Msg) tea.Cmd {
 // overwritesOtherFile reports whether path is an existing file other than the current config.
 func (m model) overwritesOtherFile(path string) bool {
 	target, err := os.Stat(path)
-	if err != nil || target.IsDir() {
-		return false
+	return err == nil && !target.IsDir() && !sameFile(path, m.configPath)
+}
+
+func sameFile(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
+// checkDiskChanges fails once for each version of the current file that another
+// program wrote, so that saving again overwrites it.
+func (m *model) checkDiskChanges() error {
+	data, err := os.ReadFile(m.configPath)
+	disk := string(data)
+	if err != nil || disk == "" || disk == m.savedSource || disk == m.overwriteSource {
+		return nil //nolint:nilerr // writing reports unreadable files
 	}
-	current, err := os.Stat(m.configPath)
-	return err != nil || !os.SameFile(target, current)
+	m.overwriteSource = disk
+	return errors.New(displayConfigPath(m.configPath) + " changed on disk. Save again to overwrite.")
 }
 
 func (m *model) confirmSaveAs() tea.Cmd {

@@ -1978,3 +1978,64 @@ func TestModelEditorReturnsBeforeEditing(t *testing.T) {
 	assert.True(t, m.draftDirty)
 	assert.Equal(t, "c", m.bindings["a"].Label)
 }
+
+func TestModelSaveWarnsAboutDiskChanges(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	write := func(source string) {
+		require.NoError(t, os.WriteFile(cfgPath, []byte(source), 0o600))
+	}
+	assertDisk := func(want string) {
+		t.Helper()
+		data, err := os.ReadFile(cfgPath)
+		require.NoError(t, err)
+		assert.Equal(t, want, string(data))
+	}
+	write("# v1\n")
+	m := mustNewModel(t, cfgPath, "# v1\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	edit := func(source string) {
+		ok, _ := m.applyEditedConfig(source)
+		require.True(t, ok)
+	}
+
+	// Each new version on disk is reported once before it is overwritten.
+	edit("# mine\n")
+	for _, theirs := range []string{"# theirs\n", "# theirs 2\n"} {
+		write(theirs)
+		assert.Nil(t, m.saveDraft())
+		assert.Contains(t, m.configErr, "changed on disk")
+		assertDisk(theirs)
+	}
+	assert.NotNil(t, m.saveDraft())
+	assertDisk("# mine\n")
+
+	// Save & Quit stays open for the warning, then saves and quits.
+	edit("# mine 2\n")
+	write("# theirs\n")
+	m, _ = updateModel(m, keyPress('q', tea.ModCtrl))
+	m, cmd := updateModel(m, keyPress('s'))
+	assert.Nil(t, cmd)
+	assert.False(t, m.quitConfirmOpen)
+	assertDisk("# theirs\n")
+	m, _ = updateModel(m, keyPress('q', tea.ModCtrl))
+	m, cmd = updateModel(m, keyPress('s'))
+	require.NotNil(t, cmd)
+	assert.IsType(t, tea.QuitMsg{}, cmd())
+	assertDisk("# mine 2\n")
+	m.quitConfirmOpen = false
+
+	// Save As to the current file warns too.
+	write("# theirs\n")
+	_ = m.openSaveAs()
+	m.saveAsInput.SetValue(cfgPath)
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.Contains(t, m.saveAsErr, "changed on disk")
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.False(t, m.saveAsOpen)
+
+	// A deleted file is simply written again.
+	edit("# mine 3\n")
+	require.NoError(t, os.Remove(cfgPath))
+	assert.NotNil(t, m.saveDraft())
+	assertDisk("# mine 3\n")
+}
