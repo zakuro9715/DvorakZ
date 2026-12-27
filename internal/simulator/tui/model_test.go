@@ -2448,3 +2448,26 @@ func TestModelCancelDropsRejectedEdit(t *testing.T) {
 		})
 	}
 }
+
+func TestModelTUIEditorKeepsTabsOfUneditedLines(t *testing.T) {
+	source := "[global.remaps]\r\na\t= 'b'\r\nc\t= 'd'\r\n"
+	m := mustNewModel(t, "", source)
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue("# new\n" + strings.Replace(m.editorArea.Value(), "'d'", "'e'", 1))
+	m.applyTUIEditor()
+	require.Empty(t, m.editorErr)
+	assert.Equal(t, "# new\r\n[global.remaps]\r\na\t= 'b'\r\nc    = 'e'\r\n", m.configSource)
+}
+
+func TestRestoreLines(t *testing.T) {
+	for _, tt := range []struct{ name, edited, displayed, original, want string }{
+		{"moved", "b\n    a", "    a\nb", "\ta\nb", "b\n\ta"},
+		{"copied", "    a\n    a", "    a", "\ta", "\ta\n\ta"},
+		{"tabs and spaces", "    a\n    a\nb", "    a\n    a", "\ta\n    a", "\ta\n    a\nb"},
+		{"different line count", "    a\nb", "    a\nb\n", "\ta", "    a\nb"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, restoreLines(tt.edited, tt.displayed, tt.original))
+		})
+	}
+}

@@ -161,16 +161,42 @@ func (m *model) openTUIEditor() tea.Cmd {
 }
 
 // editedSource returns the editor content with the line endings of the opened source.
-// Unedited content returns the source as is because the textarea also expands tabs.
+// Unedited lines keep their tabs, which the textarea expands.
 func (m model) editedSource() string {
 	value := m.editorArea.Value()
 	if value == m.editorInitial {
 		return m.editorSource
 	}
+	value = restoreLines(value, m.editorInitial, strings.ReplaceAll(m.editorSource, "\r\n", "\n"))
 	if strings.Contains(m.editorSource, "\r\n") {
 		return strings.ReplaceAll(value, "\n", "\r\n")
 	}
 	return value
+}
+
+// restoreLines replaces the lines of edited that still match a line of displayed
+// with the original line it was made from. Equal lines are matched in order.
+func restoreLines(edited, displayed, original string) string {
+	displayedLines, originalLines := strings.Split(displayed, "\n"), strings.Split(original, "\n")
+	if len(displayedLines) != len(originalLines) {
+		return edited
+	}
+	originals := make(map[string][]string, len(displayedLines))
+	for i, line := range displayedLines {
+		originals[line] = append(originals[line], originalLines[i])
+	}
+	lines := strings.Split(edited, "\n")
+	for i, line := range lines {
+		candidates := originals[line]
+		if len(candidates) == 0 {
+			continue
+		}
+		lines[i] = candidates[0]
+		if len(candidates) > 1 {
+			originals[line] = candidates[1:]
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m *model) closeTUIEditor() {
