@@ -43,14 +43,16 @@ func LookupShiftedChord(name string) (Chord, bool) {
 	return lookupShiftedChord(name)
 }
 
-// ParseChord parses a key name with optional modifier prefixes separated by '-' or '+'.
+// ParseChord parses a key name with optional modifier prefixes separated by '-' or '+',
+// or Unicode modifier symbols without a separator.
 func ParseChord(name string) (Chord, error) {
 	return parseChord(name)
 }
 
 // ParseShift parses a shifting definition key specification consisting of
 // one or more modifier key names, a single non-modifier key name, or
-// modifier key names followed by a non-modifier key name, separated by '-' or '+'.
+// modifier key names followed by a non-modifier key name, separated by '-' or '+'
+// (or preceded by Unicode modifier symbols without a separator).
 func ParseShift(name string) (Chord, error) {
 	return parseShift(name)
 }

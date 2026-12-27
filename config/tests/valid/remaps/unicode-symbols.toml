@@ -1,0 +1,49 @@
+[src]
+def = '← → ⏎ ⌫ ⎋'
+
+[global.actions]
+copy = { keys = '⌃ c' }
+media = { send-keys = '⏯️ ⏭ 🔇' }
+
+[global.remaps]
+'⌃a' = 'home'
+'⌘+c' = '⌃c'
+'⌃⇧-b' = 'end'
+'⌃{' = 'tab'
+'⏯️' = 'space'
+
+[global.taps]
+'⌃k ⌃s' = '@copy'
+
+[layer]
+def = '↖ ↘ ↵ ⌦ ⇥'
+'def-⌃⇧' = '↑ ↓ ⇪ ␣ _'
+
+# Expected:
+# default: layer
+# global:
+#   actions:
+#     copy: keys(ctrl, c)
+#     media: send-keys(mediaplaypause, medianext, volumemute)
+#   remaps:
+#     C-S-[ -> tab
+#     C-S-b -> end
+#     C-a -> home
+#     W-c -> C-c
+#     mediaplaypause -> space
+#   taps:
+#     [C-k, C-s] (200ms) -> @copy
+# layers:
+#   layer:
+#     def:
+#       bspc -> del
+#       enter -> enter
+#       esc -> tab
+#       left -> home
+#       right -> end
+#     shifted-def:
+#       C-S:
+#         bspc -> space
+#         enter -> caps
+#         left -> up
+#         right -> down

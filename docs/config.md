@@ -267,22 +267,23 @@ remaps = { a = 'b', c = 'd' }
 #### With modifiers
 
 `remaps` supports modifier chords on both the source and destination sides
-Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive).
+Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive),
+or prepend Unicode modifier symbols directly without a separator (e.g. `⌃a`, `⌃⇧a`, `⌘c`).
 
-| Modifier    | Short | Key names | Side |
-| ----------- | ----- | --------- | ---- |
-| Ctrl        | `C`   | `ctrl` | Left or Right (Left on destination) |
-| Left Ctrl   | `LC`  | `lctl`, `lctrl`, `leftctrl` | Left |
-| Right Ctrl  | `RC`  | `rctl`, `rctrl`, `rightctrl` | Right |
-| Shift       | `S`   | `shift` | Left or Right (Left on destination) |
-| Left Shift  | `LS`  | `lsft`, `lshift`, `leftshift` | Left |
-| Right Shift | `RS`  | `rsft`, `rshift`, `rightshift` | Right |
-| Alt         | `M`   | `alt` | Left or Right (Left on destination) |
-| Left Alt    | `LM`  | `lalt`, `leftalt` | Left |
-| Right Alt   | `RM`  | `ralt`, `rightalt` | Right |
-| Win         | `W`   | `win`, `windows`, `super`, `meta`, `met` | Left or Right (Left on destination) |
-| Left Win    | `LW`  | `lmet`, `lwin`, `leftwin` | Left |
-| Right Win   | `RW`  | `rmet`, `rwin`, `rightwin` | Right |
+| Modifier    | Short | Symbol | Key names | Side |
+| ----------- | ----- | ------ | --------- | ---- |
+| Ctrl        | `C`   | `⌃`    | `ctrl` | Left or Right (Left on destination) |
+| Left Ctrl   | `LC`  |        | `lctl`, `lctrl`, `leftctrl` | Left |
+| Right Ctrl  | `RC`  |        | `rctl`, `rctrl`, `rightctrl` | Right |
+| Shift       | `S`   | `⇧`    | `shift` | Left or Right (Left on destination) |
+| Left Shift  | `LS`  |        | `lsft`, `lshift`, `leftshift` | Left |
+| Right Shift | `RS`  |        | `rsft`, `rshift`, `rightshift` | Right |
+| Alt         | `M`   | `⌥`    | `alt` | Left or Right (Left on destination) |
+| Left Alt    | `LM`  |        | `lalt`, `leftalt` | Left |
+| Right Alt   | `RM`  |        | `ralt`, `rightalt` | Right |
+| Win         | `W`   | `⌘`, `⊞`, `❖` | `win`, `windows`, `super`, `meta`, `met` | Left or Right (Left on destination) |
+| Left Win    | `LW`  |        | `lmet`, `lwin`, `leftwin` | Left |
+| Right Win   | `RW`  |        | `rmet`, `rwin`, `rightwin` | Right |
 
 consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
 and restored when the trigger key is released.
@@ -317,6 +318,7 @@ Use `"{_}"` as a destination to emit an underscore.
 ### Key names
 
 See [/keys/key_names.go](/keys/key_names.go) for all available key names and aliases.
+Unicode key symbols (such as `←`, `↑`, `→`, `↓`, `⏎`, `⌫`, `⌦`, `⇥`, `⎋`, `␣`, `⇪`, `⇧`, `⌃`, `⌥`, `⌘`, `⏯`) are also accepted as aliases.
 
 Letter key names (`a` through `z`) are case-sensitive.
 All other key names are case-insensitive. For example, `esc` and `Esc` refer to the same key.
