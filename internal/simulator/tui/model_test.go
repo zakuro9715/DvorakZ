@@ -2316,3 +2316,40 @@ func TestModelQuitWhileEditorRuns(t *testing.T) {
 	assert.True(t, m.quitConfirmOpen)
 	assert.Contains(t, m.View().Content, "Save & Quit")
 }
+
+func TestModelPickerReturnsToParent(t *testing.T) {
+	// The long name wraps the directory line, which resizes the list.
+	root := t.TempDir()
+	child := filepath.Join(root, "25-"+strings.Repeat("d", 60))
+	for i := range 40 {
+		require.NoError(t, os.WriteFile(filepath.Join(root, fmt.Sprintf("%02d.toml", i)), nil, 0o600))
+	}
+	for i := range 30 {
+		require.NoError(t, os.Mkdir(filepath.Join(root, fmt.Sprintf("%02d-dir", i)), 0o700))
+	}
+	require.NoError(t, os.Mkdir(child, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(child, "x.toml"), nil, 0o600))
+
+	m := mustNewModel(t, filepath.Join(root, "config.toml"), "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = updateModel(m, m.openConfigPicker()())
+	for range 100 {
+		if m.picker.HighlightedPath() == child {
+			break
+		}
+		m, _ = updateModel(m, keyPress(tea.KeyDown))
+	}
+	require.Equal(t, child, m.picker.HighlightedPath())
+
+	m, cmd := updateModel(m, keyPress(tea.KeyEnter))
+	m, _ = updateModel(m, cmd())
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
+
+	// Going back must not hang while the parent is loading, and shows the old selection.
+	m, cmd = updateModel(m, keyPress(tea.KeyBackspace))
+	m, _ = updateModel(m, cmd())
+	assert.Equal(t, child, m.picker.HighlightedPath())
+	assert.GreaterOrEqual(t, m.pickerCursorRow(), 0)
+	content, _ := m.renderLayout()
+	assert.Equal(t, 24, lipgloss.Height(content))
+}

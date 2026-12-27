@@ -1170,8 +1170,12 @@ func (m *model) fitDialog() {
 		m.editorArea.SetHeight(max(m.editorArea.Height()+spare, minDialogRows))
 		return
 	}
-	if rows := max(m.picker.Height()+spare, minDialogRows); rows != m.picker.Height() {
+	rows := max(m.picker.Height()+spare, minDialogRows)
+	resized := rows != m.picker.Height()
+	if resized {
 		m.picker.SetHeight(rows)
+	}
+	if resized || m.pickerCursorRow() < 0 {
 		m.revealPickerCursor()
 	}
 }
@@ -1180,11 +1184,15 @@ func (m *model) fitDialog() {
 // leaves its visible range unchanged, so walk down from the top again.
 func (m *model) revealPickerCursor() {
 	target := m.picker.HighlightedPath()
+	if target == "" {
+		return // The directory is empty or still loading.
+	}
 	press := func(binding key.Binding) {
 		m.picker, _ = m.picker.Update(tea.KeyPressMsg{Text: binding.Keys()[0]})
 	}
 	press(m.picker.KeyMap.GoToTop)
-	for m.picker.HighlightedPath() != target {
+	for previous := ""; m.picker.HighlightedPath() != target && m.picker.HighlightedPath() != previous; {
+		previous = m.picker.HighlightedPath()
 		press(m.picker.KeyMap.Down)
 	}
 }
@@ -1333,18 +1341,19 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
+// pickerCursorRow returns the visible row of the selection, or -1 if it is off screen.
+func (m model) pickerCursorRow() int {
+	return slices.IndexFunc(strings.Split(ansi.Strip(m.picker.View()), "\n"), func(line string) bool {
+		return strings.HasPrefix(line, m.picker.Cursor)
+	})
+}
+
 func (m *model) movePickerToRow(relY int) bool {
 	lines := strings.Split(ansi.Strip(m.picker.View()), "\n")
 	if relY < 0 || relY >= len(lines) || strings.TrimSpace(lines[relY]) == "" {
 		return false
 	}
-	curRow := -1
-	for i, line := range lines {
-		if strings.HasPrefix(line, m.picker.Cursor) {
-			curRow = i
-			break
-		}
-	}
+	curRow := m.pickerCursorRow()
 	if curRow < 0 {
 		return false
 	}
