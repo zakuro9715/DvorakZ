@@ -5,13 +5,13 @@ DvorakZ is a keyboard remapper.
 ## Core Rules
 
 - Keep it simple.
+- Keep user-facing text concise. This applies to `README.md` and documents under `docs/` except `docs/internal`.
 
 ## Documentation
 
 Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
 
 - Use the same repository-root path for both the label and destination of links to files and directories, such as `[/docs/testing.md](/docs/testing.md)`.
-- `docs/` is for user-facing documentation. Keep it simple and avoid unnecessary detail.
 
 ### Implementation Documentation
 
@@ -27,7 +27,7 @@ Write documents that explain the implementation in `docs/internal/`.
 
 ### Linting
 
-Run `golangci-lint run` to check code style.
+Run `task lint -- <packages>` to lint the Go packages containing changed files.
 
 ### Comments
 
@@ -38,5 +38,5 @@ Run `golangci-lint run` to check code style.
 
 ## Checklist
 
-- Run `task lint`.
-- Run `task test` and check coverage target (100% for changed code)
+- Review `git diff --check` for whitespace errors in changed files.
+- For changed Go files, run `task lint -- <packages>` and `task test PACKAGES='<packages>'` for the packages containing those files. Check that changed Go code has 100% statement coverage.

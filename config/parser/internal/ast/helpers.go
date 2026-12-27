@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 // Configuration section, field, option, and action names shared across parsers and validators.
@@ -95,9 +96,13 @@ func unescapeKeyName(name string) (string, error) {
 }
 
 func unescapeRemapKey(name string) (string, error) {
-	if name != "" && strings.IndexAny(name, "{}") == len(name)-1 &&
-		(len(name) == 1 || strings.ContainsRune("-+", rune(name[len(name)-2]))) {
-		return name, nil
+	if name != "" && strings.IndexAny(name, "{}") == len(name)-1 {
+		if len(name) == 1 || strings.ContainsRune("-+", rune(name[len(name)-2])) {
+			return name, nil
+		}
+		if _, err := keys.ParseChord(name); err == nil {
+			return name, nil
+		}
 	}
 	return unescapeKeyName(name)
 }

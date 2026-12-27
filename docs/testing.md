@@ -1,5 +1,8 @@
 # Testing
 
+Run all Go tests with `task test`, or select packages with
+`task test PACKAGES='./config/... ./tests/...'`.
+
 ## Strategy
 
 ### Exported functions

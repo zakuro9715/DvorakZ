@@ -1,0 +1,28 @@
+[global.remaps]
+'⌃⌃a' = 'b'
+'⌘⊞a' = 'b'
+'⌃⌃' = 'b'
+'⌃-' = 'b'
+'C-a' = 'x'
+'⌃a' = 'y'
+'a{' = 'b'
+
+# Expected:
+# [invalid-unicode-symbols.toml:2, 1]: duplicate modifier in remap source key "⌃⌃a"
+#    2 | '⌃⌃a' = 'b'
+#      | ^^^^^
+# [invalid-unicode-symbols.toml:3, 1]: duplicate modifier in remap source key "⌘⊞a"
+#    3 | '⌘⊞a' = 'b'
+#      | ^^^^^
+# [invalid-unicode-symbols.toml:4, 1]: remap source key "⌃⌃" cannot modify itself
+#    4 | '⌃⌃' = 'b'
+#      | ^^^^
+# [invalid-unicode-symbols.toml:5, 1]: unsupported remap source key "⌃-"
+#    5 | '⌃-' = 'b'
+#      | ^^^^
+# [invalid-unicode-symbols.toml:7, 1]: duplicate remap source key "⌃a"
+#    7 | '⌃a' = 'y'
+#      | ^^^^
+# [invalid-unicode-symbols.toml:8, 1]: "a{" must be enclosed by one pair of braces
+#    8 | 'a{' = 'b'
+#      | ^^^^
