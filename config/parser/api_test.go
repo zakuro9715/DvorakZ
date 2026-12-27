@@ -272,6 +272,40 @@ z = 'x'
 	}
 }
 
+func TestWriteResolvedFileDropsUnmatchedApps(t *testing.T) {
+	t.Parallel()
+	path := writeIncludeFixture(t, t.TempDir(), "config.toml", `
+default = "base"
+[base]
+[[app]]
+"env:WORK=1" = { exe = "a.exe", layer = "base" }
+[[app]]
+class = "Frame"
+not = [{ "exe:env:WORK=1" = "b.exe" }, { exe = "c.exe" }]
+layer = "base"
+[[app]]
+title = "Mail"
+not = { exe = "d.exe" }
+layer = "base"
+`)
+	unset := parser.WithLookupEnv(func(string) (string, bool) { return "", false })
+	loaded, err := parser.LoadFile(path, unset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	if err := parser.WriteResolvedFile(&output, path, unset); err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := parser.Parse([]byte(output.String()))
+	if err != nil {
+		t.Fatalf("resolved output is invalid: %v\n%s", err, output.String())
+	}
+	if got, want := diag.FormatConfig(parsed), diag.FormatConfig(loaded); got != want {
+		t.Errorf("resolved config = %s\nwant %s", got, want)
+	}
+}
+
 func TestWriteResolvedFileDefaultLayerTable(t *testing.T) {
 	t.Parallel()
 	const defaultTable = "[default.remaps]\na = 'b'\n"

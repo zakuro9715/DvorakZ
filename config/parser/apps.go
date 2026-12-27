@@ -23,6 +23,9 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 	seen := make(map[config.Conditions]bool)
 	for i, entry := range entries {
 		path := indexPath(appSection, i)
+		if p.positions[path].unmatched {
+			continue
+		}
 		table := p.table(entry, path, false, "exe", "bin", "class", "title", "layer", "regex", "ignore-case", "not")
 		if table == nil {
 			continue
@@ -90,7 +93,11 @@ func (p *validator) appNotEntries(entries []any, path string) ([]config.Conditio
 	not := make([]config.Conditions, 0, len(entries))
 	valid := true
 	for i, entry := range entries {
-		conditions, ok := p.appNotEntry(entry, indexPath(path, i))
+		path := indexPath(path, i)
+		if p.positions[path].unmatched {
+			continue
+		}
+		conditions, ok := p.appNotEntry(entry, path)
 		valid = valid && ok
 		not = append(not, conditions...)
 	}

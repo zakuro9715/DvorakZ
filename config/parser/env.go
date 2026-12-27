@@ -304,6 +304,11 @@ func (r *envResolver) resolveArray(items []any, rawPrefix string, condCount int)
 	}
 	for i, elem := range items {
 		resolved, elemPos := r.resolveValue(elem, indexPath(rawPrefix, i), condCount)
+		if onlyUnmatched(elem, resolved) {
+			pos := elemPos[""]
+			pos.unmatched = true
+			elemPos[""] = pos
+		}
 		out[i] = resolved
 		addPositions(outPos, elemPos, indexPath("", i))
 	}
