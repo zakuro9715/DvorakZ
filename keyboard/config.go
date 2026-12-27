@@ -342,7 +342,7 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	// Selecting a layer expires delayed switches, so a removed base layer that the
 	// application's layer hides must not select it again.
 	if k.layers.base != base && k.layers.app == "" || compiled.matchApp(k.focused).layerName() != previous.matchApp(k.focused).layerName() {
-		k.layers.selectApp(compiled.matchApp(k.focused).layerName())
+		k.layers.selectApp(compiled.matchApp(k.focused).layerName(), k.layers.nextSeq())
 	}
 	k.mu.Unlock()
 }

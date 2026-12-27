@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
@@ -572,6 +573,107 @@ func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	failing = false
 	watcher.syncWindow()
 	expectLayer("after a late identification", "calculator")
+}
+
+// stubNoteApplication makes ownWindow belong to note.exe. Call it after stubFrameHost.
+func stubNoteApplication(t *testing.T) {
+	t.Helper()
+	frameProcess := procGetWindowThreadProcessID
+	framePath := procQueryFullProcessImageNameW
+	var queried uintptr
+	stubProcedure(t, &procGetWindowThreadProcessID, func(window uintptr, processID *uint32) uintptr {
+		queried = window
+		thread, _, _ := syscall.SyscallN(frameProcess.Addr(), window, uintptr(unsafe.Pointer(processID)))
+		return thread
+	})
+	stubProcedure(t, &procQueryFullProcessImageNameW, func(process, flags uintptr, buffer *uint16, size *uint32) uintptr {
+		if queried != ownWindow {
+			ok, _, _ := syscall.SyscallN(framePath.Addr(), process, flags, uintptr(unsafe.Pointer(buffer)), uintptr(unsafe.Pointer(size)))
+			return ok
+		}
+		encoded, err := syscall.UTF16FromString(`C:\note.exe`)
+		if err != nil {
+			t.Error(err)
+		}
+		*size = uint32(copy(unsafe.Slice(buffer, *size), encoded) - 1)
+		return 1
+	})
+}
+
+func TestForegroundKeepsManualLayerUntilIdentified(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		start         uintptr // The window that has the focus before the frame.
+		pressDetached bool
+		sameEntry     bool
+		detached      string
+	}{
+		{name: "another application of the entry", start: ownWindow, sameEntry: true, detached: "manual"},
+		{name: "switch while starting", start: ownWindow, pressDetached: true, detached: "own"},
+		{name: "identified application detached", start: frameWindow, detached: "manual"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubNoForeground(t)
+			currentWindow := tc.start
+			stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
+			stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
+			attached := true
+			stubFrameHost(t, &attached)
+			stubNoteApplication(t)
+			title := "Calculator"
+			stubProcedure(t, &procInternalGetWindowText, func(_ uintptr, buffer *uint16, size uintptr) uintptr {
+				return uintptr(copy(unsafe.Slice(buffer, size), utf16.Encode([]rune(title))))
+			})
+
+			exe := func(name string) config.Conditions {
+				return config.Conditions{Exe: config.Condition{Pattern: name, IgnoreCase: true}}
+			}
+			cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "own": {}, "calculator": {}, "manual": {}})
+			cfg.Apps = []config.App{
+				{Any: []config.Conditions{exe("note.exe")}, Layer: "own"},
+				{Any: []config.Conditions{exe("CalculatorApp.exe")}, Layer: "calculator"},
+			}
+			if tc.sameEntry {
+				cfg.Apps = []config.App{{Any: []config.Conditions{exe("note.exe"), exe("CalculatorApp.exe")}, Layer: "own"}}
+			}
+			a := keys.Key{ScanCode: keys.A}
+			cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
+			simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
+			watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
+			defer watcher.stop()
+			press := func() {
+				t.Helper()
+				if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			expectLayer := func(when, want string) {
+				t.Helper()
+				if got := simulated.State().ActiveLayer; got != want {
+					t.Errorf("layer %s = %q, want %q", when, got, want)
+				}
+			}
+
+			if !tc.pressDetached {
+				press()
+			}
+			currentWindow = frameWindow
+			attached = false
+			title = "Calculator - Standard"
+			watcher.syncWindow()
+			expectLayer("before identification", tc.detached)
+			if watcher.retryTimer == nil {
+				t.Error("no retry for the detached application")
+			}
+			if tc.pressDetached {
+				press()
+			}
+			attached = true
+			watcher.retry()
+			expectLayer("after identification", "manual")
+		})
+	}
 }
 
 func TestForegroundEventKeepsUnidentifiedApplication(t *testing.T) {

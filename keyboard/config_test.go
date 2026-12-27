@@ -721,3 +721,80 @@ layer = "firefox"
 		t.Errorf("active layer = %q, want base", got)
 	}
 }
+
+func TestLayerSwitchBeforeApplicationIsIdentified(t *testing.T) {
+	t.Parallel()
+
+	const cfg = `
+default = "base"
+[global.remaps]
+1 = { layer-switch = "manual" }
+2 = [{ delay = "100ms" }, { layer-switch = "manual" }]
+[base]
+[note]
+[calc]
+[manual]
+[[app]]
+exe = "note.exe"
+layer = "note"
+[[app]]
+exe = "calc.exe"
+layer = "calc"
+`
+	const delay = 100 * time.Millisecond
+	for _, tc := range []struct {
+		name                       string
+		key                        keys.Key
+		pressBefore                bool
+		pending, identified, after string
+	}{
+		{"switch in the new window", key(keys.Digit1), false, "manual", "manual", "manual"},
+		{"switch in the previous window", key(keys.Digit1), true, "manual", "calc", "calc"},
+		{"delayed switch in the new window", key(keys.Digit2), false, "note", "calc", "manual"},
+		{"delayed switch in the previous window", key(keys.Digit2), true, "note", "calc", "calc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			k := keyboard.NewSimulatedKeyboard(parseConfig(t, cfg), new(recordingOutput))
+			var now time.Time
+			focus := func(exe string) {
+				t.Helper()
+				if err := k.SetApplication(config.Window{Exe: exe}, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			press := func() {
+				t.Helper()
+				if _, err := k.Handle(pressEvent(tc.key), now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			expectLayer := func(when, want string) {
+				t.Helper()
+				if got := k.State().ActiveLayer; got != want {
+					t.Errorf("active layer %s = %q, want %q", when, got, want)
+				}
+			}
+
+			focus("note.exe")
+			if tc.pressBefore {
+				press()
+			}
+			k.FocusChanged()
+			if !tc.pressBefore {
+				press()
+			}
+			expectLayer("before identification", tc.pending)
+			focus("calc.exe")
+			expectLayer("after identification", tc.identified)
+			if err := k.Tick(now.Add(delay)); err != nil {
+				t.Fatal(err)
+			}
+			expectLayer("after the delay", tc.after)
+
+			// The switch belongs to one focus change only.
+			focus("note.exe")
+			expectLayer("after the next focus change", "note")
+		})
+	}
+}

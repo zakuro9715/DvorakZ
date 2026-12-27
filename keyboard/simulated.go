@@ -17,6 +17,7 @@ type SimulatedKeyboard struct {
 	config        compiledConfig
 	layers        layerStack
 	focused       config.Window
+	focusSeq      uint64 // Set by FocusChanged until SetApplication is called.
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -67,6 +68,15 @@ func (k *SimulatedKeyboard) SetPaused(paused bool) {
 	k.setPausedLocked(paused)
 }
 
+// FocusChanged reports that another window got the focus. The current layer stays
+// until SetApplication is called, which can be later if the application is not identified yet.
+// A layer-switch pressed in between is kept.
+func (k *SimulatedKeyboard) FocusChanged() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.focusSeq = k.layers.nextSeq()
+}
+
 // SetApplication selects the base layer configured for the focused window.
 // Call it again when the title changes.
 // It has no effect while the same entry matches, so a manual layer-switch is kept.
@@ -79,19 +89,24 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	}
 	previous := k.focused
 	k.focused = window
+	seq := k.focusSeq
+	k.focusSeq = 0
 	app := k.config.matchApp(window)
 	if app == k.config.matchApp(previous) {
 		return nil
 	}
+	if seq == 0 {
+		seq = k.layers.nextSeq()
+	}
 	layer := app.layerName()
 	var err error
 	next := k.layers
-	next.selectApp(layer)
+	next.selectApp(layer, seq)
 	if next.active(k.config.defaultLayer) != k.activeLayerName() {
 		// Keys pressed before the focus change belong to the previous layer.
 		err = k.flushAllTapTrackers(now)
 	}
-	k.layers.selectApp(layer)
+	k.layers.selectApp(layer, seq)
 	return err
 }
 

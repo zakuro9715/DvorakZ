@@ -116,6 +116,7 @@ func (w *foregroundWatcher) focus(window uintptr) {
 	w.window = window
 	w.retries = maxForegroundRetries
 	w.watchTitle()
+	w.simulated.FocusChanged()
 	w.update()
 }
 
@@ -181,12 +182,15 @@ func (w *foregroundWatcher) update() {
 		debugf(w.debugOutput, "focused window: exe=%q class=%q title=%q", path, class, w.title)
 		w.logged = focused
 	}
-	if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: w.title}, time.Now()); err != nil {
-		debugf(w.debugOutput, "apply focused application: %v", err)
-	}
-	w.timer.sync(w.simulated.NextDeadline())
 	if !hosted {
 		w.retries = 0
+	}
+	// Keep the current layer until the application is identified or the retries run out.
+	if w.retries == 0 {
+		if err := w.simulated.SetApplication(config.Window{Exe: path, Class: class, Title: w.title}, time.Now()); err != nil {
+			debugf(w.debugOutput, "apply focused application: %v", err)
+		}
+		w.timer.sync(w.simulated.NextDeadline())
 	}
 	w.syncRetry()
 }

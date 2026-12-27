@@ -28,9 +28,10 @@ For these frames, the process that owns the `Windows.UI.Core.CoreWindow` child
 is used instead. The child can be attached after the focus event, for example
 while the application starts, so the lookup is repeated every 100 ms for up to
 five seconds, and after that on each key event. Each retry is posted to the hook thread, and a new focus event
-replaces pending retries. Until the child appears, the
-application is treated as unknown. The lookup is also repeated if the
-process of the child cannot be identified.
+replaces pending retries. The lookup is also repeated if the
+process of the child cannot be identified. The current layer is kept while the
+lookup is repeated, so a child that is detached for a moment does not change the
+layer. When the retries run out, the application is treated as unknown.
 
 A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
 frequent, so the hook covers only the thread of the focused window and is
@@ -67,11 +68,14 @@ window that `not` does not match. When no window has the focus, no entry matches
 | Focus another application | cleared | unchanged |
 | `layer-switch` | cleared | selected layer |
 | `layer-switch` pressed before the focus change | unchanged | selected layer |
+| Identify the application after a `layer-switch` in its window | cleared | selected layer |
 
 Clearing `app` restores the previous base layer without saving it separately.
 A buffered tap or an action with a delay can run `layer-switch` after the focus
-changed. `layerStack.seq` counts selections of `app`, and each key press
+changed. `layerStack.seq` counts focus changes and selections of `app`, and each key press
 remembers its value, so such a switch does not clear a layer that was selected later.
+`FocusChanged` advances it before the application is identified, so `SetApplication`
+keeps a switch pressed since the window got the focus.
 Toggled layers stay above both. Focus and title changes have no
 effect while the same entry matches, so a manual switch survives moving between
 the windows and applications of one entry.

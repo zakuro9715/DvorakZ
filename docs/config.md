@@ -807,6 +807,7 @@ The `layer` of an entry is selected again when the focus returns from a window t
 
 For Microsoft Store apps, use the file name of the app itself, such as `CalculatorApp.exe`, not `ApplicationFrameHost.exe`, which never matches.
 Avoid full paths for these apps because the path contains the version number and changes on updates.
+While such an app is starting, the previous layer stays active until the app is identified, for up to five seconds.
 The `class` of these apps is that of the surrounding frame, usually `ApplicationFrameWindow`.
 
 See also [/examples/application-layer.toml](/examples/application-layer.toml).
