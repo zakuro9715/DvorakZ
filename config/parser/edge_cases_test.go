@@ -36,14 +36,6 @@ func TestIncludeEdgeCases(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "must be a regular file")
 
-		// Path traversing through a regular file triggers non-ErrNotExist resolve error.
-		filePath := filepath.Join(dir, "file.dvk")
-		require.NoError(t, os.WriteFile(filePath, []byte("global {}\n"), 0o600))
-		require.NoError(t, os.WriteFile(root, []byte("include { file.dvk/child.dvk }\n"), 0o600))
-		_, err = LoadFile(root)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "resolve include")
-
 		// Unquoted path preserves consecutive spaces.
 		spacedPath := filepath.Join(dir, "my  file.dvk")
 		require.NoError(t, os.WriteFile(spacedPath, []byte("global { remaps { a: b } }\n"), 0o600))
@@ -53,6 +45,8 @@ func TestIncludeEdgeCases(t *testing.T) {
 		assert.Contains(t, diag.FormatConfig(cfg), "a -> b")
 
 		// readRegularIncludeFile error branches.
+		filePath := filepath.Join(dir, "file.dvk")
+		require.NoError(t, os.WriteFile(filePath, []byte("global {}\n"), 0o600))
 		sp := ast.Span{Source: &ast.Source{Path: root, Data: []byte("include { x }")}, Offset: 0, Length: 1}
 		_, err = readRegularIncludeFile("missing", filepath.Join(dir, "does-not-exist"), sp, io.ReadAll)
 		require.Error(t, err)

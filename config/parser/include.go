@@ -196,7 +196,7 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp ast.Span, trave
 		}
 	}
 	if traversal.active[include.canonical] {
-		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include cycle through %q", target))
+		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include cycle through \"%s\"", target))
 	}
 	if !captured {
 		if err := checkRegularIncludeFile(target, sp, func() (os.FileInfo, error) { return os.Stat(include.canonical) }); err != nil {
