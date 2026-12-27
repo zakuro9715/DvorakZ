@@ -357,6 +357,37 @@ app {
 	assert.Equal(t, loaded, parsed)
 }
 
+func TestWriteResolvedFileBraceReferences(t *testing.T) {
+	t.Parallel()
+	const actions = `src { a b }
+global { actions { "{x}": a, y: b, named: "@{x}", steps: ("@{x}", @y) } }
+`
+	dir := t.TempDir()
+	path := writeIncludeFixture(t, dir, "config.dvk", actions+`base {
+  def { "@{x}" @y }
+  remaps { a: "@{x}", b: ("@{x}") }
+  taps { a b { to: "@{x}" } }
+  tap-dance { c: "@{x}" @y }
+}
+`)
+	var output strings.Builder
+	err := parser.WriteResolvedFileAs(&output, path, formats.Auto, formats.TOML)
+	assert.Empty(t, output.String())
+	formatted := strings.ReplaceAll(diag.FormatError(err, false), path, "config.dvk")
+	for _, position := range []string{"4, 9", "5, 15", "5, 26", "6, 20", "7, 18"} {
+		assert.Contains(t, formatted, "[config.dvk:"+position+`]: cannot write as TOML: action reference "@{x}" contains braces`)
+	}
+	assert.Equal(t, 5, strings.Count(formatted, "cannot write as TOML"), formatted)
+
+	path = writeIncludeFixture(t, dir, "named.dvk", actions+"base { remaps { a: @named, b: (\"@{x}\", 10ms) } }\n")
+	loaded, err := parser.LoadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, parser.WriteResolvedFileAs(&output, path, formats.Auto, formats.TOML))
+	parsed, err := parser.Parse([]byte(output.String()), formats.TOML)
+	require.NoError(t, err, output.String())
+	assert.Equal(t, loaded, parsed)
+}
+
 func TestWriteResolvedFileEnvLikeNames(t *testing.T) {
 	t.Parallel()
 	path := writeIncludeFixture(t, t.TempDir(), "config.dvk", `

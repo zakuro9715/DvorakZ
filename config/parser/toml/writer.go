@@ -67,7 +67,7 @@ func (t *tomlWriter) layer(fields map[string]*ast.EntryNode) map[string]any {
 	table := make(map[string]any, len(fields))
 	for name, entry := range fields {
 		if name == ast.DefField || ast.IsShiftingDefinitionField(name) {
-			table[name] = tomlValue(entry.Value)
+			table[name] = t.definition(entry.Value)
 			continue
 		}
 		section := make(map[string]any, len(entry.Value.Entries))
@@ -75,30 +75,55 @@ func (t *tomlWriter) layer(fields map[string]*ast.EntryNode) map[string]any {
 			if name == ast.ActionsField {
 				t.checkName("action", key, item.KeySpan)
 			}
-			section[key] = tomlBinding(name, item.Value)
+			section[key] = t.binding(name, item.Value)
 		}
 		table[name] = section
 	}
 	return table
 }
 
-func tomlBinding(section string, node *ast.ValueNode) any {
+func (t *tomlWriter) definition(node *ast.ValueNode) any {
+	if node.Kind == ast.ValueScalar {
+		return tomlValue(node)
+	}
+	return t.targets(node.Items)
+}
+
+func (t *tomlWriter) binding(section string, node *ast.ValueNode) any {
 	switch {
 	case node.Kind == ast.ValueTable && ast.IsTapOptionsTable(node.Entries):
-		options := map[string]any{ast.TapOptionTo: tomlBinding(section, node.Entries[ast.TapOptionTo].Value)}
+		options := map[string]any{ast.TapOptionTo: t.binding(section, node.Entries[ast.TapOptionTo].Value)}
 		if timeout := node.Entries[ast.TapOptionTimeout]; timeout != nil {
 			options[ast.TapOptionTimeout] = timeout.Value.Scalar
 		}
 		return options
 	case section == ast.TapDanceField:
-		targets := make([]any, len(node.Items))
-		for i, item := range node.Items {
-			targets[i] = tomlValue(item)
-		}
-		return targets
-	default:
+		return t.targets(node.Items)
+	case section == ast.ActionsField:
 		return tomlValue(node)
+	default:
+		return t.target(node)
 	}
+}
+
+func (t *tomlWriter) targets(items []*ast.ValueNode) []any {
+	targets := make([]any, len(items))
+	for i, item := range items {
+		targets[i] = t.target(item)
+	}
+	return targets
+}
+
+// target converts a binding target. Unlike steps and named actions, TOML reads braces in
+// a target as a key escape, even in an action reference.
+func (t *tomlWriter) target(node *ast.ValueNode) any {
+	value := tomlValue(node)
+	if name, ok := value.(string); ok && strings.HasPrefix(name, "@") {
+		if _, err := ast.UnescapeRemapKey(name); err != nil {
+			t.unsupported(node.Span, fmt.Sprintf("action reference %q contains braces", name))
+		}
+	}
+	return value
 }
 
 // tomlValue converts a key, action, or list.
