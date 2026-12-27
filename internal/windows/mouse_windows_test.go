@@ -5,6 +5,8 @@ package windows
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -508,6 +510,73 @@ func TestMouseHookReinstallStartsNewWheelNotch(t *testing.T) {
 	}
 }
 
+func TestMouseHookRetriesFailedInstall(t *testing.T) {
+	stderr, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stderr
+	os.Stderr = stderr
+	t.Cleanup(func() {
+		os.Stderr = original
+		_ = stderr.Close()
+	})
+
+	failures := 2
+	stubProcedure(t, &procSetWindowsHookExW, func(_, _, _, _ uintptr) uintptr {
+		if failures > 0 {
+			failures--
+			return 0
+		}
+		return 1
+	})
+	stubProcedure(t, &procUnhookWindowsHookEx, func(_ uintptr) uintptr { return 1 })
+	posted := make(chan struct{}, 1)
+	stubProcedure(t, &procPostThreadMessageW, func(_, msg, _, _ uintptr) uintptr {
+		if msg == wmSyncMouseHook {
+			posted <- struct{}{}
+		}
+		return 1
+	})
+
+	var foreground *foregroundWatcher
+	sim := keyboard.NewSimulatedKeyboard(config.NewConfig("", config.Layer{}, nil), output{})
+	manager := newMouseHookManager(sim, &hookTimer{threadID: threadID}, &foreground, logging.Options{})
+	manager.retryInterval = time.Millisecond
+	manager.want.Store(true)
+	manager.syncOrRetry()
+	for manager.hook == 0 {
+		select {
+		case <-posted:
+			manager.syncOrRetry()
+		case <-time.After(5 * time.Second):
+			t.Fatal("failed install was not retried")
+		}
+	}
+	if manager.retryTimer != nil {
+		t.Error("retry timer remains after a successful install")
+	}
+	manager.stop()
+
+	// Stopping cancels a pending retry.
+	failures = 1
+	manager.retryInterval = time.Hour
+	manager.syncOrRetry()
+	manager.stop()
+	if manager.retryTimer != nil {
+		t.Error("retry timer remains after stop")
+	}
+
+	got, err := os.ReadFile(stderr.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each run of failures is reported once.
+	if count := strings.Count(string(got), "mouse remapping is unavailable"); count != 2 {
+		t.Errorf("reported %d failures, want 2:\n%s", count, got)
+	}
+}
+
 func TestUsesMouseInput(t *testing.T) {
 	mouseLeft := keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}
 	keyA := keys.Key{ScanCode: keys.A}
@@ -759,7 +828,7 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 			msg.Message = wmSyncMouseHook
 			return 1
 		case 5:
-			// Reload back to keyboard-only and fail on subsequent reinstall to cover error logging.
+			// Reload back to keyboard-only and fail on subsequent reinstall to cover the install failure.
 			updates <- kbOnlyCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
@@ -771,7 +840,7 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 			msg.Message = wmSyncMouseHook
 			return 1
 		case 7:
-			// Reloading the same config retries the failed install.
+			// A later sync installs the hook after the failure.
 			failNextMouseInstall = false
 			updates <- mouseCfg
 			<-syncPosted
@@ -798,7 +867,6 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 	for _, want := range []string{
 		"mouse hook installed",
 		"mouse hook stopped",
-		"sync mouse hook: install low-level mouse hook",
 	} {
 		if !strings.Contains(logText, want) {
 			t.Errorf("missing %q in log:\n%s", want, logText)

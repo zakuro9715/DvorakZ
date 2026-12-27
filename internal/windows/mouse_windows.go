@@ -5,6 +5,7 @@ package windows
 import (
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"sync/atomic"
 	"syscall"
@@ -50,6 +51,8 @@ const (
 	xbutton2 = 0x0002
 
 	wmSyncMouseHook = wmForegroundRetry + 1
+
+	mouseHookRetryInterval = time.Second
 )
 
 type mouseInput struct {
@@ -376,6 +379,9 @@ type mouseHookManager struct {
 	callback   uintptr
 	hook       uintptr
 	want       atomic.Bool
+
+	retryInterval time.Duration
+	retryTimer    *time.Timer // Set while an install is failing.
 }
 
 func newMouseHookManager(
@@ -389,14 +395,20 @@ func newMouseHookManager(
 		timer:      timer,
 		foreground: foreground,
 		logOptions: logOptions,
+
+		retryInterval: mouseHookRetryInterval,
 	}
+}
+
+func (m *mouseHookManager) postSync() {
+	_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), m.timer.threadID, wmSyncMouseHook, 0, 0)
 }
 
 func (m *mouseHookManager) handle(rawCode, wParam uintptr, event *mouseHook) uintptr {
 	result := handleMouseHookEvent(m.simulated, &m.wheel, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
 	// Uninstall outside the hook callback once deferred releases have arrived.
 	if !m.want.Load() && !m.simulated.MouseHeld() {
-		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), m.timer.threadID, wmSyncMouseHook, 0, 0)
+		m.postSync()
 	}
 	return result
 }
@@ -419,7 +431,30 @@ func (m *mouseHookManager) sync() error {
 	return nil
 }
 
+// syncOrRetry retries a failed install until it succeeds or the hook is no longer needed.
+func (m *mouseHookManager) syncOrRetry() {
+	err := m.sync()
+	if err == nil {
+		m.stopRetry()
+		return
+	}
+	if m.retryTimer != nil {
+		m.retryTimer.Reset(m.retryInterval)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "dvorakz: mouse remapping is unavailable, retrying: %v\n", err)
+	m.retryTimer = time.AfterFunc(m.retryInterval, m.postSync)
+}
+
+func (m *mouseHookManager) stopRetry() {
+	if m.retryTimer != nil {
+		m.retryTimer.Stop()
+		m.retryTimer = nil
+	}
+}
+
 func (m *mouseHookManager) stop() {
+	m.stopRetry()
 	if m.hook != 0 {
 		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), m.hook)
 		m.hook = 0
