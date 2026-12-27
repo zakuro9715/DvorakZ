@@ -120,11 +120,11 @@ func (environment *Environment) Simulate(text string) *Environment {
 func (environment *Environment) simulateStep(step inputStep) bool {
 	environment.t.Helper()
 	if step.clip == clipSet {
-		environment.clipboard.items = []keyboard.ClipboardItem{{Data: []byte(step.clipText)}}
+		environment.clipboard.set(environment.clipboard.EncodeText(step.clipText))
 		return false
 	}
 	if step.clip == clipClear {
-		environment.clipboard.items = nil
+		environment.clipboard.set(nil)
 		return false
 	}
 	if step.wait > 0 {
@@ -212,7 +212,7 @@ func (environment *Environment) replaceConfig(loaded config.Config) {
 	environment.config = loaded
 	environment.keyboard.ReplaceConfig(loaded)
 	environment.output.events = nil
-	environment.clipboard.items = nil
+	environment.clipboard.set(nil)
 	environment.inputTokens = nil
 	environment.inputEvents = nil
 }
@@ -227,8 +227,9 @@ func (output *recordingOutput) Send(event keyboard.Event) error {
 }
 
 type recordingClipboard struct {
-	output *recordingOutput
-	items  []keyboard.ClipboardItem
+	output   *recordingOutput
+	items    []keyboard.ClipboardItem
+	sequence uint32
 }
 
 func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
@@ -236,7 +237,7 @@ func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
 }
 
 func (c *recordingClipboard) Write(items []keyboard.ClipboardItem) error {
-	c.items = items
+	c.set(items)
 	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: string(items[0].Data)})
 	return nil
 }
@@ -245,11 +246,15 @@ func (c *recordingClipboard) EncodeText(text string) []keyboard.ClipboardItem {
 	return []keyboard.ClipboardItem{{Data: []byte(text)}}
 }
 
-// Sequence is constant because writes cannot fail.
-func (c *recordingClipboard) Sequence() uint32 { return 0 }
+func (c *recordingClipboard) Sequence() uint32 { return c.sequence }
+
+func (c *recordingClipboard) set(items []keyboard.ClipboardItem) {
+	c.items = items
+	c.sequence++
+}
 
 func (c *recordingClipboard) Clear() error {
-	c.items = nil
+	c.set(nil)
 	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipClear})
 	return nil
 }

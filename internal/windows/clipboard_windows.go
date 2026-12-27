@@ -120,7 +120,7 @@ func (c *winClipboard) Write(items []keyboard.ClipboardItem) error {
 		handle, _, setErr := syscall.SyscallN(procSetClipboardData.Addr(), uintptr(item.Format), handles[0])
 		if handle == 0 {
 			// Do not publish partial content, which could lack its privacy formats.
-			return errors.Join(fmt.Errorf("set clipboard data: %w", setErr), emptyClipboard())
+			return errors.Join(keyboard.ErrClipboardCleared, fmt.Errorf("set clipboard data: %w", setErr), emptyClipboard())
 		}
 		handles = handles[1:]
 	}

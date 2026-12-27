@@ -4,6 +4,7 @@ package windows
 
 import (
 	"bytes"
+	"errors"
 	"reflect"
 	"runtime"
 	"slices"
@@ -271,6 +272,9 @@ func TestWinClipboardWriteErrors(t *testing.T) {
 			err := (&winClipboard{}).Write([]keyboard.ClipboardItem{{Format: cfDIB, Data: []byte{1}}, {Format: cfHDrop, Data: []byte{2}}})
 			if err == nil || len(env.freed) != tc.freed || env.open {
 				t.Fatalf("err = %v, freed = %v, open = %t, want %d freed", err, env.freed, env.open, tc.freed)
+			}
+			if errors.Is(err, keyboard.ErrClipboardCleared) == tc.kept {
+				t.Errorf("err = %v, want kept = %t", err, tc.kept)
 			}
 			if kept := len(env.clip) == 1; kept != tc.kept || len(env.clip) > 1 {
 				t.Errorf("clipboard = %v, want kept = %t", env.clip, tc.kept)

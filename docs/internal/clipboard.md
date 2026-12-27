@@ -9,7 +9,7 @@ Clipboard actions execute as ordered steps inside the remapping engine via the `
 - `clipboard`: Writes UTF-16 text (`CF_UNICODETEXT` on Windows) without altering line endings. Empty strings normalize to `clipboard-clear` during parsing and compilation.
 - `clipboard-clear`: Empties the clipboard.
 - `clipboard-save` / `clipboard-restore`: Restores are non-destructive; unsaved slots are no-ops; `ReleaseAll()` clears all saved slots.
-- `clipboard-swap`: With 0 or 1 ID, reads the current clipboard, applies the slot snapshot (writing or clearing), and stores the previous content only if applying succeeds. If applying fails, it tries to write the previous content back. With 2 IDs, swaps the two slot entries in memory without touching the system clipboard.
+- `clipboard-swap`: With 0 or 1 ID, reads the current clipboard, applies the slot snapshot (writing or clearing), and stores the previous content only if applying succeeds. If applying fails with `ErrClipboardCleared`, it tries to write the previous content back. With 2 IDs, swaps the two slot entries in memory without touching the system clipboard.
 
 A `ClipboardItem` holds the raw data of one clipboard format. The engine treats it as opaque, and an empty snapshot means an empty clipboard.
 
@@ -29,8 +29,10 @@ A `clipboard-save` step followed by a `clipboard-restore` step for the same slot
 - While a press has a lease, the clipboard holds temporary content. The lease keeps the user's content in `userContent`, independent of the slot. Overlapping macros share it, for any slot.
 - Steps of other presses act on `userContent` instead of the clipboard, so the pending restore applies their result. They also write to the clipboard if they send keys afterwards, because the keys may paste it.
 - Steps of a press with its own lease write to the clipboard, because its content is temporary.
-- The final restore writes only if no other press has a lease.
-- `finishRestores` moves the leases of a cancelled or failed press to a detached press. After a cancelled delay, the restores keep their timing. After an error, they run on the next `Tick` and then every second until they succeed. A retry gives up if `Clipboard.Sequence` changed after the failure, so it does not replace newly copied content.
+- The final restore writes only if no other press has a lease, or if the press sends keys afterwards.
+- `clipboardSlots.written` is the `Clipboard.Sequence` after the last write. If the current sequence differs, something else changed the clipboard, such as `C-c`. A `clipboard-save` without a lease then reads the clipboard.
+- A copy by the user and one by the keys of a macro look the same, so the first attempt to restore ignores such changes.
+- `finishRestores` moves the leases of a cancelled or failed press to a detached press. After a cancelled delay, the restores keep their timing. After an error, they run on the next `Tick` and then every second until they succeed. A failed restore is dropped once something else changes the clipboard, so it does not replace newly copied content.
 - A press that waits for a clipboard job is not cancelled by the next key. `releaseSuppressedPress` only restores its suppressed modifiers, and they are suppressed again when its keys are sent.
 - `ReleaseAll()` applies the content of the oldest lease and tries up to 4 times.
 
@@ -41,7 +43,7 @@ A `clipboard-save` step followed by a `clipboard-restore` step for the same slot
 ## Windows Backend
 
 - `winClipboard` in [/internal/windows/clipboard_windows.go](/internal/windows/clipboard_windows.go) calls `user32.dll` and `kernel32.dll` clipboard/global memory APIs directly via `procedure` variables, retrying `OpenClipboard` for about 500ms when another application holds the clipboard lock. Debug logs record operation type and byte length without logging clipboard content.
-- `clipboardWorker` in [/internal/windows/clipboard_worker_windows.go](/internal/windows/clipboard_worker_windows.go) runs the jobs on its own OS thread and posts `wmTimerCallback` after each one, so `Tick` runs on the hook thread. On exit, it waits up to 2 seconds for the final restore.
+- `clipboardWorker` in [/internal/windows/clipboard_worker_windows.go](/internal/windows/clipboard_worker_windows.go) runs the jobs on its own OS thread and posts `wmTimerCallback` after each one, so `Tick` runs on the hook thread. On exit, it waits up to 3 seconds for the final restore.
 - `Read` copies every format stored in global memory, such as text, `CF_DIB`, `CF_HDROP`, and registered formats like HTML and PNG. This includes the formats that exclude content from clipboard history and cloud sync.
 - `Read` skips GDI handles and owner-managed formats. Windows synthesizes `CF_DIB` for `CF_BITMAP`, so images are still saved. It also skips the OLE formats `DataObject` and `Ole Private Data`, which refer to a live object of the source application.
 - `Read` skips formats that the source application fails to provide. It fails if only privacy or descriptor formats remain, such as `CF_LOCALE` or `FileGroupDescriptorW`, so a macro does not overwrite content that it cannot restore.

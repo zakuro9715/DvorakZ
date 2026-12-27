@@ -158,7 +158,7 @@ func (c *sessionClipboard) EncodeText(text string) []keyboard.ClipboardItem {
 	return []keyboard.ClipboardItem{{Data: []byte(text)}}
 }
 
-// Sequence is constant because writes cannot fail.
+// Sequence is constant because nothing else changes the clipboard.
 func (c *sessionClipboard) Sequence() uint32 { return 0 }
 
 func (c *sessionClipboard) Clear() error {

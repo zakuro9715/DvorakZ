@@ -11,8 +11,9 @@ import (
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
-// clipboardExitTimeout bounds the wait for a clipboard owner that does not respond.
-const clipboardExitTimeout = 2 * time.Second
+// clipboardExitTimeout bounds the wait for a clipboard owner that does not respond. It covers
+// a queued job and all tries of the final restore, which take about 500ms each.
+const clipboardExitTimeout = 3 * time.Second
 
 // clipboardWorker runs clipboard jobs in order, off the hook thread. Clipboard calls can wait for
 // other applications, and waiting on the hook thread would stall or re-enter the keyboard hook.

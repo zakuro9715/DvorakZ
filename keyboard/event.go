@@ -1,7 +1,11 @@
 // Package keyboard provides platform-independent keyboard remapping primitives.
 package keyboard
 
-import "github.com/zakuro9715/DvorakZ/keys"
+import (
+	"errors"
+
+	"github.com/zakuro9715/DvorakZ/keys"
+)
 
 // EventKind describes a key transition.
 type EventKind uint8
@@ -31,11 +35,15 @@ type ClipboardItem struct {
 	Data   []byte
 }
 
+// ErrClipboardCleared means that a failed write already removed the previous content.
+var ErrClipboardCleared = errors.New("clipboard was cleared")
+
 // Clipboard accesses the system clipboard.
 type Clipboard interface {
 	// Read returns every format that Write can restore, or nothing for an empty clipboard.
 	Read() ([]ClipboardItem, error)
-	// Write replaces the clipboard with items returned by Read.
+	// Write replaces the clipboard with items returned by Read or EncodeText. Its error wraps
+	// ErrClipboardCleared if the previous content is lost.
 	Write(items []ClipboardItem) error
 	Clear() error
 	// EncodeText returns the items that represent text.

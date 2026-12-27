@@ -238,6 +238,7 @@ func newPasteKeyboard(clip keyboard.Clipboard, out keyboard.Output, opts ...keyb
 	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
 		keys.NewChord(key(keys.P)):                paste("temp"),
 		keys.NewChord(key(keys.P), keys.ModShift): paste("shifted"),
+		keys.NewChord(key(keys.W)):                config.NewInlineActionBinding(config.NewClipboardAction("written")),
 		keys.NewChord(key(keys.S)):                config.NewInlineActionBinding(config.NewClipboardSwapAction()),
 		keys.NewChord(key(keys.C)):                config.NewInlineActionBinding(config.NewClipboardSaveAction()),
 		keys.NewChord(key(keys.R)):                config.NewInlineActionBinding(config.NewClipboardRestoreAction()),
@@ -276,14 +277,19 @@ func (q *jobQueue) run(k *keyboard.SimulatedKeyboard, now time.Time) error {
 type failingClipboard struct {
 	mockClipboard
 	failures int
+	onBusy   func() // If set, failures keep the content and call it.
 }
 
 func (c *failingClipboard) Write(items []keyboard.ClipboardItem) error {
 	if c.failures > 0 {
 		c.failures--
+		if c.onBusy != nil {
+			c.onBusy()
+			return errors.New("clipboard is busy")
+		}
 		c.sequence++
 		c.text, c.items = "", nil
-		return errors.New("write failed")
+		return fmt.Errorf("write failed: %w", keyboard.ErrClipboardCleared)
 	}
 	return c.mockClipboard.Write(items)
 }
@@ -517,5 +523,71 @@ func TestClipboardFailuresDuringPendingRestore(t *testing.T) {
 	}
 	if err := k.Tick(time.Time{}.Add(pasteDelay)); err != nil || clip.text != "orig" {
 		t.Fatalf("err = %v, content = %q", err, clip.text)
+	}
+}
+
+func TestClipboardFailedRestoreWithOtherActions(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		run  func(t *testing.T, r *restoreTest)
+		want string
+	}{
+		"another macro finishes before the retry": {func(t *testing.T, r *restoreTest) {
+			t.Helper()
+			tapKey(t, r.k, keys.P, r.now)
+			if err := errors.Join(r.advance(0), r.advance(pasteDelay)); err != nil || r.clip.text != "temp" {
+				t.Fatalf("err = %v, content = %q", err, r.clip.text)
+			}
+		}, "orig"},
+		"write after a copy": {func(t *testing.T, r *restoreTest) {
+			t.Helper()
+			r.clip.set("copied")
+			tapKey(t, r.k, keys.W, r.now)
+		}, "written"},
+		"save after a copy": {func(t *testing.T, r *restoreTest) {
+			t.Helper()
+			r.clip.set("copied")
+			tapKey(t, r.k, keys.C, r.now)
+			if err := r.advance(0); err != nil {
+				t.Fatal(err)
+			}
+			r.clip.set("other")
+			tapKey(t, r.k, keys.R, r.now)
+		}, "copied"},
+		"swap after a copy": {func(t *testing.T, r *restoreTest) {
+			t.Helper()
+			r.clip.set("copied")
+			tapKey(t, r.k, keys.S, r.now)
+			tapKey(t, r.k, keys.S, r.now)
+		}, "copied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+				t.Helper()
+				r.failRestore(t)
+				test.run(t, r)
+				r.check(t, errors.Join(r.advance(0), r.advance(time.Second)), test.want)
+			})
+		})
+	}
+}
+
+func TestClipboardKeepsContentCopiedDuringFailedWrite(t *testing.T) {
+	t.Parallel()
+	forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+		t.Helper()
+		r.clip.failures = 1
+		r.clip.onBusy = func() { r.clip.set("copied") }
+		if err := r.exit(); err == nil || r.clip.text != "copied" {
+			t.Fatalf("exit: err = %v, content = %q", err, r.clip.text)
+		}
+	})
+
+	clip := &failingClipboard{mockClipboard: *newMockClipboard("old"), failures: 1}
+	clip.onBusy = func() { clip.set("copied") }
+	k := newPasteKeyboard(clip, new(recordingOutput))
+	tapKey(t, k, keys.C, time.Time{})
+	if _, err := k.Handle(pressEvent(key(keys.S)), time.Time{}); err == nil || clip.text != "copied" {
+		t.Fatalf("swap: err = %v, content = %q", err, clip.text)
 	}
 }

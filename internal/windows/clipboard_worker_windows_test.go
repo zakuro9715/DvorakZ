@@ -76,6 +76,8 @@ func (c brokenClipboard) EncodeText(string) []keyboard.ClipboardItem {
 	return []keyboard.ClipboardItem{{}}
 }
 
+func (c brokenClipboard) Sequence() uint32 { return 0 }
+
 func (c brokenClipboard) Write([]keyboard.ClipboardItem) error {
 	<-c.release
 	return errors.New("write failed")
