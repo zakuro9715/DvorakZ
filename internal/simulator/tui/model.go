@@ -514,8 +514,7 @@ func (m model) View() tea.View {
 func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	m.width = msg.Width
 	m.height = msg.Height
-	innerWidth := max(msg.Width-4, 20)
-	m.logView.SetWidth(innerWidth)
+	m.logView.SetWidth(max(msg.Width-panelFrameCols, 16))
 	if m.dialog == dialogEditor {
 		m.editorArea.SetWidth(max(msg.Width-6, 20))
 	}

@@ -2942,3 +2942,19 @@ func TestTruncateCell(t *testing.T) {
 		assert.Equal(t, tt.want, truncateCell(tt.text, tt.cols))
 	}
 }
+
+func TestModelLongLogLinesFit(t *testing.T) {
+	for _, width := range []int{46, 60, 80, 120} {
+		m := mustNewModel(t, "", "")
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: width, Height: 48})
+		want, _ := m.renderLayout()
+		_ = m.applyUpdate(simulator.Update{Events: []simulator.LogEvent{
+			{Seq: 1, Source: simulator.SourceControl, Kind: "error", Message: strings.Repeat("x", 2*width)},
+		}})
+		m.fitLogView()
+		content, _ := m.renderLayout()
+		assert.Contains(t, content, "xxx")
+		assert.Equal(t, lipgloss.Height(want), lipgloss.Height(content), "width %d", width)
+		assert.LessOrEqual(t, lipgloss.Height(content), 48, "width %d", width)
+	}
+}
