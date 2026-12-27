@@ -17,6 +17,7 @@ const (
 	GlobalSection    = "global"
 	IncludeSection   = "include"
 	AppSection       = "app"
+	AppNotField      = "not"
 	DefField         = "def"
 	ActionsField     = "actions"
 	RemapsField      = "remaps"

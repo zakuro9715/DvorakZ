@@ -162,7 +162,8 @@ func (r *envResolver) assignValue(value envValue) {
 		return
 	}
 	isApps := !r.nested && len(value.path) == 1 && entry.Key == ast.AppSection
-	if isApps && len(resolved.Items) > 0 && !slices.ContainsFunc(resolved.Items, func(item *ast.ValueNode) bool { return !item.Unmatched }) {
+	isAppNot := r.nested && len(value.path) == 1 && entry.Key == ast.AppNotField
+	if (isApps || isAppNot) && allItemsUnmatched(resolved) {
 		return
 	}
 	entry.Value = resolved
@@ -232,6 +233,10 @@ func (r *envResolver) strongestDefinition(table *ast.EntryNode, depth, condCount
 // in which case the table is treated as if it were not written.
 func onlyUnmatched(value, resolved *ast.ValueNode) bool {
 	return value.Kind == ast.ValueTable && !value.IsEmptyTable() && resolved.IsEmptyTable()
+}
+
+func allItemsUnmatched(array *ast.ValueNode) bool {
+	return len(array.Items) > 0 && !slices.ContainsFunc(array.Items, func(item *ast.ValueNode) bool { return !item.Unmatched })
 }
 
 // resolveValue returns a copy, so that validating it does not change the decoded file.

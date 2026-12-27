@@ -140,7 +140,7 @@ func (d *dvkWriter) apps(items []*ast.ValueNode) {
 			for _, field := range dvkAppFields(item) {
 				d.line(field)
 			}
-			not := item.Entries[appNotField]
+			not := item.Entries[ast.AppNotField]
 			if not == nil {
 				return
 			}
@@ -150,7 +150,7 @@ func (d *dvkWriter) apps(items []*ast.ValueNode) {
 			}
 			for _, not := range nots {
 				if !not.Unmatched {
-					d.line(appNotField + " { " + strings.Join(dvkAppFields(not), ", ") + " }")
+					d.line(ast.AppNotField + " { " + strings.Join(dvkAppFields(not), ", ") + " }")
 				}
 			}
 		})
@@ -163,7 +163,7 @@ func dvkAppFields(table *ast.ValueNode) []string {
 	for _, name := range slices.Sorted(maps.Keys(table.Entries)) {
 		node := table.Entries[name].Value
 		switch {
-		case name == appNotField:
+		case name == ast.AppNotField:
 		case node.Kind == ast.ValueArray:
 			texts := make([]string, len(node.Items))
 			for i, item := range node.Items {

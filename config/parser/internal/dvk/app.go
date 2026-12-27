@@ -11,7 +11,6 @@ const (
 	appBinField        = "bin"
 	appRegexField      = "regex"
 	appIgnoreCaseField = "ignore-case"
-	appNotField        = "not"
 )
 
 // parseAppSection parses "app { ... }" and adds it to the list of all app blocks in the file.
@@ -22,7 +21,7 @@ func (p *dvkParser) parseAppSection(nameSpan ast.Span, openOffset int) error {
 			return p.parseAppField(entries, &nots)
 		})
 		if err == nil && nots != nil {
-			body.Entries[appNotField] = nots
+			body.Entries[ast.AppNotField] = nots
 		}
 		return body, err
 	})
@@ -58,7 +57,7 @@ func (p *dvkParser) parseAppField(entries map[string]*ast.EntryNode, nots **ast.
 	if err != nil {
 		return err
 	}
-	if key == appNotField && nots != nil {
+	if key == ast.AppNotField && nots != nil {
 		if sep != '{' {
 			return p.syntaxError(p.pos-1, 1, `expected "{" after "not"`)
 		}
