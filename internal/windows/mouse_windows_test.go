@@ -236,7 +236,7 @@ func TestHandleMouseHookEvent(t *testing.T) {
 		}
 
 		for i, step := range steps {
-			got := handleMouseHookEvent(sim, timer, fg, out.logOptions, step.code, step.msg, &step.ev)
+			got := handleMouseHookEvent(sim, new(wheelNotches), timer, fg, out.logOptions, step.code, step.msg, &step.ev)
 			if got != step.want {
 				t.Errorf("step %d: got %d, want %d", i, got, step.want)
 			}
@@ -270,7 +270,7 @@ func TestHandleMouseHookEvent(t *testing.T) {
 		sim := keyboard.NewSimulatedKeyboard(cfg, output{logOptions: opts})
 		timer := &hookTimer{threadID: threadID}
 		ev := mouseHook{MouseData: xbutton1 << 16}
-		if got := handleMouseHookEvent(sim, timer, nil, opts, 0, wmXButtonDown, &ev); got != 1 {
+		if got := handleMouseHookEvent(sim, new(wheelNotches), timer, nil, opts, 0, wmXButtonDown, &ev); got != 1 {
 			t.Fatalf("got %d, want 1", got)
 		}
 		if !strings.Contains(log.String(), "remap key=mouseback (down)") {
@@ -331,7 +331,7 @@ func TestHandleMouseWheelHookEvent(t *testing.T) {
 	}
 	for i, step := range steps {
 		ev := mouseHook{MouseData: step.mouseData}
-		if got := handleMouseHookEvent(sim, timer, nil, logging.Options{}, 0, step.msg, &ev); got != step.want {
+		if got := handleMouseHookEvent(sim, new(wheelNotches), timer, nil, logging.Options{}, 0, step.msg, &ev); got != step.want {
 			t.Errorf("step %d: got %d, want %d", i, got, step.want)
 		}
 	}
@@ -347,6 +347,48 @@ func TestHandleMouseWheelHookEvent(t *testing.T) {
 	}
 	if !slices.Equal(sent, wantSent) {
 		t.Errorf("sent = %v, want %v", sent, wantSent)
+	}
+}
+
+func TestHandleHighResolutionWheel(t *testing.T) {
+	keyA := keys.Key{ScanCode: keys.A}
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(keys.Key{Wheel: keys.WheelUp}): config.NewKeyBinding(keyA),
+	}, nil), nil)
+	presses := 0
+	stubProcedure(t, &procCallNextHookEx, func(_, _, _ uintptr, _ *mouseHook) uintptr { return forwardResult })
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
+		if in.Ki.Flags&keyeventfKeyUp == 0 {
+			presses++
+		}
+		return 1
+	})
+
+	sim := keyboard.NewSimulatedKeyboard(cfg, output{})
+	timer := &hookTimer{threadID: threadID}
+	wheel := new(wheelNotches)
+	steps := []struct {
+		delta       int16
+		wantPresses int
+		want        uintptr
+	}{
+		{30, 1, 1}, // A notch fires when it starts.
+		{30, 0, 1},
+		{60, 0, 1},
+		{30, 1, 1},              // The next notch starts.
+		{120, 1, 1},             // Covers the remaining 90 and starts another notch.
+		{240, 2, 1},             // One message can contain several notches.
+		{-30, 0, forwardResult}, // Unmapped partial notches all pass through.
+		{-30, 0, forwardResult},
+		{30, 1, 1}, // Changing direction starts a new notch.
+	}
+	for i, step := range steps {
+		presses = 0
+		ev := mouseHook{MouseData: uint32(uint16(step.delta)) << 16}
+		got := handleMouseHookEvent(sim, wheel, timer, nil, logging.Options{}, 0, wmMouseWheel, &ev)
+		if got != step.want || presses != step.wantPresses {
+			t.Errorf("step %d (delta %d): got %d with %d presses, want %d with %d", i, step.delta, got, presses, step.want, step.wantPresses)
+		}
 	}
 }
 

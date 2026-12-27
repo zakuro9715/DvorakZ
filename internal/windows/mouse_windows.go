@@ -192,8 +192,44 @@ func mouseHookEvent(wParam uintptr, mouseData uint32) (keys.Key, keyboard.EventK
 	}
 }
 
+// wheelNotches converts high-resolution wheel input to whole notches.
+type wheelNotches struct {
+	direction keys.WheelDirection
+	covered   int32 // Remaining input covered by the last counted notch.
+}
+
+// advance returns the number of notches to press. A notch counts as soon as it starts.
+func (w *wheelNotches) advance(direction keys.WheelDirection, amount int32) int32 {
+	if w.direction != direction {
+		*w = wheelNotches{direction: direction}
+	}
+	if amount <= w.covered {
+		w.covered -= amount
+		return 0
+	}
+	amount -= w.covered
+	notches := (amount + config.DefaultWheelDelta - 1) / config.DefaultWheelDelta
+	w.covered = notches*config.DefaultWheelDelta - amount
+	return notches
+}
+
+func handleWheel(simulated *keyboard.SimulatedKeyboard, key keys.Key, notches int32, now time.Time) (keyboard.Disposition, error) {
+	var handled keyboard.Disposition
+	var result error
+	for i := range notches {
+		disp, pressErr := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Press}, now)
+		_, releaseErr := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Release}, now)
+		result = errors.Join(result, pressErr, releaseErr)
+		if i == 0 {
+			handled = disp
+		}
+	}
+	return handled, result
+}
+
 func handleMouseHookEvent(
 	simulated *keyboard.SimulatedKeyboard,
+	wheel *wheelNotches,
 	timer *hookTimer,
 	foreground *foregroundWatcher,
 	logOptions logging.Options,
@@ -217,10 +253,21 @@ func handleMouseHookEvent(
 		debugf(logOptions.Output, "input key=%s (%s)", keys.Name(key), eventType)
 	}
 	now := time.Now()
-	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, now)
+	var handled keyboard.Disposition
+	var err error
 	if keys.IsWheel(key) {
-		_, relErr := simulated.Handle(keyboard.Event{Key: key, Kind: keyboard.Release}, now)
-		err = errors.Join(err, relErr)
+		delta := int32(int16(event.MouseData >> 16))
+		notches := wheel.advance(key.Wheel, max(delta, -delta))
+		if notches == 0 {
+			return 1
+		}
+		handled, err = handleWheel(simulated, key, notches, now)
+		if handled == keyboard.PassThrough {
+			// Forward every message of unmapped scrolling, including partial notches.
+			*wheel = wheelNotches{}
+		}
+	} else {
+		handled, err = simulated.Handle(keyboard.Event{Key: key, Kind: kind}, now)
 	}
 	timer.sync(simulated.NextDeadline())
 	if err != nil {
@@ -298,6 +345,7 @@ func layerUsesMouseInput(layer config.Layer) bool {
 // pressed under an earlier configuration is still held.
 type mouseHookManager struct {
 	simulated  *keyboard.SimulatedKeyboard
+	wheel      wheelNotches
 	timer      *hookTimer
 	foreground **foregroundWatcher
 	logOptions logging.Options
@@ -321,7 +369,7 @@ func newMouseHookManager(
 }
 
 func (m *mouseHookManager) handle(rawCode, wParam uintptr, event *mouseHook) uintptr {
-	result := handleMouseHookEvent(m.simulated, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
+	result := handleMouseHookEvent(m.simulated, &m.wheel, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
 	// Uninstall outside the hook callback once deferred releases have arrived.
 	if !m.want.Load() && !m.simulated.MouseHeld() {
 		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), m.timer.threadID, wmSyncMouseHook, 0, 0)
