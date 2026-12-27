@@ -3108,3 +3108,91 @@ func TestModelReleaseAllPropagatesFlashExpire(t *testing.T) {
 	m, _ = updateModel(m, cmd())
 	assert.Empty(t, m.flashOutput)
 }
+
+func TestModelCoverageBranches(t *testing.T) {
+	// Keymap helpers: space rune and keyEnd before newline.
+	keyName, shifted, ok := runeToKeyName(' ')
+	assert.True(t, ok)
+	assert.False(t, shifted)
+	assert.Equal(t, keySpace, keyName)
+
+	tb := textBuffer{text: "ab\ncd", cursor: 0}
+	tb.applyOutputKey(keyEnd, map[string]bool{}, usKeyboardLayout)
+	assert.Equal(t, 2, tb.cursor)
+
+	m := mustNewModel(t, "", "[global.remaps]\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+
+	// Modal unhandled/forwarded messages and unmapped enhanced keys.
+	m.openConfigPicker()
+	m, cmd := updateModel(m, tea.PasteMsg{Content: "ignored"})
+	assert.Nil(t, cmd)
+	m.closePicker()
+
+	_ = m.openTUIEditor()
+	m, _ = updateModel(m, tea.PasteMsg{Content: "# pasted"})
+	assert.Contains(t, m.editorArea.Value(), "# pasted")
+	m.cancelTUIEditor()
+
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+	m, cmd = updateModel(m, tea.KeyPressMsg{Code: '日', Text: "日"})
+	assert.Nil(t, cmd)
+
+	// Virtual key click, double press, toggleLatch on held key, log filter toggle, recordPressFlash, buttonNone.
+	assert.Nil(t, m.handleVirtualKeyClick("a", tea.MouseMiddle))
+	_ = m.pressVirtualKey("a")
+	assert.Nil(t, m.pressVirtualKey("a"))
+	assert.Nil(t, m.toggleLatch("a"))
+	assert.True(t, m.latchedKeys["a"])
+
+	m.toggleLogFilter()
+	assert.Equal(t, logFilterOutput, m.logFilter)
+	m.toggleLogFilter()
+	assert.Equal(t, logFilterAll, m.logFilter)
+
+	assert.False(t, m.recordPressFlash(simulator.LogEvent{Source: simulator.SourceControl, Kind: "press", Key: "a"}))
+	assert.False(t, m.recordPressFlash(simulator.LogEvent{Source: simulator.EventSource("other"), Kind: "press", Key: "a"}))
+
+	handled, cmd := m.handleButtonClick(-1, -1, uiRegions{})
+	assert.False(t, handled)
+	assert.Nil(t, cmd)
+
+	m.hoveredBtn = btnQuitDiscard
+	m.quitFocus = btnQuitCancel
+	m.activeBtn = btnNone
+	assert.Equal(t, m.styles.buttonHover, m.quitButtonStyle(btnQuitDiscard))
+
+	// Picker view with directory selected and selectable .toml entry unselected.
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "01-sub"), 0o700))
+	cfgPath := filepath.Join(dir, "02-cfg.toml")
+	require.NoError(t, os.WriteFile(cfgPath, []byte("[global.remaps]\n"), 0o600))
+	p, err := newConfigPicker(filepath.Join(dir, "01-sub"))
+	require.NoError(t, err)
+	p.setHeight(4)
+	assert.Contains(t, ansi.Strip(p.view(40, newUIStyles())), "02-cfg.toml")
+
+	// Editor: reloadSourceAt error, saveAndContinue opening picker without changes, defaultEditorCmd, missing TMPDIR.
+	m = mustNewModel(t, cfgPath, "[global.remaps]\n")
+	m.configSource = "[global]\nunknown = true\n"
+	_, reloadErr := m.reloadSourceAt(cfgPath, formats.Auto)
+	require.Error(t, reloadErr)
+
+	m = mustNewModel(t, cfgPath, "[global.remaps]\n")
+	m.confirmAction = confirmOpenConfig
+	_ = m.openTUIEditor()
+	assert.Nil(t, m.saveAndContinue())
+	assert.Equal(t, dialogPicker, m.dialog)
+	m.closePicker()
+
+	t.Setenv("EDITOR", "vi")
+	m.editorCmd = nil
+	assert.NotNil(t, m.openConfigEditor())
+	m.cleanupTempFile()
+
+	if runtime.GOOS != "windows" {
+		t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "missing"))
+		assert.Nil(t, m.openConfigEditor())
+		assert.NotEmpty(t, m.configErr)
+	}
+}

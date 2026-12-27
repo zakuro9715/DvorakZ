@@ -463,3 +463,25 @@ f1 = "@delayed"
 	// Calling handleExitIfNeeded again is a no-op because exitRecorded is true.
 	s.handleExitIfNeeded(kb2)
 }
+
+func TestSessionTimerCancelsStaleStop(t *testing.T) {
+	now := time.Unix(0, 0)
+	canceled := false
+	var s *Session
+	s = NewSession(
+		WithClock(
+			func() time.Time { return now },
+			func(time.Duration, func()) func() {
+				// Replace the keyboard before afterFunc returns its stop handle.
+				s.Reset()
+				return func() { canceled = true }
+			},
+		),
+	)
+	res := s.LoadConfig("[global.remaps]\na = ['10ms', 'b']\n")
+	require.True(t, res.OK, res.Error)
+
+	_, err := s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	assert.True(t, canceled)
+}
