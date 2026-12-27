@@ -6,6 +6,7 @@ package env
 import (
 	"bufio"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -143,17 +144,16 @@ func startRemapper(t *testing.T, exe, configText string) *Remapper {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	remapper := &Remapper{lines: make(chan string, 1024)}
+	remapper := &Remapper{lines: make(chan string, 1024), done: make(chan struct{})}
 	ready := make(chan struct{})
-	logDone := make(chan struct{})
 	t.Cleanup(func() {
 		t.Logf("stopping dvorakz (PID %d)", cmd.Process.Pid)
 		_ = cmd.Process.Kill()
-		<-logDone
-		_ = cmd.Wait()
+		<-remapper.done
 	})
 	go func() {
-		defer close(logDone)
+		defer close(remapper.done)
+		defer func() { _ = cmd.Wait() }()
 		defer close(remapper.lines)
 		scanner := bufio.NewScanner(stderr)
 		signaled := false
@@ -171,13 +171,14 @@ func startRemapper(t *testing.T, exe, configText string) *Remapper {
 		}
 		if err := scanner.Err(); err != nil {
 			t.Logf("read dvorakz stderr: %v", err)
+			_, _ = io.Copy(io.Discard, stderr)
 		}
 	}()
 	t.Logf("waiting for keyboard hook (PID %d)", cmd.Process.Pid)
 	select {
 	case <-ready:
 		t.Log("keyboard hook ready")
-	case <-logDone:
+	case <-remapper.done:
 		t.Fatal("dvorakz exited before the keyboard hook was ready")
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for the keyboard hook")
@@ -205,16 +206,10 @@ func (r *Remapper) waitLog(t *testing.T, text string) {
 
 func (r *Remapper) waitExit(t *testing.T) {
 	t.Helper()
-	timeout := time.After(5 * time.Second)
-	for {
-		select {
-		case _, ok := <-r.lines:
-			if !ok {
-				return
-			}
-		case <-timeout:
-			t.Fatal("timed out waiting for dvorakz to exit")
-		}
+	select {
+	case <-r.done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for dvorakz to exit")
 	}
 }
 

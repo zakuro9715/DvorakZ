@@ -20,7 +20,8 @@ func NewReceiver(t *testing.T) uintptr {
 
 // Remapper is a running remapper process.
 type Remapper struct {
-	lines chan string // Debug output, closed when the process exits.
+	lines chan string   // Debug output, closed when reading stops.
+	done  chan struct{} // Closed after the process exits.
 }
 
 // StartRemapper launches the remapper with the supplied configuration.
