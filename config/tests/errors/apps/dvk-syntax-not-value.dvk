@@ -1,0 +1,6 @@
+app { not: a.exe }
+
+// Expected:
+// [dvk-syntax-not-value.dvk:1, 10]: expected "{" after "not"
+//    1 | app { not: a.exe }
+//      |          ^

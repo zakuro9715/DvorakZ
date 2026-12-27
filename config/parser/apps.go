@@ -87,7 +87,7 @@ func (v *validator) appNot(entry *ast.EntryNode, path string) ([]config.Conditio
 		v.addError(path, entry.Value.Span, path+" must be a table or an array of tables")
 		return nil, false
 	}
-	not := make([]config.Conditions, 0, len(entry.Value.Items))
+	var not []config.Conditions
 	valid := true
 	for i, item := range entry.Value.Items {
 		if item.Unmatched {

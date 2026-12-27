@@ -21,6 +21,7 @@ All diagnostics are returned using `[/config/diag](/config/diag)` (`*diag.Syntax
 
 2. **DVK Lexer, Parser & Writer (`[/config/parser/dvk](/config/parser/dvk)`)**:
    - `parseEnvBlock` (`env.go`) parses `env <condition>... { ... }` in the top level and in `parseTable`, storing the body in `Conditionals`. The body is parsed like the enclosing table.
+   - `parseAppSection` (`app.go`) collects all `app` blocks into one `ValueArray`, like TOML's `[[app]]`, and `not` blocks in the same way. For a block inside `env` blocks, the array element is a table whose only content is the block under those conditions, so that it adds to the other blocks instead of replacing them. Text is read by `parseRawText`, which keeps spaces.
    - Handles `//` line comments and nestable `/* ... */` block comments.
    - Requires `name { ... }` block syntax without `:` across all block declarations (top-level sections, `src`, `def`, shifting `def`, and child tables), rejecting `key: { ... }` and standalone `{ ... }` values.
    - Uses `parseDefBlock(openOffset, allowParens)` for both `src { ... }` (`allowParens: false`) and `def { ... }` / `def-* { ... }` (`allowParens: true`), tokenizing by Unicode whitespace and `|` while keeping `,`, `'`, `\`, `[`, and `]` as literal key characters, supporting `"..."` quoted tokens and `{...}` escaped keys with strict trailing token boundaries.

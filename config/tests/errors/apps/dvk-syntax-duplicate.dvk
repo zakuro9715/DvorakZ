@@ -1,0 +1,6 @@
+app { exe: a, exe: b }
+
+// Expected:
+// [dvk-syntax-duplicate.dvk:1, 15]: duplicate key "exe"
+//    1 | app { exe: a, exe: b }
+//      |               ^^^

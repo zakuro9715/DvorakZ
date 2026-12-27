@@ -280,7 +280,7 @@ nav {
 A file cannot use both forms. If included files use different forms, the later
 one wins, and a name replaces the included `default` layer.
 
-You can omit `default` if you define zero or one layer and no [`[[app]]`](#layer-switching).
+You can omit `default` if you define zero or one layer and no [`app`](#layer-switching).
 If you define only one layer and omit `default`, that layer becomes the default.
 
 ## src
@@ -1137,7 +1137,24 @@ See [Pause / Resume / Exit](#pause--resume--exit) for details.
 
 ### Layer switching
 
-Switching base layer for a specific application with `app` array.
+Switching base layer for a specific application with `app` entries.
+
+In `.dvk`, write an `app` block for each entry:
+
+```dvk
+app { exe: firefox.exe, layer: firefox }
+app { exe: C:\Program Files\Microsoft VS Code\Code.exe, layer: code }
+app { class: Chrome_WidgetWin_1, layer: chromium }  // Chromium-based applications
+
+app {
+  exe: msedge.exe
+  title: \bgithub\b
+  ignore-case: true
+  layer: github
+}
+```
+
+In `.toml`, use the `app` array:
 
 ```toml
 [[app]]
@@ -1165,7 +1182,7 @@ layer = "github"
 - `layer` (required): Layer used as the [base layer](#base-layer-and-layer-stack) while the application has the focus.
 - `regex`: Whether `exe`, `class`, and `title` are [regular expressions](#regular-expressions).
 - `ignore-case`: Whether `exe`, `class`, and `title` ignore case.
-- `not`: Table or array of tables with conditions that [must not match](#negation).
+- `not`: Conditions that [must not match](#negation).
 
 `regex` and `ignore-case` apply to all conditions of the entry. Without them, each condition uses its own default:
 
@@ -1186,7 +1203,9 @@ Leaving the application restores the previous base layer.
 A [`layer-switch`](#layer-switch) in the application takes effect immediately, and the selected layer remains the base layer after leaving it.
 The `layer` of an entry is selected again when the focus returns from a window that the entry does not match. Moving between windows or applications that match the same entry keeps the manually selected layer.
 
-`app` is a reserved name and cannot be used as a layer name.
+`app` is a reserved name. In `.dvk`, define a layer with this name with `layer app { ... }`. In `.toml`, it cannot be used as a layer name.
+
+In `.dvk`, text without quotes may contain spaces. Quote it if it contains `,`, `{`, `}`, `//`, or `/*`, and write `\` as `\\` within quotes.
 
 For Microsoft Store apps, use the file name of the app itself, such as `CalculatorApp.exe`, not `ApplicationFrameHost.exe`, which never matches.
 Avoid full paths for these apps because the path contains the version number and changes on updates.
@@ -1197,7 +1216,11 @@ See also [/examples/application-layer.toml](/examples/application-layer.toml).
 
 #### Several executables
 
-Use an array to match any of several executables:
+Use a list to match any of several executables:
+
+```dvk
+app { exe { chrome.exe, firefox.exe }, layer: browser }
+```
 
 ```toml
 [[app]]
@@ -1206,11 +1229,19 @@ layer = "browser"
 ```
 
 - `exe` and its alias `bin` are merged if both are used, so `exe = "chrome.exe"` with `bin = "firefox.exe"` has the same meaning.
-- Each executable has its own precedence, so a full path in the array still takes precedence over a file name in another entry.
+- Each executable has its own precedence, so a full path in the list still takes precedence over a file name in another entry.
 
 #### Negation
 
 An entry does not match windows that match `not`.
+
+```dvk
+app {
+  class: Chrome_WidgetWin_1
+  not { exe: Code.exe }
+  layer: chromium
+}
+```
 
 ```toml
 [[app]]
@@ -1219,7 +1250,15 @@ not = { exe = "Code.exe" }
 layer = "chromium"
 ```
 
-Omit `exe`, `class`, and `title` to use the layer in every other window. Use an array to list several conditions:
+Omit `exe`, `class`, and `title` to use the layer in every other window. Repeat `not` in `.dvk`, or use an array in `.toml`, to list several conditions:
+
+```dvk
+app {
+  not { exe: game.exe }
+  not { exe: slack.exe, title: ^Huddle }
+  layer: typing
+}
+```
 
 ```toml
 [[app]]
@@ -1230,8 +1269,8 @@ not = [
 layer = "typing"
 ```
 
-- Each table takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to `not`.
-- With an array, the entry matches only windows that match none of the tables. A table matches when all of its conditions match.
+- Each `not` takes `exe`, `class`, `title`, `regex`, and `ignore-case`. The flags of the entry do not apply to `not`.
+- With several `not`, the entry matches only windows that match none of them. A `not` matches when all of its conditions match.
 - A window rejected by `not` can still match other entries. If none match, the previous base layer is used.
 - If Windows does not let DvorakZ identify the executable, as with some protected games, `exe` conditions in `not` are assumed to match.
 - `not` does not affect which entry takes precedence. An entry with only `not` comes after all entries with `exe`, `class`, or `title`.
@@ -1242,6 +1281,11 @@ See also [/examples/application-layer-not.toml](/examples/application-layer-not.
 
 With `regex = true`, `exe`, `class`, and `title` are all regular expressions in [Go syntax](https://pkg.go.dev/regexp/syntax).
 With `regex = false`, they are all taken literally.
+
+```dvk
+app { exe: \\(chrome|msedge)\.exe$, regex: true, layer: browser }
+app { title: C++ (draft), regex: false, layer: draft }
+```
 
 ```toml
 [[app]]
@@ -1255,7 +1299,7 @@ regex = false
 layer = "draft"
 ```
 
-Use `^` and `$` to match the whole value, and TOML literal strings (`'...'`) to avoid escaping backslashes.
+Use `^` and `$` to match the whole value. In `.toml`, use literal strings (`'...'`) to avoid escaping backslashes.
 
 ## Environment conditional configuration
 
@@ -1300,7 +1344,15 @@ Unset variables are treated as empty. To require several conditions, nest the bl
 
 When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry. A matching `include` also replaces the others instead of adding to them. This applies within one file. Included files are then [merged](#include) as usual.
 
-An [`[[app]]`](#layer-switching) entry, or a table in the array of its `not`, is ignored if none of its settings match. If every entry is ignored, the array does not replace the `app` of included files:
+In `.dvk`, `app` blocks in an `env` block, and `not` blocks in an `env` block of an `app`, are added to the others instead of replacing them:
+
+```dvk
+env WORK=1 {
+  app { exe: slack.exe, layer: chat }
+}
+```
+
+In `.toml`, an [`[[app]]`](#layer-switching) entry, or a table in the array of its `not`, is ignored if none of its settings match. If every entry is ignored, the array does not replace the `app` of included files:
 
 ```toml
 [[app]]

@@ -111,7 +111,7 @@ type ValueNode struct {
 	// Unmatched is set for an array element that is empty because none of its conditions match.
 	Unmatched bool
 	Scalar    string
-	// Bool is the value of a TOML boolean, which is a ValueOther node.
+	// Bool is the value of a boolean, which is a ValueOther node.
 	Bool      *bool
 	TypeName  string
 	CmdTokens []CommandToken
@@ -177,7 +177,7 @@ type Document struct {
 	Startup *EntryNode
 	Src     *EntryNode
 	Global  *EntryNode
-	// App lists the application conditions. Only TOML files can define it.
+	// App is the array of application conditions.
 	App    *EntryNode
 	Layers map[string]*EntryNode
 }

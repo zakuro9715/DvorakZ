@@ -21,6 +21,10 @@ type dvkParser struct {
 	source *ast.Source
 	src    string
 	pos    int
+	// envConds lists the conditions of the enclosing env blocks.
+	envConds []ast.EnvCondition
+	// apps lists all app blocks, or is nil if there are none.
+	apps *ast.EntryNode
 }
 
 func parseTopLevelTable(source *ast.Source) (*ast.ValueNode, error) {
@@ -34,6 +38,9 @@ func parseTopLevelTable(source *ast.Source) (*ast.ValueNode, error) {
 			return nil, err
 		}
 		if p.eof() {
+			if p.apps != nil {
+				table.Entries[ast.AppSection] = p.apps
+			}
 			return table, nil
 		}
 		if err := p.parseTopLevelItem(table); err != nil {
@@ -240,6 +247,8 @@ func (p *dvkParser) parseTopLevelSection(table *ast.ValueNode, name string, quot
 			return p.setUniqueSection(table, ast.IncludeSection, nameSpan, func() (*ast.ValueNode, error) {
 				return p.parseIncludeBlock(openOffset)
 			})
+		case ast.AppSection:
+			return p.parseAppSection(nameSpan, openOffset)
 		}
 	}
 	return p.addLayerSection(table, name, nameSpan, openOffset)
@@ -253,6 +262,11 @@ func (p *dvkParser) parseIncludeItem() (*ast.ValueNode, error) {
 	if p.src[p.pos] == '"' {
 		return p.parseQuotedValue()
 	}
+	return p.parseRawText("expected include path")
+}
+
+// parseRawText reads an unquoted value up to a separator, including its spaces.
+func (p *dvkParser) parseRawText(missing string) (*ast.ValueNode, error) {
 	start := p.pos
 	for !p.eof() {
 		ch := p.src[p.pos]
@@ -263,7 +277,7 @@ func (p *dvkParser) parseIncludeItem() (*ast.ValueNode, error) {
 	}
 	raw := strings.TrimRight(p.src[start:p.pos], " \t\r")
 	if raw == "" {
-		return nil, p.syntaxError(start, 1, "expected include path")
+		return nil, p.syntaxError(start, 1, missing)
 	}
 	sp := p.span(start, len(raw))
 	return &ast.ValueNode{Kind: ast.ValueScalar, Span: sp, Content: sp, Scalar: raw}, nil

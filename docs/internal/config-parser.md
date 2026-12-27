@@ -53,7 +53,7 @@ flowchart LR
 
 Included documents are merged in order, followed by the including document so the parent overrides included entries:
 
-- `mergeDocument` merges `Src`, `Global`, and `Layers`. `Startup` (`default: <name>`) and a `default` layer replace each other.
+- `mergeDocument` merges `Src`, `Global`, `App`, and `Layers`. `App` is an array, so a later one replaces it. `Startup` (`default: <name>`) and a `default` layer replace each other.
 - `mergeTableEntries` merges nested `ValueTable` nodes recursively, while scalars, arrays, and block nodes replace prior definitions.
 - `alignLayerKeys` normalizes keys in `Global` and each layer before merging so overrides work across equivalent spellings:
   - `dropOverriddenShifts` removes shifting definitions from the target if the incoming layer redefines the same modifier chord under another field name (e.g., `def:ctrl` in TOML vs `def-ctrl` in DVK).
@@ -73,7 +73,8 @@ Included documents are merged in order, followed by the including document so th
 2. Parse `src` if `doc.Src != nil` or any layer/`global` defines `def` or `def-*`/`def:*`.
 3. Parse `global` (`layerTable` + `parseLayer`).
 4. Parse each layer in sorted key order, passing `global.Actions` as the parent action scope.
-5. Resolve `DefaultLayer` (`defaultLayer`): a layer named `default` takes precedence; otherwise an explicit `default: <name>` is validated; if omitted, a single defined layer is chosen automatically (multiple layers without `default` produce an error).
+5. Resolve `DefaultLayer` (`defaultLayer`): a layer named `default` takes precedence; otherwise an explicit `default: <name>` is validated; if omitted, a single defined layer is chosen automatically (multiple layers, or `app`, without `default` produce an error).
+6. Resolve `app` (`apps`, [/config/parser/apps.go](/config/parser/apps.go)). See [/docs/internal/application-layer.md](/docs/internal/application-layer.md).
 
 ### Source & Layer Definitions ([/config/parser/definition.go](/config/parser/definition.go), [/config/parser/validate.go](/config/parser/validate.go))
 
@@ -108,4 +109,4 @@ Included documents are merged in order, followed by the including document so th
 - **`[/config/parser/toml](/config/parser/toml)`**:
   - `Parse` (`[/config/parser/toml/loader.go](/config/parser/toml/loader.go)`) returns the top-level table with its conditions unresolved. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
   - `SplitDefinition` (`[/config/parser/toml/definition.go](/config/parser/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
-  - `Write` (`[/config/parser/toml/writer.go](/config/parser/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (such as reserved layer names `src`/`global`, or modifier chords inside `keys`/`send-keys` actions) via `ast.NewValidationError`.
+  - `Write` (`[/config/parser/toml/writer.go](/config/parser/toml/writer.go)`) encodes a validated `ast.Document` back to TOML, reporting features TOML cannot represent (such as reserved layer names `src`/`global`/`app`, or modifier chords inside `keys`/`send-keys` actions) via `ast.NewValidationError`.

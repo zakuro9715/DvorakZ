@@ -72,10 +72,34 @@ global {
 "layer:name" { ... }         // Quotes allow special chars or reserved names ("src", "global", ...)
 layer <name> { ... }         // Allows unquoted reserved names (e.g. `layer src {}`)
 layer {}                     // Defines a layer literally named "layer"
+
+app { ... }                  // Layer switching by application; may be repeated
 ```
 
-- Reserved section names (`src`, `global`, `include`) and layer names must be unique within a file.
+- `src`, `global`, `include`, and layer names must be unique within a file. These names and `app` are reserved.
 - `default: <layer>` is the only top-level setting. A layer named `default` is the starting layer and cannot be combined with it.
+
+## Application Layers
+
+```dvk
+app { exe: firefox.exe, layer: firefox }
+app { class: ^Chrome, regex: true, layer: chromium }
+
+app {
+  exe { chrome.exe, C:\Program Files\Edge\msedge.exe }  // Any of them; `bin` is an alias
+  class: Chrome_WidgetWin_1
+  title: \bgithub\b
+  ignore-case: true          // true or false, without quotes
+  not { title: ^Draft }      // May be repeated
+  not { exe: msedge.exe, class: Popup }
+  layer: github              // Required
+}
+```
+
+- Text without quotes is read as written, including spaces, `\`, and `(`. Quote it if it contains `,`, `{`, `}`, `//`, or `/*`: `title: "\\d{2}"`.
+- `app` blocks in `env` blocks, and `not` blocks in `env` blocks of an `app`, are added to the others in the order of the file.
+- The `app` blocks of a file replace those of included files.
+- See [/docs/config.md](/docs/config.md#layer-switching) for how entries match and which one takes precedence.
 
 ## Environment Conditions
 
@@ -96,7 +120,7 @@ global {
 }
 ```
 
-- `env` blocks may appear at the top level, in `global` and layers, and in `actions`, `remaps`, `taps`, `tap-dance`, and their option blocks, but not inside `src`, `def`, `include`, or step blocks. Wrap those blocks instead.
+- `env` blocks may appear at the top level, in `global` and layers, and in `actions`, `remaps`, `taps`, `tap-dance`, and their option blocks, and in `app` and its `not`, but not inside `src`, `def`, `include`, or step blocks. Wrap those blocks instead.
 - Quote the whole condition if its value is empty or contains spaces or any of `{ } : , "`, as in `"VAR="`. The opening `{` must be on the same line as `env`.
 - `env` followed by `{` or `:` is an ordinary name. Quote names that start with `env` and a space, e.g. `"env a": noop`.
 - Names must be unique within each `env` block. See [/docs/config.md](/docs/config.md#environment-conditional-configuration) for which definition wins when several match.

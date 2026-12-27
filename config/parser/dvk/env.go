@@ -1,6 +1,7 @@
 package dvk
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
@@ -34,7 +35,10 @@ func (p *dvkParser) parseEnvBlock(table *ast.ValueNode, parseBody func(openOffse
 	}
 	openOffset := p.pos
 	p.pos++
+	outer := p.envConds
+	p.envConds = slices.Concat(outer, conds)
 	body, err := parseBody(openOffset)
+	p.envConds = outer
 	if err != nil {
 		return true, err
 	}

@@ -25,7 +25,7 @@ Both `.dvk` and `.toml` frontends parse configuration files into `ast.Document` 
 Represents a single parsed configuration file prior to include expansion and merging:
 
 - `Source *Source`: The originating source buffer.
-- `Include *EntryNode`, `Startup *EntryNode`, `Src *EntryNode`, `Global *EntryNode`: Reserved top-level entries.
+- `Include *EntryNode`, `Startup *EntryNode`, `Src *EntryNode`, `Global *EntryNode`, `App *EntryNode`: Reserved top-level entries.
 - `Layers map[string]*EntryNode`: Declared layers. Separating `Layers` from the reserved fields allows `.dvk` configs to declare layers named after reserved sections via `layer <name> { ... }`.
 - `Startup` stores the `default: <layer>` setting and is `nil` if `Layers` defines a layer named `default` (which becomes the startup layer).
 
@@ -53,8 +53,8 @@ Represents a key-value entry in a table or top-level section:
 
 Key fields and methods on `ValueNode`:
 
-- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`, `Explicit` (a table with its own header or braces, rather than implied by a dotted TOML key).
-- **Payloads**: `Scalar`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`, `Conditionals []*EntryNode` (entries with conditions). Conditions only exist before they are resolved; see [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
+- **Spans & format flags**: `Span` (outer token/container), `Content` (inner value span, e.g. without quotes), `Quoted`, `Escaped`, `FromTOML`, `Explicit` (a table with its own header or braces, rather than implied by a dotted TOML key), `Unmatched` (an array element left empty because none of its conditions match).
+- **Payloads**: `Scalar`, `Bool`, `TypeName`, `CmdTokens []CommandToken`, `DefTokens []DefToken`, `Items []*ValueNode`, `Entries map[string]*EntryNode`, `Conditionals []*EntryNode` (entries with conditions). Conditions only exist before they are resolved; see [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
   - When validating a TOML string definition (`ValueScalar` with `FromTOML`), the validator caches tokenized definitions in `DefTokens` so writers (`[/config/parser/dvk](/config/parser/dvk)`) can emit formatted tokens without importing the TOML package.
 - **`ContentSpan()`**: Returns `Content` if valid, otherwise `Span`.
 - **`SyntaxTerm(toml, dvk string)`**: Returns `toml` when `FromTOML` is true, or `dvk` otherwise, keeping error messages aligned with the user's source syntax.
@@ -70,7 +70,7 @@ Key fields and methods on `ValueNode`:
 ## Constants and Shared Helpers ([/config/ast/api.go](/config/ast/api.go), [/config/ast/helpers.go](/config/ast/helpers.go))
 
 - **Shared Identifiers**:
-  - Sections & keywords: `DefaultName` (`"default"`), `SrcSection` (`"src"`), `GlobalSection` (`"global"`), `IncludeSection` (`"include"`), `LayerKeyword` (`"layer"`).
+  - Sections & keywords: `DefaultName` (`"default"`), `SrcSection` (`"src"`), `GlobalSection` (`"global"`), `IncludeSection` (`"include"`), `AppSection` (`"app"`), `LayerKeyword` (`"layer"`).
   - Layer fields (`LayerFields`): `DefField` (`"def"`), `ActionsField` (`"actions"`), `RemapsField` (`"remaps"`), `TapsField` (`"taps"`), `TapDanceField` (`"tap-dance"`).
   - Tap options: `TapOptionTo` (`"to"`), `TapOptionTimeout` (`"timeout"`).
   - Action names: `KeysActionName`, `SendKeysActionName`, `DelayActionName`, `LayerSwitchActionName`, `LayerToggleActionName`, `PassthroughActionName`.

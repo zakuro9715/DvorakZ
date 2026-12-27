@@ -5,11 +5,11 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
-	"github.com/zakuro9715/DvorakZ/config/diag"
 )
 
 type dvkWriter struct {
@@ -17,14 +17,8 @@ type dvkWriter struct {
 	depth int
 }
 
-// writeDocument writes a validated document. Nodes from TOML are converted to equivalent DVK syntax,
-// and app, which DVK cannot express, is reported as an error.
+// writeDocument writes a validated document. Nodes from TOML are converted to equivalent DVK syntax.
 func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
-	if doc.App != nil {
-		return ast.NewValidationError([]*diag.FieldError{
-			diag.NewFieldError(doc.App.KeySpan.Location(), "", "cannot write as DVK: app is only supported in TOML"),
-		})
-	}
 	var d dvkWriter
 	if defaultLayer != "" && defaultLayer != ast.DefaultName {
 		d.line(ast.DefaultName + ": " + dvkLayerName(defaultLayer))
@@ -41,6 +35,9 @@ func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(doc.Layers)) {
 		d.section(dvkLayerName(name), func() { d.layer(doc.Layers[name].Value.Entries) })
+	}
+	if doc.App != nil {
+		d.apps(doc.App.Value.Items)
 	}
 	if _, err := io.WriteString(w, d.out.String()); err != nil {
 		return fmt.Errorf("write resolved config: %w", err)
@@ -131,6 +128,62 @@ func (d *dvkWriter) bindings(section string, entries map[string]*ast.EntryNode) 
 		}
 		d.line(key + " { " + options + " }")
 	}
+}
+
+func (d *dvkWriter) apps(items []*ast.ValueNode) {
+	for _, item := range items {
+		// Without its conditions, an unmatched element would be invalid.
+		if item.Unmatched {
+			continue
+		}
+		d.section(ast.AppSection, func() {
+			for _, field := range dvkAppFields(item) {
+				d.line(field)
+			}
+			not := item.Entries[appNotField]
+			if not == nil {
+				return
+			}
+			nots := []*ast.ValueNode{not.Value}
+			if not.Value.Kind == ast.ValueArray {
+				nots = not.Value.Items
+			}
+			for _, not := range nots {
+				if !not.Unmatched {
+					d.line(appNotField + " { " + strings.Join(dvkAppFields(not), ", ") + " }")
+				}
+			}
+		})
+	}
+}
+
+// dvkAppFields formats the fields of an app or not block, except for not.
+func dvkAppFields(table *ast.ValueNode) []string {
+	var fields []string
+	for _, name := range slices.Sorted(maps.Keys(table.Entries)) {
+		node := table.Entries[name].Value
+		switch {
+		case name == appNotField:
+		case node.Kind == ast.ValueArray:
+			texts := make([]string, len(node.Items))
+			for i, item := range node.Items {
+				texts[i] = dvkAppText(item)
+			}
+			fields = append(fields, name+" { "+strings.Join(texts, ", ")+" }")
+		case node.Bool != nil:
+			fields = append(fields, name+": "+strconv.FormatBool(*node.Bool))
+		default:
+			fields = append(fields, name+": "+dvkAppText(node))
+		}
+	}
+	return fields
+}
+
+func dvkAppText(node *ast.ValueNode) string {
+	if isBareDVK(node.Scalar) {
+		return node.Scalar
+	}
+	return quoteDVK(node.Scalar)
 }
 
 func dvkSequence(entry *ast.EntryNode) string {
@@ -243,7 +296,7 @@ func dvkToken(value string, quoted bool) string {
 }
 
 func dvkLayerName(name string) string {
-	reserved := []string{ast.SrcSection, ast.GlobalSection, ast.IncludeSection, ast.LayerKeyword}
+	reserved := []string{ast.SrcSection, ast.GlobalSection, ast.IncludeSection, ast.AppSection, ast.LayerKeyword}
 	if name == "" || !isBareDVK(name) || slices.Contains(reserved, name) {
 		return quoteDVK(name)
 	}
