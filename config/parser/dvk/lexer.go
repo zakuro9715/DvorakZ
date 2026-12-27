@@ -382,19 +382,20 @@ func (p *dvkParser) parseLayerFieldValue(key string, sep byte) (*ast.ValueNode, 
 	if sep == '{' {
 		switch key {
 		case ast.ActionsField, ast.RemapsField:
-			return p.parseBindingBlock(p.pos-1, missingSeparator, p.parseStepBlock)
+			return p.parseTableEntries(p.pos-1, tableSpec{
+				missingSep: missingSeparator,
+				parseBlock: p.parseStepBlock,
+			})
 		case ast.TapsField:
-			return p.parseTableEntriesWith(
-				p.pos-1,
-				missingSeparator,
-				true,
-				func(string) (*ast.ValueNode, error) { return p.parseValue() },
-				p.parseTapOptionsBlock,
-			)
+			return p.parseTableEntries(p.pos-1, tableSpec{
+				missingSep: missingSeparator,
+				seqKeys:    true,
+				parseBlock: p.parseTapOptionsBlock,
+			})
 		case ast.TapDanceField:
 			return p.parseTapDanceBlock(p.pos - 1)
 		}
-		return p.parseTableEntries(p.pos - 1)
+		return p.parseTableEntries(p.pos-1, tableSpec{missingSep: missingSeparator})
 	}
 	if err := p.skipToValue(key); err != nil {
 		return nil, err
@@ -546,28 +547,7 @@ func (p *dvkParser) parseParenStep() (*ast.ValueNode, error) {
 	if p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
 		return nil, p.syntaxError(p.pos, 1, `unexpected "{"`)
 	}
-	tokens, firstContent, err := p.readCommandTokens(p.atParenStepBoundary, true)
-	if err != nil {
-		return nil, err
-	}
-	if len(tokens) == 0 {
-		return nil, p.syntaxError(p.pos, 1, "expected value")
-	}
-	first := tokens[0].Span
-	last := tokens[len(tokens)-1].Span
-	fullSpan := p.span(first.Offset, last.Offset+last.Length-first.Offset)
-	node := &ast.ValueNode{
-		Kind:      ast.ValueScalar,
-		Span:      fullSpan,
-		Content:   fullSpan,
-		Scalar:    buildUnquotedScalar(tokens),
-		CmdTokens: tokens,
-	}
-	if len(tokens) == 1 && tokens[0].Quoted {
-		node.Quoted = true
-		node.Content = firstContent
-	}
-	return node, nil
+	return p.readCommandScalar(p.atParenStepBoundary, true)
 }
 
 func (p *dvkParser) consumeParenSeparator() (bool, error) {
@@ -676,23 +656,18 @@ func (p *dvkParser) takeEscapedKey() string {
 	return p.src[start:p.pos]
 }
 
-func (p *dvkParser) parseBindingBlock(openOffset int, missingSep string, parseBlock func(string, int) (*ast.ValueNode, error)) (*ast.ValueNode, error) {
-	return p.parseTableEntriesWith(
-		openOffset,
-		missingSep,
-		false,
-		func(string) (*ast.ValueNode, error) { return p.parseValue() },
-		parseBlock,
-	)
+func (p *dvkParser) parseTapOptionsBlock(_ string, openOffset int) (*ast.ValueNode, error) {
+	return p.parseTableEntries(openOffset, tableSpec{
+		missingSep: missingTapSeparator,
+		parseBlock: p.parseTapOptionBlock,
+	})
 }
 
-func (p *dvkParser) parseTapOptionsBlock(_ string, openOffset int) (*ast.ValueNode, error) {
-	return p.parseBindingBlock(openOffset, missingTapSeparator, func(field string, childOffset int) (*ast.ValueNode, error) {
-		if field == ast.TapOptionTo {
-			return p.parseStepBlock(field, childOffset)
-		}
-		return p.parseChildTable(childOffset)
-	})
+func (p *dvkParser) parseTapOptionBlock(field string, childOffset int) (*ast.ValueNode, error) {
+	if field == ast.TapOptionTo {
+		return p.parseStepBlock(field, childOffset)
+	}
+	return p.parseTableEntries(childOffset, tableSpec{missingSep: missingChildSeparator})
 }
 
 // parseStepBlock parses "name { step ... }", where each step has the same syntax as a value after ":".
@@ -759,35 +734,27 @@ func (p *dvkParser) parseBraceList(openOffset int, parseItem func() (*ast.ValueN
 }
 
 func (p *dvkParser) parseTapDanceBlock(openOffset int) (*ast.ValueNode, error) {
-	return p.parseTableEntriesWith(
-		openOffset,
-		missingSeparator,
-		true,
-		func(string) (*ast.ValueNode, error) { return p.parseTargetListValue() },
-		func(_ string, childOffset int) (*ast.ValueNode, error) {
+	return p.parseTableEntries(openOffset, tableSpec{
+		missingSep: missingSeparator,
+		seqKeys:    true,
+		parseVal:   func(string) (*ast.ValueNode, error) { return p.parseTargetListValue() },
+		parseBlock: func(_ string, childOffset int) (*ast.ValueNode, error) {
 			return p.parseTapDanceOptionsBlock(childOffset)
 		},
-	)
+	})
 }
 
 func (p *dvkParser) parseTapDanceOptionsBlock(openOffset int) (*ast.ValueNode, error) {
-	return p.parseTableEntriesWith(
-		openOffset,
-		missingChildSeparator,
-		false,
-		func(field string) (*ast.ValueNode, error) {
+	return p.parseTableEntries(openOffset, tableSpec{
+		missingSep: missingChildSeparator,
+		parseVal: func(field string) (*ast.ValueNode, error) {
 			if field == ast.TapOptionTo {
 				return p.parseTargetListValue()
 			}
 			return p.parseValue()
 		},
-		func(field string, childOffset int) (*ast.ValueNode, error) {
-			if field == ast.TapOptionTo {
-				return p.parseStepBlock(field, childOffset)
-			}
-			return p.parseChildTable(childOffset)
-		},
-	)
+		parseBlock: p.parseTapOptionBlock,
+	})
 }
 
 // parseTargetListValue always returns a list, so a sole "(a, b)" is one multi-action target.
@@ -869,27 +836,22 @@ func (p *dvkParser) parseTargetListItem() (*ast.ValueNode, error) {
 	}
 }
 
-func (p *dvkParser) parseTableEntries(openOffset int) (*ast.ValueNode, error) {
-	return p.parseValueTable(openOffset, missingSeparator)
+type tableSpec struct {
+	missingSep string
+	seqKeys    bool
+	parseVal   func(string) (*ast.ValueNode, error)
+	parseBlock func(string, int) (*ast.ValueNode, error)
 }
 
-func (p *dvkParser) parseChildTable(openOffset int) (*ast.ValueNode, error) {
-	return p.parseValueTable(openOffset, missingChildSeparator)
-}
-
-func (p *dvkParser) parseValueTable(openOffset int, missingSep string) (*ast.ValueNode, error) {
-	return p.parseBindingBlock(openOffset, missingSep, func(_ string, childOffset int) (*ast.ValueNode, error) {
-		return p.parseChildTable(childOffset)
-	})
-}
-
-func (p *dvkParser) parseTableEntriesWith(
-	openOffset int,
-	missingSep string,
-	seqKeys bool,
-	parseVal func(string) (*ast.ValueNode, error),
-	parseBlock func(string, int) (*ast.ValueNode, error),
-) (*ast.ValueNode, error) {
+func (p *dvkParser) parseTableEntries(openOffset int, spec tableSpec) (*ast.ValueNode, error) {
+	if spec.parseBlock == nil {
+		spec.parseBlock = func(_ string, childOffset int) (*ast.ValueNode, error) {
+			return p.parseTableEntries(childOffset, tableSpec{missingSep: missingChildSeparator})
+		}
+	}
+	if spec.parseVal == nil {
+		spec.parseVal = func(string) (*ast.ValueNode, error) { return p.parseValue() }
+	}
 	return p.parseTable(openOffset, func(entries map[string]*ast.EntryNode) error {
 		var key string
 		var keySpan ast.Span
@@ -897,10 +859,10 @@ func (p *dvkParser) parseTableEntriesWith(
 		var keyTokens []ast.CommandToken
 		var sep byte
 		var err error
-		if seqKeys {
-			key, keySpan, keyQuoted, keyTokens, sep, err = p.readSequenceKeyAndSep(missingSep)
+		if spec.seqKeys {
+			key, keySpan, keyQuoted, keyTokens, sep, err = p.readSequenceKeyAndSep(spec.missingSep)
 		} else {
-			key, keySpan, keyQuoted, sep, err = p.readKeyAndSep(missingSep)
+			key, keySpan, keyQuoted, sep, err = p.readKeyAndSep(spec.missingSep)
 		}
 		if err != nil {
 			return err
@@ -910,11 +872,9 @@ func (p *dvkParser) parseTableEntriesWith(
 		}
 		var val *ast.ValueNode
 		if sep == '{' {
-			val, err = parseBlock(key, p.pos-1)
-		} else {
-			if err = p.skipToValue(key); err == nil {
-				val, err = parseVal(key)
-			}
+			val, err = spec.parseBlock(key, p.pos-1)
+		} else if err = p.skipToValue(key); err == nil {
+			val, err = spec.parseVal(key)
 		}
 		if err != nil {
 			return err
@@ -946,15 +906,23 @@ func (p *dvkParser) readKeyAndSep(missingSep string) (string, ast.Span, bool, by
 	if err != nil {
 		return "", ast.Span{}, false, 0, err
 	}
-	if err := p.skipHSpaceAndComments(); err != nil {
+	sep, err := p.consumeKeySep(keySpan, missingSep)
+	if err != nil {
 		return "", ast.Span{}, false, 0, err
 	}
+	return key, keySpan, keyQuoted, sep, nil
+}
+
+func (p *dvkParser) consumeKeySep(keySpan ast.Span, missingSep string) (byte, error) {
+	if err := p.skipHSpaceAndComments(); err != nil {
+		return 0, err
+	}
 	if p.eof() || (p.src[p.pos] != ':' && p.src[p.pos] != '{') {
-		return "", ast.Span{}, false, 0, p.syntaxError(keySpan.Offset, keySpan.Length, missingSep)
+		return 0, p.syntaxError(keySpan.Offset, keySpan.Length, missingSep)
 	}
 	sep := p.src[p.pos]
 	p.pos++
-	return key, keySpan, keyQuoted, sep, nil
+	return sep, nil
 }
 
 func (p *dvkParser) readKey() (string, ast.Span, bool, error) {
@@ -990,14 +958,10 @@ func (p *dvkParser) readSequenceKeyAndSep(missingSep string) (string, ast.Span, 
 	keySpan := p.span(first.Offset, last.Offset+last.Length-first.Offset)
 	key := buildUnquotedScalar(tokens)
 	keyQuoted := len(tokens) == 1 && tokens[0].Quoted
-	if err := p.skipHSpaceAndComments(); err != nil {
+	sep, err := p.consumeKeySep(keySpan, missingSep)
+	if err != nil {
 		return "", ast.Span{}, false, nil, 0, err
 	}
-	if p.eof() || (p.src[p.pos] != ':' && p.src[p.pos] != '{') {
-		return "", ast.Span{}, false, nil, 0, p.syntaxError(keySpan.Offset, keySpan.Length, missingSep)
-	}
-	sep := p.src[p.pos]
-	p.pos++
 	return key, keySpan, keyQuoted, tokens, sep, nil
 }
 
@@ -1074,7 +1038,7 @@ func (p *dvkParser) parseValue() (*ast.ValueNode, error) {
 		if p.src[p.pos] == '{' && p.escapedKeyLen() == 0 {
 			return nil, p.syntaxError(p.pos, 1, `unexpected "{"`)
 		}
-		return p.readUnquotedValue()
+		return p.readCommandScalar(p.atValueBoundary, false)
 	}
 }
 
@@ -1098,8 +1062,8 @@ func (p *dvkParser) parseQuotedValue() (*ast.ValueNode, error) {
 	}, nil
 }
 
-func (p *dvkParser) readUnquotedValue() (*ast.ValueNode, error) {
-	tokens, _, err := p.readCommandTokens(p.atValueBoundary, false)
+func (p *dvkParser) readCommandScalar(stop func() bool, inParen bool) (*ast.ValueNode, error) {
+	tokens, firstContent, err := p.readCommandTokens(stop, inParen)
 	if err != nil {
 		return nil, err
 	}
@@ -1109,13 +1073,18 @@ func (p *dvkParser) readUnquotedValue() (*ast.ValueNode, error) {
 	first := tokens[0].Span
 	last := tokens[len(tokens)-1].Span
 	fullSpan := p.span(first.Offset, last.Offset+last.Length-first.Offset)
-	return &ast.ValueNode{
+	node := &ast.ValueNode{
 		Kind:      ast.ValueScalar,
 		Span:      fullSpan,
 		Content:   fullSpan,
 		Scalar:    buildUnquotedScalar(tokens),
 		CmdTokens: tokens,
-	}, nil
+	}
+	if inParen && len(tokens) == 1 && tokens[0].Quoted {
+		node.Quoted = true
+		node.Content = firstContent
+	}
+	return node, nil
 }
 
 func (p *dvkParser) readCommandTokens(stop func() bool, inParen bool) ([]ast.CommandToken, ast.Span, error) {
