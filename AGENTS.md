@@ -27,7 +27,7 @@ Write documents that explain the implementation in `docs/internal/`.
 
 ### Linting
 
-Run `golangci-lint run files` to check code style.
+Run `golangci-lint run` to check code style.
 
 ### Comments
 
