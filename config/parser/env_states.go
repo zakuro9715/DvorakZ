@@ -230,7 +230,12 @@ func (e *envIssues) add(err error, when string) {
 		}
 		if !e.reported[key] {
 			e.reported[key] = true
-			e.issues = append(e.issues, diag.NewFieldError(key.at, "", fmt.Sprintf("%s (when %s)", key.message, when)))
+			summary, details, hasDetails := strings.Cut(key.message, "\n")
+			message := fmt.Sprintf("%s (when %s)", summary, when)
+			if hasDetails {
+				message += "\n" + details
+			}
+			e.issues = append(e.issues, diag.NewFieldError(key.at, "", message))
 		}
 	}
 }

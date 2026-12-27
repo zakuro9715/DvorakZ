@@ -23,6 +23,8 @@ mixed {
 // [invalid-definition-shapes.dvk:12, 7]: source and layer definitions have different lengths: 2 and 1
 //   12 |   def { (unknown) }
 //      |       ^^^^^^^^^^^^^
+//   src: a         b
+//   def: (unknown) <missing>
 // [invalid-definition-shapes.dvk:12, 10]: unsupported key "unknown"
 //   12 |   def { (unknown) }
 //      |          ^^^^^^^

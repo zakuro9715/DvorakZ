@@ -1,6 +1,11 @@
 package parser
 
 import (
+	"fmt"
+	"strings"
+
+	"github.com/mattn/go-runewidth"
+
 	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 	"github.com/zakuro9715/DvorakZ/config/parser/internal/toml"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -88,4 +93,86 @@ func (v *validator) splitTOMLDefinition(node *ast.ValueNode, path string) []ast.
 	}
 	node.DefTokens = tokens
 	return tokens
+}
+
+func (v *validator) checkDefinitionLength(path string, node *ast.ValueNode, tokens []ast.DefToken) bool {
+	count := len(node.Items)
+	if tokens != nil {
+		count = len(tokens)
+	}
+	aligned := v.source != nil && len(v.source) == count
+	if len(v.sourceTokens) == count || v.sourceTokens == nil || v.standalone {
+		return aligned
+	}
+
+	var targetSpans []ast.Span
+	for _, token := range tokens {
+		targetSpans = append(targetSpans, token.Span)
+	}
+	for _, item := range node.Items {
+		targetSpans = append(targetSpans, item.Span)
+	}
+	sourceSpans := make([]ast.Span, 0, len(v.sourceTokens))
+	for _, token := range v.sourceTokens {
+		sourceSpans = append(sourceSpans, token.Span)
+	}
+	sourceRows := definitionRows(sourceSpans)
+	targetRows := definitionRows(targetSpans)
+
+	var message strings.Builder
+	fmt.Fprintf(&message, "source and layer definitions have different lengths: %d and %d", len(v.sourceTokens), count)
+	for i := range max(len(sourceRows), len(targetRows)) {
+		var sourceRow, targetRow []string
+		if i < len(sourceRows) {
+			sourceRow = sourceRows[i]
+		}
+		if i < len(targetRows) {
+			targetRow = targetRows[i]
+		}
+		writeDefinitionComparison(&message, sourceRow, targetRow)
+	}
+	v.addError(path, node.Span, message.String())
+	return false
+}
+
+func definitionRows(spans []ast.Span) [][]string {
+	var rows [][]string
+	escape := strings.NewReplacer("\r", `\r`, "\n", `\n`, "\t", `\t`)
+	for start := 0; start < len(spans); {
+		line := spans[start].Location().Line
+		end := start
+		var entries []string
+		for end < len(spans) && spans[end].Location().Line == line {
+			span := spans[end]
+			raw := string(span.Source.Data[span.Offset : span.Offset+span.Length])
+			entries = append(entries, escape.Replace(raw))
+			end++
+		}
+		rows = append(rows, entries)
+		start = end
+	}
+	return rows
+}
+
+func writeDefinitionComparison(message *strings.Builder, source, target []string) {
+	var sourceLine, targetLine strings.Builder
+	count := max(len(source), len(target))
+	for i := range count {
+		sourceEntry, targetEntry := "<extra>", "<missing>"
+		if i < len(source) {
+			sourceEntry = source[i]
+		}
+		if i < len(target) {
+			targetEntry = target[i]
+		}
+		sourceLine.WriteString(sourceEntry)
+		targetLine.WriteString(targetEntry)
+		if i+1 < count {
+			sourceWidth, targetWidth := runewidth.StringWidth(sourceEntry), runewidth.StringWidth(targetEntry)
+			width := max(sourceWidth, targetWidth) + 1
+			sourceLine.WriteString(strings.Repeat(" ", width-sourceWidth))
+			targetLine.WriteString(strings.Repeat(" ", width-targetWidth))
+		}
+	}
+	fmt.Fprintf(message, "\n  src: %s\n  def: %s", sourceLine.String(), targetLine.String())
 }

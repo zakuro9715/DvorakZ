@@ -168,6 +168,7 @@ type validator struct {
 	referenceCost int
 	layers        map[string]bool
 	source        []keys.Key
+	sourceTokens  []ast.DefToken
 	scope         config.ActionScope
 	// otherEnv is set when validating a state other than the current environment.
 	otherEnv bool
