@@ -334,7 +334,13 @@ func alignKeySpellings(section string, target, incoming *ast.EntryNode) {
 }
 
 func inheritsTapDanceTargets(override *ast.EntryNode) bool {
-	return ast.IsTapOptionsTable(override.Value.Entries) && override.Value.Entries[ast.TapOptionTo] == nil
+	return overridesTapOptions(override.Value) && override.Value.Entries[ast.TapOptionTo] == nil
+}
+
+// overridesTapOptions reports whether node can override tap options by key. An empty table
+// keeps all of them.
+func overridesTapOptions(node *ast.ValueNode) bool {
+	return ast.IsTapOptionsTable(node.Entries) || node.IsEmptyTable()
 }
 
 // respell moves entry to the key of spelling.
@@ -424,7 +430,7 @@ func mergesByKey(target, incoming *ast.ValueNode, depth int) bool {
 	if target.Kind != ast.ValueTable || incoming.Kind != ast.ValueTable {
 		return false
 	}
-	return depth < bindingDepth || (ast.IsTapOptionsTable(target.Entries) && ast.IsTapOptionsTable(incoming.Entries))
+	return depth < bindingDepth || (ast.IsTapOptionsTable(target.Entries) && overridesTapOptions(incoming))
 }
 
 func cloneEntry(entry *ast.EntryNode) *ast.EntryNode {
