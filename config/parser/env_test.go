@@ -10,6 +10,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -23,7 +24,7 @@ func lookupEnvOption(vars map[string]string) Option {
 // parseWithWarnings returns problems in other environments as an error.
 func parseWithWarnings(data []byte, opts ...Option) (config.Config, error) {
 	var warnings error
-	cfg, err := Parse(data, FormatTOML, append(opts, WithWarnings(func(found error) { warnings = found }))...)
+	cfg, err := Parse(data, formats.TOML, append(opts, WithWarnings(func(found error) { warnings = found }))...)
 	if err == nil {
 		err = warnings
 	}
@@ -848,7 +849,7 @@ taps = 2
 [global."env:X=1".taps]
 "f g" = "h"
 `
-	cfg, err := Parse([]byte(src), FormatTOML, lookupEnvOption(map[string]string{"X": "1"}))
+	cfg, err := Parse([]byte(src), formats.TOML, lookupEnvOption(map[string]string{"X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
@@ -874,7 +875,7 @@ func TestEnvTableCompetesByStrongestDefinition(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg, err := Parse([]byte(tt.src), FormatTOML, lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
+			cfg, err := Parse([]byte(tt.src), formats.TOML, lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
 			if !tt.valid {
 				if err == nil || !strings.Contains(err.Error(), "global.remaps must be a table") {
 					t.Fatalf("Parse() error = %v, want the scalar to win", err)
@@ -907,7 +908,7 @@ remaps = 1
 		"strong table first": strings.NewReplacer("env:A=1", "env:D=1", "env:D=1", "env:A=1").Replace(source),
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg, err := Parse([]byte(input), FormatTOML, lookup)
+			cfg, err := Parse([]byte(input), formats.TOML, lookup)
 			if err != nil {
 				t.Fatalf("Parse() error = %v", err)
 			}
@@ -939,7 +940,7 @@ func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
 		"needed by layer":  {"[src]\n'def:env:X=1' = '1'\n[base]\ndef = 'a'\n", "layer definition requires src"},
 		"unsupported name": {"[src]\nfoo = 1\n'def:env:X=1' = '1'\n", "unsupported src field"},
 	} {
-		if _, err := Parse([]byte(tt.src), FormatTOML, lookupEnvOption(nil)); err == nil || !strings.Contains(diag.FormatError(err, false), tt.want) {
+		if _, err := Parse([]byte(tt.src), formats.TOML, lookupEnvOption(nil)); err == nil || !strings.Contains(diag.FormatError(err, false), tt.want) {
 			t.Errorf("%s: error = %v, want %q", name, err, tt.want)
 		}
 	}
@@ -948,18 +949,18 @@ func TestEnvSourceWithUnmatchedDefinition(t *testing.T) {
 func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
 	t.Parallel()
 	const src = "[global.actions]\nact = 'a'\n'act :env:X=1' = 'b'\n"
-	cfg, err := Parse([]byte(src), FormatTOML, lookupEnvOption(map[string]string{"X": "1"}))
+	cfg, err := Parse([]byte(src), formats.TOML, lookupEnvOption(map[string]string{"X": "1"}))
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
-	want, err := Parse([]byte("[global.actions]\nact = 'b'\n"), FormatTOML)
+	want, err := Parse([]byte("[global.actions]\nact = 'b'\n"), formats.TOML)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(cfg.Global.Actions, want.Global.Actions) {
 		t.Fatalf("actions = %v, want %v", cfg.Global.Actions, want.Global.Actions)
 	}
-	if _, err := Parse([]byte("[global.actions]\n' :env:X=1' = 'b'\n"), FormatTOML); err == nil || !strings.Contains(err.Error(), "missing key before") {
+	if _, err := Parse([]byte("[global.actions]\n' :env:X=1' = 'b'\n"), formats.TOML); err == nil || !strings.Contains(err.Error(), "missing key before") {
 		t.Fatalf("Parse(blank key) error = %v, want a missing key", err)
 	}
 }
@@ -967,7 +968,7 @@ func TestEnvSuffixIgnoresSpaceBeforeMarker(t *testing.T) {
 func TestEnvAliasOverrideWithBackslashValue(t *testing.T) {
 	t.Parallel()
 	const src = "[global.remaps]\nescape = 'a'\n[global.remaps.'env:DIR=C:\\']\nesc = 'b'\n"
-	cfg, err := Parse([]byte(src), FormatTOML, lookupEnvOption(map[string]string{"DIR": `C:\`}))
+	cfg, err := Parse([]byte(src), formats.TOML, lookupEnvOption(map[string]string{"DIR": `C:\`}))
 	if err != nil || len(cfg.Global.Remaps) != 1 {
 		t.Fatalf("Parse() = %v, %v, want one remap", cfg.Global.Remaps, err)
 	}
@@ -989,7 +990,7 @@ func TestEnvAliasDuplicates(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			cfg, err := Parse([]byte(tt.src), FormatTOML, lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
+			cfg, err := Parse([]byte(tt.src), formats.TOML, lookupEnvOption(map[string]string{"X": "1", "Y": "1"}))
 			if tt.duplicate {
 				if err == nil || !strings.Contains(err.Error(), "duplicate remap source key") {
 					t.Fatalf("Parse() error = %v, want a duplicate key", err)
@@ -1043,11 +1044,11 @@ default = "base"
 
 [base]
 `
-	if _, err := Parse([]byte(invalidSrc), FormatTOML, lookupEnvOption(map[string]string{"X": "1"})); err == nil || !strings.Contains(err.Error(), `undefined layer "missing"`) {
+	if _, err := Parse([]byte(invalidSrc), formats.TOML, lookupEnvOption(map[string]string{"X": "1"})); err == nil || !strings.Contains(err.Error(), `undefined layer "missing"`) {
 		t.Fatalf("Parse(X=1, undefined) error = %v, want undefined layer", err)
 	}
 	var warnings error
-	if _, err := Parse([]byte(invalidSrc), FormatTOML, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
+	if _, err := Parse([]byte(invalidSrc), formats.TOML, lookupEnvOption(nil), WithWarnings(func(found error) { warnings = found })); err != nil {
 		t.Fatalf("Parse(unset, undefined) error = %v", err)
 	}
 	if warnings == nil || !strings.Contains(warnings.Error(), `undefined layer "missing"`) {
@@ -1077,7 +1078,7 @@ app = [{ exe = "a.exe", layer = "base" }]
 app = [{ exe = "a.exe", layer = "base" }]
 [base]
 `
-	if _, err := Parse([]byte(missingDefaultSrc), FormatTOML); err == nil || !strings.Contains(err.Error(), "default is required when app is defined") {
+	if _, err := Parse([]byte(missingDefaultSrc), formats.TOML); err == nil || !strings.Contains(err.Error(), "default is required when app is defined") {
 		t.Fatalf("Parse(missing default) error = %v, want default required", err)
 	}
 }

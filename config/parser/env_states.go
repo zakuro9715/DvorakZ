@@ -9,6 +9,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
 // envConditionSets lists the AND-ed conditions guarding each conditional key, by file path.
@@ -236,7 +237,7 @@ func (e *envIssues) add(err error, when string) {
 
 // validateEnvStates validates the configuration as it resolves in other environments,
 // then each definition on its own to find mistakes hidden by overrides in all of them.
-func validateEnvStates(path string, data []byte, format Format, initial *includeTraversal) error {
+func validateEnvStates(path string, data []byte, format formats.Format, initial *includeTraversal) error {
 	current := initial.lookup
 	files := initial.envFiles
 	known := maps.Clone(files)
@@ -297,7 +298,7 @@ func validateEnvStates(path string, data []byte, format Format, initial *include
 	return ast.NewValidationError(issues.issues)
 }
 
-func validateEnvState(path string, data []byte, format Format, lookup func(string) (string, bool), initial *includeTraversal) (map[string]envFile, error) {
+func validateEnvState(path string, data []byte, format formats.Format, lookup func(string) (string, bool), initial *includeTraversal) (map[string]envFile, error) {
 	traversal := newIncludeTraversal(lookup, initial.decoded)
 	traversal.canonicalRoot = initial.canonicalRoot
 	traversal.includes = initial.includes

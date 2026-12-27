@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,14 +14,14 @@ import (
 	"github.com/mattn/go-colorable"
 	"github.com/zyedidia/highlight"
 
-	"github.com/zakuro9715/DvorakZ/config/ext"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
 // printFlag is the --print-config flag, whose format is optional.
 type printFlag struct {
 	enabled bool
-	format  parser.Format
+	format  formats.Format
 }
 
 // Set accepts a format or a boolean, and receives "true" when the flag has no value.
@@ -31,9 +30,9 @@ func (f *printFlag) Set(value string) error {
 		*f = printFlag{enabled: enabled}
 		return nil
 	}
-	format := parser.Format(value).Canonical()
-	if format != parser.FormatDVK && format != parser.FormatTOML {
-		return fmt.Errorf("unsupported config format %q", value)
+	format, err := formats.Parse(value)
+	if err != nil {
+		return err
 	}
 	*f = printFlag{enabled: true, format: format}
 	return nil
@@ -46,7 +45,7 @@ func (f *printFlag) String() string { return string(f.format) }
 // IsBoolFlag makes the value optional.
 func (f *printFlag) IsBoolFlag() bool { return true }
 
-func printConfig(w io.Writer, path string, input, output parser.Format, opts ...parser.Option) error {
+func printConfig(w io.Writer, path string, input, output formats.Format, opts ...parser.Option) error {
 	file, ok := w.(*os.File)
 	if !ok || !isTerminal(file) || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
 		return parser.WriteResolvedFileAs(w, path, input, output, opts...)
@@ -54,14 +53,14 @@ func printConfig(w io.Writer, path string, input, output parser.Format, opts ...
 	return printHighlightedConfig(colorable.NewColorable(file), path, input, output, opts...)
 }
 
-func printHighlightedConfig(w io.Writer, path string, input, output parser.Format, opts ...parser.Option) error {
+func printHighlightedConfig(w io.Writer, path string, input, output formats.Format, opts ...parser.Option) error {
 	var plain bytes.Buffer
 	if err := parser.WriteResolvedFileAs(&plain, path, input, output, opts...); err != nil {
 		return err
 	}
 	syntax := dvkHighlight
-	format := cmp.Or(output, input)
-	if format == parser.FormatTOML || (format == parser.FormatAuto && ext.IsTOML(filepath.Ext(path))) {
+	format, _ := formats.Resolve(path, cmp.Or(output, input))
+	if format == formats.TOML {
 		syntax = tomlHighlight
 	}
 	if _, err := io.WriteString(w, highlightConfig(plain.String(), syntax)); err != nil {

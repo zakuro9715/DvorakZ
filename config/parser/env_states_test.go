@@ -10,6 +10,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
 func TestEnvStates(t *testing.T) {
@@ -101,7 +102,7 @@ m = ["@act", "10ms"]
 	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
-	if _, err := Parse([]byte(src), FormatTOML, lookupEnvOption(nil)); err == nil {
+	if _, err := Parse([]byte(src), formats.TOML, lookupEnvOption(nil)); err == nil {
 		t.Fatal("Parse(unset) expected empty action error")
 	}
 }
@@ -114,7 +115,7 @@ func TestEnvEntryWithOnlyUnmatchedConditions(t *testing.T) {
 [global.remaps]
 k = "@act"
 `
-	_, err := Parse([]byte(referenced), FormatTOML, lookupEnvOption(nil))
+	_, err := Parse([]byte(referenced), formats.TOML, lookupEnvOption(nil))
 	if text := diag.FormatError(err, false); !strings.Contains(text, `undefined action "act"`) {
 		t.Errorf("reference to dropped entry: unexpected diagnostics:\n%s", text)
 	}
@@ -122,7 +123,7 @@ k = "@act"
 [global.actions]
 act = {}
 `
-	_, err = Parse([]byte(empty), FormatTOML, lookupEnvOption(nil))
+	_, err = Parse([]byte(empty), formats.TOML, lookupEnvOption(nil))
 	if text := diag.FormatError(err, false); !strings.Contains(text, `action "act" must contain exactly one action`) {
 		t.Errorf("empty entry: unexpected diagnostics:\n%s", text)
 	}
@@ -245,11 +246,11 @@ func TestDecodedFileIsReused(t *testing.T) {
 	t.Parallel()
 	const source = "[global]\n'def:env:X=1' = ['a', { 'keys:env:X=1' = 'b' }]\n[global.remaps]\na = 'b'\n'a:env:X=1' = 'c'\n"
 	traversal := newIncludeTraversal(nil, make(map[string]envFile))
-	first, err := traversal.decode("config.toml", []byte(source), FormatTOML)
+	first, err := traversal.decode("config.toml", []byte(source), formats.TOML)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := decodeFile(&ast.Source{Path: "config.toml", Data: []byte(source)}, FormatTOML)
+	fresh, err := decodeFile(&ast.Source{Path: "config.toml", Data: []byte(source)}, formats.TOML)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,10 +265,10 @@ func TestDecodedFileIsReused(t *testing.T) {
 			t.Fatalf("resolving with X=%q changed the decoded file", x)
 		}
 	}
-	if again, err := traversal.decode("config.toml", []byte(source), FormatTOML); err != nil || again.source != first.source {
+	if again, err := traversal.decode("config.toml", []byte(source), formats.TOML); err != nil || again.source != first.source {
 		t.Fatalf("decode() did not reuse the file: %v", err)
 	}
-	if changed, err := traversal.decode("config.toml", []byte("[global]\n"), FormatTOML); err != nil || changed.source == first.source {
+	if changed, err := traversal.decode("config.toml", []byte("[global]\n"), formats.TOML); err != nil || changed.source == first.source {
 		t.Fatalf("decode() reused a file with other contents: %v", err)
 	}
 }

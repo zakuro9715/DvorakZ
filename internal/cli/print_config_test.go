@@ -11,7 +11,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
-	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
 
@@ -68,7 +68,7 @@ a = 'c'
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := errors.Join(printConfig(file, path, parser.FormatAuto, parser.FormatAuto), file.Close()); err != nil {
+		if err := errors.Join(printConfig(file, path, formats.Auto, formats.Auto), file.Close()); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(file.Name())
@@ -80,7 +80,7 @@ a = 'c'
 		}
 	})
 	output.Reset()
-	if err := printHighlightedConfig(&output, path, parser.FormatAuto, parser.FormatAuto); err != nil {
+	if err := printHighlightedConfig(&output, path, formats.Auto, formats.Auto); err != nil {
 		t.Fatal(err)
 	}
 	colored := output.String()
@@ -100,7 +100,7 @@ func TestPrintHighlightedDVK(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output strings.Builder
-	if err := printHighlightedConfig(&output, path, parser.FormatAuto, parser.FormatAuto); err != nil {
+	if err := printHighlightedConfig(&output, path, formats.Auto, formats.Auto); err != nil {
 		t.Fatal(err)
 	}
 	colored := output.String()
@@ -184,7 +184,7 @@ func TestPrintConfigFormat(t *testing.T) {
 	if err := flag.Set("false"); err != nil || flag.enabled {
 		t.Errorf("--print-config=false = %+v, %v, want disabled", flag, err)
 	}
-	if got := (&printFlag{format: parser.FormatDVK}); got.String() != "dvk" || got.Get() != *got {
+	if got := (&printFlag{format: formats.DVK}); got.String() != "dvk" || got.Get() != *got {
 		t.Errorf("printFlag = %q, %v", got.String(), got.Get())
 	}
 }
@@ -213,7 +213,7 @@ func TestPrintHighlightedConfigInvalid(t *testing.T) {
 	}
 
 	var output strings.Builder
-	err := printHighlightedConfig(&output, path, parser.FormatAuto, parser.FormatAuto)
+	err := printHighlightedConfig(&output, path, formats.Auto, formats.Auto)
 	if _, ok := errors.AsType[*diag.ValidationError](err); !ok {
 		t.Fatalf("error = %v, want validation error", err)
 	}
@@ -235,7 +235,7 @@ func TestPrintHighlightedConfigWriteError(t *testing.T) {
 	if err := output.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := printHighlightedConfig(output, path, parser.FormatAuto, parser.FormatAuto); !errors.Is(err, os.ErrClosed) {
+	if err := printHighlightedConfig(output, path, formats.Auto, formats.Auto); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("error = %v, want %v", err, os.ErrClosed)
 	}
 }

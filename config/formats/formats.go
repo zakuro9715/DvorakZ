@@ -1,14 +1,16 @@
-package ext
+package formats
 
 import (
+	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 )
 
-var toml = []string{".toml"}
+var tomlExtensions = []string{".toml"}
 
 // .kbd and .keymap are intentionally not listed, so they are read as DVK.
-var unsupported = slices.Concat(dataFormats, settingsFiles, configLanguages, keyboardTools)
+var unsupportedExtensions = slices.Concat(dataFormats, settingsFiles, configLanguages, keyboardTools)
 
 var dataFormats = []string{
 	".yaml", ".yml",
@@ -49,6 +51,29 @@ var keyboardTools = []string{
 	".dts", ".dtsi", ".overlay", // Devicetree (ZMK)
 }
 
-func contains(extensions []string, extension string) bool {
-	return slices.Contains(extensions, strings.ToLower(extension))
+func parse(name string) (Format, error) {
+	format := Format(name).Canonical()
+	if format != DVK && format != TOML {
+		return "", fmt.Errorf("unsupported config format %q", name)
+	}
+	return format, nil
+}
+
+func fromPath(path string) (Format, error) {
+	extension := strings.ToLower(filepath.Ext(path))
+	switch {
+	case slices.Contains(tomlExtensions, extension):
+		return TOML, nil
+	case slices.Contains(unsupportedExtensions, extension):
+		return "", fmt.Errorf("unsupported config format %q; use .dvk or .toml", extension)
+	default:
+		return DVK, nil
+	}
+}
+
+func resolve(path string, format Format) (Format, error) {
+	if format == Auto {
+		return fromPath(path)
+	}
+	return parse(string(format))
 }

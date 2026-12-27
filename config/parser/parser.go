@@ -5,13 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
-	"github.com/zakuro9715/DvorakZ/config/ext"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser/dvk"
 	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -54,22 +52,22 @@ func buildParseOptions(opts []Option) parseOptions {
 	return cfg
 }
 
-func loadFile(path string, format Format, opts ...Option) (config.Config, error) {
+func loadFile(path string, format formats.Format, opts ...Option) (config.Config, error) {
 	_, loaded, _, err := loadConfig(path, format, opts...)
 	return loaded, err
 }
 
-func parse(data []byte, format Format, opts ...Option) (config.Config, error) {
-	format = format.Canonical()
-	if format != FormatDVK && format != FormatTOML {
-		return config.Config{}, fmt.Errorf("unsupported config format %q", format)
+func parse(data []byte, format formats.Format, opts ...Option) (config.Config, error) {
+	format, err := formats.Parse(string(format))
+	if err != nil {
+		return config.Config{}, err
 	}
 	_, loaded, err := parseConfig("", data, format, opts...)
 	return loaded, err
 }
 
 func parseFile(path string, data []byte, opts ...Option) (config.Config, error) {
-	format, err := formatForPath(path)
+	format, err := formats.FromPath(path)
 	if err != nil {
 		return config.Config{}, fmt.Errorf("load config %q: %w", path, err)
 	}
@@ -77,46 +75,27 @@ func parseFile(path string, data []byte, opts ...Option) (config.Config, error) 
 	return loaded, err
 }
 
-func writeResolvedFile(w io.Writer, path string, input, output Format, opts ...Option) error {
+func writeResolvedFile(w io.Writer, path string, input, output formats.Format, opts ...Option) error {
 	doc, loaded, input, err := loadConfig(path, input, opts...)
 	if err != nil {
 		return err
 	}
-	if output == FormatAuto {
+	if output == formats.Auto {
 		output = input
 	}
-	if output == FormatTOML {
+	output, err = formats.Parse(string(output))
+	if err != nil {
+		return err
+	}
+	if output == formats.TOML {
 		return toml.Write(w, doc, loaded.DefaultLayer)
 	}
-	if output.Canonical() == FormatDVK {
-		return dvk.Write(w, doc, loaded.DefaultLayer)
-	}
-	return fmt.Errorf("unsupported config format %q", output)
+	return dvk.Write(w, doc, loaded.DefaultLayer)
 }
 
-func formatForPath(path string) (Format, error) {
-	extension := filepath.Ext(path)
-	switch {
-	case ext.IsTOML(extension):
-		return FormatTOML, nil
-	case ext.IsUnsupported(extension):
-		return "", fmt.Errorf("unsupported config format %q; use .dvk or .toml", strings.ToLower(extension))
-	default:
-		return FormatDVK, nil
-	}
-}
-
-// loadConfig also returns the format that was used, which differs from format for FormatAuto.
-func loadConfig(path string, format Format, opts ...Option) (ast.Document, config.Config, Format, error) {
-	var err error
-	switch format {
-	case FormatAuto:
-		format, err = formatForPath(path)
-	case FormatDVK, FormatDvorakZ, FormatTOML:
-		format = format.Canonical()
-	default:
-		err = fmt.Errorf("unsupported config format %q", format)
-	}
+// loadConfig also returns the format that was used, which differs from format for formats.Auto.
+func loadConfig(path string, format formats.Format, opts ...Option) (ast.Document, config.Config, formats.Format, error) {
+	format, err := formats.Resolve(path, format)
 	if err != nil {
 		return ast.Document{}, config.Config{}, "", fmt.Errorf("load config %q: %w", path, err)
 	}
@@ -128,7 +107,7 @@ func loadConfig(path string, format Format, opts ...Option) (ast.Document, confi
 	return doc, loaded, format, err
 }
 
-func parseConfig(path string, data []byte, format Format, opts ...Option) (ast.Document, config.Config, error) {
+func parseConfig(path string, data []byte, format formats.Format, opts ...Option) (ast.Document, config.Config, error) {
 	cfg := buildParseOptions(opts)
 	if cfg.check != nil {
 		// The check may run after the caller has reused the buffer.

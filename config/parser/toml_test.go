@@ -10,10 +10,11 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
 func parseTOML(data []byte) (config.Config, error) {
-	return Parse(data, FormatTOML)
+	return Parse(data, formats.TOML)
 }
 
 func hasErrorMessage(err error, want string) bool {

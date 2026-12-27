@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -31,7 +32,7 @@ func TestParseIncludes(t *testing.T) {
 
 	t.Run("parse without path rejects include", func(t *testing.T) {
 		t.Parallel()
-		_, err := parser.Parse([]byte("include { base.dvk }\n"), parser.FormatDVK)
+		_, err := parser.Parse([]byte("include { base.dvk }\n"), formats.DVK)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "include requires a configuration file path")
 	})

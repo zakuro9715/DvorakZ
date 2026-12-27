@@ -12,6 +12,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 )
 
@@ -36,7 +37,7 @@ type discoveredFixture struct {
 }
 
 func commentPrefix(path string) string {
-	if strings.EqualFold(filepath.Ext(path), ".toml") {
+	if format, _ := formats.FromPath(path); format == formats.TOML {
 		return "# "
 	}
 	return "// "
@@ -189,10 +190,7 @@ func checkValid(f discoveredFixture, contents fixture) error {
 	if f.loadFile {
 		cfg, err = parser.LoadFile(f.path, opts...)
 	} else {
-		format := parser.FormatDVK
-		if strings.EqualFold(filepath.Ext(f.path), ".toml") {
-			format = parser.FormatTOML
-		}
+		format, _ := formats.FromPath(f.path)
 		cfg, err = parser.Parse([]byte(contents.input), format, opts...)
 	}
 	if err != nil {

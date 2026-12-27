@@ -16,6 +16,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -24,7 +25,7 @@ func TestParseWarnsWhenConditionalIncludeHasNoPath(t *testing.T) {
 	t.Parallel()
 	const source = "'include:env:X=1' = 'child.toml'\n"
 	var warnings error
-	_, err := parser.Parse([]byte(source), parser.FormatTOML,
+	_, err := parser.Parse([]byte(source), formats.TOML,
 		parser.WithLookupEnv(func(string) (string, bool) { return "", false }),
 		parser.WithWarnings(func(found error) { warnings = found }),
 	)
@@ -120,13 +121,13 @@ func TestWindowsIncludeRejectsNamespacePaths(t *testing.T) {
 
 func TestIncludeWithoutSourcePath(t *testing.T) {
 	t.Parallel()
-	if _, err := parser.Parse([]byte(`include = "base.toml"`), parser.FormatTOML); err == nil || !strings.Contains(err.Error(), "requires a configuration file path") {
+	if _, err := parser.Parse([]byte(`include = "base.toml"`), formats.TOML); err == nil || !strings.Contains(err.Error(), "requires a configuration file path") {
 		t.Fatalf("Parse() error = %v", err)
 	}
 }
 
 func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
-	_, err := parser.Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"), parser.FormatTOML)
+	_, err := parser.Parse([]byte("[global]\nremaps = { caps = \"ctrl\"\n"), formats.TOML)
 	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || errors.Unwrap(syntax) == nil {
 		t.Fatalf("Parse() = %v, want syntax error with decoder cause", err)
@@ -138,7 +139,7 @@ func TestParseTOMLSyntaxErrorIncludesLocationAndCause(t *testing.T) {
 
 func TestParseReportsInvalidKeyLocationInCRLFDefinition(t *testing.T) {
 	input := "default = 'base'\r\n[src]\r\ndef = 'a b'\r\n[base]\r\ndef = \"\"\"\r\n a\r\n invalid-key\r\n\"\"\"\r\n"
-	_, err := parser.Parse([]byte(input), parser.FormatTOML)
+	_, err := parser.Parse([]byte(input), formats.TOML)
 	field, ok := errors.AsType[*diag.FieldError](err)
 	if !ok {
 		t.Fatalf("Parse() = %v, want field error", err)
@@ -167,7 +168,7 @@ a = "c"
 `
 	keyA, _ := keys.Lookup("a")
 	keyC, _ := keys.Lookup("c")
-	cfg, err := parser.Parse([]byte(tomlText), parser.FormatTOML)
+	cfg, err := parser.Parse([]byte(tomlText), formats.TOML)
 	if err != nil {
 		t.Fatalf("Parse() error = %v", err)
 	}
@@ -176,7 +177,7 @@ a = "c"
 		t.Fatalf("remap for a = %#v, want c", got)
 	}
 
-	cfgNilOpt, err := parser.Parse([]byte(tomlText), parser.FormatTOML, nil, parser.WithLookupEnv(nil))
+	cfgNilOpt, err := parser.Parse([]byte(tomlText), formats.TOML, nil, parser.WithLookupEnv(nil))
 	if err != nil {
 		t.Fatalf("Parse(WithLookupEnv(nil)) error = %v", err)
 	}
@@ -302,7 +303,7 @@ layer = "base"
 	if err := parser.WriteResolvedFile(&output, path, unset); err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
+	parsed, err := parser.Parse([]byte(output.String()), formats.TOML)
 	if err != nil {
 		t.Fatalf("resolved output is invalid: %v\n%s", err, output.String())
 	}
@@ -343,15 +344,15 @@ app {
   not { class: D, title: "x{2}" }
 }
 `, output.String())
-	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML, unset)
+	err := parser.WriteResolvedFileAs(&output, path, formats.Auto, formats.TOML, unset)
 	require.ErrorContains(t, err, `layer name "app" is reserved in TOML`)
 
 	path = writeIncludeFixture(t, dir, "config.dvk", "default: main\nmain {}\napp { exe: a.exe, not { title: x }, regex: true, layer: main }\n")
 	loaded, err := parser.LoadFile(path)
 	require.NoError(t, err)
 	output.Reset()
-	require.NoError(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML))
-	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
+	require.NoError(t, parser.WriteResolvedFileAs(&output, path, formats.Auto, formats.TOML))
+	parsed, err := parser.Parse([]byte(output.String()), formats.TOML)
 	require.NoError(t, err, output.String())
 	assert.Equal(t, loaded, parsed)
 }
@@ -368,7 +369,7 @@ global { actions { "a:env:B=1": noop
 	var output strings.Builder
 	require.NoError(t, parser.WriteResolvedFile(&output, path))
 	output.Reset()
-	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
+	err := parser.WriteResolvedFileAs(&output, path, formats.Auto, formats.TOML)
 	assert.Empty(t, output.String())
 	formatted := strings.ReplaceAll(diag.FormatError(err, false), path, "config.dvk")
 	const suffix = " is read as an environment condition in TOML"
@@ -411,9 +412,9 @@ func TestWriteResolvedFileDefaultLayer(t *testing.T) {
 					}
 					path := writeIncludeFixture(t, dir, "config."+rootExt, include+test.root)
 
-					for _, format := range []parser.Format{parser.FormatTOML, parser.FormatDVK} {
+					for _, format := range []formats.Format{formats.TOML, formats.DVK} {
 						var output strings.Builder
-						require.NoError(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, format))
+						require.NoError(t, parser.WriteResolvedFileAs(&output, path, formats.Auto, format))
 						parsed, err := parser.Parse([]byte(output.String()), format)
 						require.NoError(t, err, output.String())
 						assert.Equal(t, test.wantLayer, parsed.DefaultLayer)
@@ -436,7 +437,7 @@ func TestWriteResolvedFileInlineActions(t *testing.T) {
 	if err := parser.WriteResolvedFile(&output, path); err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
+	parsed, err := parser.Parse([]byte(output.String()), formats.TOML)
 	if err != nil {
 		t.Fatalf("re-parse resolved output error = %v\n%s", err, output.String())
 	}
@@ -454,7 +455,7 @@ func TestWriteResolvedFileInlineActionsInDef(t *testing.T) {
 	if err := parser.WriteResolvedFile(&output, path); err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := parser.Parse([]byte(output.String()), parser.FormatTOML)
+	parsed, err := parser.Parse([]byte(output.String()), formats.TOML)
 	if err != nil {
 		t.Fatalf("re-parse resolved output error = %v\n%s", err, output.String())
 	}
@@ -484,7 +485,7 @@ func TestWriteResolvedFilePreservesShiftedDefinitionsAcrossIncludes(t *testing.T
 	if !strings.Contains(resolved, "def-ctrl") || !strings.Contains(resolved, "def:0") {
 		t.Fatalf("WriteResolvedFile() output missing shifting defs:\n%s", resolved)
 	}
-	loaded, err := parser.Parse([]byte(resolved), parser.FormatTOML)
+	loaded, err := parser.Parse([]byte(resolved), formats.TOML)
 	if err != nil {
 		t.Fatalf("Parse(resolved) error = %v", err)
 	}
@@ -505,13 +506,13 @@ layer global {}
 default: base
 `)
 	var output strings.Builder
-	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
+	err := parser.WriteResolvedFileAs(&output, path, formats.Auto, formats.TOML)
 	assert.Empty(t, output.String())
 	formatted := strings.ReplaceAll(diag.FormatError(err, false), path, "config.dvk")
 	assert.Contains(t, formatted, `[config.dvk:7, 7]: cannot write as TOML: layer name "global" is reserved in TOML`)
 	assert.NotContains(t, formatted, `"C-`)
 
-	require.ErrorContains(t, parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, "yaml"), `unsupported config format "yaml"`)
+	require.ErrorContains(t, parser.WriteResolvedFileAs(&output, path, formats.Auto, "yaml"), `unsupported config format "yaml"`)
 }
 
 func TestWriteResolvedFileInvalidConfig(t *testing.T) {
@@ -581,17 +582,17 @@ func writeIncludeFixture(t *testing.T, dir, name, content string) string {
 func TestParse(t *testing.T) {
 	t.Parallel()
 
-	for _, format := range []parser.Format{parser.FormatDVK, parser.FormatDvorakZ} {
+	for _, format := range []formats.Format{formats.DVK, formats.DvorakZ} {
 		cfg, err := parser.Parse([]byte("global { remaps { a: b } }\n"), format)
 		require.NoError(t, err)
 		assertDestination(t, cfg, "a", "b")
 	}
 
-	cfg, err := parser.Parse([]byte("[global.remaps]\nx = 'y'\n"), parser.FormatTOML)
+	cfg, err := parser.Parse([]byte("[global.remaps]\nx = 'y'\n"), formats.TOML)
 	require.NoError(t, err)
 	assertDestination(t, cfg, "x", "y")
 
-	_, err = parser.Parse([]byte("global { remaps { a: b } }\n"), parser.Format("yaml"))
+	_, err = parser.Parse([]byte("global { remaps { a: b } }\n"), formats.Format("yaml"))
 	require.ErrorContains(t, err, "unsupported config format")
 }
 
@@ -666,9 +667,9 @@ func TestLoadFileAs(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	for format, source := range map[parser.Format]string{
-		parser.FormatDVK:  "include { child.toml }\n",
-		parser.FormatTOML: "include = 'child.toml'\n",
+	for format, source := range map[formats.Format]string{
+		formats.DVK:  "include { child.toml }\n",
+		formats.TOML: "include = 'child.toml'\n",
 	} {
 		writeIncludeFixture(t, dir, "child.toml", "[global.remaps]\na = 'b'\n")
 		path := writeIncludeFixture(t, dir, "config.json", source)
@@ -678,7 +679,7 @@ func TestLoadFileAs(t *testing.T) {
 	}
 
 	path := writeIncludeFixture(t, dir, "config.json", "include { child.yaml }\n")
-	_, err := parser.LoadFileAs(path, parser.FormatDVK)
+	_, err := parser.LoadFileAs(path, formats.DVK)
 	require.ErrorContains(t, err, `unsupported config format ".yaml"`)
 	_, err = parser.LoadFileAs(path, "json")
 	require.ErrorContains(t, err, `unsupported config format "json"`)
@@ -696,7 +697,7 @@ func TestWriteResolvedFileFormat(t *testing.T) {
 	assert.Equal(t, "[global]\n[global.remaps]\na = 'b'\n", out.String())
 
 	out.Reset()
-	require.NoError(t, parser.WriteResolvedFileAs(&out, tomlPath, parser.FormatAuto, parser.FormatDvorakZ))
+	require.NoError(t, parser.WriteResolvedFileAs(&out, tomlPath, formats.Auto, formats.DvorakZ))
 	assert.Equal(t, "global {\n  remaps {\n    a: b\n  }\n}\n", out.String())
 
 	for _, name := range []string{"config.dvk", "config", "config.txt"} {
@@ -731,17 +732,17 @@ func TestWriteResolvedRoundTrip(t *testing.T) {
 
 				var out strings.Builder
 				require.NoError(t, parser.WriteResolvedFile(&out, main))
-				got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+				got, err := parser.Parse([]byte(out.String()), formats.DVK)
 				require.NoError(t, err, out.String())
 				assert.Equal(t, want, got, out.String())
 
 				out.Reset()
-				err = parser.WriteResolvedFileAs(&out, main, parser.FormatAuto, parser.FormatTOML)
+				err = parser.WriteResolvedFileAs(&out, main, formats.Auto, formats.TOML)
 				if err != nil {
 					require.ErrorContains(t, err, "cannot write as TOML")
 					return
 				}
-				got, err = parser.Parse([]byte(out.String()), parser.FormatTOML)
+				got, err = parser.Parse([]byte(out.String()), formats.TOML)
 				require.NoError(t, err, out.String())
 				assert.Equal(t, want, got, out.String())
 			})
@@ -841,7 +842,7 @@ base {
 
 	want, err := parser.LoadFile(path)
 	require.NoError(t, err)
-	got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+	got, err := parser.Parse([]byte(out.String()), formats.DVK)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 
@@ -863,20 +864,20 @@ func TestParseTruncatedDVK(t *testing.T) {
 		require.NoError(t, err)
 		data, _, _ = bytes.Cut(data, []byte("// Expected:"))
 		for end := range data {
-			assert.NotPanics(t, func() { _, _ = parser.Parse(data[:end], parser.FormatDVK) }, "%s: %q", path, data[:end])
+			assert.NotPanics(t, func() { _, _ = parser.Parse(data[:end], formats.DVK) }, "%s: %q", path, data[:end])
 		}
 	}
 
-	_, err := parser.Parse([]byte(`main { remaps { a: ("x"`), parser.FormatDVK)
+	_, err := parser.Parse([]byte(`main { remaps { a: ("x"`), formats.DVK)
 	require.ErrorContains(t, err, `unclosed "("`)
 }
 
 func TestParseIgnoresByteOrderMark(t *testing.T) {
 	t.Parallel()
 
-	for format, source := range map[parser.Format]string{
-		parser.FormatDVK:  "global { remaps { a: esc } }",
-		parser.FormatTOML: "global.remaps.a = 'esc'",
+	for format, source := range map[formats.Format]string{
+		formats.DVK:  "global { remaps { a: esc } }",
+		formats.TOML: "global.remaps.a = 'esc'",
 	} {
 		cfg, err := parser.Parse([]byte("\uFEFF"+source), format)
 		require.NoError(t, err)
@@ -898,8 +899,8 @@ func TestWriteResolvedDVKPreservesTOMLMeaning(t *testing.T) {
 	require.NoError(t, err)
 
 	var out strings.Builder
-	require.NoError(t, parser.WriteResolvedFileAs(&out, path, parser.FormatAuto, parser.FormatDVK))
-	got, err := parser.Parse([]byte(out.String()), parser.FormatDVK)
+	require.NoError(t, parser.WriteResolvedFileAs(&out, path, formats.Auto, formats.DVK))
+	got, err := parser.Parse([]byte(out.String()), formats.DVK)
 	require.NoError(t, err, out.String())
 	assert.Equal(t, want, got, out.String())
 }

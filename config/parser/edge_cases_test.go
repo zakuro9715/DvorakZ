@@ -15,10 +15,11 @@ import (
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
 func parseDVK(data []byte) (config.Config, error) {
-	return Parse(data, FormatDVK)
+	return Parse(data, formats.DVK)
 }
 
 func TestIncludeEdgeCases(t *testing.T) {

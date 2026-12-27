@@ -20,6 +20,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
@@ -89,7 +90,7 @@ func newCommand(runner Runner) *urfavecli.Command {
 func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
 	configPath := command.String("config")
 	args := command.Args()
-	if format := parser.Format(args.First()).Canonical(); printing.enabled && (format == parser.FormatDVK || format == parser.FormatTOML) {
+	if _, err := formats.Parse(args.First()); printing.enabled && err == nil {
 		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", args.First())
 	}
 	if args.Len() > 1 {
@@ -122,7 +123,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		displayPath = filepath.Base(configPath)
 	}
 	warnings := &warningReporter{output: command.ErrWriter}
-	format := parser.Format(command.String("format")).Canonical()
+	format := formats.Format(command.String("format")).Canonical()
 	if printing.enabled {
 		if err := printConfig(command.Writer, configPath, format, printing.format, parser.WithWarningCheck(&warnings.check)); err != nil {
 			return diag.WithDisplayPath(err, configPath, displayPath)
@@ -207,7 +208,7 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 	}
 }
 
-func loadConfig(path, displayPath string, format parser.Format, warnings *warningReporter) (config.Config, error) {
+func loadConfig(path, displayPath string, format formats.Format, warnings *warningReporter) (config.Config, error) {
 	loaded, err := parser.LoadFileAs(path, format, parser.WithWarningCheck(&warnings.check))
 	return loaded, diag.WithDisplayPath(err, path, displayPath)
 }

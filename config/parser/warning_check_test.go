@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
 func TestWarningCheck(t *testing.T) {
@@ -59,7 +60,7 @@ func TestWarningCheckKeepsReusedBuffer(t *testing.T) {
 	var check WarningCheck
 	parse := func() {
 		t.Helper()
-		if _, err := Parse(buffer, FormatTOML, lookupEnvOption(nil), WithWarningCheck(&check)); err != nil {
+		if _, err := Parse(buffer, formats.TOML, lookupEnvOption(nil), WithWarningCheck(&check)); err != nil {
 			t.Fatalf("Parse() error = %v", err)
 		}
 	}

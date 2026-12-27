@@ -14,6 +14,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/ast"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser/dvk"
 	"github.com/zakuro9715/DvorakZ/config/parser/toml"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -59,7 +60,7 @@ func (t *includeTraversal) unreadableInclude(err error) error {
 }
 
 // decode reuses the result for a file that was already decoded with the same contents.
-func (t *includeTraversal) decode(path string, data []byte, format Format) (envFile, error) {
+func (t *includeTraversal) decode(path string, data []byte, format formats.Format) (envFile, error) {
 	data = bytes.TrimPrefix(data, []byte("\uFEFF"))
 	file, ok := t.decoded[path]
 	if !ok || !bytes.Equal(file.source.Data, data) {
@@ -77,11 +78,11 @@ func (t *includeTraversal) decode(path string, data []byte, format Format) (envF
 	return file, nil
 }
 
-func decodeFile(source *ast.Source, format Format) (envFile, error) {
+func decodeFile(source *ast.Source, format formats.Format) (envFile, error) {
 	var table *ast.ValueNode
 	var issues []*diag.FieldError
 	var err error
-	if format == FormatTOML {
+	if format == formats.TOML {
 		table, issues, err = toml.Parse(source)
 	} else {
 		table, err = dvk.Parse(source)
@@ -98,7 +99,7 @@ func decodeFile(source *ast.Source, format Format) (envFile, error) {
 	return envFile{source: source, table: table, issues: issues, definitions: scanner.definitions}, nil
 }
 
-func loadDocument(path string, data []byte, format Format, traversal *includeTraversal) (ast.Document, error) {
+func loadDocument(path string, data []byte, format formats.Format, traversal *includeTraversal) (ast.Document, error) {
 	file, err := traversal.decode(path, data, format)
 	if err != nil {
 		return ast.Document{}, err
@@ -180,7 +181,7 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp ast.Span, trave
 	if err := checkWindowsNamespacePath(goos, name, target, sp); err != nil {
 		return ast.Document{}, err
 	}
-	format, err := formatForPath(target)
+	format, err := formats.FromPath(target)
 	if err != nil {
 		return ast.Document{}, includeValidationError(sp, fmt.Sprintf("include %q: %v", name, err))
 	}

@@ -23,8 +23,8 @@ flowchart LR
 
 ## Package API ([/config/parser/api.go](/config/parser/api.go), [/config/parser/parser.go](/config/parser/parser.go))
 
-- **`Format`**: `FormatAuto` (`""`), `FormatDVK` (`"dvk"`), `FormatTOML` (`"toml"`).
-  - `formatForPath` selects `FormatTOML` for `.toml` (case-insensitive via `[/config/ext/ext.go](/config/ext/ext.go)`), rejects known unsupported extensions (e.g. `.yaml`), and defaults all other extensions to `FormatDVK`.
+- **`formats.Format` (`[/config/formats](/config/formats)`)**: `formats.Auto` (`""`), `formats.DVK` (`"dvk"`), `formats.DvorakZ` (`"dvorakz"`, alias for `DVK`), `formats.TOML` (`"toml"`).
+  - `formats.FromPath` (`[/config/formats/formats.go](/config/formats/formats.go)`) selects `formats.TOML` for `.toml` (case-insensitive), rejects known unsupported extensions (e.g. `.yaml`), and defaults all other extensions to `formats.DVK`; `formats.Parse` validates explicit format names and `formats.Resolve` handles `formats.Auto` fallback.
 - **`LoadFile(path string, opts ...Option) (config.Config, error)`** / **`LoadFileAs(path string, format Format, opts ...Option) (config.Config, error)`**: Read from disk and parse/validate into `config.Config` (`[/config](/config)`). `LoadFileAs` overrides only the root file's format; included files still dispatch by extension.
 - **`Parse(data []byte, format Format, opts ...Option) (config.Config, error)`**: Parses in-memory bytes without a file path (disallowing `include`).
 - **`ParseFile(path string, data []byte, opts ...Option) (config.Config, error)`**: Parses in-memory bytes while attaching `path` to diagnostics and resolving relative includes against `filepath.Dir(path)`.
