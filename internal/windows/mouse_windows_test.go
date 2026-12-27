@@ -477,6 +477,21 @@ func testRunMouseHookInitialInstallFailure(t *testing.T) {
 	}
 }
 
+func callMouseBack(t *testing.T, callback, msg uintptr) {
+	t.Helper()
+	ev := mouseHook{MouseData: xbutton1 << 16}
+	if got, _, _ := syscall.SyscallN(callback, 0, msg, uintptr(unsafe.Pointer(&ev))); got != 1 {
+		t.Errorf("mouseCallback returned %d, want 1", got)
+	}
+}
+
+func checkMouseUninstalls(t *testing.T, got, want int) {
+	t.Helper()
+	if got != want {
+		t.Errorf("mouseUninstalls = %d, want %d", got, want)
+	}
+}
+
 func testRunMouseHookDynamicReload(t *testing.T) {
 	const (
 		kbHookID    = 101
@@ -496,6 +511,7 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 	var log bytes.Buffer
 	var mouseCallback uintptr
 	var mouseInstalls, mouseUninstalls int
+	var sent []keyboard.Event
 	failNextMouseInstall := false
 	updates := make(chan config.Config)
 	syncPosted := make(chan struct{}, 4)
@@ -537,7 +553,14 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 		}
 		return 1
 	})
-	stubProcedure(t, &procSendInput, func(_ uintptr, _ *input, _ uintptr) uintptr { return 1 })
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
+		kind := keyboard.Press
+		if in.Ki.Flags&keyeventfKeyUp != 0 {
+			kind = keyboard.Release
+		}
+		sent = append(sent, keyboard.Event{Key: keys.Key{ScanCode: in.Ki.ScanCode}, Kind: kind})
+		return 1
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -548,29 +571,37 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 		switch step {
 		case 1:
 			// Exercise the installed mouse hook callback while active.
-			ev := mouseHook{MouseData: xbutton1 << 16}
-			if got, _, _ := syscall.SyscallN(mouseCallback, 0, wmXButtonDown, uintptr(unsafe.Pointer(&ev))); got != 1 {
-				t.Errorf("mouseCallback returned %d, want 1", got)
-			}
-			// Reload to keyboard-only config -> uninstall mouse hook.
+			callMouseBack(t, mouseCallback, wmXButtonDown)
+			// Reload to keyboard-only config while the button is held -> keep mouse hook.
 			updates <- kbOnlyCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
 			return 1
 		case 2:
+			checkMouseUninstalls(t, mouseUninstalls, 0)
+			// Releasing the button sends the held output and requests the uninstall.
+			callMouseBack(t, mouseCallback, wmXButtonUp)
+			if len(syncPosted) != 1 {
+				t.Fatalf("release posted %d mouse hook syncs, want 1", len(syncPosted))
+			}
+			<-syncPosted
+			msg.Message = wmSyncMouseHook
+			return 1
+		case 3:
+			checkMouseUninstalls(t, mouseUninstalls, 1)
 			// Duplicate keyboard-only update does not post wmSyncMouseHook; next mouseCfg reinstalls.
 			updates <- kbOnlyCfg
 			updates <- mouseCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
 			return 1
-		case 3:
+		case 4:
 			// Reload back to keyboard-only and fail on subsequent reinstall to cover error logging.
 			updates <- kbOnlyCfg
 			<-syncPosted
 			msg.Message = wmSyncMouseHook
 			return 1
-		case 4:
+		case 5:
 			failNextMouseInstall = true
 			updates <- mouseCfg
 			<-syncPosted
@@ -585,6 +616,10 @@ func testRunMouseHookDynamicReload(t *testing.T) {
 
 	if err := run(ctx, mouseCfg, updates, logging.Options{Output: &log}, nil); err != nil {
 		t.Fatalf("run returned %v", err)
+	}
+	wantSent := []keyboard.Event{{Key: keyA, Kind: keyboard.Press}, {Key: keyA, Kind: keyboard.Release}}
+	if !slices.Equal(sent, wantSent) {
+		t.Errorf("sent = %v, want %v", sent, wantSent)
 	}
 	if mouseInstalls != 3 || mouseUninstalls != 2 {
 		t.Errorf("mouseInstalls=%d mouseUninstalls=%d, want 3 and 2", mouseInstalls, mouseUninstalls)

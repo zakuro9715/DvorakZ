@@ -296,7 +296,8 @@ func layerUsesMouseInput(layer config.Layer) bool {
 }
 
 // mouseHookManager installs and uninstalls WH_MOUSE_LL on the hook thread
-// only while the active configuration contains mouse button triggers.
+// only while the active configuration contains mouse triggers or a mouse button
+// pressed under an earlier configuration is still held.
 type mouseHookManager struct {
 	simulated  *keyboard.SimulatedKeyboard
 	timer      *hookTimer
@@ -325,13 +326,20 @@ func (m *mouseHookManager) setWant(want bool) bool {
 	return m.want.Swap(want) != want
 }
 
+func (m *mouseHookManager) handle(rawCode, wParam uintptr, event *mouseHook) uintptr {
+	result := handleMouseHookEvent(m.simulated, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
+	// Uninstall outside the hook callback once deferred releases have arrived.
+	if !m.want.Load() && !m.simulated.MouseHeld() {
+		_, _, _ = syscall.SyscallN(procPostThreadMessageW.Addr(), m.timer.threadID, wmSyncMouseHook, 0, 0)
+	}
+	return result
+}
+
 func (m *mouseHookManager) sync() error {
 	want := m.want.Load()
 	if want && m.hook == 0 {
 		if m.callback == 0 {
-			m.callback = syscall.NewCallback(func(rawCode, wParam uintptr, event *mouseHook) uintptr {
-				return handleMouseHookEvent(m.simulated, m.timer, *m.foreground, m.logOptions, rawCode, wParam, event)
-			})
+			m.callback = syscall.NewCallback(m.handle)
 		}
 		hook, _, err := syscall.SyscallN(procSetWindowsHookExW.Addr(), whMouseLL, m.callback, 0, 0)
 		if hook == 0 {
@@ -339,7 +347,7 @@ func (m *mouseHookManager) sync() error {
 		}
 		m.hook = hook
 		debugf(m.logOptions.Output, "mouse hook installed")
-	} else if !want && m.hook != 0 {
+	} else if !want && m.hook != 0 && !m.simulated.MouseHeld() {
 		m.stop()
 	}
 	return nil

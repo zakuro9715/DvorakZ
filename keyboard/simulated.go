@@ -538,6 +538,18 @@ func (k *SimulatedKeyboard) isLogicallyActive(key keys.Key) bool {
 	return false
 }
 
+// MouseHeld reports whether a mouse press is still waiting for its physical release.
+func (k *SimulatedKeyboard) MouseHeld() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for key := range k.pressed {
+		if keys.IsMouse(key) {
+			return true
+		}
+	}
+	return false
+}
+
 func (k *SimulatedKeyboard) physicalModifiers() keys.Modifiers {
 	var mods keys.Modifiers
 	for key := range k.pressed {
