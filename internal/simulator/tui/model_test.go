@@ -2565,3 +2565,24 @@ func TestModelPickerUnreadableDirectory(t *testing.T) {
 	assert.Equal(t, root, m.picker.CurrentDirectory)
 	assert.Empty(t, m.pickerErr)
 }
+
+func TestModelIgnoresReleaseWithoutPress(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+
+	// The editor takes the press that closes it.
+	_ = m.openTUIEditor()
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	require.False(t, m.editorOpen)
+	m, _ = updateModel(m, keyRelease(tea.KeyEscape))
+	assert.Empty(t, m.events)
+
+	m, _ = updateModel(m, keyPress('a'))
+	m, _ = updateModel(m, keyRelease('a'))
+	assert.Empty(t, m.physicalPressed)
+	count := len(m.events)
+	m, _ = updateModel(m, keyRelease('a'))
+	assert.Len(t, m.events, count)
+}

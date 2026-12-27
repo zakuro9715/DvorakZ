@@ -606,7 +606,8 @@ func (m model) handleKeyRelease(msg tea.KeyReleaseMsg) (model, tea.Cmd) {
 		return m, nil
 	}
 	keyName, _, ok := teaKeyToName(msg.Key(), m.keyboardLayout)
-	if !ok || m.latchedKeys[keyName] {
+	// A dialog may have taken the press, or the key was already released.
+	if !ok || m.latchedKeys[keyName] || !m.physicalPressed[keyName] {
 		return m, nil
 	}
 	return m, m.sendKey(keyName, keyboard.Release)
