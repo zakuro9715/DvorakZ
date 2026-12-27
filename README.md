@@ -33,6 +33,15 @@ events, and each key event sent by the remapper.
 .\dvorakz.exe --debug
 ```
 
+Use `--debug=trace` to include every key press and release seen by the hook
+and every event passed through or sent by DvorakZ in the standard error log.
+It also enables `--debug` diagnostics. Log lines may be dropped if the
+destination cannot keep up.
+
+```powershell
+.\dvorakz.exe --debug=trace
+```
+
 ## Docs
 
 https://zakuro9715.github.io/DvorakZ/

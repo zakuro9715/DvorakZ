@@ -79,7 +79,7 @@ type point struct {
 }
 
 type output struct {
-	debug io.Writer
+	logOptions logging.Options
 }
 
 func (o output) Send(event keyboard.Event) error {
@@ -108,8 +108,10 @@ func (o output) Send(event keyboard.Event) error {
 	if sent == 0 {
 		return err
 	}
-	if o.debug != nil {
-		debugf(o.debug, "send key=%s (%s)", keys.Name(event.Key), eventType)
+	if o.logOptions.Level == logging.Trace {
+		debugf(o.logOptions.Output, "output key=%s (%s) sent", keys.Name(event.Key), eventType)
+	} else if o.logOptions.Output != nil {
+		debugf(o.logOptions.Output, "send key=%s (%s)", keys.Name(event.Key), eventType)
 	}
 	return nil
 }
@@ -118,29 +120,27 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	debugOutput := logOptions.Output
-
-	if debugOutput != nil {
-		w := newDebugWriter(debugOutput)
+	if logOptions.Output != nil {
+		w := newDebugWriter(logOptions.Output)
 		defer w.close()
-		debugOutput = w
+		logOptions.Output = w
 	}
 
 	threadID, _, _ := syscall.SyscallN(procGetCurrentThreadID.Addr())
-	debugf(debugOutput, "keyboard hook starting on thread %d", threadID)
+	debugf(logOptions.Output, "keyboard hook starting on thread %d", threadID)
 	timer := &hookTimer{threadID: threadID}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, output{debug: debugOutput})
+	simulated := keyboard.NewSimulatedKeyboard(cfg, output{logOptions: logOptions})
 	defer func() {
 		timer.stop()
 		if err := simulated.ReleaseAll(); err != nil {
-			debugf(debugOutput, "release simulated keys: %v", err)
+			debugf(logOptions.Output, "release simulated keys: %v", err)
 		}
 	}()
 	if startTray != nil {
 		defer startTray(simulated)()
 	}
 	callback := func(rawCode uintptr, wParam uintptr, event *keyboardHook) uintptr {
-		return handleHookEvent(simulated, timer, debugOutput, rawCode, wParam, event)
+		return handleHookEvent(simulated, timer, logOptions, rawCode, wParam, event)
 	}
 
 	var msg message
@@ -150,10 +150,10 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 	if hook == 0 {
 		return fmt.Errorf("install low-level keyboard hook: %w", err)
 	}
-	debugf(debugOutput, "keyboard hook installed")
+	debugf(logOptions.Output, "keyboard hook installed")
 	defer func() {
 		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), hook)
-		debugf(debugOutput, "keyboard hook stopped")
+		debugf(logOptions.Output, "keyboard hook stopped")
 	}()
 
 	defer watchUpdates(ctx, updates, simulated, threadID)()
@@ -168,7 +168,7 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 		default:
 			if msg.Message == wmTimerCallback {
 				if err := simulated.Tick(time.Now()); err != nil {
-					debugf(debugOutput, "delayed SendInput failed: %v", err)
+					debugf(logOptions.Output, "delayed SendInput failed: %v", err)
 				}
 				timer.sync(simulated.NextDeadline())
 			}
@@ -223,7 +223,7 @@ func (t *hookTimer) stop() {
 	t.mu.Unlock()
 }
 
-func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer, rawCode, wParam uintptr, event *keyboardHook) uintptr {
+func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, logOptions logging.Options, rawCode, wParam uintptr, event *keyboardHook) uintptr {
 	code := int(int32(rawCode))
 	if code < 0 || event.ExtraInfo == injectionMarker {
 		return callNext(code, wParam, event)
@@ -237,16 +237,22 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 		eventType = "up"
 	}
 	key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
+	if logOptions.Level == logging.Trace {
+		debugf(logOptions.Output, "input sc=0x%02X key=%s (%s)", event.ScanCode, keys.Name(key), eventType)
+	}
 	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, time.Now())
 	timer.sync(simulated.NextDeadline())
 	if err != nil {
-		debugf(debugOutput, "SendInput failed for sc=0x%02X key=%s: %v", event.ScanCode, keys.Name(key), err)
+		debugf(logOptions.Output, "SendInput failed for sc=0x%02X key=%s: %v", event.ScanCode, keys.Name(key), err)
 	}
 	if handled == keyboard.PassThrough {
+		if logOptions.Level == logging.Trace {
+			debugf(logOptions.Output, "output sc=0x%02X key=%s (%s) passed through", event.ScanCode, keys.Name(key), eventType)
+		}
 		return callNext(code, wParam, event)
 	}
-	if debugOutput != nil {
-		debugf(debugOutput, "remap sc=0x%02X key=%s (%s)", event.ScanCode, keys.Name(key), eventType)
+	if logOptions.Output != nil {
+		debugf(logOptions.Output, "remap sc=0x%02X key=%s (%s)", event.ScanCode, keys.Name(key), eventType)
 	}
 	return 1
 }

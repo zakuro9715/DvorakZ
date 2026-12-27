@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -25,6 +26,27 @@ import (
 // Runner starts the platform-specific remapping backend.
 type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.Config, logOptions logging.Options) error
 
+const debugTrace = "trace"
+
+type debugMode string
+
+func (m *debugMode) Set(value string) error {
+	if value == debugTrace {
+		*m = debugTrace
+		return nil
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return fmt.Errorf("invalid debug mode %q (expected true, false, or trace)", value)
+	}
+	*m = debugMode(strconv.FormatBool(enabled))
+	return nil
+}
+
+func (m *debugMode) String() string { return string(*m) }
+func (m *debugMode) Get() any       { return m.String() }
+func (*debugMode) IsBoolFlag() bool { return true }
+
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
 }
@@ -39,9 +61,10 @@ func newCommand(runner Runner) *urfavecli.Command {
 				Name:  "config",
 				Usage: "path to TOML configuration file",
 			},
-			&urfavecli.BoolFlag{
+			&urfavecli.GenericFlag{
 				Name:  "debug",
-				Usage: "write remapping diagnostics to standard error",
+				Value: new(debugMode),
+				Usage: "write remapping diagnostics to standard error; use --debug=trace to include all key input and output",
 			},
 			&urfavecli.BoolFlag{
 				Name:  "print-config",
@@ -96,7 +119,11 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner) error {
 	}
 	updates := make(chan config.Config)
 	var logOptions logging.Options
-	if command.Bool("debug") {
+	debug := command.String("debug")
+	if debug == debugTrace {
+		logOptions.Level = logging.Trace
+	}
+	if debug == debugTrace || debug == "true" {
 		logOptions.Output = os.Stderr
 		if _, err := fmt.Fprintf(logOptions.Output, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
 			return fmt.Errorf("write debug log: %w", err)
