@@ -1,0 +1,16 @@
+default = "base"
+
+[base]
+
+[[app]]
+"env:WORK=1" = { class = "Frame", not = {}, layer = "base" }
+
+[[app]]
+class = "Other"
+not = [{ "exe:env:WORK!=1" = "other.exe" }]
+layer = "base"
+
+# Expected:
+# [empty-app-not.toml:6, 35]: app[0].not requires exe, class, or title (when WORK=1)
+#    6 | "env:WORK=1" = { class = "Frame", not = {}, layer = "base" }
+#      |                                   ^^^

@@ -1,0 +1,36 @@
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[global.taps]
+"g g" = { layer-switch = "other" }
+"g g h" = "x"
+
+[base.remaps]
+b = "1"
+
+[base.taps]
+"a a" = { layer-switch = "other" }
+"a a b" = "x"
+
+[firefox.remaps]
+b = "2"
+
+[other.remaps]
+b = "3"
+0 = { layer-switch = "base" }
+
+# A layer-switch tapped before the focus change affects only the layer to return to.
+# Input:
+# a a focus:firefox.exe b
+# focus:notepad.exe b 0
+# g g focus:firefox.exe b
+# focus:notepad.exe b
+
+# Output:
+# 2
+# 3
+# 2
+# 3

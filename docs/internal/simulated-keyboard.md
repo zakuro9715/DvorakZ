@@ -11,6 +11,7 @@
 - `NextDeadline() (time.Time, bool)` — returns the earliest scheduled delay or multi-tap timeout deadline, or `false` when nothing is pending or exit has been requested.
 - `Tick(now time.Time) error` — executes all pending delayed steps and multi-tap timeouts due at or before `now` in `(deadline, sequence)` order.
 - `ReplaceConfig(cfg config.Config)` — cancels active tap trackers, compiles and atomically installs a new `config.Config` snapshot, and prunes removed layers.
+- `SetApplication(window config.Window, now time.Time) error` — selects the base layer configured for the focused window (see [/docs/internal/application-layer.md](/docs/internal/application-layer.md)).
 - `ReleaseAll() error` — cancels pending delayed steps and tap trackers, clears physical, layer-toggle, in-flight, and suppression state, and emits `Release` for all un-released synthetic keys.
 - `State() State` — returns a read-only snapshot (`DefaultLayer`, `BaseLayer`, `ActiveLayer`, `ToggledLayers`, `Layers`, `Paused`, `Exited`, `ActiveModifiers`) of the engine's current runtime state.
 - `Preview(key keys.Key) BindingPreview` — resolves what pressing `key` would do under the current layer, active modifiers, and pause/exit state without mutating state.
@@ -31,13 +32,14 @@ Core public types defined in [/keyboard/event.go](/keyboard/event.go) and [/keyb
 
 ## Code Organization and Pipeline
 
-The [/keyboard](/keyboard) package separates concerns across nine implementation files:
+The [/keyboard](/keyboard) package separates concerns across ten implementation files:
 
 | File | Stage | Responsibility |
 | --- | --- | --- |
 | [/keyboard/event.go](/keyboard/event.go) | Public Event Types | `EventKind`, `Event`, `Output`, `Disposition`. |
 | [/keyboard/state.go](/keyboard/state.go) | Read-Only State & Preview | `State()`, `Preview()`, and snapshot types. |
 | [/keyboard/config.go](/keyboard/config.go) | Stage 0: Config Compiler | `compileConfig`, `ReplaceConfig`, pre-compiled `compiledPlan`/`compiledBinding` steps, sorted remap/shift indexes, and `hasTaps` flag. |
+| [/keyboard/apps.go](/keyboard/apps.go) | Application Matching | `compileApps` and `matchApp` selecting the most specific `app` entry for a window. |
 | [/keyboard/layers.go](/keyboard/layers.go) | Layer Stack | `layerStack` and `toggledLayer` managing base/toggled layer priority and pruning on reload. |
 | [/keyboard/resolver.go](/keyboard/resolver.go) | Stage 1: Pure Resolver | Side-effect-free `resolvePlan`, `resolveLayer`, `materializePlan`, `pausedAction`, and `computeSuppressMods`. |
 | [/keyboard/tap_trie.go](/keyboard/tap_trie.go) | Multi-Tap Trie | `compileTaps`, `tapNode` prefix trie, exact chord edge matching, and modifier transparency checks. |
@@ -53,7 +55,8 @@ See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for detailed `tap
 `SimulatedKeyboard` guards all mutable fields with `mu` (`sync.Mutex`):
 
 - `config` (`compiledConfig`): Pre-compiled immutable snapshot of the active configuration, including `hasTaps`.
-- `layers` (`layerStack`): Base layer name and stack of `{trigger keys.Key, layer string}` toggled entries ordered by priority.
+- `focused` (`config.Window`): Executable path, class, and title of the focused window.
+- `layers` (`layerStack`): Base layer name, application layer override, and stack of `{trigger keys.Key, layer string}` toggled entries ordered by priority.
 - `pressed` (`map[keys.Key]*keyPress`): Active physical presses mapped by trigger key.
 - `inFlight` (`map[*keyPress]keys.Key`): Presses with a pending delay step (`p.pending == true`), including already-released presses finishing on `Tick`.
 - `out` (`outputState`): Stage 3 output sink, physical modifier mask, synthetic hold counts, suppression counts, and emitted key tracking.
@@ -127,8 +130,8 @@ For every key `k`, `outputState` maintains the single invariant:
 
 ## Layer Stack and Config Reload
 
-`layerStack` tracks the persistent `base` layer (`layer-switch`) and priority-ordered `toggled` entries (`layer-toggle`). Repeating an active toggle promotes it to the top (`prioritizeToggle`), and releasing a toggle removes its entry regardless of stack position. `ReplaceConfig` compiles outside `k.mu`, cancels active tap trackers, swaps `k.config`, and prunes removed layers from `layers`. Whenever a layer change alters `activeLayerName()`, active layer tap trackers are flushed immediately.
+`layerStack` tracks the persistent `base` layer (`layer-switch`), the `app` override for the focused application, and priority-ordered `toggled` entries (`layer-toggle`). Repeating an active toggle promotes it to the top (`prioritizeToggle`), and releasing a toggle removes its entry regardless of stack position. `ReplaceConfig` compiles outside `k.mu`, cancels active tap trackers, swaps `k.config`, and prunes removed layers from `layers`. Whenever a layer change alters `activeLayerName()`, active layer tap trackers are flushed immediately.
 
 ## Concurrency and Error Handling
 
-Every public method (`Handle`, `NextDeadline`, `Tick`, `ReplaceConfig`, `ReleaseAll`, `SetPaused`, `RequestExit`, `State`, `Preview`) acquires `k.mu`. Because `Output.Send` is called while `k.mu` is held, `Output` implementations must not synchronously call back into `SimulatedKeyboard`. Errors from synchronous events are returned directly by `Handle`, and errors from delayed steps or tap timeouts are returned directly by `Tick`.
+Every public method (`Handle`, `NextDeadline`, `Tick`, `ReplaceConfig`, `SetApplication`, `ReleaseAll`, `SetPaused`, `RequestExit`, `State`, `Preview`) acquires `k.mu`. Because `Output.Send` is called while `k.mu` is held, `Output` implementations must not synchronously call back into `SimulatedKeyboard`. Errors from synchronous events are returned directly by `Handle`, and errors from delayed steps or tap timeouts are returned directly by `Tick`.

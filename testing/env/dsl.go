@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -14,6 +15,7 @@ type inputStep struct {
 	events []keyboard.Event
 	token  string
 	wait   time.Duration
+	focus  config.Window
 }
 
 type sourceToken struct {
@@ -21,7 +23,10 @@ type sourceToken struct {
 	start, end int
 }
 
-const exitToken = "exit"
+const (
+	exitToken   = "exit"
+	focusPrefix = "focus:"
+)
 
 var modifierNames = map[string]string{
 	"C": "ctrl",
@@ -52,6 +57,16 @@ func parseInputSteps(t testingT, text string) []inputStep {
 				t.Fatalf("invalid delay %q", token)
 			}
 			steps = append(steps, inputStep{wait: wait})
+			continue
+		}
+		if target, isFocus := strings.CutPrefix(token, focusPrefix); isFocus {
+			exe, rest, _ := strings.Cut(target, "|")
+			class, title, _ := strings.Cut(rest, "|")
+			focus := config.Window{Exe: exe, Class: class, Title: title}
+			if focus == (config.Window{}) {
+				t.Fatalf("invalid focus %q", token)
+			}
+			steps = append(steps, inputStep{focus: focus, token: token})
 			continue
 		}
 		steps = append(steps, inputStep{

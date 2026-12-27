@@ -1,0 +1,12 @@
+default = "base"
+
+[base]
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+# Expected:
+# [undefined-layer.toml:7, 10]: app[0].layer references undefined layer "firefox"
+#    7 | layer = "firefox"
+#      |          ^^^^^^^

@@ -109,6 +109,7 @@ func testRunScenario(t *testing.T, scenario string, level logging.Level) {
 	var callback uintptr
 	peeks, installs, reads, uninstalls := 0, 0, 0, 0
 	quit := make(chan uintptr, 1)
+	stubNoForeground(t)
 	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
 	stubProcedure(t, &procPeekMessageW, func(_ *message, _, _, _, _ uintptr) uintptr {
 		peeks++
@@ -377,6 +378,7 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 	var callback uintptr
 	timerPosted := make(chan struct{}, 1)
 
+	stubNoForeground(t)
 	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
 	stubProcedure(t, &procPeekMessageW, func(_ *message, _, _, _, _ uintptr) uintptr { return 0 })
 	stubProcedure(t, &procSetWindowsHookExW, func(_, address, _, _ uintptr) uintptr {
@@ -471,6 +473,7 @@ func testRunExitAction(t *testing.T, debug io.Writer) {
 	var sent []keyboardInput
 	quit := make(chan struct{}, 1)
 
+	stubNoForeground(t)
 	stubProcedure(t, &procGetCurrentThreadID, func() uintptr { return threadID })
 	stubProcedure(t, &procPeekMessageW, func(_ *message, _, _, _, _ uintptr) uintptr { return 0 })
 	stubProcedure(t, &procSetWindowsHookExW, func(_, address, _, _ uintptr) uintptr {

@@ -1,0 +1,37 @@
+default = "base"
+
+[base]
+
+[[app]]
+class = ""
+layer = "base"
+
+[[app]]
+exe = "firefox.exe"
+class = 1
+layer = "base"
+
+[[app]]
+layer = "base"
+
+[[app]]
+class = "Editor"
+layer = "base"
+
+[[app]]
+class = "EDITOR"
+layer = "base"
+
+# Expected:
+# [invalid-class.toml:6, 9]: app[0].class must be a non-empty string
+#    6 | class = ""
+#      |         ^^
+# [invalid-class.toml:11, 9]: app[1].class must be a non-empty string
+#   11 | class = 1
+#      |         ^
+# [invalid-class.toml:14, 3]: app[2] requires exe, class, title, or not
+#   14 | [[app]]
+#      |   ^^^
+# [invalid-class.toml:21, 3]: duplicate application condition
+#   21 | [[app]]
+#      |   ^^^

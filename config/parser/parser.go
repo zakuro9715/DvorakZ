@@ -65,10 +65,29 @@ func writeResolvedFile(w io.Writer, path string, opts ...Option) error {
 	if loaded.DefaultLayer != "" && loaded.DefaultLayer != defaultField {
 		doc.raw[defaultField] = loaded.DefaultLayer
 	}
+	dropEmptyApps(doc.raw)
 	if err := toml.NewEncoder(w).Encode(doc.raw); err != nil {
 		return fmt.Errorf("write resolved config: %w", err)
 	}
 	return nil
+}
+
+// dropEmptyApps removes the entries that validation ignored because none of their env conditions
+// match. Without the conditions, they would be invalid.
+func dropEmptyApps(raw map[string]any) {
+	entries, ok := raw[appSection].([]any)
+	if !ok {
+		return
+	}
+	isEmpty := func(entry any) bool { return len(entry.(map[string]any)) == 0 }
+	entries = slices.DeleteFunc(entries, isEmpty)
+	for _, entry := range entries {
+		table := entry.(map[string]any)
+		if not, ok := table["not"].([]any); ok {
+			table["not"] = slices.DeleteFunc(not, isEmpty)
+		}
+	}
+	raw[appSection] = entries
 }
 
 func loadValidatedFile(path string, opts ...Option) (document, config.Config, error) {

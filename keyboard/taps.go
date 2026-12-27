@@ -35,9 +35,10 @@ type tapMatch struct {
 }
 
 type bufferedTap struct {
-	res   keyResolution
-	at    time.Time
-	press *keyPress
+	res      keyResolution
+	at       time.Time
+	layerSeq uint64
+	press    *keyPress
 }
 
 func (entry *bufferedTap) discardPress() {
@@ -315,9 +316,10 @@ func (k *SimulatedKeyboard) executeMatchedTapTarget(
 	if !shortCircuit {
 		res.current = nextKey
 		nextEntry := &bufferedTap{
-			res:   res,
-			at:    last.at,
-			press: last.press,
+			res:      res,
+			at:       last.at,
+			layerSeq: last.layerSeq,
+			press:    last.press,
 		}
 		mode := tapFeedForwarded
 		if isLive {
