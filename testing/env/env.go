@@ -118,8 +118,17 @@ func (environment *Environment) Simulate(text string) *Environment {
 			}
 			continue
 		}
-		start := len(environment.inputEvents)
 		now := time.Time{}.Add(environment.now)
+		if step.focus != (config.Window{}) {
+			if err := environment.keyboard.SetApplication(step.focus, now); err != nil {
+				environment.t.Fatalf("%s: %v", step.token, err)
+			}
+			if environment.finishIfRequested() {
+				return environment
+			}
+			continue
+		}
+		start := len(environment.inputEvents)
 		for _, event := range step.events {
 			environment.inputEvents = append(environment.inputEvents, event)
 			handled, err := environment.keyboard.Handle(event, now)

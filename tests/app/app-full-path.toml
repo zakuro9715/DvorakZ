@@ -1,0 +1,37 @@
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "any"
+
+[[app]]
+exe = 'C:\Apps\Firefox.exe'
+layer = "exact"
+
+[[app]]
+exe = "D:/tools/edit.exe"
+layer = "editor"
+
+[base.remaps]
+a = "1"
+
+[any.remaps]
+a = "2"
+
+[exact.remaps]
+a = "3"
+
+[editor.remaps]
+a = "4"
+
+# Input:
+# focus:c:/apps/firefox.exe a
+# focus:C:/Other/firefox.exe a
+# focus:D:\Tools\edit.exe a
+# focus:C:\Tools\edit.exe a
+
+# Output:
+# 3
+# 2
+# 4
+# 1

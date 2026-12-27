@@ -1,0 +1,18 @@
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[base.taps]
+"j k" = "esc"
+
+[firefox.remaps]
+k = "2"
+
+# Changing the layer completes a buffered tap before the next key.
+# Input:
+# j focus:firefox.exe k
+
+# Output:
+# j 2

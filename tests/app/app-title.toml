@@ -1,0 +1,40 @@
+default = "base"
+
+[[app]]
+title = '^Issue-\d+'
+layer = "issue"
+
+[[app]]
+title = '(?i)github'
+layer = "github"
+
+[[app]]
+title = 'GitHub'
+layer = "unused"
+
+[base.remaps]
+a = "1"
+
+[issue.remaps]
+a = "2"
+
+[github.remaps]
+a = "3"
+
+[unused.remaps]
+a = "4"
+
+# Patterns match any part of the title, and the first matching pattern wins.
+# Input:
+# focus:msedge.exe|Browser|Issue-12-GitHub a
+# focus:msedge.exe|Browser|Issue--GitHub a
+# focus:msedge.exe|Browser|My-Issue-12-GITHUB a
+# focus:msedge.exe|Browser|New a
+# focus:msedge.exe a
+
+# Output:
+# 2
+# 3
+# 3
+# 1
+# 1

@@ -1,0 +1,31 @@
+default = "base"
+
+[base]
+
+# The entries have the same conditions only in some environments.
+[[app]]
+exe = "a.exe"
+"title:env:W=1" = "Work"
+layer = "base"
+
+[[app]]
+exe = "a.exe"
+title = "Work"
+layer = "base"
+
+[[app]]
+exe = "b.exe"
+"title:env:W!=1" = "Home"
+layer = "base"
+
+[[app]]
+exe = "b.exe"
+layer = "base"
+
+# Expected:
+# [app-duplicates.toml:11, 3]: duplicate application condition (when W=1)
+#   11 | [[app]]
+#      |   ^^^
+# [app-duplicates.toml:21, 3]: duplicate application condition (when W=1)
+#   21 | [[app]]
+#      |   ^^^

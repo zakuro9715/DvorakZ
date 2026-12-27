@@ -1,0 +1,37 @@
+default = "base"
+
+[[app]]
+exe = "firefox.exe"
+layer = "firefox"
+
+[[app]]
+exe = "edge.exe"
+layer = "edge"
+
+[global.remaps]
+0 = [{ delay = "100ms" }, { layer-switch = "other" }]
+
+[base.remaps]
+b = "1"
+
+[firefox.remaps]
+b = "2"
+
+[edge.remaps]
+b = "3"
+
+[other.remaps]
+b = "4"
+
+# A layer-switch that completes after the focus changed affects only the layer to return to.
+# Input:
+# 0 focus:firefox.exe 100ms b
+# 0 focus:edge.exe focus:firefox.exe 100ms b
+# 0 100ms b
+# focus:notepad.exe b
+
+# Output:
+# 2
+# 2
+# 4
+# 4

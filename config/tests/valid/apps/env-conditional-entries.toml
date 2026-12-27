@@ -1,0 +1,31 @@
+default = "base"
+
+[base]
+[work]
+
+# Entries without any active setting are ignored.
+[[app]]
+"env:WORK=1" = { exe = "a.exe", layer = "work" }
+
+[[app]]
+"exe:env:WORK=1" = "b.exe"
+"layer:env:WORK=1" = "work"
+
+[[app]]
+class = "Frame"
+not = [{ "exe:env:WORK=1" = "c.exe" }, { exe = "d.exe" }]
+layer = "work"
+
+[[app]]
+class = "Other"
+not = [{ "env:WORK=1" = { exe = "e.exe" } }]
+layer = "work"
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+#   work: {}
+# apps:
+#   class[ignore-case](Frame) not(exe[ignore-case](d.exe)) -> work
+#   class[ignore-case](Other) -> work

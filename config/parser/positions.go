@@ -22,6 +22,8 @@ type sourcePosition struct {
 	key     span
 	value   span
 	content span
+	// unmatched marks an array element that is empty because none of its env conditions match.
+	unmatched bool
 }
 
 type sourcePositions map[string]sourcePosition

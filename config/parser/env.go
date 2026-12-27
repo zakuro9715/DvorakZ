@@ -239,6 +239,9 @@ func (r *envResolver) assignValue(entry envValue) {
 	if onlyUnmatched(entry.value, resolvedVal) {
 		return
 	}
+	if !r.nested && len(entry.relPath) == 1 && entry.relPath[0] == appSection && onlyUnmatchedElements(entry.value, resolvedVal) {
+		return
+	}
 	r.assignLeaf(entry.relPath, entry.rawPath, resolvedVal, valPos, entry.priority)
 }
 
@@ -285,6 +288,18 @@ func onlyUnmatched(value, resolved any) bool {
 	return len(table) > 0 && len(kept) == 0
 }
 
+// onlyUnmatchedElements reports whether onlyUnmatched applies to every element of an array.
+func onlyUnmatchedElements(value, resolved any) bool {
+	items, _ := value.([]any)
+	kept, _ := resolved.([]any)
+	for i, item := range items {
+		if !onlyUnmatched(item, kept[i]) {
+			return false
+		}
+	}
+	return len(items) > 0
+}
+
 func (r *envResolver) resolveValue(value any, rawPath string, condCount int) (any, sourcePositions) {
 	switch v := value.(type) {
 	case map[string]any:
@@ -304,6 +319,11 @@ func (r *envResolver) resolveArray(items []any, rawPrefix string, condCount int)
 	}
 	for i, elem := range items {
 		resolved, elemPos := r.resolveValue(elem, indexPath(rawPrefix, i), condCount)
+		if onlyUnmatched(elem, resolved) {
+			pos := elemPos[""]
+			pos.unmatched = true
+			elemPos[""] = pos
+		}
 		out[i] = resolved
 		addPositions(outPos, elemPos, indexPath("", i))
 	}

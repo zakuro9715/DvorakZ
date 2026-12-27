@@ -1,0 +1,17 @@
+default = "base"
+
+[base]
+
+# Matching treats U+017F as the letter s when case is ignored.
+[[app]]
+class = "ſ"
+layer = "base"
+
+[[app]]
+class = "S"
+layer = "base"
+
+# Expected:
+# [duplicate-unicode-case.toml:10, 3]: duplicate application condition
+#   10 | [[app]]
+#      |   ^^^
