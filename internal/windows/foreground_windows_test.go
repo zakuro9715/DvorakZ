@@ -27,6 +27,7 @@ const (
 	unknownWindow    = 52
 	frameWindow      = 53
 	coreWindow       = 54
+	otherFrameWindow = 55
 )
 
 // stubNoForeground isolates run from the windows of the test machine.
@@ -376,7 +377,7 @@ func TestRunFollowsFocusWithoutForegroundHook(t *testing.T) {
 	}
 }
 
-// stubFrameHost makes frameWindow a UWP frame that contains coreWindow while attached is set.
+// stubFrameHost makes frameWindow and otherFrameWindow UWP frames that contain coreWindow while attached is set.
 func stubFrameHost(t *testing.T, attached *bool) {
 	t.Helper()
 	stubWindowClass(t)
@@ -399,7 +400,7 @@ func stubFrameHost(t *testing.T, attached *bool) {
 		return 1
 	})
 	stubProcedure(t, &procFindWindowExW, func(parent, after uintptr, class *uint16, title uintptr) uintptr {
-		if parent != frameWindow || after != 0 || syscall.UTF16ToString(unsafe.Slice(class, 27)) != "Windows.UI.Core.CoreWindow" || title != 0 {
+		if parent != frameWindow && parent != otherFrameWindow || after != 0 || syscall.UTF16ToString(unsafe.Slice(class, 27)) != "Windows.UI.Core.CoreWindow" || title != 0 {
 			t.Error("unexpected child window search arguments")
 		}
 		if *attached {
@@ -566,7 +567,8 @@ func TestForegroundRetryStops(t *testing.T) {
 
 func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	stubNoForeground(t)
-	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return frameWindow })
+	currentWindow := uintptr(frameWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
 	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
 	attached := true
 	stubFrameHost(t, &attached)
@@ -608,7 +610,8 @@ func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	expectLayer("after a temporary failure", "manual")
 
 	failing = true
-	watcher.focus(frameWindow)
+	currentWindow = otherFrameWindow
+	watcher.focus(currentWindow)
 	for range maxForegroundRetries {
 		watcher.retry()
 	}
@@ -653,16 +656,19 @@ func TestFrameWithoutApplicationBecomesUnknown(t *testing.T) {
 	expectLayer("after a short detachment", "manual")
 
 	attached = false
-	watcher.focus(frameWindow)
+	currentWindow = otherFrameWindow
+	watcher.focus(currentWindow)
 	for range maxForegroundRetries {
 		watcher.retry()
 	}
 	attached = true
+	currentWindow = frameWindow
 	watcher.syncWindow()
 	expectLayer("after returning from a frame without an application", "calculator")
 
 	attached = false
-	watcher.focus(frameWindow)
+	currentWindow = otherFrameWindow
+	watcher.focus(currentWindow)
 	for _, kind := range []keyboard.EventKind{keyboard.Release, keyboard.Press} {
 		if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: kind}, time.Now()); err != nil {
 			t.Fatal(err)

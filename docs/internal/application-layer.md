@@ -99,6 +99,9 @@ only if `config.Window.Handle` shows that the same window was identified, or if 
 next window matches the same entry. Otherwise, switches that are still delayed or
 buffered when the focus leaves the pending window change only `base`.
 
+An identified window that becomes pending again keeps its entry and layer until it is
+identified again or loses the focus.
+
 If the window is still not identified after the retries, `config.Window.Overdue` makes it the
 last identified window, with the entry that matches without the executable. `starting` remains,
 so switches pressed in the window still apply if it is identified later.

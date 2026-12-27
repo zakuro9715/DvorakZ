@@ -644,16 +644,16 @@ layer = "frame"
 					t.Fatal(err)
 				}
 			}
-			focus(config.Window{Exe: "note.exe"})
+			focus(config.Window{Handle: 1, Exe: "note.exe"})
 			if _, err := k.Handle(pressEvent(key(keys.Digit1)), time.Time{}); err != nil {
 				t.Fatal(err)
 			}
-			focus(config.Window{Class: "Frame", Pending: true})
+			focus(config.Window{Handle: 2, Class: "Frame", Pending: true})
 			k.ReplaceConfig(parseConfig(t, tc.reload))
 			if got := k.State().ActiveLayer; got != tc.wantPending {
 				t.Errorf("active layer of the pending window = %q, want %q", got, tc.wantPending)
 			}
-			focus(config.Window{Exe: "note.exe"})
+			focus(config.Window{Handle: 1, Exe: "note.exe"})
 			if got := k.State().ActiveLayer; got != tc.want {
 				t.Errorf("active layer = %q, want %q", got, tc.want)
 			}

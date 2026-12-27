@@ -78,6 +78,10 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if k.exiting() {
 		return nil
 	}
+	if window.Pending && !k.focused.Pending && window.Handle == k.focused.Handle {
+		// An identified window can lose its application for a moment.
+		return nil
+	}
 	err := k.setApplicationLocked(window, now)
 	if window.Overdue {
 		k.settleOverdue(window)
