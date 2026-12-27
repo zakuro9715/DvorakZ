@@ -172,8 +172,13 @@ func (environment *Environment) finishIfRequested() bool {
 		if err := environment.keyboard.ReleaseAll(); err != nil {
 			environment.t.Fatalf("release keys on exit: %v", err)
 		}
-		// ReleaseAll does not guarantee an order for the remaining held keys.
-		slices.SortFunc(environment.output.events[start:], func(a, b recordedEvent) int {
+		// ReleaseAll restores the clipboard before it releases keys.
+		released := environment.output.events[start:]
+		for len(released) > 0 && released[0].clip != clipNone {
+			released = released[1:]
+		}
+		// It does not guarantee an order for the remaining held keys.
+		slices.SortFunc(released, func(a, b recordedEvent) int {
 			return strings.Compare(keys.Name(a.keyEvent.Key), keys.Name(b.keyEvent.Key))
 		})
 		return true

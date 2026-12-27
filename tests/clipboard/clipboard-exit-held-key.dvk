@@ -1,0 +1,22 @@
+// Exiting restores the clipboard before it releases held keys.
+global {
+  actions {
+    write-hello {
+      clipboard-save
+      clipboard hello
+      100ms
+      clipboard-restore
+    }
+  }
+  remaps {
+    a: @write-hello
+    b: 0
+    q: exit
+  }
+}
+
+// Input:
+// clip:"original" b:down a q
+
+// Output:
+// 0:down clip:"hello" clip:"original" 0:up exit
