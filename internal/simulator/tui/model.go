@@ -1123,7 +1123,7 @@ func (m *model) fitLogView() {
 	}
 }
 
-const minDialogRows = 3
+const minDialogRows = 1
 
 // fitDialog resizes the file list or the editor so that the open dialog fills
 // the terminal, including any error above it.
@@ -1310,7 +1310,12 @@ func (m model) renderPickerAbove(regions *uiRegions, startY, contentWidth int) s
 		{rendered: parentBtn, gapAfter: 1, region: &regions.buttons[btnPickerParent]},
 		{rendered: cancelBtn, region: &regions.buttons[btnPickerCancel]},
 	}, 2, startY+1, contentWidth)
-	dirLine := m.styles.hint.Width(contentWidth).Render("Directory: " + m.picker.dir)
+	const directoryLabel = "Directory: "
+	dir := m.picker.dir
+	if overflow := ansi.StringWidth(directoryLabel+dir) - contentWidth; overflow > 0 {
+		dir = ansi.TruncateLeft(dir, overflow+1, "…")
+	}
+	dirLine := m.styles.hint.Render(directoryLabel + dir)
 	return strings.Join(append([]string{header}, append(m.dialogError(m.pickerErr, contentWidth), dirLine)...), "\n")
 }
 

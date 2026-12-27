@@ -2117,7 +2117,8 @@ func TestModelRevertReportsLoadError(t *testing.T) {
 }
 
 func TestModelDialogsFitTerminal(t *testing.T) {
-	dir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), strings.Repeat("nested-", 16))
+	require.NoError(t, os.Mkdir(dir, 0o700))
 	invalid := "[global]\nunknown = true\n"
 	for i := range 80 {
 		require.NoError(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%02d.toml", i)), []byte(invalid), 0o600))
@@ -2170,8 +2171,10 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 
 	testBinary, err := os.Executable()
 	require.NoError(t, err)
-	guiEditor := filepath.Join(t.TempDir(), "code")
-	require.NoError(t, os.Symlink(testBinary, guiEditor))
+	binary, err := os.ReadFile(testBinary)
+	require.NoError(t, err)
+	guiEditor := filepath.Join(t.TempDir(), "code.exe")
+	require.NoError(t, os.WriteFile(guiEditor, binary, 0o700))
 	m.editorCmd = func(string) *exec.Cmd {
 		return exec.CommandContext(t.Context(), guiEditor, "-test.run=^$")
 	}
