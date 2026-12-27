@@ -185,6 +185,14 @@ func skipContainerTrivia(data []byte, offset int) int {
 	}
 }
 
+// span returns the span of the value, or of the key for tables declared with headers.
+func (p spanPair) span() ast.Span {
+	if p.value.Valid() {
+		return p.value
+	}
+	return p.key
+}
+
 type nodeBuilder struct {
 	spans  map[string]spanPair
 	issues []*diag.FieldError
@@ -196,10 +204,7 @@ func (b *nodeBuilder) addError(path string, sp ast.Span, message string) {
 
 func (b *nodeBuilder) valueToNode(raw any, path string) *ast.ValueNode {
 	pair := b.spans[path]
-	sp := pair.value
-	if !sp.Valid() {
-		sp = pair.key
-	}
+	sp := pair.span()
 	switch v := raw.(type) {
 	case string:
 		return &ast.ValueNode{
@@ -241,7 +246,7 @@ func (b *nodeBuilder) addEntry(table *ast.ValueNode, key string, raw any, path s
 	}
 	entry := &ast.EntryNode{Key: baseKey, KeySpan: pair.key, Conditions: conds}
 	if _, isTable := raw.(map[string]any); entry.IsEnvBlock() && !isTable {
-		b.addError(path, pair.value, fmt.Sprintf("env condition %q must be a table", key))
+		b.addError(path, pair.span(), fmt.Sprintf("env condition %q must be a table", key))
 		return
 	}
 	entry.Value = b.valueToNode(raw, path)
