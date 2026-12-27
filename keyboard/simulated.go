@@ -244,7 +244,13 @@ func (k *SimulatedKeyboard) Handle(event Event, now time.Time) (Disposition, err
 
 func (k *SimulatedKeyboard) press(key keys.Key, now time.Time) (Disposition, error) {
 	if p, ok := k.pressed[key]; ok {
-		return k.repeat(key, p, now)
+		if !keys.IsMouse(key) || keys.IsWheel(key) {
+			return k.repeat(key, p, now)
+		}
+		// Mouse buttons do not auto-repeat, so the previous release was missed.
+		_, releaseErr := k.release(key, now)
+		disp, err := k.press(key, now)
+		return disp, errors.Join(releaseErr, err)
 	}
 	if k.paused {
 		return k.pressWhilePaused(key)
