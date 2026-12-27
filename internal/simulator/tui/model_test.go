@@ -1623,6 +1623,21 @@ func TestModelTypingKeepsLatchedKeys(t *testing.T) {
 	assert.Equal(t, "AB", m.textBuf.text)
 }
 
+func TestModelTypingKeepsMouseHeldKeys(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	_ = m.pressVirtualKey("shift")
+	held := map[string]bool{"shift": true}
+
+	m, _ = updateModel(m, keyPress('a', tea.ModShift))
+	assert.Equal(t, held, m.mouseHeld)
+	assert.Equal(t, held, m.physicalPressed)
+
+	// The mouse-held modifier still applies to later keys.
+	m, _ = updateModel(m, keyPress('b'))
+	assert.Equal(t, "AB", m.textBuf.text)
+}
+
 func TestModelLayoutFitsTerminal(t *testing.T) {
 	for _, tt := range []struct {
 		width, height, keyHeight int
