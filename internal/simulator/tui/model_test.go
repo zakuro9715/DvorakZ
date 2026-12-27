@@ -550,14 +550,21 @@ func TestModelEditAndSaveConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, initialSrc, string(tempBytes))
 
-	// Simulate writing invalid TOML to the temp file: error shown, Save hidden, original untouched.
+	// Invalid TOML from the external editor reopens in the TUI editor with the error.
 	invalidSrc := "[global]\nunknown = true\n"
 	require.NoError(t, os.WriteFile(editedPath, []byte(invalidSrc), 0o600))
 	m, _ = updateModel(m, editorFinishedMsg{})
-	assert.Contains(t, m.configErr, "unknown")
+	assert.True(t, m.editorOpen)
+	assert.Equal(t, invalidSrc, m.editorArea.Value())
+	assert.Contains(t, m.editorErr, "unknown")
 	assert.False(t, m.canSaveDraft())
 	assert.Equal(t, "o", m.bindings["s"].Label)
 	assert.Contains(t, m.View().Content, "unknown")
+
+	// Quitting with rejected edits asks for confirmation.
+	quitModel, quitCmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, quitCmd)
+	assert.True(t, quitModel.quitConfirmOpen)
 
 	// Re-opening Open Editor reuses the existing temp file and writes valid remaps.
 	m, editCmd = updateModel(m, tea.MouseClickMsg{

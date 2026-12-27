@@ -311,8 +311,8 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		}
 		return m, nil, true
 	case editorFinishedMsg:
-		m.handleEditorFinished(msg)
-		return m, nil, true
+		cmd := m.handleEditorFinished(msg)
+		return m, cmd, true
 	case tea.MouseMotionMsg:
 		mouse := msg.Mouse()
 		_, regions := m.renderLayout()

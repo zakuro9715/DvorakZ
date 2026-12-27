@@ -171,22 +171,27 @@ func (m *model) applyEditedConfig(edited string) (bool, string) {
 	return true, ""
 }
 
-func (m *model) handleEditorFinished(msg editorFinishedMsg) {
+func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
 	if msg.err != nil {
 		m.configErr = "Editor failed: " + msg.err.Error()
-		return
+		return nil
 	}
 	if m.tempConfigPath == "" {
-		return
+		return nil
 	}
 	data, err := os.ReadFile(m.tempConfigPath)
 	if err != nil {
 		m.configErr = "Read temp config: " + err.Error()
-		return
+		return nil
 	}
-	if ok, errMsg := m.applyEditedConfig(string(data)); !ok {
-		m.configErr = errMsg
+	ok, errMsg := m.applyEditedConfig(string(data))
+	if ok {
+		return nil
 	}
+	// Keep rejected edits open so they count as unsaved changes.
+	cmd := m.openTUIEditor()
+	m.editorErr = errMsg
+	return cmd
 }
 
 func (m *model) revertToSavedConfig() {
