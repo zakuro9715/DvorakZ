@@ -1324,8 +1324,13 @@ func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 		{rendered: cancelBtn, region: &regions.pickerCancel},
 	}, 2, startY+1, contentWidth)
 
-	dirLine := m.styles.hint.Render("Directory: " + m.picker.CurrentDirectory)
-	pickerView := m.picker.View()
+	dirLine := m.styles.hint.Width(contentWidth).Render("Directory: " + m.picker.CurrentDirectory)
+	// Wrapped names would shift the rows below them away from their click targets.
+	rows := strings.Split(m.picker.View(), "\n")
+	for i, row := range rows {
+		rows[i] = ansi.Truncate(row, contentWidth, "…")
+	}
+	pickerView := strings.Join(rows, "\n")
 	listY := startY + 1 + lipgloss.Height(header) + lipgloss.Height(dirLine)
 	regions.pickerList = rectRegion{
 		x1: 2,
@@ -1354,8 +1359,9 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 	innerWidth := max(m.width-2, 20)
 	contentWidth := max(innerWidth-4, 1)
 	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(inputView) + 1
+	errView := m.styles.errorText.Width(contentWidth).Render(m.saveAsErr)
 	if m.saveAsErr != "" {
-		btnY += lipgloss.Height(m.styles.errorText.Render(m.saveAsErr)) + 1
+		btnY += lipgloss.Height(errView) + 1
 	}
 	btnRow := renderWrappedRow([]layoutItem{
 		{rendered: saveBtn, gapAfter: 1, region: &regions.saveAsConfirm},
@@ -1364,7 +1370,7 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 
 	parts := []string{title, "", inputView, ""}
 	if m.saveAsErr != "" {
-		parts = append(parts, m.styles.errorText.Render(m.saveAsErr), "")
+		parts = append(parts, errView, "")
 	}
 	parts = append(parts, btnRow)
 	content := strings.Join(parts, "\n")

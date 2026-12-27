@@ -1747,3 +1747,37 @@ func TestModelSaveRetryAfterFailure(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, draft, string(saved))
 }
+
+func TestModelLongTextKeepsClickTargets(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), strings.Repeat("d", 80))
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	for _, name := range []string{strings.Repeat("a", 90) + ".toml", "b.toml", "c.toml"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600))
+	}
+	cfgPath := filepath.Join(dir, "c.toml")
+	m := mustNewModel(t, cfgPath, "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 80, Height: 40})
+	click := func(label string, startY int) {
+		content, _ := m.renderLayout()
+		for y, line := range strings.Split(ansi.Strip(content), "\n") {
+			if x := strings.Index(line, label); y >= startY && x >= 0 {
+				x = ansi.StringWidth(line[:x])
+				m, _ = updateModel(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+				return
+			}
+		}
+		t.Fatalf("%q is not on screen", label)
+	}
+
+	// Long directories and file names do not shift the rows below them.
+	m, _ = updateModel(m, m.openConfigPicker()())
+	_, regions := m.renderLayout()
+	click("b.toml", regions.pickerList.y1)
+	assert.Equal(t, filepath.Join(dir, "b.toml"), m.configPath)
+
+	// Neither does a long Save As error.
+	_ = m.openSaveAs()
+	m.saveAsErr = strings.Repeat("error ", 30)
+	click("Cancel", 0)
+	assert.False(t, m.saveAsOpen)
+}
