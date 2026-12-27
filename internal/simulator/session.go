@@ -149,14 +149,17 @@ func (c *sessionClipboard) Read() ([]keyboard.ClipboardItem, error) {
 }
 
 func (c *sessionClipboard) Write(items []keyboard.ClipboardItem) error {
-	return c.WriteText(string(items[0].Data))
-}
-
-func (c *sessionClipboard) WriteText(text string) error {
-	c.items = []keyboard.ClipboardItem{{Data: []byte(text)}}
-	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(text))
+	c.items = items
+	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(string(items[0].Data)))
 	return nil
 }
+
+func (c *sessionClipboard) EncodeText(text string) []keyboard.ClipboardItem {
+	return []keyboard.ClipboardItem{{Data: []byte(text)}}
+}
+
+// Sequence is constant because writes cannot fail.
+func (c *sessionClipboard) Sequence() uint32 { return 0 }
 
 func (c *sessionClipboard) Clear() error {
 	c.items = nil

@@ -3,9 +3,12 @@
 package windows
 
 import (
+	"io"
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 // clipboardExitTimeout bounds the wait for a clipboard owner that does not respond.
@@ -59,14 +62,26 @@ func (w *clipboardWorker) enqueue(job func()) {
 	w.wake.Signal()
 }
 
-// close waits for the queued jobs, up to clipboardExitTimeout.
-func (w *clipboardWorker) close() {
+// close waits for the queued jobs, up to clipboardExitTimeout, and reports whether they finished.
+func (w *clipboardWorker) close() bool {
 	w.mu.Lock()
 	w.closed = true
 	w.wake.Signal()
 	w.mu.Unlock()
 	select {
 	case <-w.done:
+		return true
 	case <-time.After(clipboardExitTimeout):
+		return false
+	}
+}
+
+// finishClipboardJobs closes w after simulated.ReleaseAll and logs errors of the final jobs.
+func finishClipboardJobs(w *clipboardWorker, simulated *keyboard.SimulatedKeyboard, output io.Writer) {
+	if !w.close() {
+		debugf(output, "clipboard did not respond before exit")
+	}
+	if err := simulated.Tick(time.Now()); err != nil {
+		debugf(output, "clipboard on exit: %v", err)
 	}
 }

@@ -24,13 +24,15 @@ A clipboard error stops the macro and consumes the trigger key.
 
 ## Pending Restores
 
-A `clipboard-save` step with a later `clipboard-restore` step for the same slot in the same plan takes a `clipboardLease`.
+A `clipboard-save` step followed by a `clipboard-restore` step for the same slot takes a `clipboardLease`, unless the slot is saved again first. The last such restore returns the lease on success.
 
-- While another press has a lease, the clipboard holds temporary content. `clipboard-save` then copies the content of the oldest lease instead of reading the clipboard, for any slot. A press that saves again under only its own lease reads the clipboard.
-- A leased restore writes only if no other press has a lease. A lease is returned only on success.
-- `finishRestores` moves the leases of a cancelled or failed press to a detached press. After a cancelled delay, the restores keep their timing. After an error, they run on the next `Tick` and then every second until they succeed.
+- While a press has a lease, the clipboard holds temporary content. The lease keeps the user's content in `userContent`, independent of the slot. Overlapping macros share it, for any slot.
+- Steps of other presses act on `userContent` instead of the clipboard, so the pending restore applies their result. They also write to the clipboard if they send keys afterwards, because the keys may paste it.
+- Steps of a press with its own lease write to the clipboard, because its content is temporary.
+- The final restore writes only if no other press has a lease.
+- `finishRestores` moves the leases of a cancelled or failed press to a detached press. After a cancelled delay, the restores keep their timing. After an error, they run on the next `Tick` and then every second until they succeed. A retry gives up if `Clipboard.Sequence` changed after the failure, so it does not replace newly copied content.
 - A press that waits for a clipboard job is not cancelled by the next key. `releaseSuppressedPress` only restores its suppressed modifiers, and they are suppressed again when its keys are sent.
-- `ReleaseAll()` applies the content of the oldest lease.
+- `ReleaseAll()` applies the content of the oldest lease and tries up to 4 times.
 
 ## Repeat Behavior
 
@@ -42,5 +44,5 @@ A `clipboard-save` step with a later `clipboard-restore` step for the same slot 
 - `clipboardWorker` in [/internal/windows/clipboard_worker_windows.go](/internal/windows/clipboard_worker_windows.go) runs the jobs on its own OS thread and posts `wmTimerCallback` after each one, so `Tick` runs on the hook thread. On exit, it waits up to 2 seconds for the final restore.
 - `Read` copies every format stored in global memory, such as text, `CF_DIB`, `CF_HDROP`, and registered formats like HTML and PNG. This includes the formats that exclude content from clipboard history and cloud sync.
 - `Read` skips GDI handles and owner-managed formats. Windows synthesizes `CF_DIB` for `CF_BITMAP`, so images are still saved. It also skips the OLE formats `DataObject` and `Ole Private Data`, which refer to a live object of the source application.
-- `Read` skips formats that the source application fails to provide. It fails if no format remains, so a macro does not overwrite content that it cannot restore.
+- `Read` skips formats that the source application fails to provide. It fails if only privacy or descriptor formats remain, such as `CF_LOCALE` or `FileGroupDescriptorW`, so a macro does not overwrite content that it cannot restore.
 - `Write` publishes all formats or, on failure, none.

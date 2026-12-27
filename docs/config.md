@@ -1222,7 +1222,7 @@ global {
 
 - Content that only the source application can provide is not saved, such as attachments copied from some mail applications. If nothing can be saved, the macro stops before changing the clipboard.
 - Content excluded from clipboard history stays excluded when restored.
-- When a macro saves and later restores a slot, the restore also runs if the macro is interrupted. If such macros overlap, even with different slots, the last one restores the original content.
+- When a macro saves and later restores a slot, the restore also runs if the macro is interrupted. If such macros overlap, even with different slots, the last one restores the original content. If you change the clipboard with another key in the meantime, the macro restores that content instead.
 - Use `send-keys` to paste. A held `ctrl` stays down until the macro ends and also affects keys typed in the meantime.
 - Another application can delay clipboard actions. Like `delay`, this also delays later steps and layer changes in the same macro.
 

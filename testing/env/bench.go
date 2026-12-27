@@ -18,10 +18,11 @@ func (discardOutput) Send(keyboard.Event) error {
 
 type discardClipboard struct{}
 
-func (discardClipboard) Read() ([]keyboard.ClipboardItem, error) { return nil, nil }
-func (discardClipboard) Write([]keyboard.ClipboardItem) error    { return nil }
-func (discardClipboard) WriteText(string) error                  { return nil }
-func (discardClipboard) Clear() error                            { return nil }
+func (discardClipboard) Read() ([]keyboard.ClipboardItem, error)    { return nil, nil }
+func (discardClipboard) Write([]keyboard.ClipboardItem) error       { return nil }
+func (discardClipboard) EncodeText(string) []keyboard.ClipboardItem { return nil }
+func (discardClipboard) Sequence() uint32                           { return 0 }
+func (discardClipboard) Clear() error                               { return nil }
 
 // Bench benchmarks simulating input events described by the DSL.
 func (environment *Environment) Bench(input string) *Environment {

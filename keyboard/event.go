@@ -37,8 +37,11 @@ type Clipboard interface {
 	Read() ([]ClipboardItem, error)
 	// Write replaces the clipboard with items returned by Read.
 	Write(items []ClipboardItem) error
-	WriteText(text string) error
 	Clear() error
+	// EncodeText returns the items that represent text.
+	EncodeText(text string) []ClipboardItem
+	// Sequence returns a number that changes whenever the clipboard content changes.
+	Sequence() uint32
 }
 
 // Disposition tells the backend whether to deliver the original input.

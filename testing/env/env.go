@@ -236,14 +236,17 @@ func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
 }
 
 func (c *recordingClipboard) Write(items []keyboard.ClipboardItem) error {
-	return c.WriteText(string(items[0].Data))
-}
-
-func (c *recordingClipboard) WriteText(text string) error {
-	c.items = []keyboard.ClipboardItem{{Data: []byte(text)}}
-	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: text})
+	c.items = items
+	c.output.events = append(c.output.events, recordedEvent{kind: recordedClipWrite, clipText: string(items[0].Data)})
 	return nil
 }
+
+func (c *recordingClipboard) EncodeText(text string) []keyboard.ClipboardItem {
+	return []keyboard.ClipboardItem{{Data: []byte(text)}}
+}
+
+// Sequence is constant because writes cannot fail.
+func (c *recordingClipboard) Sequence() uint32 { return 0 }
 
 func (c *recordingClipboard) Clear() error {
 	c.items = nil

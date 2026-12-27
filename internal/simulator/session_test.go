@@ -522,6 +522,8 @@ e = { clipboard = "orig" }
 	require.NoError(t, err)
 	assert.Equal(t, `clipboard: "orig"`, u.Events[len(u.Events)-1].Message)
 
+	assert.Zero(t, new(sessionClipboard).Sequence())
+
 	// Stale recordClipboard guard.
 	s.recordClipboard(nil, "ignored")
 }

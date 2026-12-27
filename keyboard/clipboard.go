@@ -18,71 +18,123 @@ type clipboardSlots struct {
 	leases    []*clipboardLease
 }
 
-// restoreRetryDelay is the time between attempts to perform a failed restore.
-const restoreRetryDelay = time.Second
+const (
+	// restoreRetryDelay is the time between attempts to perform a failed restore.
+	restoreRetryDelay = time.Second
+	exitRestoreTries  = 4
+)
 
-// clipboardLease is a pending restore of a running macro. Until it is returned,
-// the clipboard holds temporary content instead of content.
+// userContent is what the clipboard holds for the user while macros use it for temporary
+// content. Overlapping macros share it.
+type userContent struct {
+	items []ClipboardItem
+}
+
+// clipboardLease is a pending restore of a running macro.
 type clipboardLease struct {
 	owner   *keyPress
 	slot    string
-	content []ClipboardItem
+	content *userContent
+	// failedAt is the clipboard sequence after a failed restore.
+	failed   bool
+	failedAt uint32
 }
 
-// foreignLease returns the oldest pending restore of another macro, which has the user's content.
-func (s *clipboardSlots) foreignLease(owner *keyPress) *clipboardLease {
+// foreignContent returns the user's content while another macro has a pending restore.
+func (s *clipboardSlots) foreignContent(owner *keyPress) *userContent {
 	index := slices.IndexFunc(s.leases, func(l *clipboardLease) bool { return l.owner != owner })
 	if index < 0 {
 		return nil
 	}
-	return s.leases[index]
+	return s.leases[index].content
+}
+
+// hiddenContent is like foreignContent, but returns nil for a macro that itself uses the
+// clipboard for temporary content.
+func (s *clipboardSlots) hiddenContent(owner *keyPress) *userContent {
+	if slices.ContainsFunc(s.leases, func(l *clipboardLease) bool { return l.owner == owner }) {
+		return nil
+	}
+	return s.foreignContent(owner)
 }
 
 func (s *clipboardSlots) save(owner *keyPress, slot string, lease *clipboardLease) error {
-	var content []ClipboardItem
-	if foreign := s.foreignLease(owner); foreign != nil {
-		content = foreign.content
-	} else {
-		var err error
-		if content, err = s.clipboard.Read(); err != nil {
+	content := s.foreignContent(owner)
+	if content == nil {
+		items, err := s.clipboard.Read()
+		if err != nil {
 			return err
 		}
+		content = &userContent{items: items}
 	}
-	s.set(slot, content)
 	if lease != nil {
 		lease.content = content
 		if !slices.Contains(s.leases, lease) {
 			s.leases = append(s.leases, lease)
 		}
 	}
+	s.set(owner, slot, content)
 	return nil
 }
 
-func (s *clipboardSlots) restore(slot string, lease *clipboardLease) error {
-	if lease != nil {
-		if !slices.Contains(s.leases, lease) {
-			return nil
-		}
-		// The last overlapping macro restores, so that earlier ones do not change what it pastes.
-		if s.foreignLease(lease.owner) != nil {
-			s.returnLease(lease)
-			return nil
-		}
-	}
-	if content, ok := s.saved[slot]; ok {
-		if err := s.apply(content); err != nil {
+// put replaces the clipboard. While another macro has a pending restore, it changes what that
+// restore applies, and needs to write now only if the owner sends keys that may paste it.
+func (s *clipboardSlots) put(owner *keyPress, items []ClipboardItem, sendsKeys bool) error {
+	hidden := s.hiddenContent(owner)
+	if hidden == nil || sendsKeys {
+		if err := s.apply(items); err != nil {
 			return err
 		}
 	}
-	s.returnLease(lease)
+	if hidden != nil {
+		hidden.items = items
+	}
 	return nil
 }
 
-func (s *clipboardSlots) returnLease(lease *clipboardLease) {
-	s.leases = slices.DeleteFunc(s.leases, func(l *clipboardLease) bool { return l == lease })
+func (s *clipboardSlots) restore(owner *keyPress, slot string, sendsKeys bool) error {
+	items, ok := s.saved[slot]
+	if !ok {
+		return nil
+	}
+	return s.put(owner, items, sendsKeys)
 }
 
-func (s *clipboardSlots) swap(slot string) error {
+// restoreLease applies the content of lease, and returns the lease if this is its final restore.
+func (s *clipboardSlots) restoreLease(lease *clipboardLease, final bool) error {
+	if !slices.Contains(s.leases, lease) {
+		return nil
+	}
+	if !final {
+		return s.apply(lease.content.items)
+	}
+	// The last overlapping macro restores, so that earlier ones do not change what it pastes.
+	if s.foreignContent(lease.owner) == nil && !s.replaced(lease) {
+		if err := s.apply(lease.content.items); err != nil {
+			lease.failed = true
+			lease.failedAt = s.clipboard.Sequence()
+			return err
+		}
+	}
+	s.leases = slices.DeleteFunc(s.leases, func(l *clipboardLease) bool { return l == lease })
+	return nil
+}
+
+// replaced reports whether the clipboard changed after a failed restore. Changes before the
+// first attempt are ignored, because clipboard managers may rewrite the temporary content.
+func (s *clipboardSlots) replaced(lease *clipboardLease) bool {
+	return lease.failed && s.clipboard.Sequence() != lease.failedAt
+}
+
+func (s *clipboardSlots) swap(owner *keyPress, slot string, sendsKeys bool) error {
+	if hidden := s.hiddenContent(owner); hidden != nil {
+		current := hidden.items
+		if err := s.put(owner, s.saved[slot], sendsKeys); err != nil {
+			return err
+		}
+		s.set(owner, slot, &userContent{items: current})
+		return nil
+	}
 	current, err := s.clipboard.Read()
 	if err != nil {
 		return err
@@ -90,37 +142,47 @@ func (s *clipboardSlots) swap(slot string) error {
 	if err := s.apply(s.saved[slot]); err != nil {
 		return errors.Join(err, s.apply(current))
 	}
-	s.set(slot, current)
+	s.set(owner, slot, &userContent{items: current})
 	return nil
 }
 
-func (s *clipboardSlots) swapSlots(a, b string) {
+func (s *clipboardSlots) swapSlots(owner *keyPress, a, b string) {
 	previous := maps.Clone(s.saved)
 	for to, from := range map[string]string{a: b, b: a} {
-		if content, ok := previous[from]; ok {
-			s.set(to, content)
+		if items, ok := previous[from]; ok {
+			s.set(owner, to, &userContent{items: items})
 		} else {
 			delete(s.saved, to)
 		}
 	}
 }
 
-// reset performs the oldest pending restore, which holds the user's content, and clears all slots.
+// reset performs the oldest pending restore, which has the user's content, and clears all slots.
 func (s *clipboardSlots) reset() error {
 	var err error
-	if len(s.leases) > 0 {
-		err = s.apply(s.leases[0].content)
+	if len(s.leases) > 0 && !s.replaced(s.leases[0]) {
+		for range exitRestoreTries {
+			if err = s.apply(s.leases[0].content.items); err == nil {
+				break
+			}
+		}
 	}
 	s.leases = nil
 	clear(s.saved)
 	return err
 }
 
-func (s *clipboardSlots) set(slot string, content []ClipboardItem) {
+// set stores content in slot. Pending restores of other macros keep their content.
+func (s *clipboardSlots) set(owner *keyPress, slot string, content *userContent) {
 	if s.saved == nil {
 		s.saved = make(map[string][]ClipboardItem)
 	}
-	s.saved[slot] = content
+	s.saved[slot] = content.items
+	for _, lease := range s.leases {
+		if lease.owner == owner && lease.slot == slot {
+			lease.content = content
+		}
+	}
 }
 
 func (s *clipboardSlots) apply(content []ClipboardItem) error {
@@ -188,35 +250,45 @@ func (k *SimulatedKeyboard) runClipboardJob(operation func() error) (*clipboardJ
 // clipboardOperation returns the operation of step index and the lease that its success returns.
 func (k *SimulatedKeyboard) clipboardOperation(p *keyPress, index int) (func() error, *clipboardLease) {
 	step := p.steps[index]
+	rest := p.steps[index+1:]
+	sendsKeys := hasKeyOutput(rest)
 	slot := step.clipboardSlot()
 	var lease *clipboardLease
 	if i := p.leaseIndex(slot); i >= 0 {
 		lease = p.leases[i]
 	}
 	if step.clipboard == config.ClipboardAction {
-		return func() error { return k.slots.clipboard.WriteText(step.clipboardText) }, nil
+		return func() error {
+			return k.slots.put(p, k.slots.clipboard.EncodeText(step.clipboardText), sendsKeys)
+		}, nil
 	}
 	if step.clipboard == config.ClipboardClearAction {
-		return k.slots.clipboard.Clear, nil
+		return func() error { return k.slots.put(p, nil, sendsKeys) }, nil
 	}
 	if step.clipboard == config.ClipboardSaveAction {
-		if lease == nil && slices.ContainsFunc(p.steps[index+1:], func(s actionStep) bool { return s.restores(slot) }) {
+		if lease == nil && restoresNext(rest, slot) {
 			lease = &clipboardLease{owner: p, slot: slot}
 			p.leases = append(p.leases, lease)
 		}
 		return func() error { return k.slots.save(p, slot, lease) }, nil
 	}
 	if step.clipboard == config.ClipboardRestoreAction {
-		return func() error { return k.slots.restore(slot, lease) }, lease
+		if lease == nil {
+			return func() error { return k.slots.restore(p, slot, sendsKeys) }, nil
+		}
+		if restoresNext(rest, slot) {
+			return func() error { return k.slots.restoreLease(lease, false) }, nil
+		}
+		return func() error { return k.slots.restoreLease(lease, true) }, lease
 	}
 	// config.ClipboardSwapAction
 	if len(step.clipboardIDs) == 2 {
 		return func() error {
-			k.slots.swapSlots(step.clipboardIDs[0], step.clipboardIDs[1])
+			k.slots.swapSlots(p, step.clipboardIDs[0], step.clipboardIDs[1])
 			return nil
 		}, nil
 	}
-	return func() error { return k.slots.swap(slot) }, nil
+	return func() error { return k.slots.swap(p, slot, sendsKeys) }, nil
 }
 
 // finishRestores moves the pending restores of an ending press to a detached press.
@@ -268,8 +340,20 @@ func (s actionStep) clipboardSlot() string {
 	return s.clipboardIDs[0]
 }
 
-func (s actionStep) restores(slot string) bool {
-	return s.clipboard == config.ClipboardRestoreAction && s.clipboardSlot() == slot
+// restoresNext reports whether steps restore slot before saving it again.
+func restoresNext(steps []actionStep, slot string) bool {
+	for _, step := range steps {
+		if step.clipboardSlot() != slot {
+			continue
+		}
+		if step.clipboard == config.ClipboardRestoreAction {
+			return true
+		}
+		if step.clipboard == config.ClipboardSaveAction {
+			return false
+		}
+	}
+	return false
 }
 
 // changesClipboardAfterKeys reports whether repeating only the keys would act on

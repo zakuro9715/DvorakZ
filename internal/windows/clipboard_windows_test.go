@@ -203,11 +203,11 @@ func TestWinClipboardWriteTextAndClear(t *testing.T) {
 	checkRead(t, clip)
 
 	env.openFailCount = 1
-	if err := clip.WriteText("aé"); err != nil {
-		t.Fatalf("WriteText() = %v", err)
+	if err := clip.Write(clip.EncodeText("aé")); err != nil {
+		t.Fatalf("Write() = %v", err)
 	}
 	if env.open || env.sleepCalls != 1 || len(env.freed) != 0 {
-		t.Fatalf("unexpected state after WriteText: %+v", env)
+		t.Fatalf("unexpected state after Write: %+v", env)
 	}
 	checkRead(t, clip, keyboard.ClipboardItem{Format: cfUnicodeText, Data: []byte{'a', 0, 0xE9, 0, 0, 0}})
 	if strings.Contains(log.String(), "é") {
@@ -241,7 +241,7 @@ func TestWinClipboardRestoresAllFormats(t *testing.T) {
 		{Format: uint32(exclude), Data: []byte{0, 0, 0, 0}},
 	}
 	checkRead(t, clip, want...)
-	if err := clip.WriteText("temp"); err != nil {
+	if err := clip.Write(clip.EncodeText("temp")); err != nil {
 		t.Fatal(err)
 	}
 	if err := clip.Write(want); err != nil {
@@ -292,6 +292,12 @@ func TestWinClipboardReadAndClearErrors(t *testing.T) {
 		{"size", func(env *fakeClipboardEnv) { env.sizeZero = true }},
 		{"lock", func(env *fakeClipboardEnv) { env.lockFail = true }},
 		{"register privacy", func(env *fakeClipboardEnv) { env.registerFail = privacyFormats[0] }},
+		{"register descriptors", func(env *fakeClipboardEnv) { env.registerFail = descriptorFormats[0] }},
+		{"only descriptors", func(env *fakeClipboardEnv) {
+			env.getFailFormat = cfUnicodeText
+			env.publish(cfLocale, 9, 4, 0, 0)
+			env.publish(env.format(descriptorFormats[0]), 1)
+		}},
 		{"register OLE", func(env *fakeClipboardEnv) { env.registerFail = oleFormats[0] }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -362,11 +368,15 @@ func TestWinClipboardNative(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := clip.WriteText("temp"); err != nil {
+	sequence := clip.Sequence()
+	if err := clip.Write(clip.EncodeText("temp")); err != nil {
 		t.Fatal(err)
 	}
 	if err := clip.Write(saved); err != nil {
 		t.Fatal(err)
+	}
+	if clip.Sequence() == sequence {
+		t.Error("Sequence() did not change after writes")
 	}
 	restored, err := clip.Read()
 	if err != nil || !reflect.DeepEqual(restored, saved) {

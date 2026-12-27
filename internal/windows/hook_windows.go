@@ -169,7 +169,7 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, l
 			debugf(logOptions.Output, "release simulated keys: %v", err)
 		}
 		// The last job performs a pending clipboard restore.
-		clipboardJobs.close()
+		finishClipboardJobs(clipboardJobs, simulated, logOptions.Output)
 	}()
 	if startTray != nil {
 		defer startTray(simulated)()

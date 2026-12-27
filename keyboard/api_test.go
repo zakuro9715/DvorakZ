@@ -2,6 +2,7 @@ package keyboard_test
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -68,6 +69,7 @@ type mockClipboard struct {
 	readErr  error
 	writeErr error
 	clearErr error
+	sequence uint32
 }
 
 func newMockClipboard(text string) *mockClipboard {
@@ -77,6 +79,7 @@ func newMockClipboard(text string) *mockClipboard {
 }
 
 func (c *mockClipboard) set(text string) {
+	c.sequence++
 	c.text = text
 	c.items = []keyboard.ClipboardItem{{Data: []byte(text)}}
 }
@@ -86,16 +89,18 @@ func (c *mockClipboard) Read() ([]keyboard.ClipboardItem, error) {
 }
 
 func (c *mockClipboard) Write(items []keyboard.ClipboardItem) error {
-	return c.WriteText(string(items[0].Data))
-}
-
-func (c *mockClipboard) WriteText(text string) error {
 	if c.writeErr != nil {
 		return c.writeErr
 	}
-	c.set(text)
+	c.set(string(items[0].Data))
 	return nil
 }
+
+func (c *mockClipboard) EncodeText(text string) []keyboard.ClipboardItem {
+	return []keyboard.ClipboardItem{{Data: []byte(text)}}
+}
+
+func (c *mockClipboard) Sequence() uint32 { return c.sequence }
 
 func (c *mockClipboard) Clear() error {
 	if c.clearErr != nil {
@@ -195,7 +200,7 @@ func TestClipboardErrorsAndSwapRollback(t *testing.T) {
 	}
 	clip.clearErr = nil
 
-	// Save default slot, fail restore on WriteText, write/swap/clear, then ReleaseAll.
+	// Save default slot, fail restore on Write, write/swap/clear, then ReleaseAll.
 	if err := tap(d); err != nil {
 		t.Fatalf("save err = %v", err)
 	}
@@ -274,16 +279,13 @@ type failingClipboard struct {
 }
 
 func (c *failingClipboard) Write(items []keyboard.ClipboardItem) error {
-	return c.WriteText(string(items[0].Data))
-}
-
-func (c *failingClipboard) WriteText(text string) error {
 	if c.failures > 0 {
 		c.failures--
+		c.sequence++
 		c.text, c.items = "", nil
 		return errors.New("write failed")
 	}
-	return c.mockClipboard.WriteText(text)
+	return c.mockClipboard.Write(items)
 }
 
 func TestClipboardFailuresKeepContent(t *testing.T) {
@@ -380,56 +382,140 @@ func TestClipboardQueueContinuesWhenTypingWhileWaiting(t *testing.T) {
 	}
 }
 
-func TestClipboardRestoreRetries(t *testing.T) {
-	t.Parallel()
+// restoreTest runs the paste macro of newPasteKeyboard with a failing clipboard.
+type restoreTest struct {
+	clip  *failingClipboard
+	queue *jobQueue
+	k     *keyboard.SimulatedKeyboard
+	now   time.Time
+}
 
+func forEachClipboardMode(t *testing.T, run func(t *testing.T, r *restoreTest)) {
+	t.Helper()
 	for _, queued := range []bool{false, true} {
-		clip := &failingClipboard{mockClipboard: *newMockClipboard("orig")}
-		queue := new(jobQueue)
-		var opts []keyboard.Option
-		if queued {
-			opts = append(opts, keyboard.WithClipboardQueue(queue.enqueue))
-		}
-		k := newPasteKeyboard(clip, new(recordingOutput), opts...)
-		advance := func(now time.Time) error {
-			return errors.Join(k.Tick(now), queue.run(k, now))
-		}
-		now := time.Time{}
-		tapKey(t, k, keys.P, now)
-		if err := advance(now); err != nil {
-			t.Fatal(err)
-		}
+		t.Run(fmt.Sprintf("queued=%t", queued), func(t *testing.T) {
+			r := &restoreTest{clip: &failingClipboard{mockClipboard: *newMockClipboard("orig")}, queue: new(jobQueue)}
+			var opts []keyboard.Option
+			if queued {
+				opts = append(opts, keyboard.WithClipboardQueue(r.queue.enqueue))
+			}
+			r.k = newPasteKeyboard(r.clip, new(recordingOutput), opts...)
+			tapKey(t, r.k, keys.P, r.now)
+			if err := r.advance(0); err != nil || r.clip.text != "temp" {
+				t.Fatalf("err = %v, content = %q", err, r.clip.text)
+			}
+			run(t, r)
+		})
+	}
+}
 
-		// The restore, its immediate retry, and the first delayed retry fail.
-		clip.failures = 3
-		now = now.Add(pasteDelay)
-		if err := advance(now); err == nil || clip.failures != 1 {
-			t.Fatalf("queued = %t: err = %v, failures left = %d", queued, err, clip.failures)
-		}
-		now = now.Add(time.Second)
-		if err := advance(now); err == nil || clip.failures != 0 {
-			t.Fatalf("queued = %t: err = %v, failures left = %d", queued, err, clip.failures)
-		}
-		now = now.Add(time.Second)
-		if err := advance(now); err != nil || clip.text != "orig" {
-			t.Fatalf("queued = %t: err = %v, content = %q", queued, err, clip.text)
-		}
-		if deadline, ok := k.NextDeadline(); ok {
-			t.Fatalf("queued = %t: unexpected deadline %v", queued, deadline)
-		}
+func (r *restoreTest) advance(d time.Duration) error {
+	r.now = r.now.Add(d)
+	return errors.Join(r.k.Tick(r.now), r.queue.run(r.k, r.now))
+}
 
-		// Exiting restores content after a failed restore.
-		tapKey(t, k, keys.P, now)
-		if err := advance(now); err != nil {
-			t.Fatal(err)
+func (r *restoreTest) exit() error {
+	return errors.Join(r.k.ReleaseAll(), r.queue.run(r.k, r.now))
+}
+
+// failRestore makes the restore and its immediate retry fail.
+func (r *restoreTest) failRestore(t *testing.T) {
+	t.Helper()
+	r.clip.failures = 2
+	if err := r.advance(pasteDelay); err == nil || r.clip.failures != 0 {
+		t.Fatalf("err = %v, failures left = %d", err, r.clip.failures)
+	}
+}
+
+func (r *restoreTest) check(t *testing.T, err error, want string) {
+	t.Helper()
+	if err != nil || r.clip.text != want {
+		t.Fatalf("err = %v, content = %q, want %q", err, r.clip.text, want)
+	}
+}
+
+func TestClipboardRestoreRetriesUntilSuccess(t *testing.T) {
+	t.Parallel()
+	forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+		t.Helper()
+		r.failRestore(t)
+		r.clip.failures = 1
+		if err := r.advance(time.Second); err == nil {
+			t.Fatal("expected retry error")
 		}
-		clip.failures = 2
-		now = now.Add(pasteDelay)
-		if err := advance(now); err == nil {
+		r.check(t, r.advance(time.Second), "orig")
+		if deadline, ok := r.k.NextDeadline(); ok {
+			t.Fatalf("unexpected deadline %v", deadline)
+		}
+	})
+}
+
+func TestClipboardRestoresOnExitAfterFailure(t *testing.T) {
+	t.Parallel()
+	forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+		t.Helper()
+		r.failRestore(t)
+		r.clip.failures = 3
+		r.check(t, r.exit(), "orig")
+	})
+}
+
+func TestClipboardReportsFailedRestoreOnExit(t *testing.T) {
+	t.Parallel()
+	forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+		t.Helper()
+		r.clip.failures = 4
+		if err := r.exit(); err == nil {
 			t.Fatal("expected restore error")
 		}
-		if err := errors.Join(k.ReleaseAll(), queue.run(k, now)); err != nil || clip.text != "orig" {
-			t.Fatalf("queued = %t: after exit: err = %v, content = %q", queued, err, clip.text)
-		}
+	})
+}
+
+func TestClipboardRetryKeepsNewContent(t *testing.T) {
+	t.Parallel()
+	forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+		t.Helper()
+		r.failRestore(t)
+		r.clip.set("copied")
+		r.check(t, r.advance(time.Second), "copied")
+	})
+	forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+		t.Helper()
+		r.failRestore(t)
+		r.clip.set("copied")
+		r.check(t, r.exit(), "copied")
+	})
+}
+
+func TestClipboardFailuresDuringPendingRestore(t *testing.T) {
+	t.Parallel()
+
+	slot := key(keys.D)
+	paste := func(steps ...config.Action) config.Binding {
+		return config.NewInlineActionBinding(config.NewMultiAction(append(steps, config.NewSendKeysAction(keys.NewChord(key(keys.V))))...))
+	}
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(key(keys.P)): config.NewInlineActionBinding(config.NewMultiAction(
+			config.NewClipboardSaveAction(),
+			config.NewClipboardAction("temp"),
+			config.NewDelayAction(pasteDelay),
+			config.NewClipboardRestoreAction(),
+		)),
+		keys.NewChord(slot):        paste(config.NewClipboardSwapAction("slot")),
+		keys.NewChord(key(keys.C)): config.NewInlineActionBinding(config.NewClipboardSaveAction("slot")),
+	}, nil, nil), nil)
+	clip := &failingClipboard{mockClipboard: *newMockClipboard("slot")}
+	k := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput), keyboard.WithClipboard(clip))
+	tapKey(t, k, keys.C, time.Time{})
+	clip.set("orig")
+	tapKey(t, k, keys.P, time.Time{})
+
+	// A failed swap changes neither the slot nor the pending restore.
+	clip.failures = 1
+	if _, err := k.Handle(pressEvent(slot), time.Time{}); err == nil {
+		t.Fatal("expected swap error")
+	}
+	if err := k.Tick(time.Time{}.Add(pasteDelay)); err != nil || clip.text != "orig" {
+		t.Fatalf("err = %v, content = %q", err, clip.text)
 	}
 }

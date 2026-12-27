@@ -22,6 +22,8 @@ const (
 	clipboardOpenRetries = 100
 	clipboardRetryDelay  = 5 * time.Millisecond
 
+	cfLocale = 16
+
 	// Owner-managed and GDI handles, which are not global memory.
 	cfBitmap          = 2
 	cfMetafilePict    = 3
@@ -44,17 +46,20 @@ var (
 	}
 	// oleFormats refer to a live object of the owner and are stale after a restore.
 	oleFormats = []string{"DataObject", "Ole Private Data"}
+	// descriptorFormats only describe the data of other formats.
+	descriptorFormats = []string{"FileGroupDescriptorW", "FileGroupDescriptor", "Preferred DropEffect"}
 )
 
 var (
-	procOpenClipboard            procedure = user32.NewProc("OpenClipboard")
-	procCloseClipboard           procedure = user32.NewProc("CloseClipboard")
-	procEmptyClipboard           procedure = user32.NewProc("EmptyClipboard")
-	procEnumClipboardFormats     procedure = user32.NewProc("EnumClipboardFormats")
-	procCountClipboardFormats    procedure = user32.NewProc("CountClipboardFormats")
-	procRegisterClipboardFormatW procedure = user32.NewProc("RegisterClipboardFormatW")
-	procGetClipboardData         procedure = user32.NewProc("GetClipboardData")
-	procSetClipboardData         procedure = user32.NewProc("SetClipboardData")
+	procOpenClipboard              procedure = user32.NewProc("OpenClipboard")
+	procCloseClipboard             procedure = user32.NewProc("CloseClipboard")
+	procEmptyClipboard             procedure = user32.NewProc("EmptyClipboard")
+	procGetClipboardSequenceNumber procedure = user32.NewProc("GetClipboardSequenceNumber")
+	procEnumClipboardFormats       procedure = user32.NewProc("EnumClipboardFormats")
+	procCountClipboardFormats      procedure = user32.NewProc("CountClipboardFormats")
+	procRegisterClipboardFormatW   procedure = user32.NewProc("RegisterClipboardFormatW")
+	procGetClipboardData           procedure = user32.NewProc("GetClipboardData")
+	procSetClipboardData           procedure = user32.NewProc("SetClipboardData")
 
 	procGlobalAlloc   procedure = kernel32.NewProc("GlobalAlloc")
 	procGlobalFree    procedure = kernel32.NewProc("GlobalFree")
@@ -70,13 +75,18 @@ type winClipboard struct {
 	logOptions logging.Options
 }
 
-func (c *winClipboard) WriteText(text string) error {
+func (c *winClipboard) EncodeText(text string) []keyboard.ClipboardItem {
 	units := append(utf16.Encode([]rune(text)), 0)
 	data := make([]byte, 0, len(units)*2)
 	for _, unit := range units {
 		data = binary.LittleEndian.AppendUint16(data, unit)
 	}
-	return c.Write([]keyboard.ClipboardItem{{Format: cfUnicodeText, Data: data}})
+	return []keyboard.ClipboardItem{{Format: cfUnicodeText, Data: data}}
+}
+
+func (c *winClipboard) Sequence() uint32 {
+	sequence, _, _ := syscall.SyscallN(procGetClipboardSequenceNumber.Addr())
+	return uint32(sequence)
 }
 
 func (c *winClipboard) Write(items []keyboard.ClipboardItem) error {
@@ -142,6 +152,11 @@ func (c *winClipboard) Read() ([]keyboard.ClipboardItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	descriptors, err := registerClipboardFormats(descriptorFormats)
+	if err != nil {
+		return nil, err
+	}
+	descriptors = append(descriptors, cfLocale)
 	if err := openClipboard(); err != nil {
 		return nil, err
 	}
@@ -170,7 +185,7 @@ func (c *winClipboard) Read() ([]keyboard.ClipboardItem, error) {
 			// A privacy format may have no data. A zero DWORD means exclusion.
 			data = make([]byte, 4)
 		}
-		hasContent = hasContent || !isPrivacy
+		hasContent = hasContent || !isPrivacy && !slices.Contains(descriptors, format)
 		items = append(items, keyboard.ClipboardItem{Format: uint32(format), Data: data})
 		size += len(data)
 	}

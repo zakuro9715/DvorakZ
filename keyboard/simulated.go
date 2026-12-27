@@ -253,12 +253,12 @@ func (k *SimulatedKeyboard) Tick(now time.Time) error {
 
 func (k *SimulatedKeyboard) resumeClipboardPresses(now time.Time) error {
 	var totalErr error
-	for len(k.clipboardDone) > 0 && !k.exiting() {
+	for len(k.clipboardDone) > 0 {
 		job := k.clipboardDone[0]
 		k.clipboardDone = k.clipboardDone[1:]
 		totalErr = errors.Join(totalErr, job.err)
 		p := job.press
-		if p == nil || p.clipboardJob != job {
+		if p == nil || p.clipboardJob != job || k.exiting() {
 			continue
 		}
 		trigger := k.inFlight[p]
