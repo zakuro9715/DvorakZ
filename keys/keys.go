@@ -212,7 +212,20 @@ func isUpperLetter(name string) bool {
 	return len(name) == 1 && name[0] >= 'A' && name[0] <= 'Z'
 }
 
+func stripVariationSelectors(s string) string {
+	if !strings.ContainsAny(s, "\uFE0E\uFE0F") {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if r == '\uFE0E' || r == '\uFE0F' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func lookup(name string) (Key, bool) {
+	name = stripVariationSelectors(name)
 	if isUpperLetter(name) {
 		return Key{}, false
 	}

@@ -303,9 +303,13 @@ func (p *validator) defEntryBinding(raw any, itemPath string) (config.Binding, b
 }
 
 func unescapeRemapKey(name string) (string, error) {
-	if name != "" && strings.IndexAny(name, "{}") == len(name)-1 &&
-		(len(name) == 1 || strings.ContainsRune("-+", rune(name[len(name)-2]))) {
-		return name, nil
+	if name != "" && strings.IndexAny(name, "{}") == len(name)-1 {
+		if len(name) == 1 || strings.ContainsRune("-+", rune(name[len(name)-2])) {
+			return name, nil
+		}
+		if _, err := keys.ParseChord(name); err == nil {
+			return name, nil
+		}
 	}
 	return unescapeKeyName(name)
 }

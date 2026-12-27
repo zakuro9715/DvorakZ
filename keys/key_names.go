@@ -45,21 +45,21 @@ var keyNames = []keyName{
 	key(sc(Z), "z"),
 
 	// Editing and whitespace
-	key(sc(Backspace), "bspc", "bks", "backspace"),
-	key(sc(Tab), "tab"),
-	key(sc(Enter), "enter", "ret", "return"),
-	key(sc(CapsLock), "caps", "capslock"),
-	key(sc(Escape), "esc", "escape"),
-	key(sc(Space), "space", "spc"),
+	key(sc(Backspace), "bspc", "bks", "backspace", "⌫"),
+	key(sc(Tab), "tab", "⇥", "↹"),
+	key(sc(Enter), "enter", "ret", "return", "⏎", "↵", "↩"),
+	key(sc(CapsLock), "caps", "capslock", "⇪"),
+	key(sc(Escape), "esc", "escape", "⎋"),
+	key(sc(Space), "space", "spc", "␣", "␠"),
 
 	// Modifiers
-	key(sc(LeftShift), "shift", "lsft", "lshift", "leftshift"),
+	key(sc(LeftShift), "shift", "lsft", "lshift", "leftshift", "⇧"),
 	key(sc(RightShift), "rshift", "rsft", "rightshift"),
-	key(sc(LeftCtrl), "ctrl", "lctl", "lctrl", "leftctrl"),
+	key(sc(LeftCtrl), "ctrl", "lctl", "lctrl", "leftctrl", "⌃"),
 	key(ext(RightCtrl), "rctl", "rctrl", "rightctrl"),
-	key(sc(LeftAlt), "alt", "lalt", "leftalt"),
+	key(sc(LeftAlt), "alt", "lalt", "leftalt", "⌥"),
 	key(ext(RightAlt), "ralt", "rightalt"),
-	key(ext(LeftWin), "lmet", "met", "lwin", "leftwin", "win", "windows", "super", "meta"),
+	key(ext(LeftWin), "lmet", "met", "lwin", "leftwin", "win", "windows", "super", "meta", "⌘", "⊞", "❖"),
 	key(ext(RightWin), "rmet", "rwin", "rightwin"),
 
 	// Function keys
@@ -89,24 +89,24 @@ var keyNames = []keyName{
 	key(sc(F24), "f24"),
 
 	// Locks
-	key(sc(NumLock), "numlock", "num"),
-	key(sc(ScrollLock), "scroll", "scrolllock"),
+	key(sc(NumLock), "numlock", "num", "⇭"),
+	key(sc(ScrollLock), "scroll", "scrolllock", "⇳"),
 
 	// Navigation and system
-	key(ext(PrintScreen), "prtsc", "print", "printscreen"),
-	key(ext(Home), "home", "arrowhome"),
-	key(ext(ArrowUp), "up", "arrowup"),
-	key(ext(PageUp), "pgup", "pageup"),
-	key(ext(ArrowLeft), "left", "arrowleft"),
-	key(ext(ArrowRight), "right", "arrowright"),
-	key(ext(End), "end"),
-	key(ext(ArrowDown), "down", "arrowdown"),
-	key(ext(PageDown), "pgdn", "pgdown", "pagedown"),
-	key(ext(Insert), "ins", "insert"),
-	key(ext(Delete), "del", "delete"),
-	key(ext(Menu), "menu", "apps"),
-	key(ext(Power), "power"),
-	key(ext(Sleep), "sleep"),
+	key(ext(PrintScreen), "prtsc", "print", "printscreen", "⎙"),
+	key(ext(Home), "home", "arrowhome", "↖", "⇱", "⤒"),
+	key(ext(ArrowUp), "up", "arrowup", "↑"),
+	key(ext(PageUp), "pgup", "pageup", "⇞"),
+	key(ext(ArrowLeft), "left", "arrowleft", "←"),
+	key(ext(ArrowRight), "right", "arrowright", "→"),
+	key(ext(End), "end", "↘", "⇲", "⤓"),
+	key(ext(ArrowDown), "down", "arrowdown", "↓"),
+	key(ext(PageDown), "pgdn", "pgdown", "pagedown", "⇟"),
+	key(ext(Insert), "ins", "insert", "⎀"),
+	key(ext(Delete), "del", "delete", "⌦"),
+	key(ext(Menu), "menu", "apps", "☰"),
+	key(ext(Power), "power", "⏻"),
+	key(ext(Sleep), "sleep", "⏾"),
 	key(ext(Wake), "wake"),
 
 	// Symbols
@@ -137,7 +137,7 @@ var keyNames = []keyName{
 	key(sc(NumpadAdd), "kp+", "numpad+", "numpadplus"),
 	key(sc(NumpadDecimal), "kp.", "numpad.", "numpaddecimal"),
 	key(sc(NumpadMultiply), "kp*", "numpad*", "numpadmultiply"),
-	key(ext(Enter), "kpenter", "numpadenter"),
+	key(ext(Enter), "kpenter", "numpadenter", "⌤", "⌅"),
 	key(ext(Slash), "kp/", "numpad/", "numpaddivide"),
 
 	// Japanese, Korean, and ISO keys
@@ -147,13 +147,13 @@ var keyNames = []keyName{
 	key(sc(IntlRo), "intlro", "ro"),
 	key(sc(Henkan), "henkan", "hnk", "convert", "conv", "cnv"),
 	key(sc(Muhenkan), "muhenkan", "mhnk", "nonconvert", "nconv", "ncnv"),
-	key(sc(Yen), "yen", "intlyen", "jisyen"),
+	key(sc(Yen), "yen", "intlyen", "jisyen", "¥"),
 	key(sc(IntlBackslash), "intlbackslash", "iso"),
 
 	// Control
 	key(vk(VirtualKeyCancel), "break", "cancel"),
-	key(vk(VirtualKeyClear), "clear"),
-	key(vk(VirtualKeyPause), "pause"),
+	key(vk(VirtualKeyClear), "clear", "⌧"),
+	key(vk(VirtualKeyPause), "pause", "⏸"),
 	key(vk(VirtualKeySelect), "select"),
 	key(vk(VirtualKeyExecute), "execute"),
 	key(vk(VirtualKeyHelp), "help"),
@@ -169,13 +169,13 @@ var keyNames = []keyName{
 	key(vk(VirtualKeyBrowserHome), "browserhome", "browser-home"),
 
 	// Volume and media
-	key(vk(VirtualKeyVolumeMute), "volumemute", "mute", "volume-mute"),
-	key(vk(VirtualKeyVolumeDown), "volumedown", "volume-down"),
-	key(vk(VirtualKeyVolumeUp), "volumeup", "volume-up"),
-	key(vk(VirtualKeyMediaNext), "medianext", "media-next", "nexttrack", "next-track"),
-	key(vk(VirtualKeyMediaPrevious), "mediaprev", "media-previous", "prevtrack", "prev-track"),
-	key(vk(VirtualKeyMediaStop), "mediastop", "media-stop"),
-	key(vk(VirtualKeyMediaPlayPause), "mediaplaypause", "media-play-pause", "playpause"),
+	key(vk(VirtualKeyVolumeMute), "volumemute", "mute", "volume-mute", "🔇"),
+	key(vk(VirtualKeyVolumeDown), "volumedown", "volume-down", "🔉"),
+	key(vk(VirtualKeyVolumeUp), "volumeup", "volume-up", "🔊"),
+	key(vk(VirtualKeyMediaNext), "medianext", "media-next", "nexttrack", "next-track", "⏭"),
+	key(vk(VirtualKeyMediaPrevious), "mediaprev", "media-previous", "prevtrack", "prev-track", "⏮"),
+	key(vk(VirtualKeyMediaStop), "mediastop", "media-stop", "⏹"),
+	key(vk(VirtualKeyMediaPlayPause), "mediaplaypause", "media-play-pause", "playpause", "⏯"),
 
 	// Launch
 	key(vk(VirtualKeyLaunchMail), "launchmail", "launch-mail", "mail"),
