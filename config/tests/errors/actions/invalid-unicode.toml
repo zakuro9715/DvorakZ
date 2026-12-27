@@ -1,0 +1,43 @@
+[global.actions]
+no-args = { unicode = [] }
+empty = { unicode = "" }
+empty-elements = { unicode = ["", ""] }
+number = { unicode = 1 }
+number-element = { unicode = ["a", 1] }
+surrogate = { unicode = "U+D800" }
+too-large = { unicode = "U+110000" }
+overflow = { unicode = ["a", "U+FFFFFFFFFFFFFFFFFF"] }
+newline = { unicode = "a\nb" }
+control-code-point = { unicode = "U+0009" }
+
+# Expected:
+# [invalid-unicode.toml:2, 23]: unicode must contain at least one character
+#    2 | no-args = { unicode = [] }
+#      |                       ^^
+# [invalid-unicode.toml:3, 21]: unicode must contain at least one character
+#    3 | empty = { unicode = "" }
+#      |                     ^^
+# [invalid-unicode.toml:4, 30]: unicode must contain at least one character
+#    4 | empty-elements = { unicode = ["", ""] }
+#      |                              ^^^^^^^^
+# [invalid-unicode.toml:5, 22]: unicode argument at position 0 must be a string
+#    5 | number = { unicode = 1 }
+#      |                      ^
+# [invalid-unicode.toml:6, 36]: unicode argument at position 1 must be a string
+#    6 | number-element = { unicode = ["a", 1] }
+#      |                                    ^
+# [invalid-unicode.toml:7, 26]: invalid code point "U+D800"
+#    7 | surrogate = { unicode = "U+D800" }
+#      |                          ^^^^^^
+# [invalid-unicode.toml:8, 26]: invalid code point "U+110000"
+#    8 | too-large = { unicode = "U+110000" }
+#      |                          ^^^^^^^^
+# [invalid-unicode.toml:9, 30]: invalid code point "U+FFFFFFFFFFFFFFFFFF"
+#    9 | overflow = { unicode = ["a", "U+FFFFFFFFFFFFFFFFFF"] }
+#      |                              ^^^^^^^^^^^^^^^^^^^^^^
+# [invalid-unicode.toml:10, 24]: unicode must not contain control characters
+#   10 | newline = { unicode = "a\nb" }
+#      |                        ^^^^
+# [invalid-unicode.toml:11, 35]: unicode must not contain control characters
+#   11 | control-code-point = { unicode = "U+0009" }
+#      |                                   ^^^^^^

@@ -1,9 +1,14 @@
 import { withBase } from 'vitepress'
-import type { ConfigResult, SimulatorBridge, Update } from './types'
+import type {
+  ConfigFormat,
+  ConfigResult,
+  SimulatorBridge,
+  Update,
+} from './types'
 
 interface RawSimulatorAPI {
   setPreviewKeys(keysJSON: string): string
-  loadConfig(toml: string): string
+  loadConfig(source: string, format: ConfigFormat): string
   handleKey(keyName: string, pressed: boolean): string
   releaseAll(): string
   reset(): string
@@ -98,8 +103,8 @@ function wrapBridge(api: RawSimulatorAPI): SimulatorBridge {
     setPreviewKeys(keys) {
       return parseOrThrow<Update>(api.setPreviewKeys(JSON.stringify(keys)))
     },
-    loadConfig(source) {
-      return JSON.parse(api.loadConfig(source)) as ConfigResult
+    loadConfig(source, format) {
+      return JSON.parse(api.loadConfig(source, format)) as ConfigResult
     },
     handleKey(keyName, pressed) {
       return parseOrThrow<Update>(api.handleKey(keyName, pressed))

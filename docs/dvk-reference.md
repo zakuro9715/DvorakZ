@@ -204,6 +204,7 @@ actions {
   c6: delay 100ms            // Go duration > 0 (ns, us/µs, ms, s, m, h)
   c7: layer-switch nav
   c8: layer-toggle sym
+  c9: unicode "Hi, é" U+1F600 // Text and code points, joined without spaces
 
   // Parenthesized call style (newlines and comments allowed)
   p1: (noop)                 // Same for exit, pause, resume, passthrough, _

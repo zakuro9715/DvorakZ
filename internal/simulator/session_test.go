@@ -72,10 +72,11 @@ func (s *fakeScheduler) FireAll() {
 func TestSessionSyncTimerRejectsStaleSync(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
-	s := NewSession(
+	var s *Session
+	s = NewSession(
 		WithClock(sched.Now, sched.After),
-		WithOnUpdate(func(u Update) {
-			asyncUpdates = append(asyncUpdates, u)
+		WithOnUpdate(func() {
+			asyncUpdates = append(asyncUpdates, s.Drain())
 		}),
 	)
 
@@ -251,10 +252,11 @@ m = "RC-RS-RM-RW-z"
 func TestSessionKeyHandlingAsyncAndReset(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
-	s := NewSession(
+	var s *Session
+	s = NewSession(
 		WithClock(sched.Now, sched.After),
-		WithOnUpdate(func(u Update) {
-			asyncUpdates = append(asyncUpdates, u)
+		WithOnUpdate(func() {
+			asyncUpdates = append(asyncUpdates, s.Drain())
 		}),
 	)
 
@@ -342,8 +344,8 @@ f8 = "pause"
 
 	// SetOnUpdate replaces callback; delayed exit fires and sets Exited.
 	asyncUpdates = nil
-	s.SetOnUpdate(func(u Update) {
-		asyncUpdates = append(asyncUpdates, u)
+	s.SetOnUpdate(func() {
+		asyncUpdates = append(asyncUpdates, s.Drain())
 	})
 	_, err = s.HandleKey("f2", keyboard.Press)
 	require.NoError(t, err)
@@ -364,10 +366,11 @@ f8 = "pause"
 func TestSessionErrors(t *testing.T) {
 	sched := &fakeScheduler{}
 	var asyncUpdates []Update
-	s := NewSession(
+	var s *Session
+	s = NewSession(
 		WithClock(sched.Now, sched.After),
-		WithOnUpdate(func(u Update) {
-			asyncUpdates = append(asyncUpdates, u)
+		WithOnUpdate(func() {
+			asyncUpdates = append(asyncUpdates, s.Drain())
 		}),
 	)
 
@@ -429,8 +432,8 @@ f1 = "@delayed"
 
 	defaultSess := NewSession()
 	done := make(chan Update, 1)
-	defaultSess.SetOnUpdate(func(u Update) {
-		done <- u
+	defaultSess.SetOnUpdate(func() {
+		done <- defaultSess.Drain()
 	})
 	res = defaultSess.LoadConfig("[global.remaps]\nf1 = ['1ms', { send-keys = 'x' }]\n")
 	require.True(t, res.OK)
@@ -459,4 +462,40 @@ f1 = "@delayed"
 	assert.Contains(t, u.Events[1].Message, "exit release failed")
 	// Calling handleExitIfNeeded again is a no-op because exitRecorded is true.
 	s.handleExitIfNeeded(kb2)
+}
+
+func TestSessionUnicodeAction(t *testing.T) {
+	s := NewSession()
+	s.SetPreviewKeys([]string{"a"})
+	result := s.LoadConfig(`global.remaps = { a = { unicode = "é" } }`)
+	require.True(t, result.OK)
+	assert.Equal(t, BindingInfo{Kind: "action", Label: "é", Detail: "unicode: é"}, result.Update.Bindings["a"])
+
+	update, err := s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	require.Len(t, update.Events, 2)
+	assert.Equal(t, LogEvent{Seq: 2, Source: SourceSynthetic, Kind: "text", Text: "é"}, update.Events[1])
+	assert.Empty(t, update.OutputPressed)
+}
+
+func TestSessionTimerCancelsStaleStop(t *testing.T) {
+	now := time.Unix(0, 0)
+	canceled := false
+	var s *Session
+	s = NewSession(
+		WithClock(
+			func() time.Time { return now },
+			func(time.Duration, func()) func() {
+				// Replace the keyboard before afterFunc returns its stop handle.
+				s.Reset()
+				return func() { canceled = true }
+			},
+		),
+	)
+	res := s.LoadConfig("[global.remaps]\na = ['10ms', 'b']\n")
+	require.True(t, res.OK, res.Error)
+
+	_, err := s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	assert.True(t, canceled)
 }

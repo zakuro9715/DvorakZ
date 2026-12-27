@@ -163,6 +163,7 @@ const (
 	ExitAction
 	PauseAction
 	ResumeAction
+	UnicodeAction
 )
 
 // Binding describes a key transformation. Kind selects the applicable payload.
@@ -195,6 +196,7 @@ type Action struct {
 	Keys    []keys.Chord
 	Layer   string
 	Delay   time.Duration
+	Text    string
 	Actions []Action
 }
 
@@ -228,6 +230,10 @@ func newKeysAction(target ...keys.Chord) Action {
 
 func newSendKeysAction(target ...keys.Chord) Action {
 	return Action{Kind: SendKeysAction, Keys: target}
+}
+
+func newUnicodeAction(text string) Action {
+	return Action{Kind: UnicodeAction, Text: text}
 }
 
 func newLayerSwitchAction(layer string) Action {

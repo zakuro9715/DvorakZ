@@ -935,3 +935,14 @@ func TestWriteResolvedDVKPreservesTOMLMeaning(t *testing.T) {
 	require.NoError(t, err, out.String())
 	assert.Equal(t, want, got, out.String())
 }
+
+func TestParseFileAsIgnoresExtension(t *testing.T) {
+	t.Parallel()
+
+	if _, err := parser.ParseFileAs("config.dvk", []byte("[global.remaps]\nx = 'y'\n"), formats.TOML); err != nil {
+		t.Fatalf("ParseFileAs(TOML) error = %v", err)
+	}
+	if _, err := parser.ParseFileAs("config.toml", []byte("global { remaps { x: y } }\n"), formats.DvorakZ); err != nil {
+		t.Fatalf("ParseFileAs(DvorakZ) error = %v", err)
+	}
+}

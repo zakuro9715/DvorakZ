@@ -1,0 +1,15 @@
+# Text runs in order with other steps, and each step sends its own text.
+[global.actions]
+word = { unicode = ["na", "U+00EF", "ve"] }
+
+[global.remaps]
+a = [{ send-keys = "x" }, "@word", "10ms", { unicode = "✓" }, { send-keys = "y" }]
+b = [{ unicode = "→" }, "_"]
+
+# Input:
+# a c 10ms
+# b:down b:up
+
+# Output:
+# x unicode:naïve c unicode:✓ y
+# unicode:→ b:down b:up

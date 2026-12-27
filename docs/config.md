@@ -113,6 +113,11 @@ The file extension selects the input format. Use `--format dvk` (or
 
 Included files still use their own extensions.
 
+## Test and edit config with the simulator
+
+Use `dvorakz simulator --config config.toml` to try a configuration. See
+[/docs/simulator.md](/docs/simulator.md) for supported features and limitations.
+
 ## Print the resolved configuration
 
 Run `dvorakz --print-config` to print the configuration with its includes merged.
@@ -986,6 +991,36 @@ global {
     }
 }
 ```
+
+#### unicode
+
+Types text, including characters that are not on the keyboard. Accepts a string or an array of strings, which are joined.
+A string in the form `U+XXXX` is a code point.
+
+```toml
+[global.actions]
+e-acute = { unicode = 'é' }
+code-point = { unicode = 'U+00E9' } # é
+hello = { unicode = 'こんにちは' }
+joined = { unicode = ['na', 'U+00EF', 've'] } # naïve
+```
+
+```dvk
+global {
+    actions {
+        e-acute: unicode é
+        code-point: unicode U+00E9
+        hello: unicode "Hello, 世界"
+        joined: unicode na U+00EF ve
+    }
+}
+```
+
+In DVK, arguments are joined without spaces. Quote text that contains spaces or DVK syntax.
+
+The text repeats while the trigger key is held down. Control characters are not allowed; use [`send-keys`](#send-keys) for keys such as Enter and Tab.
+
+See also [/examples/unicode.toml](/examples/unicode.toml) and [/examples/unicode.dvk](/examples/unicode.dvk).
 
 #### passthrough
 

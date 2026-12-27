@@ -23,6 +23,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/logging"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 )
 
 // Runner starts the platform-specific remapping backend.
@@ -51,11 +52,17 @@ func (m *debugMode) String() string { return string(*m) }
 func (m *debugMode) Get() any       { return m.String() }
 func (*debugMode) IsBoolFlag() bool { return true }
 
+type simulatorRunner func(ctx context.Context, opts ...tui.Option) error
+
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
 }
 
 func newCommand(runner Runner) *urfavecli.Command {
+	return newCommandWithSimulator(runner, tui.Run)
+}
+
+func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecli.Command {
 	var printing printFlag
 	return &urfavecli.Command{
 		Name:      "dvorakz",
@@ -81,29 +88,88 @@ func newCommand(runner Runner) *urfavecli.Command {
 				Value: &printing,
 			},
 		},
+		Commands: []*urfavecli.Command{
+			{
+				Name:  "simulator",
+				Usage: "launch interactive terminal keyboard simulator",
+				Flags: []urfavecli.Flag{
+					&urfavecli.StringFlag{
+						Name:  "keyboard",
+						Value: "us",
+						Usage: "keyboard layout for terminal input and output preview (us, jis, de, fr)",
+					},
+				},
+				Action: func(ctx context.Context, command *urfavecli.Command) error {
+					return runSimulator(ctx, command, simRunner)
+				},
+			},
+		},
 		Action: func(ctx context.Context, command *urfavecli.Command) error {
 			return run(ctx, command, runner, printing)
 		},
 	}
 }
 
-func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
-	configPath := command.String("config")
+func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner simulatorRunner) error {
+	configPath, err := configArgument(command)
+	if err != nil {
+		return err
+	}
+	var opts []tui.Option
+	if command.IsSet("keyboard") {
+		opt, err := tui.WithKeyboardLayout(command.String("keyboard"))
+		if err != nil {
+			return err
+		}
+		opts = append(opts, opt)
+	}
+	if name := command.String("format"); name != "" {
+		format, err := formats.Parse(name)
+		if err != nil {
+			return err
+		}
+		opts = append(opts, tui.WithConfigFormat(format))
+	}
+	if configPath == "" {
+		return simRunner(ctx, opts...)
+	}
+	cleanPath := filepath.Clean(configPath)
+	data, err := os.ReadFile(cleanPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return simRunner(ctx, append(opts, tui.WithInitialConfig(cleanPath, ""))...)
+		}
+		return fmt.Errorf("read config %q: %w", cleanPath, err)
+	}
+	return simRunner(ctx, append(opts, tui.WithInitialConfig(cleanPath, string(data)))...)
+}
+
+// configArgument returns the configuration path given as --config or as a
+// positional argument, or an empty string when there is none.
+func configArgument(command *urfavecli.Command) (string, error) {
 	args := command.Args()
-	if _, err := formats.Parse(args.First()); printing.enabled && err == nil {
-		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", args.First())
-	}
 	if args.Len() > 1 {
-		return errors.New("expected at most one configuration file")
+		return "", errors.New("expected at most one configuration file")
 	}
-	if args.Len() == 1 {
-		if command.IsSet("config") {
-			return errors.New("cannot combine a positional configuration file with --config")
-		}
-		configPath = args.First()
-		if configPath == "" {
-			return errors.New("configuration file path cannot be empty")
-		}
+	if args.Len() == 0 {
+		return command.String("config"), nil
+	}
+	if command.IsSet("config") {
+		return "", errors.New("cannot combine a positional configuration file with --config")
+	}
+	if args.First() == "" {
+		return "", errors.New("configuration file path cannot be empty")
+	}
+	return args.First(), nil
+}
+
+func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
+	if _, err := formats.Parse(command.Args().First()); printing.enabled && err == nil {
+		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", command.Args().First())
+	}
+	configPath, err := configArgument(command)
+	if err != nil {
+		return err
 	}
 	useDefaultPath := configPath == ""
 	executablePath, err := os.Executable()

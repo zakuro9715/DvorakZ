@@ -11,6 +11,7 @@ import (
 type actionStep struct {
 	keys           []keys.Key
 	taps           []keys.Chord
+	text           string
 	delay          time.Duration
 	control        config.ActionKind
 	passthroughKey bool
@@ -18,7 +19,7 @@ type actionStep struct {
 
 func hasKeyOutput(steps []actionStep) bool {
 	for _, step := range steps {
-		if len(step.keys) > 0 || len(step.taps) > 0 {
+		if len(step.keys) > 0 || len(step.taps) > 0 || step.text != "" {
 			return true
 		}
 	}
@@ -246,6 +247,8 @@ func commonOutputMods(steps []actionStep) keys.Modifiers {
 			stepMods = tapStepMods(step.taps)
 		case len(step.keys) > 0:
 			stepMods = keyModifiers(step.keys)
+		case step.text != "":
+			// Text is typed without modifiers.
 		default:
 			continue
 		}
@@ -268,7 +271,7 @@ func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modif
 		if step.delay > 0 {
 			continue
 		}
-		if len(step.taps) > 0 {
+		if len(step.taps) > 0 || step.text != "" {
 			if heldMods == 0 {
 				heldMods = commonOutputMods(steps)
 			}

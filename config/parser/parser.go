@@ -66,8 +66,8 @@ func parse(data []byte, format formats.Format, opts ...Option) (config.Config, e
 	return loaded, err
 }
 
-func parseFile(path string, data []byte, opts ...Option) (config.Config, error) {
-	format, err := formats.FromPath(path)
+func parseFile(path string, data []byte, format formats.Format, opts ...Option) (config.Config, error) {
+	format, err := formats.Resolve(path, format)
 	if err != nil {
 		return config.Config{}, fmt.Errorf("load config %q: %w", path, err)
 	}

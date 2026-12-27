@@ -1,0 +1,26 @@
+global {
+  actions {
+    no-args: unicode
+    empty: unicode ""
+    surrogate: unicode a U+D800
+    newline: (unicode "a\nb")
+    table { unicode: a }
+  }
+}
+
+// Expected:
+// [invalid-unicode.dvk:3, 14]: unicode must contain at least one character
+//    3 |     no-args: unicode
+//      |              ^^^^^^^
+// [invalid-unicode.dvk:4, 12]: unicode must contain at least one character
+//    4 |     empty: unicode ""
+//      |            ^^^^^^^^^^
+// [invalid-unicode.dvk:5, 26]: invalid code point "U+D800"
+//    5 |     surrogate: unicode a U+D800
+//      |                          ^^^^^^
+// [invalid-unicode.dvk:6, 23]: unicode must not contain control characters
+//    6 |     newline: (unicode "a\nb")
+//      |                       ^^^^^^
+// [invalid-unicode.dvk:7, 13]: action tables are not supported in .dvk; use "action args" or "(action args)"
+//    7 |     table { unicode: a }
+//      |             ^^^^^^^^^^

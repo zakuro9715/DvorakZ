@@ -16,6 +16,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -314,5 +315,114 @@ func assertErrorOutput(t *testing.T, got, want string) {
 	t.Helper()
 	if got != want {
 		t.Errorf("unexpected error output\n--- want ---\n%s\n--- got ---\n%s\n--- end ---", want, got)
+	}
+}
+
+func TestSimulatorSubcommand(t *testing.T) {
+	var gotOpts []tui.Option
+	simRunner := func(_ context.Context, opts ...tui.Option) error {
+		gotOpts = opts
+		return nil
+	}
+
+	command := newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator"}); err != nil {
+		t.Fatalf("simulator without config failed: %v", err)
+	}
+	if len(gotOpts) != 0 {
+		t.Fatalf("got %d options without --config, want 0", len(gotOpts))
+	}
+
+	command = newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--keyboard=jis"}); err != nil {
+		t.Fatalf("simulator with --keyboard failed: %v", err)
+	}
+	if len(gotOpts) != 1 {
+		t.Fatalf("got %d options with --keyboard, want 1", len(gotOpts))
+	}
+
+	command = newCommandWithSimulator(nil, simRunner)
+	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--keyboard=unknown"})
+	if err == nil || !strings.Contains(err.Error(), "unknown keyboard layout") {
+		t.Fatalf("got %v, want unknown keyboard layout error", err)
+	}
+
+	cfgPath := filepath.Join(t.TempDir(), "custom.toml")
+	if err := os.WriteFile(cfgPath, []byte("[global.remaps]\na = 'b'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command = newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", cfgPath}); err != nil {
+		t.Fatalf("simulator with --config failed: %v", err)
+	}
+	if len(gotOpts) != 1 {
+		t.Fatalf("got %d options with --config, want 1", len(gotOpts))
+	}
+
+	gotOpts = nil
+	missingPath := filepath.Join(t.TempDir(), "missing.toml")
+	command = newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", missingPath}); err != nil {
+		t.Fatalf("simulator with missing --config failed: %v", err)
+	}
+	if len(gotOpts) != 1 {
+		t.Fatalf("got %d options with missing --config, want 1", len(gotOpts))
+	}
+
+	dirPath := t.TempDir()
+	command = newCommandWithSimulator(nil, simRunner)
+	err = command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", dirPath})
+	if err == nil || !strings.Contains(err.Error(), dirPath) {
+		t.Fatalf("got error %v, want read error mentioning %q", err, dirPath)
+	}
+}
+
+func TestSimulatorFormat(t *testing.T) {
+	for _, tt := range []struct {
+		args    []string
+		options int
+		err     string
+	}{
+		{args: []string{"simulator", "--format=dvk"}, options: 1},
+		{args: []string{"--format=toml", "simulator"}, options: 1},
+		{args: []string{"simulator", "--format=yaml"}, err: "unsupported config format"},
+	} {
+		got := 0
+		command := newCommandWithSimulator(nil, func(_ context.Context, opts ...tui.Option) error {
+			got = len(opts)
+			return nil
+		})
+		err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...))
+		if tt.err == "" && err != nil || tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)) {
+			t.Fatalf("%v: got error %v, want %q", tt.args, err, tt.err)
+		}
+		if got != tt.options {
+			t.Fatalf("%v: got %d options, want %d", tt.args, got, tt.options)
+		}
+	}
+}
+
+func TestSimulatorConfigArgument(t *testing.T) {
+	// A directory cannot be read as a file, so the error shows which path was used.
+	path := t.TempDir()
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"flag before subcommand", []string{"--config", path, "simulator"}, path},
+		{"flag after subcommand", []string{"simulator", "--config", path}, path},
+		{"positional", []string{"simulator", path}, path},
+		{"both forms", []string{"--config", path, "simulator", path}, "cannot combine"},
+		{"too many", []string{"simulator", path, path}, "at most one"},
+		{"empty", []string{"simulator", ""}, "cannot be empty"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			command := newCommandWithSimulator(nil, func(context.Context, ...tui.Option) error { return nil })
+			err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("got error %v, want it to contain %q", err, tt.want)
+			}
+		})
 	}
 }

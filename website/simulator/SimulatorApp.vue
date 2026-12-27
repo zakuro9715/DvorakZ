@@ -5,11 +5,13 @@ import {
   ALL_PREVIEW_KEYS,
   applyOutputKeyToText,
   codeToKeyName,
+  insertText,
   type TextBufferState,
 } from './keymap'
 import { PRESETS } from './presets'
 import type {
   BindingInfo,
+  ConfigFormat,
   Diagnostic,
   LogEvent,
   SimulatorBridge,
@@ -17,6 +19,7 @@ import type {
   Update,
 } from './types'
 import { loadSimulator } from './wasm'
+import { highlightDvk } from './dvkHighlight'
 import { highlightToml } from './tomlHighlight'
 
 const MAX_LOG_ENTRIES = 300
@@ -26,13 +29,18 @@ const loadError = ref('')
 const loading = ref(true)
 
 const selectedPresetId = ref(PRESETS[0].id)
-const tomlSource = ref(PRESETS[0].toml)
+const configFormat = ref<ConfigFormat>('toml')
+const configSource = ref(PRESETS[0].sources.toml)
 const configOpen = ref(false)
 const configValid = ref(true)
 const configError = ref('')
 const configDiagnostics = ref<Diagnostic[]>([])
 const editorHighlight = ref<HTMLElement | null>(null)
-const highlightedToml = computed(() => highlightToml(tomlSource.value))
+const highlightedConfig = computed(() =>
+  configFormat.value === 'dvk'
+    ? highlightDvk(configSource.value)
+    : highlightToml(configSource.value),
+)
 
 const state = ref<StateSnapshot>({
   defaultLayer: '',
@@ -96,7 +104,12 @@ function applyUpdate(update: Update) {
 
   let nextBuffer = textBuffer.value
   for (const ev of update.events) {
-    if ((ev.source === 'synthetic' || ev.source === 'passthrough') && ev.key) {
+    if (ev.text) {
+      nextBuffer = insertText(nextBuffer, ev.text)
+    } else if (
+      (ev.source === 'synthetic' || ev.source === 'passthrough') &&
+      ev.key
+    ) {
       if (ev.kind === 'press') {
         replayOutput.add(ev.key)
         nextBuffer = applyOutputKeyToText(nextBuffer, ev.key, replayOutput)
@@ -123,7 +136,7 @@ function applyUpdate(update: Update) {
 
 function applyConfig(source: string) {
   if (!bridge.value) return
-  const result = bridge.value.loadConfig(source)
+  const result = bridge.value.loadConfig(source, configFormat.value)
   configValid.value = result.ok
   configError.value = result.error ?? ''
   configDiagnostics.value = result.diagnostics ?? []
@@ -132,7 +145,7 @@ function applyConfig(source: string) {
   }
 }
 
-watch(tomlSource, (nextSource) => {
+watch(configSource, (nextSource) => {
   if (!bridge.value) return
   if (configTimer) {
     clearTimeout(configTimer)
@@ -150,13 +163,28 @@ function selectPreset(id: string) {
     clearTimeout(configTimer)
     configTimer = null
   }
-  tomlSource.value = preset.toml
+  const source = preset.sources[configFormat.value]
+  configSource.value = source
   if (bridge.value) {
     latchedKeys.value = new Set()
     applyUpdate(bridge.value.reset())
-    applyConfig(preset.toml)
+    applyConfig(source)
     events.value = []
   }
+}
+
+function selectFormat(format: ConfigFormat) {
+  const previous = configFormat.value
+  configFormat.value = format
+  // Keep edited text, which the user may be replacing with the other format.
+  if (configSource.value === selectedPreset.value?.sources[previous]) {
+    configSource.value = selectedPreset.value.sources[format]
+  }
+  if (configTimer) {
+    clearTimeout(configTimer)
+    configTimer = null
+  }
+  applyConfig(configSource.value)
 }
 
 function handleKeyTransition(keyName: string, pressed: boolean) {
@@ -269,7 +297,7 @@ onMounted(async () => {
       applyUpdate(update)
     })
     applyUpdate(sim.setPreviewKeys(ALL_PREVIEW_KEYS))
-    applyConfig(tomlSource.value)
+    applyConfig(configSource.value)
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -373,7 +401,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
           <span class="sim-chevron" aria-hidden="true">{{
             configOpen ? '▾' : '▸'
           }}</span>
-          <h2>Configuration (TOML)</h2>
+          <h2>Configuration ({{ configFormat.toUpperCase() }})</h2>
         </span>
         <span class="sim-mini-tag" :class="configValid ? 'tag-ok' : 'tag-err'">
           {{
@@ -383,19 +411,34 @@ function sourceBadgeLabel(ev: LogEvent): string {
       </button>
 
       <div v-if="configOpen" class="sim-config-body">
+        <label class="sim-preset-label">
+          <span>Format</span>
+          <select
+            :value="configFormat"
+            :disabled="!bridge"
+            @change="
+              selectFormat(
+                ($event.target as HTMLSelectElement).value as ConfigFormat,
+              )
+            "
+          >
+            <option value="toml">TOML</option>
+            <option value="dvk">DVK</option>
+          </select>
+        </label>
         <div class="sim-editor-wrap">
           <pre
             ref="editorHighlight"
             class="sim-editor-highlight"
             aria-hidden="true"
-          ><code v-html="highlightedToml" /></pre>
+          ><code v-html="highlightedConfig" /></pre>
           <textarea
-            v-model="tomlSource"
+            v-model="configSource"
             class="sim-editor"
             spellcheck="false"
             autocomplete="off"
             autocapitalize="off"
-            aria-label="DvorakZ TOML configuration"
+            aria-label="DvorakZ configuration"
             @scroll="syncEditorScroll"
           />
         </div>
@@ -460,7 +503,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
         <div class="sim-capture-hint">
           {{
             captureFocused
-              ? 'Capturing physical keyboard input (click outside to edit TOML).'
+              ? 'Capturing physical keyboard input (click outside to edit the configuration).'
               : 'Click here to capture physical keyboard input, or click / right-click keys on the virtual keyboard below.'
           }}
         </div>
@@ -508,6 +551,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
           <span class="sim-log-seq">#{{ ev.seq }}</span>
           <span class="sim-log-badge">{{ sourceBadgeLabel(ev) }}</span>
           <span v-if="ev.key" class="sim-log-key">{{ ev.key }}</span>
+          <span v-if="ev.text" class="sim-log-key">{{ ev.text }}</span>
           <span class="sim-log-kind">{{ ev.kind }}</span>
           <span v-if="ev.disposition" class="sim-log-disp">
             ({{ ev.disposition }})

@@ -87,7 +87,7 @@ Included documents are merged in order, followed by the including document so th
 
 - Supports named actions (`actions`) and inline actions across `def`, `remaps`, `taps`, and `tap-dance`:
   - **No-arg actions**: `noop`, `exit`, `pause`, `resume`, `passthrough`, `_`.
-  - **Command / call actions**: `keys`, `send-keys`, `delay`, `layer-switch`, `layer-toggle` in unquoted command scalars, parenthesized `ValueCall` (including `(k1 k2 ...)` multi-key shorthands and `(x)` single-step unwrapping), or TOML `ValueTable` entries (`.dvk` action tables are rejected).
+  - **Command / call actions**: `keys`, `send-keys`, `unicode`, `delay`, `layer-switch`, `layer-toggle` in unquoted command scalars, parenthesized `ValueCall` (including `(k1 k2 ...)` multi-key shorthands and `(x)` single-step unwrapping), or TOML `ValueTable` entries (`.dvk` action tables are rejected).
   - **Shorthands & references**: `@<name>` action references, positive duration strings (`IsDelayShorthand`, parsed with `time.ParseDuration`), and `ValueArray` multi-actions (array / list / step block).
 - `resolveRawActions` resolves `@<name>` references across local and `global` `ActionScope`:
   - Detects undefined actions and circular references.

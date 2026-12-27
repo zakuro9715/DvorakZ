@@ -7,7 +7,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/testing/behavior"
 )
 
-//go:embed */*.toml multi-tap/exit/*.toml
+//go:embed */*.toml */*.dvk multi-tap/exit/*.toml
 var fixtures embed.FS
 
 var fixtureDirectories = []string{
@@ -25,6 +25,7 @@ var fixtureDirectories = []string{
 	"multi-tap",
 	"remaps",
 	"tap-dance",
+	"unicode",
 }
 
 func TestBehavior(t *testing.T) {
