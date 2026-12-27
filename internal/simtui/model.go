@@ -1166,7 +1166,7 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 	title := m.styles.badgeWarn.Render("WARNING") + " " + m.styles.panelTitle.Render("Unsaved Configuration Changes")
 	body := "You have unsaved configuration changes. Save before quitting?"
 	if m.configPath != "" {
-		body = "You have unsaved changes for " + m.configPath + ". Save before quitting?"
+		body = "You have unsaved changes for " + displayConfigPath(m.configPath) + ". Save before quitting?"
 	}
 
 	innerWidth := max(m.width-2, 20)
@@ -1331,11 +1331,26 @@ func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
 }
 
-func (m model) renderStatusBar(regions *uiRegions, startY int) string {
-	configLabel := m.configPath
-	if configLabel == "" {
-		configLabel = "(none)"
+func displayConfigPath(path string) string {
+	if path == "" {
+		return "(none)"
 	}
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return path
+	}
+	rel, err := filepath.Rel(wd, path)
+	if err != nil || len(rel) >= len(path) {
+		return path
+	}
+	return rel
+}
+
+func (m model) renderStatusBar(regions *uiRegions, startY int) string {
+	configLabel := displayConfigPath(m.configPath)
 	if m.draftDirty {
 		configLabel += " *"
 	}

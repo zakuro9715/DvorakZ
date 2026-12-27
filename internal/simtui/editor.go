@@ -225,7 +225,7 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
-	return m.showNotice("Saved: " + cleanPath), nil
+	return m.showNotice("Saved: " + displayConfigPath(cleanPath)), nil
 }
 
 func (m *model) saveDraft() tea.Cmd {
@@ -263,9 +263,9 @@ func (m *model) openSaveAs() tea.Cmd {
 	m.configErr = ""
 	m.statusNotice = ""
 	m.saveAsErr = ""
-	initialPath := m.configPath
-	if initialPath == "" {
-		initialPath = defaultConfigName
+	initialPath := defaultConfigName
+	if m.configPath != "" {
+		initialPath = displayConfigPath(m.configPath)
 	}
 	m.saveAsInput = newSaveAsInput(initialPath, m.width)
 	m.saveAsOpen = true

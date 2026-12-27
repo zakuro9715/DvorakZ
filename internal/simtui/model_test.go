@@ -1382,3 +1382,27 @@ func TestModelWrappedButtonRows(t *testing.T) {
 	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.quitCancel.x1 + 1, Y: regions.quitCancel.y1, Button: tea.MouseLeft})
 	assert.False(t, m.quitConfirmOpen)
 }
+
+func TestDisplayConfigPath(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+
+	assert.Equal(t, "(none)", displayConfigPath(""))
+	assert.Equal(t, "local.toml", displayConfigPath("local.toml"))
+
+	subCfg := filepath.Join(dir, "sub", "a.toml")
+	require.NoError(t, os.MkdirAll(filepath.Dir(subCfg), 0o755))
+	require.NoError(t, os.WriteFile(subCfg, []byte("[global.remaps]\n"), 0o600))
+	assert.Equal(t, filepath.Join("sub", "a.toml"), displayConfigPath(subCfg))
+
+	deepSub := filepath.Join(dir, "a", "b", "c", "d", "e", "f")
+	require.NoError(t, os.MkdirAll(deepSub, 0o755))
+	t.Chdir(deepSub)
+	shortOutside := "/x.toml"
+	assert.Equal(t, shortOutside, displayConfigPath(shortOutside))
+
+	t.Chdir(dir)
+	m := mustNewModel(t, subCfg, "[global.remaps]\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	assert.Contains(t, m.View().Content, "Config: "+filepath.Join("sub", "a.toml"))
+}
