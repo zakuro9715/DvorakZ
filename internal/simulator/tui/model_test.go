@@ -1413,3 +1413,42 @@ func TestDisplayConfigPath(t *testing.T) {
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 	assert.Contains(t, m.View().Content, "Config: "+filepath.Join("sub", "a.toml"))
 }
+
+func TestModelTUIEditorPreservesSourceFormat(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "crlf.toml")
+	source := "[global.remaps]\r\n\ta = 'b'\r\n"
+	require.NoError(t, os.WriteFile(cfgPath, []byte(source), 0o600))
+
+	m := mustNewModel(t, cfgPath, source)
+	defer m.cleanupTempFile()
+
+	// Opening and applying without edits leaves the source untouched.
+	_ = m.openTUIEditor()
+	assert.Equal(t, "[global.remaps]\n    a = 'b'\n", m.editorArea.Value())
+	assert.False(t, m.hasUnsavedChanges())
+	m.applyTUIEditor()
+	assert.False(t, m.editorOpen)
+	assert.False(t, m.draftDirty)
+	assert.Equal(t, source, m.configSource)
+
+	// The external editor receives edits with the original line endings.
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue("[global.remaps]\na = 'c'\n")
+	assert.True(t, m.hasUnsavedChanges())
+	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	require.NotNil(t, m.openConfigEditor())
+	edited := "[global.remaps]\r\na = 'c'\r\n"
+	temp, err := os.ReadFile(m.tempConfigPath)
+	require.NoError(t, err)
+	assert.Equal(t, edited, string(temp))
+
+	// Edits keep the original line endings when applied and saved.
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue("[global.remaps]\na = 'd'\n")
+	m.applyTUIEditor()
+	require.Empty(t, m.editorErr)
+	require.NotNil(t, m.saveDraft())
+	saved, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, "[global.remaps]\r\na = 'd'\r\n", string(saved))
+}

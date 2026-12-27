@@ -175,6 +175,8 @@ type model struct {
 	noticeSeq       uint64
 	editorCmd       func(string) *exec.Cmd
 	editorArea      textarea.Model
+	editorSource    string
+	editorInitial   string
 	editorOpen      bool
 	editorErr       string
 	quitConfirmOpen bool

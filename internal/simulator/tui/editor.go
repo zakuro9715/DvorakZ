@@ -89,7 +89,8 @@ func newConfigTextarea(source string, width, height int) textarea.Model {
 	ta.Placeholder = "# Edit DvorakZ TOML configuration..."
 	ta.SetWidth(max(width-6, 20))
 	ta.SetHeight(max(height-14, 6))
-	ta.SetValue(source)
+	// The textarea turns each CR and LF into its own line break.
+	ta.SetValue(strings.ReplaceAll(source, "\r\n", "\n"))
 	return ta
 }
 
@@ -108,8 +109,23 @@ func (m *model) openTUIEditor() tea.Cmd {
 		}
 	}
 	m.editorArea = newConfigTextarea(source, m.width, m.height)
+	m.editorSource = source
+	m.editorInitial = m.editorArea.Value()
 	m.editorOpen = true
 	return m.editorArea.Focus()
+}
+
+// editedSource returns the editor content with the line endings of the opened source.
+// Unedited content returns the source as is because the textarea also expands tabs.
+func (m model) editedSource() string {
+	value := m.editorArea.Value()
+	if value == m.editorInitial {
+		return m.editorSource
+	}
+	if strings.Contains(m.editorSource, "\r\n") {
+		return strings.ReplaceAll(value, "\n", "\r\n")
+	}
+	return value
 }
 
 func (m *model) closeTUIEditor() {
@@ -119,7 +135,7 @@ func (m *model) closeTUIEditor() {
 }
 
 func (m *model) applyTUIEditor() {
-	ok, errMsg := m.applyEditedConfig(m.editorArea.Value())
+	ok, errMsg := m.applyEditedConfig(m.editedSource())
 	if !ok {
 		m.editorErr = errMsg
 		return
@@ -136,7 +152,7 @@ func (m *model) openConfigEditor() tea.Cmd {
 		return nil
 	}
 	if m.editorOpen {
-		if err := os.WriteFile(tempPath, []byte(m.editorArea.Value()), 0o600); err != nil {
+		if err := os.WriteFile(tempPath, []byte(m.editedSource()), 0o600); err != nil {
 			m.configErr = err.Error()
 			return nil
 		}
@@ -303,7 +319,7 @@ func (m *model) showNotice(text string) tea.Cmd {
 }
 
 func (m model) hasUnsavedChanges() bool {
-	return m.draftDirty || (m.editorOpen && m.editorArea.Value() != m.savedSource)
+	return m.draftDirty || (m.editorOpen && m.editedSource() != m.savedSource)
 }
 
 func (m model) canSaveOnQuit() bool {
