@@ -39,14 +39,18 @@ type ClipboardItem struct {
 // ErrClipboardCleared means that a failed write already removed the previous content.
 var ErrClipboardCleared = errors.New("clipboard was cleared")
 
+// ErrClipboardChanged means that a write kept the content because its sequence did not match.
+var ErrClipboardChanged = errors.New("clipboard was changed")
+
 // Clipboard accesses the system clipboard.
 type Clipboard interface {
 	// Read returns every format that Write can restore, or nothing for an empty clipboard.
 	Read() ([]ClipboardItem, error)
-	// Write replaces the clipboard with items returned by Read or EncodeText. Its error wraps
-	// ErrClipboardCleared if the previous content is lost.
-	Write(items []ClipboardItem) error
-	Clear() error
+	// Write replaces the clipboard with items returned by Read or EncodeText, or clears it if
+	// there are none. Its error wraps ErrClipboardCleared if the previous content is lost.
+	// If sequence is not 0, Write fails with ErrClipboardChanged unless it matches Sequence once
+	// no other application can change the clipboard.
+	Write(items []ClipboardItem, sequence uint32) error
 	// EncodeText returns the items that represent text.
 	EncodeText(text string) []ClipboardItem
 	// Sequence returns a number that changes whenever the clipboard content changes.

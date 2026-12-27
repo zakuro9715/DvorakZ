@@ -111,7 +111,7 @@ func (s *clipboardSlots) put(owner *keyPress, items []ClipboardItem, sendsKeys b
 	s.dropReplaced()
 	hidden := s.hiddenContent(owner)
 	if hidden == nil || sendsKeys {
-		if err := s.apply(owner, items); err != nil {
+		if err := s.apply(owner, items, 0); err != nil {
 			return err
 		}
 	}
@@ -136,17 +136,32 @@ func (s *clipboardSlots) restoreLease(lease *clipboardLease, final, sendsKeys bo
 		return nil
 	}
 	if !final {
-		return s.apply(lease.owner, lease.content.items)
+		return s.apply(lease.owner, lease.content.items, 0)
 	}
 	// The last overlapping macro restores, so that earlier ones do not change what it pastes.
 	if s.foreignContent(lease.owner) == nil || sendsKeys {
-		if err := s.apply(lease.owner, lease.content.items); err != nil {
-			lease.failed = true
+		if err := s.applyLease(lease); err != nil {
 			return err
 		}
 	}
 	s.leases = withoutLease(s.leases, lease)
 	return nil
+}
+
+// applyLease performs the restore of lease. A retry does not replace content that something else
+// wrote after the failure, even while the write waits for the clipboard.
+func (s *clipboardSlots) applyLease(lease *clipboardLease) error {
+	var sequence uint32
+	if lease.failed {
+		sequence = s.written
+	}
+	err := s.apply(lease.owner, lease.content.items, sequence)
+	if errors.Is(err, ErrClipboardChanged) {
+		s.dropReplaced()
+		return nil
+	}
+	lease.failed = err != nil
+	return err
 }
 
 func (s *clipboardSlots) swap(owner *keyPress, slot string, sendsKeys bool) error {
@@ -163,7 +178,7 @@ func (s *clipboardSlots) swap(owner *keyPress, slot string, sendsKeys bool) erro
 	}
 	if err := s.put(owner, s.saved[slot], sendsKeys); err != nil {
 		if hidden == nil && errors.Is(err, ErrClipboardCleared) {
-			err = errors.Join(err, s.apply(owner, current))
+			err = errors.Join(err, s.apply(owner, current, 0))
 		}
 		return err
 	}
@@ -193,8 +208,7 @@ func (s *clipboardSlots) reset() error {
 		if s.dropReplaced(); len(s.leases) == 0 {
 			break
 		}
-		lease := s.leases[0]
-		if err = s.apply(lease.owner, lease.content.items); err == nil {
+		if err = s.applyLease(s.leases[0]); err == nil {
 			break
 		}
 		// Nothing else is pending anymore, so any change is the user's.
@@ -220,17 +234,15 @@ func (s *clipboardSlots) set(owner *keyPress, slot string, content *userContent)
 	}
 }
 
-func (s *clipboardSlots) apply(owner *keyPress, items []ClipboardItem) error {
+// apply writes items if sequence is 0 or still the current sequence.
+func (s *clipboardSlots) apply(owner *keyPress, items []ClipboardItem, sequence uint32) error {
 	before := s.clipboard.Sequence()
-	var err error
-	if len(items) == 0 {
-		err = s.clipboard.Clear()
-	} else {
-		err = s.clipboard.Write(items)
-	}
+	err := s.clipboard.Write(items, sequence)
 	if err != nil && !errors.Is(err, ErrClipboardCleared) {
 		// Whatever changed during the attempt was not this write.
-		s.written = before
+		if sequence == 0 {
+			s.written = before
+		}
 		return err
 	}
 	s.writer = owner

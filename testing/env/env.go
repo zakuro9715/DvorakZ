@@ -242,9 +242,13 @@ func (c *recordingClipboard) Read() ([]keyboard.ClipboardItem, error) {
 	return c.items, nil
 }
 
-func (c *recordingClipboard) Write(items []keyboard.ClipboardItem) error {
+func (c *recordingClipboard) Write(items []keyboard.ClipboardItem, _ uint32) error {
 	c.set(items)
-	c.output.events = append(c.output.events, recordedEvent{clip: clipSet, clipText: string(items[0].Data)})
+	event := recordedEvent{clip: clipClear}
+	if len(items) > 0 {
+		event = recordedEvent{clip: clipSet, clipText: string(items[0].Data)}
+	}
+	c.output.events = append(c.output.events, event)
 	return nil
 }
 
@@ -257,10 +261,4 @@ func (c *recordingClipboard) Sequence() uint32 { return c.sequence }
 func (c *recordingClipboard) set(items []keyboard.ClipboardItem) {
 	c.items = items
 	c.sequence++
-}
-
-func (c *recordingClipboard) Clear() error {
-	c.set(nil)
-	c.output.events = append(c.output.events, recordedEvent{clip: clipClear})
-	return nil
 }

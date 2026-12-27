@@ -68,7 +68,7 @@ type mockClipboard struct {
 	items    []keyboard.ClipboardItem
 	readErr  error
 	writeErr error
-	clearErr error
+	onWrite  func() // Called while a write waits for the clipboard.
 	sequence uint32
 }
 
@@ -88,9 +88,20 @@ func (c *mockClipboard) Read() ([]keyboard.ClipboardItem, error) {
 	return c.items, c.readErr
 }
 
-func (c *mockClipboard) Write(items []keyboard.ClipboardItem) error {
+func (c *mockClipboard) Write(items []keyboard.ClipboardItem, sequence uint32) error {
+	if c.onWrite != nil {
+		c.onWrite()
+	}
 	if c.writeErr != nil {
 		return c.writeErr
+	}
+	if sequence != 0 && c.sequence != sequence {
+		return keyboard.ErrClipboardChanged
+	}
+	if len(items) == 0 {
+		c.sequence++
+		c.text, c.items = "", nil
+		return nil
 	}
 	c.set(string(items[0].Data))
 	return nil
@@ -101,14 +112,6 @@ func (c *mockClipboard) EncodeText(text string) []keyboard.ClipboardItem {
 }
 
 func (c *mockClipboard) Sequence() uint32 { return c.sequence }
-
-func (c *mockClipboard) Clear() error {
-	if c.clearErr != nil {
-		return c.clearErr
-	}
-	c.text, c.items = "", nil
-	return nil
-}
 
 func clipboardTestConfig() config.Config {
 	a, b, c, d, e, f, g, h, i, j := key(keys.A), key(keys.B), key(keys.C), key(keys.D), key(keys.E), key(keys.F), key(keys.G), key(keys.H), key(keys.I), key(keys.J)
@@ -208,12 +211,12 @@ func TestClipboardErrorsAndSwapRollback(t *testing.T) {
 		t.Fatalf("after restoring same-slot swap: clipboard = %q, err = %v", clip.text, err)
 	}
 
-	// Swap fails on Clear without mutating saved slot.
-	clip.clearErr = errors.New("clear failed")
+	// Swap fails on clearing without mutating saved slot.
+	clip.writeErr = errors.New("clear failed")
 	if err := tap(f); err == nil {
 		t.Fatal("expected clear error on swap with empty slot")
 	}
-	clip.clearErr = nil
+	clip.writeErr = nil
 
 	// Save default slot, fail restore on Write, write/swap/clear, then ReleaseAll.
 	if err := tap(d); err != nil {
@@ -295,7 +298,7 @@ type failingClipboard struct {
 	onBusy   func() // If set, failures keep the content and call it.
 }
 
-func (c *failingClipboard) Write(items []keyboard.ClipboardItem) error {
+func (c *failingClipboard) Write(items []keyboard.ClipboardItem, sequence uint32) error {
 	if c.failures > 0 {
 		c.failures--
 		if c.onBusy != nil {
@@ -306,7 +309,7 @@ func (c *failingClipboard) Write(items []keyboard.ClipboardItem) error {
 		c.text, c.items = "", nil
 		return fmt.Errorf("write failed: %w", keyboard.ErrClipboardCleared)
 	}
-	return c.mockClipboard.Write(items)
+	return c.mockClipboard.Write(items, sequence)
 }
 
 func TestClipboardFailuresKeepContent(t *testing.T) {
@@ -617,6 +620,27 @@ func TestClipboardRetryKeepsNewContent(t *testing.T) {
 		r.clip.set("copied")
 		r.check(t, r.exit(), "copied")
 	})
+}
+
+func TestClipboardRetryKeepsContentCopiedWhileWaiting(t *testing.T) {
+	t.Parallel()
+	for name, retry := range map[string]func(*restoreTest) error{
+		"tick": func(r *restoreTest) error { return r.advance(time.Second) },
+		"exit": (*restoreTest).exit,
+	} {
+		t.Run(name, func(t *testing.T) {
+			forEachClipboardMode(t, func(t *testing.T, r *restoreTest) {
+				t.Helper()
+				r.failRestore(t)
+				r.clip.onWrite = func() {
+					r.clip.set("copied")
+					r.clip.onWrite = nil
+				}
+				r.check(t, retry(r), "copied")
+				r.check(t, r.advance(time.Minute), "copied")
+			})
+		})
+	}
 }
 
 func TestClipboardFailuresDuringPendingRestore(t *testing.T) {

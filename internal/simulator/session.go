@@ -148,8 +148,12 @@ func (c *sessionClipboard) Read() ([]keyboard.ClipboardItem, error) {
 	return c.items, nil
 }
 
-func (c *sessionClipboard) Write(items []keyboard.ClipboardItem) error {
+func (c *sessionClipboard) Write(items []keyboard.ClipboardItem, _ uint32) error {
 	c.items = items
+	if len(items) == 0 {
+		c.session.recordClipboard(c.owner, "clipboard-clear")
+		return nil
+	}
 	c.session.recordClipboard(c.owner, "clipboard: "+strconv.Quote(string(items[0].Data)))
 	return nil
 }
@@ -160,12 +164,6 @@ func (c *sessionClipboard) EncodeText(text string) []keyboard.ClipboardItem {
 
 // Sequence is constant because nothing else changes the clipboard.
 func (c *sessionClipboard) Sequence() uint32 { return 0 }
-
-func (c *sessionClipboard) Clear() error {
-	c.items = nil
-	c.session.recordClipboard(c.owner, "clipboard-clear")
-	return nil
-}
 
 func defaultAfterFunc(d time.Duration, f func()) func() {
 	t := time.AfterFunc(d, f)

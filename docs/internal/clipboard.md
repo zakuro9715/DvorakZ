@@ -34,7 +34,7 @@ A `clipboard-save` step followed by a `clipboard-restore` step for the same slot
 - The final restore writes only if no other press has a lease, or if the press sends keys afterwards.
 - `clipboardSlots.written` is the `Clipboard.Sequence` after the last write. If the current sequence differs, something else changed the clipboard, such as `C-c`. A `clipboard-save` without a lease then reads the clipboard.
 - A copy by the user and one by the keys of a macro look the same, so the first attempt to restore ignores such changes.
-- `finishRestores` moves the leases of a cancelled or failed press to a scheduled clipboard restore task. After a cancelled delay, the restores keep their timing. After an error, they run on the next `Tick` and then every second until they succeed. A failed restore is dropped once something else changes the clipboard, so it does not replace newly copied content.
+- `finishRestores` moves the leases of a cancelled or failed press to a scheduled clipboard restore task. After a cancelled delay, the restores keep their timing. After an error, they run on the next `Tick` and then every second until they succeed. A failed restore is dropped once something else changes the clipboard, so it does not replace newly copied content. Retries pass the expected sequence to `Clipboard.Write`, which compares it after opening the clipboard, because opening can wait for the application that copies.
 - A press that waits for a clipboard job is not cancelled by the next key. `releaseSuppressedPress` only restores its suppressed modifiers, and they are suppressed again when its keys are sent.
 - `ReleaseAll()` applies the content of the oldest lease and tries up to 4 times.
 
@@ -49,4 +49,4 @@ A `clipboard-save` step followed by a `clipboard-restore` step for the same slot
 - `Read` copies every format stored in global memory, such as text, `CF_DIB`, `CF_HDROP`, and registered formats like HTML and PNG. This includes the formats that exclude content from clipboard history and cloud sync.
 - `Read` skips GDI handles and owner-managed formats. Windows synthesizes `CF_DIB` for `CF_BITMAP`, so images are still saved. It also skips the OLE formats `DataObject` and `Ole Private Data`, which refer to a live object of the source application.
 - `Read` skips formats that the source application fails to provide. It fails if only privacy or descriptor formats remain, such as `CF_LOCALE` or `FileGroupDescriptorW`, so a macro does not overwrite content that it cannot restore.
-- `Write` publishes all formats or, on failure, none.
+- `Write` publishes all formats or, on failure, none. Without items, it clears the clipboard.

@@ -89,7 +89,7 @@ func (c *winClipboard) Sequence() uint32 {
 	return uint32(sequence)
 }
 
-func (c *winClipboard) Write(items []keyboard.ClipboardItem) error {
+func (c *winClipboard) Write(items []keyboard.ClipboardItem, sequence uint32) error {
 	// Allocate everything first, so that a failure keeps the current content.
 	handles := make([]uintptr, 0, len(items))
 	defer func() {
@@ -113,6 +113,10 @@ func (c *winClipboard) Write(items []keyboard.ClipboardItem) error {
 	}
 	defer closeClipboard()
 
+	// Opening may have waited for an application that changed the content.
+	if sequence != 0 && c.Sequence() != sequence {
+		return keyboard.ErrClipboardChanged
+	}
 	if err := emptyClipboard(); err != nil {
 		return err
 	}
@@ -125,19 +129,6 @@ func (c *winClipboard) Write(items []keyboard.ClipboardItem) error {
 		handles = handles[1:]
 	}
 	debugf(c.logOptions.Output, "clipboard write (%d formats, %d bytes)", len(items), size)
-	return nil
-}
-
-func (c *winClipboard) Clear() error {
-	if err := openClipboard(); err != nil {
-		return err
-	}
-	defer closeClipboard()
-
-	if err := emptyClipboard(); err != nil {
-		return err
-	}
-	debugf(c.logOptions.Output, "clipboard clear")
 	return nil
 }
 

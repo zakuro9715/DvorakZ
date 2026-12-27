@@ -38,6 +38,8 @@ type fakeClipboardEnv struct {
 	clip           map[uintptr]uintptr
 	order          []uintptr
 	sleepCalls     int
+	sequence       uintptr
+	onOpen         func()
 	pinner         runtime.Pinner
 }
 
@@ -62,6 +64,7 @@ func (env *fakeClipboardEnv) publish(format uintptr, data ...byte) {
 	env.blocks[env.nextHandle] = data
 	env.clip[format] = env.nextHandle
 	env.order = append(env.order, format)
+	env.sequence++
 }
 
 func newFakeClipboardEnv(t *testing.T) *fakeClipboardEnv {
@@ -102,6 +105,9 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 			env.openFailCount--
 			return 0
 		}
+		if env.onOpen != nil {
+			env.onOpen()
+		}
 		env.open = true
 		return 1
 	})
@@ -115,8 +121,10 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 		}
 		clear(env.clip)
 		env.order = nil
+		env.sequence++
 		return 1
 	})
+	add(&procGetClipboardSequenceNumber, func() uintptr { return env.sequence })
 	add(&procCountClipboardFormats, func() uintptr { return uintptr(len(env.clip)) })
 	add(&procRegisterClipboardFormatW, func(name *uint16) uintptr {
 		var units []uint16
@@ -148,6 +156,7 @@ var fakeClipboardProcedures = sync.OnceValue(func() map[*procedure]procedure {
 		}
 		env.clip[format] = hMem
 		env.order = append(env.order, format)
+		env.sequence++
 		return hMem
 	})
 	add(&procGlobalAlloc, func(_, size uintptr) uintptr {
@@ -204,7 +213,7 @@ func TestWinClipboardWriteTextAndClear(t *testing.T) {
 	checkRead(t, clip)
 
 	env.openFailCount = 1
-	if err := clip.Write(clip.EncodeText("aé")); err != nil {
+	if err := clip.Write(clip.EncodeText("aé"), 0); err != nil {
 		t.Fatalf("Write() = %v", err)
 	}
 	if env.open || env.sleepCalls != 1 || len(env.freed) != 0 {
@@ -215,8 +224,8 @@ func TestWinClipboardWriteTextAndClear(t *testing.T) {
 		t.Fatalf("debug log exposed clipboard text: %q", log.String())
 	}
 
-	if err := clip.Clear(); err != nil {
-		t.Fatalf("Clear() = %v", err)
+	if err := clip.Write(nil, 0); err != nil {
+		t.Fatalf("Write(nil) = %v", err)
 	}
 	checkRead(t, clip)
 }
@@ -242,10 +251,10 @@ func TestWinClipboardRestoresAllFormats(t *testing.T) {
 		{Format: uint32(exclude), Data: []byte{0, 0, 0, 0}},
 	}
 	checkRead(t, clip, want...)
-	if err := clip.Write(clip.EncodeText("temp")); err != nil {
+	if err := clip.Write(clip.EncodeText("temp"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := clip.Write(want); err != nil {
+	if err := clip.Write(want, 0); err != nil {
 		t.Fatal(err)
 	}
 	checkRead(t, clip, want...)
@@ -269,7 +278,7 @@ func TestWinClipboardWriteErrors(t *testing.T) {
 			env := newFakeClipboardEnv(t)
 			env.publish(cfUnicodeText, 'a', 0)
 			tc.setup(env)
-			err := (&winClipboard{}).Write([]keyboard.ClipboardItem{{Format: cfDIB, Data: []byte{1}}, {Format: cfHDrop, Data: []byte{2}}})
+			err := (&winClipboard{}).Write([]keyboard.ClipboardItem{{Format: cfDIB, Data: []byte{1}}, {Format: cfHDrop, Data: []byte{2}}}, 0)
 			if err == nil || len(env.freed) != tc.freed || env.open {
 				t.Fatalf("err = %v, freed = %v, open = %t, want %d freed", err, env.freed, env.open, tc.freed)
 			}
@@ -283,6 +292,27 @@ func TestWinClipboardWriteErrors(t *testing.T) {
 				t.Errorf("slept %d times", env.sleepCalls)
 			}
 		})
+	}
+}
+
+func TestWinClipboardWriteKeepsNewerContent(t *testing.T) {
+	env := newFakeClipboardEnv(t)
+	clip := &winClipboard{}
+	env.publish(cfHDrop, 1)
+	if err := clip.Write(clip.EncodeText("a"), clip.Sequence()); err != nil {
+		t.Fatalf("Write() with the current sequence = %v", err)
+	}
+	for _, items := range [][]keyboard.ClipboardItem{clip.EncodeText("b"), nil} {
+		sequence := clip.Sequence()
+		env.onOpen = func() { env.publish(cfDIB, 2) }
+		err := clip.Write(items, sequence)
+		env.onOpen = nil
+		if !errors.Is(err, keyboard.ErrClipboardChanged) || env.open {
+			t.Fatalf("Write() = %v, open = %t, want %v", err, env.open, keyboard.ErrClipboardChanged)
+		}
+		if data, err := readClipboardData(cfDIB); err != nil || !bytes.Equal(data, []byte{2}) {
+			t.Fatalf("content = %v, err = %v, want the newer content", data, err)
+		}
 	}
 }
 
@@ -316,12 +346,12 @@ func TestWinClipboardReadAndClearErrors(t *testing.T) {
 
 	env := newFakeClipboardEnv(t)
 	env.openAlwaysFail = true
-	if err := (&winClipboard{}).Clear(); err == nil {
+	if err := (&winClipboard{}).Write(nil, 0); err == nil {
 		t.Fatal("expected OpenClipboard error")
 	}
 	env.openAlwaysFail = false
 	env.emptyFail = true
-	if err := (&winClipboard{}).Clear(); err == nil {
+	if err := (&winClipboard{}).Write(nil, 0); err == nil {
 		t.Fatal("expected EmptyClipboard error")
 	}
 }
@@ -348,7 +378,7 @@ func TestWinClipboardNative(t *testing.T) {
 	}()
 
 	clip := &winClipboard{}
-	if err := clip.Clear(); err != nil {
+	if err := clip.Write(nil, 0); err != nil {
 		t.Fatal(err)
 	}
 	checkRead(t, clip)
@@ -365,7 +395,7 @@ func TestWinClipboardNative(t *testing.T) {
 		{Format: uint32(formats[0]), Data: []byte("png data")},
 		{Format: uint32(formats[1]), Data: []byte{1, 0, 0, 0}},
 	}
-	if err := clip.Write(content); err != nil {
+	if err := clip.Write(content, 0); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := clip.Read()
@@ -373,10 +403,10 @@ func TestWinClipboardNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	sequence := clip.Sequence()
-	if err := clip.Write(clip.EncodeText("temp")); err != nil {
+	if err := clip.Write(clip.EncodeText("temp"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := clip.Write(saved); err != nil {
+	if err := clip.Write(saved, 0); err != nil {
 		t.Fatal(err)
 	}
 	if clip.Sequence() == sequence {
