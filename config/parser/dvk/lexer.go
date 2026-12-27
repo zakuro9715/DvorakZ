@@ -469,8 +469,8 @@ func (p *dvkParser) parseDefBlock(openOffset int, allowParens bool) (*ast.ValueN
 		}
 		r, size := utf8.DecodeRuneInString(p.src[p.pos:])
 		switch {
-		case r == '"':
-			item, err := p.readDefQuotedNode(tok.Len())
+		case r == '"' && tok.Len() == 0:
+			item, err := p.readDefQuotedNode()
 			if err != nil {
 				return nil, err
 			}
@@ -574,10 +574,7 @@ func (p *dvkParser) consumeParenSeparator() (bool, error) {
 	return false, p.syntaxError(p.pos, 1, `expected "," or ")"`)
 }
 
-func (p *dvkParser) readDefQuotedNode(tokLen int) (*ast.ValueNode, error) {
-	if tokLen > 0 {
-		return nil, p.syntaxError(p.pos, 1, `" must start a quoted token`)
-	}
+func (p *dvkParser) readDefQuotedNode() (*ast.ValueNode, error) {
 	val, sp, content, err := p.readQuotedString()
 	if err != nil {
 		return nil, err
