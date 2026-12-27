@@ -90,9 +90,6 @@ func (p *dvkParser) atValueBoundary() bool {
 }
 
 func (p *dvkParser) atParenStepBoundary() bool {
-	if p.eof() {
-		return false
-	}
 	ch := p.src[p.pos]
 	return ch == ',' || ch == ')'
 }

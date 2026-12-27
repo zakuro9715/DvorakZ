@@ -440,8 +440,5 @@ func cloneValue(node *ast.ValueNode) *ast.ValueNode {
 	if node.CmdTokens != nil {
 		cloned.CmdTokens = append([]ast.CommandToken(nil), node.CmdTokens...)
 	}
-	if node.DefTokens != nil {
-		cloned.DefTokens = append([]ast.DefToken(nil), node.DefTokens...)
-	}
 	return &cloned
 }

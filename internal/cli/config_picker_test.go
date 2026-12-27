@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -33,5 +37,22 @@ func TestConfigPicker(t *testing.T) {
 				t.Errorf("expected active item %q in %q", tc.active, view)
 			}
 		})
+	}
+}
+
+func TestChooseConfigPathErrors(t *testing.T) {
+	paths := []string{"config.toml", "config.dvk"}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	ctrlC := strings.NewReader("\x03")
+	if _, err := chooseConfigPath(ctx, ctrlC, io.Discard, paths); err == nil || err.Error() != "no configuration file selected" {
+		t.Errorf("expected cancellation error, got %v", err)
+	}
+
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := chooseConfigPath(canceled, strings.NewReader(""), io.Discard, paths); !errors.Is(err, context.Canceled) {
+		t.Errorf("expected context cancellation, got %v", err)
 	}
 }
