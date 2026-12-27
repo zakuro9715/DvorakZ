@@ -340,10 +340,20 @@ func TestSimulatorSubcommand(t *testing.T) {
 		t.Fatalf("got %d options with --config, want 1", len(gotOpts))
 	}
 
+	gotOpts = nil
 	missingPath := filepath.Join(t.TempDir(), "missing.toml")
 	command = newCommandWithSimulator(nil, simRunner)
-	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", missingPath})
-	if err == nil || !strings.Contains(err.Error(), missingPath) {
-		t.Fatalf("got error %v, want missing file error mentioning %q", err, missingPath)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", missingPath}); err != nil {
+		t.Fatalf("simulator with missing --config failed: %v", err)
+	}
+	if len(gotOpts) != 1 {
+		t.Fatalf("got %d options with missing --config, want 1", len(gotOpts))
+	}
+
+	dirPath := t.TempDir()
+	command = newCommandWithSimulator(nil, simRunner)
+	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", dirPath})
+	if err == nil || !strings.Contains(err.Error(), dirPath) {
+		t.Fatalf("got error %v, want read error mentioning %q", err, dirPath)
 	}
 }

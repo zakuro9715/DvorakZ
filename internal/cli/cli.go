@@ -82,6 +82,9 @@ func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner sim
 	cleanPath := filepath.Clean(configPath)
 	data, err := os.ReadFile(cleanPath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return simRunner(ctx, simtui.WithInitialConfig(cleanPath, ""))
+		}
 		return fmt.Errorf("read config %q: %w", cleanPath, err)
 	}
 	return simRunner(ctx, simtui.WithInitialConfig(cleanPath, string(data)))

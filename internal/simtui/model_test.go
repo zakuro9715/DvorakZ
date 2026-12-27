@@ -1183,3 +1183,135 @@ func TestModelConfigPickerMouse(t *testing.T) {
 	})
 	assert.False(t, m.pickerOpen)
 }
+
+func TestModelSaveAs(t *testing.T) {
+	dir := t.TempDir()
+
+	// Starting without --config: edit config, click Save As (pre-filled "config.toml"), save to nested path via Enter.
+	noPath := mustNewModel(t, "", "")
+	defer noPath.cleanupTempFile()
+	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 120, Height: 48})
+	draftSrc := "[global.remaps]\na = 'q'\n"
+	ok, errMsg := noPath.applyEditedConfig(draftSrc)
+	require.True(t, ok)
+	require.Empty(t, errMsg)
+
+	_, regions := noPath.renderLayout()
+	noPath, _ = updateModel(noPath, tea.MouseClickMsg{
+		X:      regions.saveAsConfig.x1 + 1,
+		Y:      regions.saveAsConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, noPath.saveAsOpen)
+	assert.Equal(t, "config.toml", noPath.saveAsInput.Value())
+	assert.Contains(t, noPath.View().Content, "Save Configuration As")
+
+	// Resize, non-key msg, and typing pass through updateSaveAs cleanly.
+	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 110, Height: 44})
+	noPath, _ = updateModel(noPath, tea.MouseReleaseMsg{Button: tea.MouseLeft})
+	noPath, _ = updateModel(noPath, tea.KeyPressMsg{Code: 'x', Text: "x"})
+	assert.Equal(t, "config.tomlx", noPath.saveAsInput.Value())
+
+	nestedPath := filepath.Join(dir, "nested", "new.toml")
+	noPath.saveAsInput.SetValue(nestedPath)
+	var saveCmd tea.Cmd
+	noPath, saveCmd = updateModel(noPath, keyPress(tea.KeyEnter))
+	require.NotNil(t, saveCmd)
+	assert.False(t, noPath.saveAsOpen)
+	assert.False(t, noPath.draftDirty)
+	assert.Equal(t, nestedPath, noPath.configPath)
+	assert.Contains(t, noPath.statusNotice, "Saved: "+nestedPath)
+	written, err := os.ReadFile(nestedPath)
+	require.NoError(t, err)
+	assert.Equal(t, draftSrc, string(written))
+
+	// Existing configPath: Save As pre-fills existing path, and Save button writes to a new file leaving original intact.
+	origPath := filepath.Join(dir, "orig.toml")
+	altPath := filepath.Join(dir, "alt.toml")
+	origSrc := "[global.remaps]\na = 'b'\n"
+	altSrc := "[global.remaps]\na = 'w'\n"
+	require.NoError(t, os.WriteFile(origPath, []byte(origSrc), 0o600))
+
+	m := mustNewModel(t, origPath, origSrc)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	ok, _ = m.applyEditedConfig(altSrc)
+	require.True(t, ok)
+
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.saveAsConfig.x1 + 1,
+		Y:      regions.saveAsConfig.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, m.saveAsOpen)
+	assert.Equal(t, origPath, m.saveAsInput.Value())
+
+	// Empty path and directory path show inline error and keep Save As panel open.
+	m.saveAsInput.SetValue("   ")
+	m, _ = updateModel(m, keyPress(tea.KeyEnter))
+	assert.True(t, m.saveAsOpen)
+	assert.Contains(t, m.saveAsErr, "empty")
+	assert.Contains(t, m.View().Content, "empty")
+
+	m.saveAsInput.SetValue(dir)
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{
+		X:      regions.saveAsConfirm.x1 + 1,
+		Y:      regions.saveAsConfirm.y1,
+		Button: tea.MouseLeft,
+	})
+	assert.True(t, m.saveAsOpen)
+	assert.Contains(t, m.saveAsErr, "Save config")
+
+	// Valid new path via Save button writes altPath and leaves origPath untouched.
+	m.saveAsInput.SetValue(altPath)
+	_, regions = m.renderLayout()
+	m, saveCmd = updateModel(m, tea.MouseClickMsg{
+		X:      regions.saveAsConfirm.x1 + 1,
+		Y:      regions.saveAsConfirm.y1,
+		Button: tea.MouseLeft,
+	})
+	require.NotNil(t, saveCmd)
+	assert.False(t, m.saveAsOpen)
+	assert.Equal(t, altPath, m.configPath)
+	altBytes, err := os.ReadFile(altPath)
+	require.NoError(t, err)
+	assert.Equal(t, altSrc, string(altBytes))
+	origBytes, err := os.ReadFile(origPath)
+	require.NoError(t, err)
+	assert.Equal(t, origSrc, string(origBytes))
+
+	// Esc, Cancel button, toggling Save As button, and Ctrl+Q inside Save As.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	assert.True(t, m.saveAsOpen)
+	m, _ = updateModel(m, keyPress(tea.KeyEscape))
+	assert.False(t, m.saveAsOpen)
+
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsCancel.x1 + 1, Y: regions.saveAsCancel.y1, Button: tea.MouseLeft})
+	assert.False(t, m.saveAsOpen)
+
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	assert.True(t, m.saveAsOpen)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	assert.False(t, m.saveAsOpen)
+
+	// Clicking Save As while TUI editor has invalid TOML stays in TUI editor showing editorErr.
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue("[global]\nunknown = true\n")
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	assert.False(t, m.saveAsOpen)
+	assert.True(t, m.editorOpen)
+	assert.Contains(t, m.editorErr, "unknown")
+
+	// Close editor, open Save As, and verify Ctrl+Q quits cleanly when not dirty.
+	m.closeTUIEditor()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	_, quitCmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	require.NotNil(t, quitCmd)
+	assert.IsType(t, tea.QuitMsg{}, quitCmd())
+}

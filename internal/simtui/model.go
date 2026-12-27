@@ -15,6 +15,7 @@ import (
 	"charm.land/bubbles/v2/filepicker"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -25,10 +26,11 @@ import (
 )
 
 const (
-	maxLogEntries    = 300
-	keyFlashDuration = 150 * time.Millisecond
-	keyCtrlC         = "ctrl+c"
-	keyCtrlQ         = "ctrl+q"
+	maxLogEntries     = 300
+	keyFlashDuration  = 150 * time.Millisecond
+	keyCtrlC          = "ctrl+c"
+	keyCtrlQ          = "ctrl+q"
+	defaultConfigName = "config.toml"
 )
 
 type logFilterMode int
@@ -58,6 +60,9 @@ const (
 	btnEditorApply
 	btnEditorCancel
 	btnSaveConfig
+	btnSaveAsConfig
+	btnSaveAsConfirm
+	btnSaveAsCancel
 	btnReleaseAll
 	btnReset
 	btnQuit
@@ -107,6 +112,12 @@ func (r uiRegions) buttonAt(x, y int) buttonID {
 		return btnEditorCancel
 	case r.saveConfig.contains(x, y):
 		return btnSaveConfig
+	case r.saveAsConfig.contains(x, y):
+		return btnSaveAsConfig
+	case r.saveAsConfirm.contains(x, y):
+		return btnSaveAsConfirm
+	case r.saveAsCancel.contains(x, y):
+		return btnSaveAsCancel
 	case r.releaseAll.contains(x, y):
 		return btnReleaseAll
 	case r.reset.contains(x, y):
@@ -133,6 +144,9 @@ type uiRegions struct {
 	editorCancel  rectRegion
 	editorArea    rectRegion
 	saveConfig    rectRegion
+	saveAsConfig  rectRegion
+	saveAsConfirm rectRegion
+	saveAsCancel  rectRegion
 	releaseAll    rectRegion
 	reset         rectRegion
 	quit          rectRegion
@@ -165,6 +179,9 @@ type model struct {
 	editorErr       string
 	quitConfirmOpen bool
 	quitFocus       buttonID
+	saveAsInput     textinput.Model
+	saveAsOpen      bool
+	saveAsErr       string
 
 	logView viewport.Model
 
@@ -201,7 +218,7 @@ func newModel(configPath, configSource string) (model, error) {
 	update := sess.SetPreviewKeys(allPreviewKeys())
 
 	if configPath == "" && configSource != "" {
-		configPath = "config.toml"
+		configPath = defaultConfigName
 	}
 
 	m := model{
@@ -243,6 +260,9 @@ func (m model) Init() tea.Cmd {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.quitConfirmOpen {
 		return m.updateQuitConfirm(msg)
+	}
+	if m.saveAsOpen {
+		return m.updateSaveAs(msg)
 	}
 	if m.pickerOpen {
 		return m.updatePicker(msg)
@@ -370,6 +390,33 @@ func (m model) handleQuitConfirmKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	return m, nil
 }
 
+func (m model) updateSaveAs(msg tea.Msg) (model, tea.Cmd) {
+	if next, cmd, ok := m.handleCommonMsg(msg); ok {
+		return next, cmd
+	}
+	if kp, ok := msg.(tea.KeyPressMsg); ok {
+		return m.handleSaveAsKeyPress(kp)
+	}
+	var cmd tea.Cmd
+	m.saveAsInput, cmd = m.saveAsInput.Update(msg)
+	return m, cmd
+}
+
+func (m model) handleSaveAsKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
+	switch msg.String() {
+	case keyCtrlC, keyCtrlQ:
+		return m, m.requestQuit()
+	case keyEsc:
+		m.closeSaveAs()
+		return m, nil
+	case "enter":
+		return m, m.confirmSaveAs()
+	}
+	var cmd tea.Cmd
+	m.saveAsInput, cmd = m.saveAsInput.Update(msg)
+	return m, cmd
+}
+
 func (m model) updateEditor(msg tea.Msg) (model, tea.Cmd) {
 	if next, cmd, ok := m.handleCommonMsg(msg); ok {
 		return next, cmd
@@ -457,6 +504,9 @@ func (m *model) handleWindowSize(msg tea.WindowSizeMsg) {
 	if m.editorOpen {
 		m.editorArea.SetWidth(max(msg.Width-6, 20))
 		m.editorArea.SetHeight(max(msg.Height-14, 6))
+	}
+	if m.saveAsOpen {
+		m.saveAsInput.SetWidth(max(msg.Width-14, 20))
 	}
 	m.syncLogViewportContent(false)
 }
@@ -548,16 +598,7 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.quitConfirmOpen = false
 		return true, m.flashButton(btnQuitCancel)
 	case btnConfig:
-		m.quitConfirmOpen = false
-		if m.editorOpen {
-			m.closeTUIEditor()
-		}
-		if m.pickerOpen {
-			m.pickerOpen = false
-			m.pickerErr = ""
-			return true, m.flashButton(btnConfig)
-		}
-		return true, tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
+		return true, m.toggleConfigPicker()
 	case btnPickerParent:
 		var cmd tea.Cmd
 		m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
@@ -567,18 +608,12 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		m.pickerErr = ""
 		return true, m.flashButton(btnPickerCancel)
 	case btnEditConfig:
-		m.quitConfirmOpen = false
-		if m.editorOpen {
-			m.closeTUIEditor()
-			return true, m.flashButton(btnEditConfig)
-		}
-		return true, tea.Batch(m.openTUIEditor(), m.flashButton(btnEditConfig))
+		return true, m.toggleTUIEditor()
 	case btnExtEditConfig:
 		m.quitConfirmOpen = false
-		if m.pickerOpen {
-			m.pickerOpen = false
-			m.pickerErr = ""
-		}
+		m.closeSaveAs()
+		m.pickerOpen = false
+		m.pickerErr = ""
 		return true, tea.Batch(m.openConfigEditor(), m.flashButton(btnExtEditConfig))
 	case btnEditorApply:
 		m.applyTUIEditor()
@@ -588,7 +623,15 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		return true, m.flashButton(btnEditorCancel)
 	case btnSaveConfig:
 		m.quitConfirmOpen = false
+		m.closeSaveAs()
 		return true, tea.Batch(m.saveDraft(), m.flashButton(btnSaveConfig))
+	case btnSaveAsConfig:
+		return true, m.toggleSaveAs()
+	case btnSaveAsConfirm:
+		return true, tea.Batch(m.confirmSaveAs(), m.flashButton(btnSaveAsConfirm))
+	case btnSaveAsCancel:
+		m.closeSaveAs()
+		return true, m.flashButton(btnSaveAsCancel)
 	case btnReleaseAll:
 		m.releaseAllKeys()
 		return true, m.flashButton(btnReleaseAll)
@@ -611,6 +654,37 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 	}
 }
 
+func (m *model) toggleConfigPicker() tea.Cmd {
+	m.quitConfirmOpen = false
+	m.closeSaveAs()
+	m.closeTUIEditor()
+	if m.pickerOpen {
+		m.pickerOpen = false
+		m.pickerErr = ""
+		return m.flashButton(btnConfig)
+	}
+	return tea.Batch(m.openConfigPicker(), m.flashButton(btnConfig))
+}
+
+func (m *model) toggleTUIEditor() tea.Cmd {
+	m.quitConfirmOpen = false
+	m.closeSaveAs()
+	if m.editorOpen {
+		m.closeTUIEditor()
+		return m.flashButton(btnEditConfig)
+	}
+	return tea.Batch(m.openTUIEditor(), m.flashButton(btnEditConfig))
+}
+
+func (m *model) toggleSaveAs() tea.Cmd {
+	m.quitConfirmOpen = false
+	if m.saveAsOpen {
+		m.closeSaveAs()
+		return m.flashButton(btnSaveAsConfig)
+	}
+	return tea.Batch(m.openSaveAs(), m.flashButton(btnSaveAsConfig))
+}
+
 func (m *model) openConfigPicker() tea.Cmd {
 	m.pickerOpen = true
 	m.pickerErr = ""
@@ -627,10 +701,14 @@ func newConfigPicker(configPath string, height int) filepicker.Model {
 	fp.SetHeight(max(height-12, 6))
 	fp.KeyMap.Back = key.NewBinding(key.WithKeys("h", "backspace", "left"))
 	dir := "."
-	if configPath != "" {
-		dir = filepath.Dir(configPath)
-	} else if wd, err := os.Getwd(); err == nil {
+	if wd, err := os.Getwd(); err == nil {
 		dir = wd
+	}
+	if configPath != "" {
+		candidate := filepath.Dir(configPath)
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			dir = candidate
+		}
 	}
 	fp.CurrentDirectory = dir
 	return fp
@@ -935,6 +1013,11 @@ func (m model) renderLayout() (string, uiRegions) {
 		}
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
 	}
+	if m.saveAsOpen {
+		saveAsPanel := m.renderSaveAsPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
+		saveAsHelp := m.styles.hint.Render("Enter / Save: write file  |  Esc / Cancel: close  |  Ctrl+Q / Ctrl+C: quit")
+		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, saveAsPanel, saveAsHelp), regions
+	}
 	if m.pickerOpen {
 		pickerPanel := m.renderPickerPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
 		pickerHelp := m.styles.hint.Render("Click / Enter: open or select .toml  |  Wheel / Up / Down: move  |  .. / Backspace: parent dir  |  Esc / Cancel: close")
@@ -1144,6 +1227,40 @@ func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
 }
 
+func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
+	title := m.styles.panelTitle.Render("Save Configuration As")
+	inputView := m.saveAsInput.View()
+	saveBtn := m.buttonStyle(btnSaveAsConfirm, true).Render("Save")
+	cancelBtn := m.buttonStyle(btnSaveAsCancel, false).Render("Cancel")
+	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, saveBtn, " ", cancelBtn)
+
+	parts := []string{title, "", inputView, ""}
+	if m.saveAsErr != "" {
+		parts = append(parts, m.styles.errorText.Render(m.saveAsErr), "")
+	}
+	parts = append(parts, btnRow)
+	content := strings.Join(parts, "\n")
+
+	innerWidth := max(m.width-2, 20)
+	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
+
+	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(inputView) + 1
+	if m.saveAsErr != "" {
+		btnY += lipgloss.Height(m.styles.errorText.Render(m.saveAsErr)) + 1
+	}
+	x := 2
+	placeBtn := func(btn string) rectRegion {
+		w := lipgloss.Width(btn)
+		h := lipgloss.Height(btn)
+		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + h}
+		x += w + 1
+		return r
+	}
+	regions.saveAsConfirm = placeBtn(saveBtn)
+	regions.saveAsCancel = placeBtn(cancelBtn)
+	return rendered
+}
+
 func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 	title := m.styles.panelTitle.Render("Edit Configuration (TOML)")
 	applyBtn := m.buttonStyle(btnEditorApply, true).Render("Apply")
@@ -1186,6 +1303,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	cfgBtn := m.buttonStyle(btnConfig, false).Render("Config: " + configLabel)
 	editBtn := m.buttonStyle(btnEditConfig, false).Render("Edit")
 	extEditBtn := m.buttonStyle(btnExtEditConfig, false).Render("Open Editor")
+	saveAsBtn := m.buttonStyle(btnSaveAsConfig, false).Render("Save As")
 
 	activeLayer := m.state.ActiveLayer
 	if activeLayer == "" {
@@ -1213,7 +1331,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 		badges = append(badges, m.styles.badgeErr.Render("EXITED (click Reset)"))
 	}
 
-	rowParts := []string{cfgBtn, " ", editBtn, " ", extEditBtn}
+	rowParts := []string{cfgBtn, " ", editBtn, " ", extEditBtn, " ", saveAsBtn}
 	var saveBtn string
 	if m.canSaveDraft() {
 		saveBtn = m.buttonStyle(btnSaveConfig, true).Render("Save")
@@ -1233,6 +1351,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 	regions.configBtn = placeBtn(cfgBtn)
 	regions.editConfig = placeBtn(editBtn)
 	regions.extEditConfig = placeBtn(extEditBtn)
+	regions.saveAsConfig = placeBtn(saveAsBtn)
 	if saveBtn != "" {
 		regions.saveConfig = placeBtn(saveBtn)
 	}

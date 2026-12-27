@@ -1,13 +1,16 @@
 package simtui
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -201,23 +204,88 @@ func (m model) canSaveDraft() bool {
 	return m.draftDirty && m.configPath != "" && m.configErr == ""
 }
 
-func (m *model) saveDraft() tea.Cmd {
-	if !m.canSaveDraft() {
-		return nil
+func (m *model) saveToPath(path string) (tea.Cmd, error) {
+	cleanPath := strings.TrimSpace(path)
+	if cleanPath == "" {
+		return nil, errors.New("file path is empty")
+	}
+	cleanPath = filepath.Clean(cleanPath)
+	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o755); err != nil {
+		return nil, err
 	}
 	perm := os.FileMode(0o644)
-	if info, err := os.Stat(m.configPath); err == nil {
+	if info, err := os.Stat(cleanPath); err == nil {
 		perm = info.Mode().Perm()
 	}
-	if err := os.WriteFile(m.configPath, []byte(m.configSource), perm); err != nil {
-		m.configErr = "Save config: " + err.Error()
-		return nil
+	if err := os.WriteFile(cleanPath, []byte(m.configSource), perm); err != nil {
+		return nil, err
 	}
+	m.configPath = cleanPath
 	m.savedSource = m.configSource
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
-	return m.showNotice("Saved: " + m.configPath)
+	return m.showNotice("Saved: " + cleanPath), nil
+}
+
+func (m *model) saveDraft() tea.Cmd {
+	if !m.canSaveDraft() {
+		return nil
+	}
+	cmd, err := m.saveToPath(m.configPath)
+	if err != nil {
+		m.configErr = "Save config: " + err.Error()
+		return nil
+	}
+	return cmd
+}
+
+func newSaveAsInput(initialPath string, width int) textinput.Model {
+	ti := textinput.New()
+	ti.Prompt = "Path: "
+	ti.Placeholder = defaultConfigName
+	ti.CharLimit = 0
+	ti.SetWidth(max(width-14, 20))
+	ti.SetValue(initialPath)
+	ti.CursorEnd()
+	return ti
+}
+
+func (m *model) openSaveAs() tea.Cmd {
+	if m.editorOpen {
+		m.applyTUIEditor()
+		if m.editorErr != "" {
+			return nil
+		}
+	}
+	m.pickerOpen = false
+	m.pickerErr = ""
+	m.configErr = ""
+	m.statusNotice = ""
+	m.saveAsErr = ""
+	initialPath := m.configPath
+	if initialPath == "" {
+		initialPath = defaultConfigName
+	}
+	m.saveAsInput = newSaveAsInput(initialPath, m.width)
+	m.saveAsOpen = true
+	return m.saveAsInput.Focus()
+}
+
+func (m *model) closeSaveAs() {
+	m.saveAsOpen = false
+	m.saveAsErr = ""
+	m.saveAsInput.Blur()
+}
+
+func (m *model) confirmSaveAs() tea.Cmd {
+	cmd, err := m.saveToPath(m.saveAsInput.Value())
+	if err != nil {
+		m.saveAsErr = "Save config: " + err.Error()
+		return nil
+	}
+	m.closeSaveAs()
+	return cmd
 }
 
 func (m *model) showNotice(text string) tea.Cmd {
