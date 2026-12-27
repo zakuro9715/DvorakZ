@@ -328,6 +328,20 @@ func TestSimulatorSubcommand(t *testing.T) {
 		t.Fatalf("got %d options without --config, want 0", len(gotOpts))
 	}
 
+	command = newCommandWithSimulator(nil, simRunner)
+	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--keyboard=jis"}); err != nil {
+		t.Fatalf("simulator with --keyboard failed: %v", err)
+	}
+	if len(gotOpts) != 1 {
+		t.Fatalf("got %d options with --keyboard, want 1", len(gotOpts))
+	}
+
+	command = newCommandWithSimulator(nil, simRunner)
+	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--keyboard=unknown"})
+	if err == nil || !strings.Contains(err.Error(), "unknown keyboard layout") {
+		t.Fatalf("got %v, want unknown keyboard layout error", err)
+	}
+
 	cfgPath := filepath.Join(t.TempDir(), "custom.toml")
 	if err := os.WriteFile(cfgPath, []byte("[global.remaps]\na = 'b'\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -352,7 +366,7 @@ func TestSimulatorSubcommand(t *testing.T) {
 
 	dirPath := t.TempDir()
 	command = newCommandWithSimulator(nil, simRunner)
-	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", dirPath})
+	err = command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", dirPath})
 	if err == nil || !strings.Contains(err.Error(), dirPath) {
 		t.Fatalf("got error %v, want read error mentioning %q", err, dirPath)
 	}

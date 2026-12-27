@@ -26,7 +26,14 @@ flowchart LR
 
 ## CLI Simulator (`dvorakz simulator`)
 
-The terminal simulator reuses `internal/simulator.Session` through `internal/simulator/tui`:
+The terminal simulator reuses `internal/simulator.Session` through `internal/simulator/tui`.
+
+[/internal/simulator/tui/keyboard_layout.go](/internal/simulator/tui/keyboard_layout.go)
+maps terminal characters that differ from US QWERTY to physical key names and
+records whether the character implies Shift. The TUI consults the selected map
+before falling back to its regular terminal key decoder. When a terminal reports
+individual key events, Shift is tracked through those events. With character-only
+input, the decoder synthesizes a Shift tap around characters that require it.
 
 - **Declarative View & Input Modes**: `View()` enables alt-screen, cell-motion mouse tracking, and progressive keyboard enhancements (`ReportEventTypes`, plus `ReportAllKeysAsEscapeCodes` while no dialog or editor needs text input).
 - **Adaptive Layout**: `planLayout` picks the tallest virtual keys (4, 3, or 1 rows) that leave room for the event log, and hides the log when even 1-row keys do not fit. The output preview shows at most 3 rows. `fitDialog` sizes the file picker and the editor to the remaining rows, including any error shown above them.

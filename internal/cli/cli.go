@@ -58,6 +58,13 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 			{
 				Name:  "simulator",
 				Usage: "launch interactive terminal keyboard simulator",
+				Flags: []urfavecli.Flag{
+					&urfavecli.StringFlag{
+						Name:  "keyboard",
+						Value: "us",
+						Usage: "terminal input layout (us, jis, de, fr)",
+					},
+				},
 				Action: func(ctx context.Context, command *urfavecli.Command) error {
 					return runSimulator(ctx, command, simRunner)
 				},
@@ -74,18 +81,26 @@ func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner sim
 	if err != nil {
 		return err
 	}
+	var opts []tui.Option
+	if command.IsSet("keyboard") {
+		opt, err := tui.WithKeyboardLayout(command.String("keyboard"))
+		if err != nil {
+			return err
+		}
+		opts = append(opts, opt)
+	}
 	if configPath == "" {
-		return simRunner(ctx)
+		return simRunner(ctx, opts...)
 	}
 	cleanPath := filepath.Clean(configPath)
 	data, err := os.ReadFile(cleanPath)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return simRunner(ctx, tui.WithInitialConfig(cleanPath, ""))
+			return simRunner(ctx, append(opts, tui.WithInitialConfig(cleanPath, ""))...)
 		}
 		return fmt.Errorf("read config %q: %w", cleanPath, err)
 	}
-	return simRunner(ctx, tui.WithInitialConfig(cleanPath, string(data)))
+	return simRunner(ctx, append(opts, tui.WithInitialConfig(cleanPath, string(data)))...)
 }
 
 // configArgument returns the configuration path given as --config or as a

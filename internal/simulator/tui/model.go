@@ -197,6 +197,7 @@ type model struct {
 	overwriteSource string
 
 	externalEditorRunning bool
+	keyboardLayout        keyboardLayout
 
 	logView viewport.Model
 
@@ -554,13 +555,13 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	}
 	key := msg.Key()
 	if m.reportsAllKeys {
-		if keyName, _, ok := teaKeyToName(key); ok {
+		if keyName, _, ok := teaKeyToName(key, m.keyboardLayout); ok {
 			return m, m.sendKey(keyName, keyboard.Press)
 		}
 		return m, nil
 	}
 	var cmd tea.Cmd
-	for _, step := range teaKeyToTapSteps(key) {
+	for _, step := range teaKeyToTapSteps(key, m.keyboardLayout) {
 		if step.kind == keyboard.Release && m.latchedKeys[step.keyName] {
 			continue
 		}
@@ -575,7 +576,7 @@ func (m model) handleKeyRelease(msg tea.KeyReleaseMsg) (model, tea.Cmd) {
 	if !m.reportsAllKeys {
 		return m, nil
 	}
-	keyName, _, ok := teaKeyToName(msg.Key())
+	keyName, _, ok := teaKeyToName(msg.Key(), m.keyboardLayout)
 	if !ok || m.latchedKeys[keyName] {
 		return m, nil
 	}

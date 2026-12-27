@@ -66,7 +66,7 @@ func TestKeymapConversions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			name, shift, ok := teaKeyToName(tc.key)
+			name, shift, ok := teaKeyToName(tc.key, nil)
 			assert.Equal(t, tc.wantOK, ok)
 			assert.Equal(t, tc.wantName, name)
 			assert.Equal(t, tc.wantShift, shift)
@@ -76,7 +76,7 @@ func TestKeymapConversions(t *testing.T) {
 	steps := teaKeyToTapSteps(tea.Key{
 		Code: 'a',
 		Mod:  tea.ModCtrl | tea.ModAlt | tea.ModShift | tea.ModSuper,
-	})
+	}, nil)
 	assert.Equal(t, []keyStep{
 		{keyName: "ctrl", kind: keyboard.Press},
 		{keyName: "alt", kind: keyboard.Press},
@@ -90,13 +90,13 @@ func TestKeymapConversions(t *testing.T) {
 		{keyName: "ctrl", kind: keyboard.Release},
 	}, steps)
 
-	modSteps := teaKeyToTapSteps(tea.Key{Code: tea.KeyLeftCtrl, Mod: tea.ModCtrl})
+	modSteps := teaKeyToTapSteps(tea.Key{Code: tea.KeyLeftCtrl, Mod: tea.ModCtrl}, nil)
 	assert.Equal(t, []keyStep{
 		{keyName: "ctrl", kind: keyboard.Press},
 		{keyName: "ctrl", kind: keyboard.Release},
 	}, modSteps)
 
-	assert.Nil(t, teaKeyToTapSteps(tea.Key{Code: 'あ'}))
+	assert.Nil(t, teaKeyToTapSteps(tea.Key{Code: 'あ'}, nil))
 }
 
 func TestTextBuffer(t *testing.T) {
@@ -2215,4 +2215,33 @@ func TestModelReleasesHeldKeysOnBlur(t *testing.T) {
 	m, _ = updateModel(m, tea.FocusMsg{})
 	m, _ = updateModel(m, keyPress('a'))
 	assert.Equal(t, "ba", m.textBuf.text)
+}
+
+func TestModelKeyboardLayout(t *testing.T) {
+	const source = "[global.remaps]\nquote = '-'\n';' = 's'\n'1' = 'b'\ny = 'c'\nq = 'd'\n"
+	for _, tc := range []struct {
+		name   string
+		key    tea.Key
+		layout string
+		want   string
+	}{
+		{name: "US colon", key: tea.Key{Code: ':'}, want: "S"},
+		{name: "JIS colon", key: tea.Key{Code: ':'}, layout: "jis", want: "-"},
+		{name: "JIS colon with base code", key: tea.Key{Code: ':', BaseCode: ';'}, layout: "jis", want: "-"},
+		{name: "JIS shifted colon", key: tea.Key{Code: '*'}, layout: "jis", want: "_"},
+		{name: "JIS semicolon", key: tea.Key{Code: ';'}, layout: "jis", want: "s"},
+		{name: "JIS letter", key: tea.Key{Code: 'a'}, layout: "jis", want: "a"},
+		{name: "German Z", key: tea.Key{Code: 'z'}, layout: "de", want: "c"},
+		{name: "German shifted Z", key: tea.Key{Code: 'Z'}, layout: "de", want: "C"},
+		{name: "French ampersand", key: tea.Key{Code: '&'}, layout: "fr", want: "b"},
+		{name: "French shifted digit", key: tea.Key{Code: '1'}, layout: "fr", want: "B"},
+		{name: "French A", key: tea.Key{Code: 'a'}, layout: "fr", want: "d"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mustNewModel(t, "", source)
+			m.keyboardLayout = keyboardLayouts[tc.layout]
+			m, _ = updateModel(m, tea.KeyPressMsg(tc.key))
+			assert.Equal(t, tc.want, m.textBuf.text)
+		})
+	}
 }

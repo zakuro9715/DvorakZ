@@ -58,6 +58,24 @@ keyboard.
 dvorakz simulator --config config.toml
 ```
 
+Set `--keyboard=` to match the active input layout when you use the terminal:
+
+| Value | Layout |
+| --- | --- |
+| `us` | US QWERTY (default) |
+| `jis` | Japanese JIS |
+| `de` | German QWERTZ |
+| `fr` | French AZERTY (legacy) |
+
+```sh
+dvorakz simulator --keyboard=jis --config config.toml
+```
+
+The option maps ordinary and shifted input characters to physical keys. For
+example, the JIS `:` key becomes `quote`, and the French `&` key becomes `1`.
+Keys that send the same character can still be indistinguishable. AltGr and dead
+key sequences depend on what the terminal reports.
+
 ## Print the resolved configuration
 
 Run `dvorakz --print-config`

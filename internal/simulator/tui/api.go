@@ -4,6 +4,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -14,9 +15,10 @@ import (
 type Option func(*runConfig)
 
 type runConfig struct {
-	customPath   string
-	customSource string
-	programOpts  []tea.ProgramOption
+	customPath     string
+	customSource   string
+	keyboardLayout keyboardLayout
+	programOpts    []tea.ProgramOption
 }
 
 // WithInitialConfig sets the initial configuration loaded from path.
@@ -25,6 +27,17 @@ func WithInitialConfig(path, source string) Option {
 		c.customPath = path
 		c.customSource = source
 	}
+}
+
+// WithKeyboardLayout interprets terminal input using the named physical keyboard layout.
+func WithKeyboardLayout(name string) (Option, error) {
+	layout, ok := keyboardLayouts[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown keyboard layout %q (expected us, jis, de, or fr)", name)
+	}
+	return func(c *runConfig) {
+		c.keyboardLayout = layout
+	}, nil
 }
 
 // WithProgramOptions appends Bubble Tea program options used when running the TUI.
@@ -51,6 +64,7 @@ func run(ctx context.Context, opts ...Option) error {
 	if err != nil {
 		return err
 	}
+	m.keyboardLayout = cfg.keyboardLayout
 	programOpts := make([]tea.ProgramOption, 0, len(cfg.programOpts)+1)
 	programOpts = append(programOpts, tea.WithContext(ctx))
 	programOpts = append(programOpts, cfg.programOpts...)

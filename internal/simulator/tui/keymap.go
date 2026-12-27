@@ -282,7 +282,10 @@ var shiftedRuneToBase = map[rune]string{
 	'~': keyGrv,
 }
 
-func teaKeyToName(k tea.Key) (string, bool, bool) {
+func teaKeyToName(k tea.Key, layout keyboardLayout) (string, bool, bool) {
+	if key, ok := layout[k.Code]; ok {
+		return key.name, key.shift, true
+	}
 	code := k.Code
 	if k.BaseCode != 0 {
 		code = k.BaseCode
@@ -328,8 +331,8 @@ func isModifierKeyName(name string) bool {
 	}
 }
 
-func teaKeyToTapSteps(k tea.Key) []keyStep {
-	keyName, impliedShift, ok := teaKeyToName(k)
+func teaKeyToTapSteps(k tea.Key, layout keyboardLayout) []keyStep {
+	keyName, impliedShift, ok := teaKeyToName(k, layout)
 	if !ok {
 		return nil
 	}

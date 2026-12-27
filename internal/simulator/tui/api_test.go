@@ -17,9 +17,12 @@ func TestRunExitsOnQuitKey(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	err := tui.Run(
+	layout, err := tui.WithKeyboardLayout("jis")
+	require.NoError(t, err)
+	err = tui.Run(
 		ctx,
 		nil,
+		layout,
 		tui.WithInitialConfig("custom.toml", "[global.remaps]\na = 'b'\n"),
 		tui.WithProgramOptions(
 			tea.WithInput(strings.NewReader("\x11")),
@@ -60,4 +63,10 @@ func TestRunReturnsErrorOnInvalidConfig(t *testing.T) {
 	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "bad.toml")
+}
+
+func TestWithKeyboardLayoutRejectsUnknownLayout(t *testing.T) {
+	layout, err := tui.WithKeyboardLayout("unknown")
+	require.ErrorContains(t, err, "unknown keyboard layout")
+	require.Nil(t, layout)
 }
