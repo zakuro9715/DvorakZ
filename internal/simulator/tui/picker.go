@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,6 +180,13 @@ func (p *configPicker) openSelected(allowFile bool) (string, error) {
 	}
 	if !allowFile || !isConfigFileName(e.name) {
 		return "", nil
+	}
+	info, err := os.Stat(fullPath)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("%s is not a regular file", e.name)
 	}
 	return fullPath, nil
 }
