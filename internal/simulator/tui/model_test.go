@@ -1707,11 +1707,14 @@ func TestModelSaveAsResolvesIncludes(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(dir, "missing"))
 	assert.Equal(t, cfgPath, m.configPath)
 
-	// A failed write keeps the bindings of the current location.
+	// A failed write keeps the live session's bindings even if the original include was removed.
+	origInc := filepath.Join(dir, "x.toml")
+	require.NoError(t, os.Remove(origInc))
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "other", "folder"), 0o700))
 	saveAs(filepath.Join(dir, "other", "folder"))
 	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "Save config")
+	assert.Equal(t, cfgPath, m.configPath)
 	assert.Equal(t, "b", m.bindings["a"].Label)
 
 	// Saving next to another include applies that include.

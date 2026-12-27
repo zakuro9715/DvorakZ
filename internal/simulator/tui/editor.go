@@ -13,6 +13,8 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/zakuro9715/DvorakZ/internal/simulator"
 )
 
 const (
@@ -428,22 +430,19 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 			return nil, err
 		}
 	}
-	// Relative includes resolve from the new location, so reload from there.
+	// Validate at the destination without mutating the live session until write succeeds.
 	moved := cleanPath != m.configPath
-	var reloadCmd tea.Cmd
 	if moved {
-		var err error
-		reloadCmd, err = m.reloadSourceAt(cleanPath)
-		if err != nil {
-			return nil, err
+		if res := simulator.NewSession().LoadConfigWithPath(cleanPath, m.configSource); !res.OK {
+			return nil, errors.New(res.Error)
 		}
 	}
 	if err := writeConfigFile(cleanPath, m.configSource); err != nil {
-		if moved {
-			rollbackCmd, _ := m.reloadSourceAt(m.configPath)
-			return tea.Batch(reloadCmd, rollbackCmd), err
-		}
-		return reloadCmd, err
+		return nil, err
+	}
+	var reloadCmd tea.Cmd
+	if moved {
+		reloadCmd, _ = m.reloadSourceAt(cleanPath)
 	}
 	m.configPath = cleanPath
 	m.savedSource = m.configSource
