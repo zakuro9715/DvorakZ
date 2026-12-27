@@ -348,8 +348,9 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	if changed(k.settled, k.layers.app == "") {
 		k.layers.selectApp(compiled.matchApp(k.settled).layerName())
 	}
-	if k.focused.Pending && changed(k.focused, k.layers.starting.manual) {
-		k.layers.startApp(compiled.matchApp(k.focused).layerName(), true)
+	starting := k.layers.starting
+	if k.focused.Pending && changed(k.focused, starting.manual || starting.layer != previous.matchApp(k.focused).layerName()) {
+		k.layers.startApp(compiled.matchApp(k.focused).layerName(), false, true)
 	}
 	k.mu.Unlock()
 }

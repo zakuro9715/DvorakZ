@@ -780,6 +780,41 @@ layer = "frame"
 	}
 }
 
+func TestReloadRemovingManualLayerKeptByPending(t *testing.T) {
+	t.Parallel()
+
+	const cfg = `
+default = "base"
+[base]
+[frame]
+[[app]]
+class = "Frame"
+layer = "frame"
+`
+	k := keyboard.NewSimulatedKeyboard(parseConfig(t, cfg+"[old]\n[global.remaps]\n1 = { layer-switch = \"old\" }\n"), new(recordingOutput))
+	focus := func(window config.Window) {
+		if err := k.SetApplication(window, time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expectLayer := func(when, want string) {
+		t.Helper()
+		if got := k.State().ActiveLayer; got != want {
+			t.Errorf("active layer %s = %q, want %q", when, got, want)
+		}
+	}
+	focus(config.Window{Handle: 1, Exe: "a.exe", Class: "Frame"})
+	if _, err := k.Handle(pressEvent(key(keys.Digit1)), time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	focus(config.Window{Handle: 2, Class: "Frame", Pending: true})
+	expectLayer("before the reload", "old")
+	k.ReplaceConfig(parseConfig(t, cfg))
+	expectLayer("after the reload", "frame")
+	focus(config.Window{Handle: 2, Exe: "b.exe", Class: "Frame"})
+	expectLayer("after identification", "frame")
+}
+
 func TestApplicationLayerIgnoresInvalidEntries(t *testing.T) {
 	t.Parallel()
 

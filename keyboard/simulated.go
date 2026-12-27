@@ -90,7 +90,7 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if window.Pending && continued && samePrevious || !window.Pending && !previous.Pending && sameEntry {
 		return nil
 	}
-	change := func(s *layerStack) { s.startApp(app.layerName(), continued) }
+	change := func(s *layerStack) { s.startApp(app.layerName(), sameEntry, continued) }
 	if !window.Pending {
 		change = func(s *layerStack) { s.identifyApp(app.layerName(), sameEntry, continued) }
 	}

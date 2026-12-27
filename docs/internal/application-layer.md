@@ -82,7 +82,8 @@ select `app` again, so switches that are still delayed take effect.
 ### Starting applications
 
 A pending window does not change `app`. Instead, `layerStack.starting` hides it and
-holds the layer of the entry that matches without the executable, if any. When the
+holds the layer of the entry that matches without the executable, if any. If that is the
+entry of the last identified window, a manual switch is kept. When the
 window is identified, `starting` is removed and the entry is compared with that of
 the last identified window, as if the focus had moved there directly. Reloads and
 layer switches pressed before the focus change therefore apply to `app` as usual.

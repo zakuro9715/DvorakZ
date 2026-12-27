@@ -1,0 +1,41 @@
+default = "base"
+
+[[app]]
+class = "Frame"
+layer = "frame"
+
+[[app]]
+exe = "note.exe"
+class = "Frame"
+layer = "note"
+
+[global.remaps]
+0 = { layer-switch = "other" }
+9 = [{ delay = "100ms" }, { layer-switch = "other" }]
+
+[base.remaps]
+a = "1"
+
+[note.remaps]
+a = "2"
+
+[frame.remaps]
+a = "3"
+
+[other.remaps]
+a = "4"
+
+# A starting application that matches the entry of the previous one keeps the manual switch.
+# Input:
+# focus:calc.exe|Frame a 0 a focus:?|Frame a started:set.exe|Frame a
+
+# focus:mail.exe focus:calc.exe|Frame 9 focus:?|Frame a 100ms a started:set.exe|Frame a
+
+# focus:mail.exe focus:calc.exe|Frame 0 focus:?|Frame a started:note.exe|Frame a
+# focus:mail.exe a focus:?|Frame a
+
+# Output:
+# 3 4 4 4
+# 3 4 4
+# 4 2
+# 4 3

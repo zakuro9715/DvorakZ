@@ -16,6 +16,7 @@ type startingApp struct {
 	layer    string
 	layerSeq uint64 // The value of layerStack.seq when layer was selected.
 	manual   bool   // Whether a layer-switch overrode layer.
+	same     bool   // Whether the entry is that of the last identified application.
 }
 
 type layerStack struct {
@@ -65,11 +66,15 @@ func (s *layerStack) selectApp(layer string) {
 	s.appSeq = s.seq
 }
 
-// startApp hides app while the focused application is starting. Continued reports that
+// startApp hides app while the focused application is starting. SameEntry reports that app
+// belongs to the same entry, so a manual switch is kept. Continued reports that
 // only the entry of the starting application changed.
-func (s *layerStack) startApp(layer string, continued bool) {
+func (s *layerStack) startApp(layer string, sameEntry, continued bool) {
 	s.seq++
-	starting := &startingApp{seq: s.seq, layer: layer, layerSeq: s.seq}
+	if sameEntry {
+		layer = s.app
+	}
+	starting := &startingApp{seq: s.seq, layer: layer, layerSeq: s.seq, same: sameEntry}
 	if continued {
 		starting.seq = s.starting.seq
 	}
@@ -105,6 +110,9 @@ func (s *layerStack) switchTo(layer string, seq uint64) {
 		}
 	case seq >= s.appSeq:
 		s.app = ""
+		if s.starting != nil && s.starting.same {
+			s.starting.layer = ""
+		}
 	}
 }
 
