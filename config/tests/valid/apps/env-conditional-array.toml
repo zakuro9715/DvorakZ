@@ -1,0 +1,23 @@
+default = "base"
+
+[base]
+[work]
+
+[[app]]
+exe = "a.exe"
+layer = "work"
+
+# This array has more conditions, but none of its entries is active.
+[["env:HOME=1".app]]
+"env:WORK=1" = { exe = "b.exe", layer = "work" }
+
+# Env:
+# HOME=1
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+#   work: {}
+# apps:
+#   exe[ignore-case](a.exe) -> work

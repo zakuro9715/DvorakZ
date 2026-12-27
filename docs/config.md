@@ -898,7 +898,7 @@ Unset variables are treated as empty. To require several conditions, nest the ta
 
 When several definitions of the same setting match, the one with more conditions wins, then the later one in the file. Actions, taps, and other entries are replaced as a whole, and conditions inside an entry only affect that entry. This applies within one file. Included files are then [merged](#include) as usual.
 
-An [`[[app]]`](#layer-switching) entry, or a table in the array of its `not`, is ignored if none of its settings match:
+An [`[[app]]`](#layer-switching) entry, or a table in the array of its `not`, is ignored if none of its settings match. If every entry is ignored, the array does not replace the `app` of included files:
 
 ```toml
 [[app]]
