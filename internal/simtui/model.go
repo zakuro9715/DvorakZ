@@ -1071,29 +1071,82 @@ func (m model) computeLogViewHeight() int {
 	return max(m.height-used, 1)
 }
 
+type layoutItem struct {
+	rendered string
+	gapAfter int
+	region   *rectRegion
+}
+
+func groupWrappedLines(items []layoutItem, maxWidth int) [][]layoutItem {
+	var lines [][]layoutItem
+	current := make([]layoutItem, 0, len(items))
+	lineWidth := 0
+	for _, item := range items {
+		w := lipgloss.Width(item.rendered)
+		gap := 0
+		if len(current) > 0 {
+			gap = current[len(current)-1].gapAfter
+		}
+		if len(current) > 0 && lineWidth+gap+w > maxWidth {
+			lines = append(lines, current)
+			current = nil
+			lineWidth = 0
+			gap = 0
+		}
+		current = append(current, item)
+		lineWidth += gap + w
+	}
+	if len(current) > 0 {
+		lines = append(lines, current)
+	}
+	return lines
+}
+
+func renderWrappedRow(items []layoutItem, startX, startY, maxWidth int) string {
+	lines := groupWrappedLines(items, maxWidth)
+	renderedLines := make([]string, 0, len(lines))
+	y := startY
+	for _, line := range lines {
+		parts := make([]string, 0, len(line)*2-1)
+		for i, item := range line {
+			if i > 0 {
+				parts = append(parts, strings.Repeat(" ", line[i-1].gapAfter))
+			}
+			parts = append(parts, item.rendered)
+		}
+		joined := lipgloss.JoinHorizontal(lipgloss.Center, parts...)
+		lineHeight := lipgloss.Height(joined)
+		x := startX
+		for i, item := range line {
+			if i > 0 {
+				x += line[i-1].gapAfter
+			}
+			w := lipgloss.Width(item.rendered)
+			h := lipgloss.Height(item.rendered)
+			if item.region != nil {
+				btnY := y + (lineHeight-h)/2
+				*item.region = rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + h}
+			}
+			x += w
+		}
+		renderedLines = append(renderedLines, joined)
+		y += lineHeight
+	}
+	return strings.Join(renderedLines, "\n")
+}
+
 func (m model) renderHeader(regions *uiRegions, startY int) string {
 	title := m.styles.title.Render("DvorakZ Simulator")
 	relBtn := m.buttonStyle(btnReleaseAll, false).Render("Release All")
 	resetBtn := m.buttonStyle(btnReset, true).Render("Reset")
 	quitBtn := m.buttonStyle(btnQuit, false).Render("Quit")
 
-	row := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", relBtn, " ", resetBtn, " ", quitBtn)
-	btnHeight := lipgloss.Height(relBtn)
-	rowHeight := lipgloss.Height(row)
-	btnY := startY + (rowHeight-btnHeight)/2
-
-	x := lipgloss.Width(title) + 2
-	placeBtn := func(rendered string) rectRegion {
-		w := lipgloss.Width(rendered)
-		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + btnHeight}
-		x += w + 1
-		return r
-	}
-	regions.releaseAll = placeBtn(relBtn)
-	regions.reset = placeBtn(resetBtn)
-	regions.quit = placeBtn(quitBtn)
-
-	return row
+	return renderWrappedRow([]layoutItem{
+		{rendered: title, gapAfter: 2},
+		{rendered: relBtn, gapAfter: 1, region: &regions.releaseAll},
+		{rendered: resetBtn, gapAfter: 1, region: &regions.reset},
+		{rendered: quitBtn, region: &regions.quit},
+	}, 0, startY, max(m.width, 20))
 }
 
 func (m model) quitButtonStyle(id buttonID) lipgloss.Style {
@@ -1116,36 +1169,34 @@ func (m model) renderQuitConfirmPanel(regions *uiRegions, startY int) string {
 		body = "You have unsaved changes for " + m.configPath + ". Save before quitting?"
 	}
 
-	var buttons []string
-	var saveBtn string
-	if m.canSaveOnQuit() {
-		saveBtn = m.quitButtonStyle(btnQuitSave).Render("Save & Quit")
-		buttons = append(buttons, saveBtn, " ")
-	}
-	discardBtn := m.quitButtonStyle(btnQuitDiscard).Render("Discard & Quit")
-	cancelBtn := m.quitButtonStyle(btnQuitCancel).Render("Cancel")
-	buttons = append(buttons, discardBtn, " ", cancelBtn)
-	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, buttons...)
-
-	content := strings.Join([]string{title, "", body, "", btnRow}, "\n")
 	innerWidth := max(m.width-2, 20)
-	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
+	contentWidth := max(innerWidth-4, 1)
+	bodyBlock := lipgloss.NewStyle().Width(contentWidth).Render(body)
 
-	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(body) + 1
-	x := 2
-	placeBtn := func(btn string) rectRegion {
-		w := lipgloss.Width(btn)
-		h := lipgloss.Height(btn)
-		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + h}
-		x += w + 1
-		return r
+	var items []layoutItem
+	if m.canSaveOnQuit() {
+		items = append(items, layoutItem{
+			rendered: m.quitButtonStyle(btnQuitSave).Render("Save & Quit"),
+			gapAfter: 1,
+			region:   &regions.quitSave,
+		})
 	}
-	if saveBtn != "" {
-		regions.quitSave = placeBtn(saveBtn)
-	}
-	regions.quitDiscard = placeBtn(discardBtn)
-	regions.quitCancel = placeBtn(cancelBtn)
-	return rendered
+	items = append(items,
+		layoutItem{
+			rendered: m.quitButtonStyle(btnQuitDiscard).Render("Discard & Quit"),
+			gapAfter: 1,
+			region:   &regions.quitDiscard,
+		},
+		layoutItem{
+			rendered: m.quitButtonStyle(btnQuitCancel).Render("Cancel"),
+			region:   &regions.quitCancel,
+		},
+	)
+
+	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(bodyBlock) + 1
+	btnRow := renderWrappedRow(items, 2, btnY, contentWidth)
+	content := strings.Join([]string{title, "", bodyBlock, "", btnRow}, "\n")
+	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
 func (m *model) movePickerToRow(relY int) bool {
@@ -1199,24 +1250,22 @@ func (m model) renderPickerPanel(regions *uiRegions, startY int) string {
 	title := m.styles.panelTitle.Render("Select Configuration (.toml)")
 	parentBtn := m.buttonStyle(btnPickerParent, false).Render("..")
 	cancelBtn := m.buttonStyle(btnPickerCancel, false).Render("Cancel")
-	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", parentBtn, " ", cancelBtn)
 
-	btnHeight := lipgloss.Height(parentBtn)
-	btnY := startY + 1 + (lipgloss.Height(header)-btnHeight)/2
-	parentX := 2 + lipgloss.Width(title) + 2
-	parentW := lipgloss.Width(parentBtn)
-	regions.pickerParent = rectRegion{x1: parentX, y1: btnY, x2: parentX + parentW, y2: btnY + btnHeight}
-	cancelX := parentX + parentW + 1
-	regions.pickerCancel = rectRegion{x1: cancelX, y1: btnY, x2: cancelX + lipgloss.Width(cancelBtn), y2: btnY + btnHeight}
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	header := renderWrappedRow([]layoutItem{
+		{rendered: title, gapAfter: 2},
+		{rendered: parentBtn, gapAfter: 1, region: &regions.pickerParent},
+		{rendered: cancelBtn, region: &regions.pickerCancel},
+	}, 2, startY+1, contentWidth)
 
 	dirLine := m.styles.hint.Render("Directory: " + m.picker.CurrentDirectory)
 	pickerView := m.picker.View()
-	innerWidth := max(m.width-2, 20)
 	listY := startY + 1 + lipgloss.Height(header) + lipgloss.Height(dirLine)
 	regions.pickerList = rectRegion{
 		x1: 2,
 		y1: listY,
-		x2: 2 + max(innerWidth-4, 1),
+		x2: 2 + contentWidth,
 		y2: listY + lipgloss.Height(pickerView),
 	}
 
@@ -1232,7 +1281,17 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 	inputView := m.saveAsInput.View()
 	saveBtn := m.buttonStyle(btnSaveAsConfirm, true).Render("Save")
 	cancelBtn := m.buttonStyle(btnSaveAsCancel, false).Render("Cancel")
-	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, saveBtn, " ", cancelBtn)
+
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(inputView) + 1
+	if m.saveAsErr != "" {
+		btnY += lipgloss.Height(m.styles.errorText.Render(m.saveAsErr)) + 1
+	}
+	btnRow := renderWrappedRow([]layoutItem{
+		{rendered: saveBtn, gapAfter: 1, region: &regions.saveAsConfirm},
+		{rendered: cancelBtn, region: &regions.saveAsCancel},
+	}, 2, btnY, contentWidth)
 
 	parts := []string{title, "", inputView, ""}
 	if m.saveAsErr != "" {
@@ -1240,40 +1299,21 @@ func (m model) renderSaveAsPanel(regions *uiRegions, startY int) string {
 	}
 	parts = append(parts, btnRow)
 	content := strings.Join(parts, "\n")
-
-	innerWidth := max(m.width-2, 20)
-	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
-
-	btnY := startY + 1 + lipgloss.Height(title) + 1 + lipgloss.Height(inputView) + 1
-	if m.saveAsErr != "" {
-		btnY += lipgloss.Height(m.styles.errorText.Render(m.saveAsErr)) + 1
-	}
-	x := 2
-	placeBtn := func(btn string) rectRegion {
-		w := lipgloss.Width(btn)
-		h := lipgloss.Height(btn)
-		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + h}
-		x += w + 1
-		return r
-	}
-	regions.saveAsConfirm = placeBtn(saveBtn)
-	regions.saveAsCancel = placeBtn(cancelBtn)
-	return rendered
+	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
 func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 	title := m.styles.panelTitle.Render("Edit Configuration (TOML)")
 	applyBtn := m.buttonStyle(btnEditorApply, true).Render("Apply")
 	cancelBtn := m.buttonStyle(btnEditorCancel, false).Render("Cancel")
-	header := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", applyBtn, " ", cancelBtn)
 
-	btnHeight := lipgloss.Height(applyBtn)
-	btnY := startY + 1 + (lipgloss.Height(header)-btnHeight)/2
-	applyX := 2 + lipgloss.Width(title) + 2
-	applyW := lipgloss.Width(applyBtn)
-	regions.editorApply = rectRegion{x1: applyX, y1: btnY, x2: applyX + applyW, y2: btnY + btnHeight}
-	cancelX := applyX + applyW + 1
-	regions.editorCancel = rectRegion{x1: cancelX, y1: btnY, x2: cancelX + lipgloss.Width(cancelBtn), y2: btnY + btnHeight}
+	innerWidth := max(m.width-2, 20)
+	contentWidth := max(innerWidth-4, 1)
+	header := renderWrappedRow([]layoutItem{
+		{rendered: title, gapAfter: 2},
+		{rendered: applyBtn, gapAfter: 1, region: &regions.editorApply},
+		{rendered: cancelBtn, region: &regions.editorCancel},
+	}, 2, startY+1, contentWidth)
 
 	editorView := m.editorArea.View()
 	editorY := startY + 1 + lipgloss.Height(header)
@@ -1288,7 +1328,6 @@ func (m model) renderEditorPanel(regions *uiRegions, startY int) string {
 	if m.editorErr != "" {
 		parts = append(parts, m.styles.errorText.Render(m.editorErr))
 	}
-	innerWidth := max(m.width-2, 20)
 	return m.styles.panelFocused.Width(innerWidth).Render(strings.Join(parts, "\n"))
 }
 
@@ -1314,49 +1353,47 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 		baseLayer = "(default)"
 	}
 
-	badges := []string{
-		m.styles.badge.Render("Active: " + activeLayer),
-		m.styles.badge.Render("Base: " + baseLayer),
+	badgeItems := []layoutItem{
+		{rendered: m.styles.badge.Render("Active: " + activeLayer), gapAfter: 1},
+		{rendered: m.styles.badge.Render("Base: " + baseLayer), gapAfter: 1},
 	}
 	if len(m.state.ToggledLayers) > 0 {
-		badges = append(badges, m.styles.badgeGreen.Render("Toggled: "+strings.Join(m.state.ToggledLayers, " -> ")))
+		badgeItems = append(badgeItems, layoutItem{
+			rendered: m.styles.badgeGreen.Render("Toggled: " + strings.Join(m.state.ToggledLayers, " -> ")),
+			gapAfter: 1,
+		})
 	}
 	if len(m.state.ActiveModifiers) > 0 {
-		badges = append(badges, m.styles.badgeBlue.Render("Mods: "+strings.Join(m.state.ActiveModifiers, " + ")))
+		badgeItems = append(badgeItems, layoutItem{
+			rendered: m.styles.badgeBlue.Render("Mods: " + strings.Join(m.state.ActiveModifiers, " + ")),
+			gapAfter: 1,
+		})
 	}
 	if m.state.Paused {
-		badges = append(badges, m.styles.badgeWarn.Render("PAUSED"))
+		badgeItems = append(badgeItems, layoutItem{rendered: m.styles.badgeWarn.Render("PAUSED"), gapAfter: 1})
 	}
 	if m.state.Exited {
-		badges = append(badges, m.styles.badgeErr.Render("EXITED (click Reset)"))
+		badgeItems = append(badgeItems, layoutItem{rendered: m.styles.badgeErr.Render("EXITED (click Reset)"), gapAfter: 1})
 	}
 
-	rowParts := []string{cfgBtn, " ", editBtn, " ", extEditBtn, " ", saveAsBtn}
-	var saveBtn string
+	btnItems := []layoutItem{
+		{rendered: cfgBtn, gapAfter: 1, region: &regions.configBtn},
+		{rendered: editBtn, gapAfter: 1, region: &regions.editConfig},
+		{rendered: extEditBtn, gapAfter: 1, region: &regions.extEditConfig},
+		{rendered: saveAsBtn, gapAfter: 1, region: &regions.saveAsConfig},
+	}
 	if m.canSaveDraft() {
-		saveBtn = m.buttonStyle(btnSaveConfig, true).Render("Save")
-		rowParts = append(rowParts, " ", saveBtn)
-	}
-	btnRow := lipgloss.JoinHorizontal(lipgloss.Center, rowParts...)
-
-	btnHeight := lipgloss.Height(cfgBtn)
-	btnY := startY + (lipgloss.Height(btnRow)-btnHeight)/2
-	x := 0
-	placeBtn := func(rendered string) rectRegion {
-		w := lipgloss.Width(rendered)
-		r := rectRegion{x1: x, y1: btnY, x2: x + w, y2: btnY + btnHeight}
-		x += w + 1
-		return r
-	}
-	regions.configBtn = placeBtn(cfgBtn)
-	regions.editConfig = placeBtn(editBtn)
-	regions.extEditConfig = placeBtn(extEditBtn)
-	regions.saveAsConfig = placeBtn(saveAsBtn)
-	if saveBtn != "" {
-		regions.saveConfig = placeBtn(saveBtn)
+		btnItems = append(btnItems, layoutItem{
+			rendered: m.buttonStyle(btnSaveConfig, true).Render("Save"),
+			region:   &regions.saveConfig,
+		})
 	}
 
-	lines := []string{btnRow, strings.Join(badges, " ")}
+	maxWidth := max(m.width, 20)
+	btnRow := renderWrappedRow(btnItems, 0, startY, maxWidth)
+	badgeRow := renderWrappedRow(badgeItems, 0, startY+lipgloss.Height(btnRow), maxWidth)
+
+	lines := []string{btnRow, badgeRow}
 	if m.configErr != "" {
 		lines = append(lines, m.styles.errorText.Render(m.configErr))
 	} else if m.statusNotice != "" {
@@ -1374,8 +1411,26 @@ func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
 	clearBtn := m.buttonStyle(btnClearText, false).Render("Clear")
 	innerWidth := max(m.width-2, 20)
 	contentWidth := max(innerWidth-4, 1)
-	gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
-	header := lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
+
+	var header string
+	if lipgloss.Width(left)+1+lipgloss.Width(clearBtn) <= contentWidth {
+		gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
+		header = lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
+		btnX := 2 + lipgloss.Width(left) + gap
+		regions.clearText = rectRegion{
+			x1: btnX,
+			y1: startY + 1,
+			x2: btnX + lipgloss.Width(clearBtn),
+			y2: startY + 1 + lipgloss.Height(clearBtn),
+		}
+	} else {
+		items := []layoutItem{{rendered: title, gapAfter: 2}}
+		if m.textBuf.capsLock {
+			items = append(items, layoutItem{rendered: m.styles.tagNeutral.Render("CAPS"), gapAfter: 1})
+		}
+		items = append(items, layoutItem{rendered: clearBtn, region: &regions.clearText})
+		header = renderWrappedRow(items, 2, startY+1, contentWidth)
+	}
 
 	hintText := "Type keys to simulate remapping, or click / right-click keys above."
 
@@ -1387,13 +1442,7 @@ func (m model) renderCapturePanel(regions *uiRegions, startY int) string {
 		outputText,
 	}, "\n")
 
-	rendered := m.styles.panelFocused.Width(innerWidth).Render(content)
-
-	btnW := lipgloss.Width(clearBtn)
-	btnH := lipgloss.Height(clearBtn)
-	btnX := 2 + lipgloss.Width(left) + gap
-	regions.clearText = rectRegion{x1: btnX, y1: startY + 1, x2: btnX + btnW, y2: startY + 1 + btnH}
-	return rendered
+	return m.styles.panelFocused.Width(innerWidth).Render(content)
 }
 
 func (m model) renderKeyboardPanel(regions *uiRegions, startY int) string {
@@ -1425,8 +1474,25 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 	left := lipgloss.JoinHorizontal(lipgloss.Center, title, "  ", filterBtn)
 	innerWidth := max(m.width-2, 20)
 	contentWidth := max(innerWidth-4, 1)
-	gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
-	header := lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
+
+	var header string
+	if lipgloss.Width(left)+1+lipgloss.Width(clearBtn) <= contentWidth {
+		gap := max(contentWidth-lipgloss.Width(left)-lipgloss.Width(clearBtn), 1)
+		header = lipgloss.JoinHorizontal(lipgloss.Center, left, strings.Repeat(" ", gap), clearBtn)
+		btnY := startY + 1
+		filterX := 2 + lipgloss.Width(title) + 2
+		filterW := lipgloss.Width(filterBtn)
+		btnH := lipgloss.Height(filterBtn)
+		regions.logFilter = rectRegion{x1: filterX, y1: btnY, x2: filterX + filterW, y2: btnY + btnH}
+		clearX := 2 + lipgloss.Width(left) + gap
+		regions.clearLog = rectRegion{x1: clearX, y1: btnY, x2: clearX + lipgloss.Width(clearBtn), y2: btnY + btnH}
+	} else {
+		header = renderWrappedRow([]layoutItem{
+			{rendered: title, gapAfter: 2},
+			{rendered: filterBtn, gapAfter: 1, region: &regions.logFilter},
+			{rendered: clearBtn, region: &regions.clearLog},
+		}, 2, startY+1, contentWidth)
+	}
 
 	lv := m.logView
 	lv.SetHeight(viewHeight)
@@ -1435,14 +1501,6 @@ func (m model) renderLogPanel(regions *uiRegions, startY, viewHeight int) string
 	totalW := lipgloss.Width(rendered)
 	totalH := lipgloss.Height(rendered)
 	regions.logPanel = rectRegion{x1: 0, y1: startY, x2: totalW, y2: startY + totalH}
-
-	btnY := startY + 1
-	filterX := 2 + lipgloss.Width(title) + 2
-	filterW := lipgloss.Width(filterBtn)
-	btnH := lipgloss.Height(filterBtn)
-	regions.logFilter = rectRegion{x1: filterX, y1: btnY, x2: filterX + filterW, y2: btnY + btnH}
-	clearX := 2 + lipgloss.Width(left) + gap
-	regions.clearLog = rectRegion{x1: clearX, y1: btnY, x2: clearX + lipgloss.Width(clearBtn), y2: btnY + btnH}
 	return rendered
 }
 

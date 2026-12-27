@@ -1315,3 +1315,70 @@ func TestModelSaveAs(t *testing.T) {
 	require.NotNil(t, quitCmd)
 	assert.IsType(t, tea.QuitMsg{}, quitCmd())
 }
+
+func TestModelWrappedButtonRows(t *testing.T) {
+	dir := t.TempDir()
+	longPath := filepath.Join(dir, "very-long-configuration-name.toml")
+	initialSrc := "[global.remaps]\na = 'b'\n"
+	require.NoError(t, os.WriteFile(longPath, []byte(initialSrc), 0o600))
+
+	m := mustNewModel(t, longPath, initialSrc)
+	defer m.cleanupTempFile()
+	ok, errMsg := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
+	require.True(t, ok)
+	require.Empty(t, errMsg)
+	m.textBuf.capsLock = true
+	m.textBuf.text = "hello"
+	m.textBuf.cursor = 5
+
+	// Narrow terminal width wraps status bar, header, capture, and log buttons within bounds.
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 44, Height: 48})
+	_, regions := m.renderLayout()
+	assert.Greater(t, regions.saveAsConfig.y1, regions.configBtn.y1)
+	assert.LessOrEqual(t, regions.saveConfig.x2, 44)
+	assert.LessOrEqual(t, regions.quit.x2, 44)
+	assert.Greater(t, regions.logFilter.y1, regions.logPanel.y1+1)
+	assert.LessOrEqual(t, regions.clearLog.x2, 42)
+	assert.Positive(t, regions.clearText.x1)
+
+	// Wrapped Clear buttons work at narrow width.
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.clearText.x1 + 1, Y: regions.clearText.y1, Button: tea.MouseLeft})
+	assert.Empty(t, m.textBuf.text)
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.clearLog.x1 + 1, Y: regions.clearLog.y1, Button: tea.MouseLeft})
+	assert.Empty(t, m.events)
+
+	// Clicking wrapped Save As, Edit, and Quit buttons hits intended targets.
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveAsConfig.x1 + 1, Y: regions.saveAsConfig.y1, Button: tea.MouseLeft})
+	assert.True(t, m.saveAsOpen)
+	m.closeSaveAs()
+
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.editConfig.x1 + 1, Y: regions.editConfig.y1, Button: tea.MouseLeft})
+	assert.True(t, m.editorOpen)
+	_, regions = m.renderLayout()
+	assert.LessOrEqual(t, regions.editorCancel.x2, 42)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.editorCancel.x1 + 1, Y: regions.editorCancel.y1, Button: tea.MouseLeft})
+	assert.False(t, m.editorOpen)
+
+	// Picker header wraps cleanly at width 34; log Clear also wraps below Filter.
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 34, Height: 40})
+	_, regions = m.renderLayout()
+	assert.Greater(t, regions.clearLog.y1, regions.logFilter.y1)
+	_ = m.openConfigPicker()
+	_, regions = m.renderLayout()
+	assert.Greater(t, regions.pickerCancel.y1, regions.pickerParent.y1-1)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.pickerCancel.x1 + 1, Y: regions.pickerCancel.y1, Button: tea.MouseLeft})
+	assert.False(t, m.pickerOpen)
+
+	// Quit confirm dialog wraps buttons cleanly at width 28 and Cancel works.
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 28, Height: 40})
+	_, regions = m.renderLayout()
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.quit.x1 + 1, Y: regions.quit.y1, Button: tea.MouseLeft})
+	assert.True(t, m.quitConfirmOpen)
+	_, regions = m.renderLayout()
+	assert.Greater(t, regions.quitCancel.y1, regions.quitSave.y1)
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.quitCancel.x1 + 1, Y: regions.quitCancel.y1, Button: tea.MouseLeft})
+	assert.False(t, m.quitConfirmOpen)
+}
