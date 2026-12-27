@@ -11,6 +11,8 @@ window before handling the key and queued events may be older. An event can also
 arrive before its window gets the focus, for example when a UWP application starts,
 so the current window is read again every 100 ms for five seconds after each event. While no window has
 the focus, which happens briefly during activation, the last window is kept.
+If the hook cannot be installed, the error is written to the debug log and the window
+is read only on key presses.
 The last window is also kept while the task switcher (Alt+Tab) has the focus, so
 switching between windows of one entry keeps a manual layer. The switcher is
 recognized by its window class, which depends on the Windows version.

@@ -154,10 +154,7 @@ func run(ctx context.Context, cfg config.Config, updates <-chan config.Config, d
 		debugf(debugOutput, "keyboard hook stopped")
 	}()
 
-	foreground, err := watchForeground(simulated, timer, debugOutput)
-	if err != nil {
-		return err
-	}
+	foreground = watchForeground(simulated, timer, debugOutput)
 	defer foreground.stop()
 
 	defer watchUpdates(ctx, updates, simulated, threadID)()

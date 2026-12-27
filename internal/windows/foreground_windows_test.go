@@ -101,10 +101,7 @@ func TestWatchForeground(t *testing.T) {
 
 	var log bytes.Buffer
 	simulated := keyboard.NewSimulatedKeyboard(applicationConfig(t), new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
 	if got := simulated.State().ActiveLayer; got != "own" {
 		t.Errorf("initial layer = %q, want own", got)
 	}
@@ -154,10 +151,7 @@ func TestForegroundEventBeforeFocus(t *testing.T) {
 	currentWindow := uintptr(unknownWindow)
 	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
 	simulated := keyboard.NewSimulatedKeyboard(applicationConfig(t), new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 
 	_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, ownWindow, 0, 0, 0, 0)
@@ -215,10 +209,7 @@ func TestForegroundKeepsManualLayer(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, new(bytes.Buffer))
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, new(bytes.Buffer))
 	defer watcher.stop()
 
 	currentWindow = ownWindow
@@ -267,10 +258,7 @@ func TestTaskSwitcherKeepsManualLayer(t *testing.T) {
 			a := keys.Key{ScanCode: keys.A}
 			cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
 			simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-			watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 			defer watcher.stop()
 			if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
 				t.Fatal(err)
@@ -320,10 +308,7 @@ func TestWatchForegroundLogsFlushError(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log bytes.Buffer
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
 	defer watcher.stop()
 	if !strings.Contains(log.String(), "apply focused application: send failed") {
 		t.Errorf("missing flush failure in log:\n%s", log.String())
@@ -347,18 +332,47 @@ func TestProcessPathErrors(t *testing.T) {
 	})
 }
 
-func TestRunReportsForegroundHookFailure(t *testing.T) {
-	unhooked := false
-	stubProcedure(t, &procSetWindowsHookExW, func(_, _, _, _ uintptr) uintptr { return hookID })
-	stubProcedure(t, &procUnhookWindowsHookEx, func(_ uintptr) uintptr {
-		unhooked = true
-		return 1
-	})
+func TestRunFollowsFocusWithoutForegroundHook(t *testing.T) {
+	stubNoForeground(t)
+	stubWindowProcess(t)
+	currentWindow := uintptr(unknownWindow)
+	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
 	stubProcedure(t, &procSetWinEventHook, func(_, _, _, _, _, _, _ uintptr) uintptr { return 0 })
+	stubProcedure(t, &procUnhookWinEvent, func(hook uintptr) uintptr {
+		t.Errorf("unhooked inactive hook %d", hook)
+		return 0
+	})
+	var onKey uintptr
+	stubProcedure(t, &procSetWindowsHookExW, func(_, callback, _, _ uintptr) uintptr {
+		onKey = callback
+		return hookID
+	})
+	stubProcedure(t, &procUnhookWindowsHookEx, func(_ uintptr) uintptr { return 1 })
+	stubProcedure(t, &procCallNextHookEx, func(_, _, _, _ uintptr) uintptr { return 0 })
 
-	err := run(context.Background(), config.Config{}, nil, nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "install foreground event hook") || !unhooked {
-		t.Errorf("run = %v, unhooked = %t, want foreground hook error and true", err, unhooked)
+	var simulated *keyboard.SimulatedKeyboard
+	var layers []string
+	stubProcedure(t, &procGetMessageW, func(_ *message, _, _, _ uintptr) uintptr {
+		layers = append(layers, simulated.State().ActiveLayer)
+		// A key press reads the focused window, so it does not need the event.
+		currentWindow = ownWindow
+		_, _, _ = syscall.SyscallN(onKey, 0, 0, uintptr(unsafe.Pointer(&keyboardHook{ScanCode: keys.C})))
+		layers = append(layers, simulated.State().ActiveLayer)
+		return 0
+	})
+	var log bytes.Buffer
+	err := run(context.Background(), applicationConfig(t), nil, &log, func(k *keyboard.SimulatedKeyboard) func() {
+		simulated = k
+		return func() {}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"base", "own"}; !slices.Equal(layers, want) {
+		t.Errorf("layers = %v, want %v", layers, want)
+	}
+	if !strings.Contains(log.String(), "install foreground event hook") {
+		t.Errorf("missing hook failure in log:\n%s", log.String())
 	}
 }
 
@@ -459,10 +473,7 @@ func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "calculator"})}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 
 	watcher.focus(frameWindow)
@@ -500,10 +511,7 @@ func TestForegroundRetryStops(t *testing.T) {
 	stubFrameHost(t, &attached)
 	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
 	simulated := keyboard.NewSimulatedKeyboard(frameHostConfig(), new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 
 	foreground = 0
@@ -576,10 +584,7 @@ func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 	expectLayer := func(when, want string) {
 		t.Helper()
@@ -628,10 +633,7 @@ func TestFrameWithoutApplicationBecomesUnknown(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 	expectLayer := func(when, want string) {
 		t.Helper()
@@ -701,10 +703,7 @@ func TestForegroundEventKeepsUnidentifiedApplication(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 	for range maxForegroundRetries {
 		watcher.retry()
@@ -740,10 +739,7 @@ func TestWatchForegroundMatchesWindowClass(t *testing.T) {
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "class": {}})
 	cfg.Apps = []config.App{{Any: []config.Conditions{{Class: config.Condition{Pattern: "test", IgnoreCase: true}}}, Layer: "class"}}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 	if got := simulated.State().ActiveLayer; got != "class" {
 		t.Errorf("layer = %q, want class", got)
@@ -762,10 +758,7 @@ func TestWatchForegroundLogsTitleHookFailure(t *testing.T) {
 	stubWindowProcess(t)
 	var log bytes.Buffer
 	simulated := keyboard.NewSimulatedKeyboard(applicationConfig(t), new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, &log)
 	defer watcher.stop()
 	if got := simulated.State().ActiveLayer; got != "own" || !strings.Contains(log.String(), "install title event hook") {
 		t.Errorf("layer = %q, want own; log:\n%s", got, log.String())
@@ -790,10 +783,7 @@ func TestTitleEventIgnoresClosedWindow(t *testing.T) {
 	a := keys.Key{ScanCode: keys.A}
 	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, err := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
 		t.Fatal(err)
@@ -835,10 +825,7 @@ func TestHookUsesNewTitleBeforeTitleEvent(t *testing.T) {
 	output := new(recordingOutput)
 	simulated := keyboard.NewSimulatedKeyboard(cfg, output)
 	timer := &hookTimer{threadID: threadID}
-	watcher, err := watchForeground(simulated, timer, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(simulated, timer, nil)
 	defer watcher.stop()
 
 	title = "GitHub"
@@ -875,10 +862,7 @@ func TestWatchForegroundFollowsConsoleTitle(t *testing.T) {
 		}
 		return titleHookID
 	})
-	watcher, err := watchForeground(keyboard.NewSimulatedKeyboard(config.Config{}, nil), &hookTimer{threadID: threadID}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	watcher := watchForeground(keyboard.NewSimulatedKeyboard(config.Config{}, nil), &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 	if watcher.titleHook == 0 {
 		t.Error("title hook is not installed for a console window")
@@ -906,10 +890,7 @@ func TestWatchForegroundFollowsTitle(t *testing.T) {
 	cfg := config.NewConfig("base", config.Layer{}, map[string]config.Layer{"base": {}, "issues": {}})
 	cfg.Apps = []config.App{{Any: []config.Conditions{{Title: config.Condition{Pattern: `^Issue #\d+`, Regex: true}}}, Layer: "issues"}}
 	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher, watchErr := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	if watchErr != nil {
-		t.Fatal(watchErr)
-	}
+	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
 	defer watcher.stop()
 
 	if got := simulated.State().ActiveLayer; got != "base" {

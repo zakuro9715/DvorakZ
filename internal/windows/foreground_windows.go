@@ -66,7 +66,7 @@ type foregroundWatcher struct {
 // watchForeground reports the focused window now and whenever the focus or its title changes.
 // Windows delivers changes through the message loop of the calling thread, which
 // must call retry when it receives wmForegroundRetry.
-func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer) (*foregroundWatcher, error) {
+func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer) *foregroundWatcher {
 	w := &foregroundWatcher{simulated: simulated, timer: timer, debugOutput: debugOutput}
 	callback := func(_, _, _, _, _, _, _ uintptr) uintptr {
 		// The event may be older than the window that a key press already synchronized.
@@ -88,11 +88,12 @@ func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, de
 	hook, _, err := syscall.SyscallN(procSetWinEventHook.Addr(), eventSystemForeground, eventSystemForeground,
 		0, syscall.NewCallback(callback), 0, 0, wineventOutOfContext)
 	if hook == 0 {
-		return nil, fmt.Errorf("install foreground event hook: %w", err)
+		// Each key press still reads the focused window.
+		debugf(debugOutput, "install foreground event hook: %v", err)
 	}
 	w.hook = hook
 	w.syncWindow()
-	return w, nil
+	return w
 }
 
 // syncWindow applies changes whose events have not arrived yet.
@@ -210,7 +211,9 @@ func (w *foregroundWatcher) stopRetry() {
 func (w *foregroundWatcher) stop() {
 	w.stopRetry()
 	w.unwatchTitle()
-	_, _, _ = syscall.SyscallN(procUnhookWinEvent.Addr(), w.hook)
+	if w.hook != 0 {
+		_, _, _ = syscall.SyscallN(procUnhookWinEvent.Addr(), w.hook)
+	}
 }
 
 // isTaskSwitcher reports whether window is a shell window shown while switching windows.
