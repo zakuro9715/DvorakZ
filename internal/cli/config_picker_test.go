@@ -15,12 +15,13 @@ func TestConfigPicker(t *testing.T) {
 		confirmed bool
 	}{
 		{"default", []rune{tea.KeyEnter}, "config.toml", true},
-		{"second", []rune{tea.KeyDown, tea.KeyDown, tea.KeyEnter}, "config.dvk", true},
+		{"second", []rune{tea.KeyDown, tea.KeyEnter}, "config.dvk", true},
+		{"third", []rune{tea.KeyDown, tea.KeyDown, tea.KeyDown, tea.KeyEnter}, "config.dvorakz", true},
 		{"back", []rune{tea.KeyDown, tea.KeyUp, tea.KeyUp, tea.KeyEnter}, "config.toml", true},
 		{"cancel", []rune{tea.KeyEsc}, "config.toml", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			picker := &configPicker{paths: []string{"config.toml", "config.dvk"}}
+			picker := &configPicker{paths: []string{"config.toml", "config.dvk", "config.dvorakz"}}
 			var exit tea.Cmd
 			for _, key := range tc.keys {
 				_, exit = picker.Update(tea.KeyPressMsg{Code: key})

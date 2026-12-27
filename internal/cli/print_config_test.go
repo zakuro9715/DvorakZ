@@ -124,8 +124,9 @@ func TestFormatFlag(t *testing.T) {
 		return output.String(), err
 	}
 	for format, want := range map[string]string{
-		"dvk":  "global {\n  remaps {\n    a: b\n  }\n}\n",
-		"toml": "[global]\n[global.remaps]\na = 'b'\n",
+		"dvk":     "global {\n  remaps {\n    a: b\n  }\n}\n",
+		"dvorakz": "global {\n  remaps {\n    a: b\n  }\n}\n",
+		"toml":    "[global]\n[global.remaps]\na = 'b'\n",
 	} {
 		if err := os.WriteFile(path, []byte(want), 0o600); err != nil {
 			t.Fatal(err)
@@ -147,7 +148,7 @@ func TestPrintConfigFormat(t *testing.T) {
 		toml = "[global]\n[global.remaps]\na = 'b'\n"
 	)
 	dir := t.TempDir()
-	for name, source := range map[string]string{"config.dvk": dvk, "config.toml": toml} {
+	for name, source := range map[string]string{"config.dvk": dvk, "config.dvorakz": dvk, "config.toml": toml} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -163,8 +164,11 @@ func TestPrintConfigFormat(t *testing.T) {
 		{"config.dvk", "--print-config", dvk},
 		{"config.dvk", "--print-config=dvk", dvk},
 		{"config.dvk", "--print-config=toml", toml},
+		{"config.dvorakz", "--print-config", dvk},
+		{"config.dvorakz", "--print-config=toml", toml},
 		{"config.toml", "--print-config", toml},
 		{"config.toml", "--print-config=dvk", dvk},
+		{"config.toml", "--print-config=dvorakz", dvk},
 	} {
 		if got, err := run(test.name, test.flag); err != nil || got != test.want {
 			t.Errorf("%s %s = %q, %v, want %q", test.name, test.flag, got, err, test.want)

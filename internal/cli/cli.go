@@ -29,6 +29,8 @@ type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.C
 
 const debugTrace = "trace"
 
+var defaultConfigNames = [...]string{"config.toml", "config.dvk", "config.dvorakz"}
+
 type debugMode string
 
 func (m *debugMode) Set(value string) error {
@@ -65,7 +67,7 @@ func newCommand(runner Runner) *urfavecli.Command {
 			},
 			&urfavecli.StringFlag{
 				Name:  "format",
-				Usage: "configuration file format (dvk or toml), ignoring its extension",
+				Usage: "configuration file format (dvk, dvorakz, or toml), ignoring its extension",
 			},
 			&urfavecli.GenericFlag{
 				Name:  "debug",
@@ -74,7 +76,7 @@ func newCommand(runner Runner) *urfavecli.Command {
 			},
 			&urfavecli.GenericFlag{
 				Name:  "print-config",
-				Usage: "print the resolved configuration and exit; use --print-config=dvk or --print-config=toml to convert it",
+				Usage: "print the resolved configuration and exit; use --print-config=<format> to convert it (dvk, dvorakz, or toml)",
 				Value: &printing,
 			},
 		},
@@ -87,8 +89,8 @@ func newCommand(runner Runner) *urfavecli.Command {
 func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
 	configPath := command.String("config")
 	args := command.Args()
-	if name := parser.Format(args.First()); printing.enabled && (name == parser.FormatDVK || name == parser.FormatTOML) {
-		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", name)
+	if format := parser.Format(args.First()).Canonical(); printing.enabled && (format == parser.FormatDVK || format == parser.FormatTOML) {
+		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", args.First())
 	}
 	if args.Len() > 1 {
 		return errors.New("expected at most one configuration file")
@@ -120,7 +122,7 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		displayPath = filepath.Base(configPath)
 	}
 	warnings := &warningReporter{output: command.ErrWriter}
-	format := parser.Format(command.String("format"))
+	format := parser.Format(command.String("format")).Canonical()
 	if printing.enabled {
 		if err := printConfig(command.Writer, configPath, format, printing.format, parser.WithWarningCheck(&warnings.check)); err != nil {
 			return diag.WithDisplayPath(err, configPath, displayPath)
@@ -287,16 +289,21 @@ func resolveConfigPath(ctx context.Context, explicitPath, executablePath string,
 		return "", errors.New("resolve default config path: executable path is empty")
 	}
 	dir := filepath.Dir(executablePath)
-	tomlPath := filepath.Join(dir, "config.toml")
-	dvkPath := filepath.Join(dir, "config.dvk")
-	_, tomlErr := os.Stat(tomlPath)
-	_, dvkErr := os.Stat(dvkPath)
-	switch {
-	case tomlErr == nil && dvkErr == nil:
-		return chooseConfigPath(ctx, input, prompt, tomlPath, dvkPath)
-	case errors.Is(tomlErr, os.ErrNotExist) && !errors.Is(dvkErr, os.ErrNotExist):
-		return dvkPath, nil
+	var paths []string
+	for _, name := range defaultConfigNames {
+		path := filepath.Join(dir, name)
+		if _, err := os.Stat(path); err == nil {
+			paths = append(paths, path)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	switch len(paths) {
+	case 0:
+		return filepath.Join(dir, defaultConfigNames[0]), nil
+	case 1:
+		return paths[0], nil
 	default:
-		return tomlPath, nil
+		return chooseConfigPath(ctx, input, prompt, paths)
 	}
 }

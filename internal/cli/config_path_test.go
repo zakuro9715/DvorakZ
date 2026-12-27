@@ -22,15 +22,31 @@ func TestResolveConfigPath(t *testing.T) {
 	}
 
 	assertDefault("config.toml")
+	dvorakzPath := filepath.Join(dir, "config.dvorakz")
+	if err := os.WriteFile(dvorakzPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assertDefault("config.dvorakz")
+	if err := os.Remove(dvorakzPath); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "config.dvk"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	assertDefault("config.dvk")
-	if err := os.WriteFile(filepath.Join(dir, "config.toml"), nil, 0o600); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"config.toml", "config.dvorakz"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := resolveConfigPath(t.Context(), "", executable, nil, nil); err == nil || !strings.Contains(err.Error(), "--config") {
-		t.Errorf("expected --config guidance, got %v", err)
+	_, err := resolveConfigPath(t.Context(), "", executable, nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "--config") {
+		t.Fatalf("expected --config guidance, got %v", err)
+	}
+	for _, name := range []string{"config.toml", "config.dvk", "config.dvorakz"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("expected %q in %v", name, err)
+		}
 	}
 
 	path, err := resolveConfigPath(t.Context(), "custom.toml", "", nil, nil)
@@ -39,6 +55,18 @@ func TestResolveConfigPath(t *testing.T) {
 	}
 	if path != "custom.toml" {
 		t.Errorf("resolveConfigPath() = %q, want custom.toml", path)
+	}
+}
+
+func TestResolveConfigPathStatError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.dvorakz")
+	if err := os.Symlink(path, path); err != nil {
+		t.Skipf("cannot create a symbolic link: %v", err)
+	}
+	_, err := resolveConfigPath(t.Context(), "", filepath.Join(dir, "dvorakz.exe"), nil, nil)
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Errorf("expected stat error for %q, got %v", path, err)
 	}
 }
 

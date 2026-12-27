@@ -15,11 +15,11 @@ func TestRunners(t *testing.T) {
 	dir := t.TempDir()
 
 	writeFile(t, filepath.Join(dir, "valid", "cat", "a.toml"), "[global.remaps]\na = 'b'\n\n# Expected:\n# global:\r\n#   remaps:\n#     a -> b\n")
-	writeFile(t, filepath.Join(dir, "valid", "cat", "b.dvk"), "global { remaps { a: b } }\n\n// Expected:\n// global:\n//   remaps:\n//     a -> b\n")
+	writeFile(t, filepath.Join(dir, "valid", "cat", "b.dvorakz"), "global { remaps { a: b } }\n\n// Expected:\n// global:\n//   remaps:\n//     a -> b\n")
 	writeFile(t, filepath.Join(dir, "valid", "includes", "merge", "child.toml"), "[global.remaps]\na = 'b'\n")
 	writeFile(t, filepath.Join(dir, "valid", "includes", "merge", "config.toml"), "include = 'child.toml'\n\n# Expected:\n# global:\n#   remaps:\n#     a -> b\n")
-	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "child.dvk"), "global { remaps { a: b } }\n")
-	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "config.dvk"), "include { child.dvk }\n\n// Expected:\n// global:\n//   remaps:\n//     a -> b\n")
+	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "child.dvorakz"), "global { remaps { a: b } }\n")
+	writeFile(t, filepath.Join(dir, "valid", "includes", "dvkmerge", "config.dvorakz"), "include { child.dvorakz }\n\n// Expected:\n// global:\n//   remaps:\n//     a -> b\n")
 	if err := configtest.RunValid(t, filepath.Join(dir, "valid")); err != nil {
 		t.Errorf("RunValid() error = %v", err)
 	}

@@ -149,8 +149,10 @@ func discoverFixtures(dir string) ([]discoveredFixture, error) {
 	}{
 		{pattern: filepath.Join(dir, "*", "*.toml"), loadFile: false},
 		{pattern: filepath.Join(dir, "*", "*.dvk"), loadFile: false},
+		{pattern: filepath.Join(dir, "*", "*.dvorakz"), loadFile: false},
 		{pattern: filepath.Join(dir, "*", "*", "config.toml"), loadFile: true},
 		{pattern: filepath.Join(dir, "*", "*", "config.dvk"), loadFile: true},
+		{pattern: filepath.Join(dir, "*", "*", "config.dvorakz"), loadFile: true},
 	}
 
 	var fixtures []discoveredFixture

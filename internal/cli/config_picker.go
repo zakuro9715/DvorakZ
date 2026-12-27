@@ -11,11 +11,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func chooseConfigPath(ctx context.Context, input io.Reader, output io.Writer, tomlPath, dvkPath string) (string, error) {
+func chooseConfigPath(ctx context.Context, input io.Reader, output io.Writer, paths []string) (string, error) {
 	if input == nil {
-		return "", fmt.Errorf("both %q and %q exist; select one with --config", tomlPath, dvkPath)
+		return "", fmt.Errorf("multiple default configuration files %q; select one with --config", paths)
 	}
-	picker := &configPicker{paths: []string{tomlPath, dvkPath}}
+	picker := &configPicker{paths: paths}
 	program := tea.NewProgram(picker, tea.WithContext(ctx), tea.WithInput(input), tea.WithOutput(output))
 	if _, err := program.Run(); err != nil {
 		return "", fmt.Errorf("select configuration file: %w", err)

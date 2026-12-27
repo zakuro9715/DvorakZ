@@ -32,7 +32,7 @@ func (f *printFlag) Set(value string) error {
 		*f = printFlag{enabled: enabled}
 		return nil
 	}
-	format := parser.Format(value)
+	format := parser.Format(value).Canonical()
 	if format != parser.FormatDVK && format != parser.FormatTOML {
 		return fmt.Errorf("unsupported config format %q", value)
 	}

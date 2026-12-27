@@ -131,13 +131,13 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/diag` against `# Expected:` (`.toml`) or `// Expected:` (`.dvk`).
 
-Add a `.toml` or `.dvk` file under the relevant category in [/config/tests/valid](/config/tests/valid).
-Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml` or `config.dvk` as the entry point.
+Add a `.toml`, `.dvk`, or `.dvorakz` file under the relevant category in [/config/tests/valid](/config/tests/valid).
+Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml`, `config.dvk`, or `config.dvorakz` as the entry point.
 
 Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to supply environment variables for the fixture (omitting `# Env:` runs with an empty environment).
-In `.dvk` fixtures, use `// Env:` with `// KEY=VALUE` lines.
+In DVK fixtures, use `// Env:` with `// KEY=VALUE` lines.
 
-Place the expected formatted `config.Config` output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for `.dvk`).
+Place the expected formatted `config.Config` output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for DVK).
 
 ```toml
 default = "base"
@@ -158,13 +158,13 @@ a = "b"
 
 ### Config Error Tests
 
-Add a `.toml` or `.dvk` file under the relevant category in [/config/tests/errors](/config/tests/errors).
-Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml` or `config.dvk` as the entry point.
+Add a `.toml`, `.dvk`, or `.dvorakz` file under the relevant category in [/config/tests/errors](/config/tests/errors).
+Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml`, `config.dvk`, or `config.dvorakz` as the entry point.
 
 Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to supply environment variables for the fixture.
-In `.dvk` fixtures, use `// Env:` with `// KEY=VALUE` lines.
+In DVK fixtures, use `// Env:` with `// KEY=VALUE` lines.
 
-Place the exact CLI output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for `.dvk`).
+Place the exact CLI output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for DVK).
 Preserve the output's indentation.
 
 ```toml

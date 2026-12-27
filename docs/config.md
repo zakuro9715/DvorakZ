@@ -2,12 +2,12 @@
 
 ## Default configuration file
 
-By default, DvorakZ looks for `config.toml` or `config.dvk` next to the executable.
-If both exist, choose one in the terminal or specify it with `--config <path>`.
+DvorakZ looks for `config.toml`, `config.dvk`, or `config.dvorakz` next to the executable.
+If more than one exists, choose one in the terminal or use `--config <path>`.
 
 ## Formats
 
-DvorakZ supports TOML (`.toml`) and DVK (`.dvk`). Both formats use the
+DvorakZ supports TOML (`.toml`) and DVK (`.dvk` or `.dvorakz`). Both formats use the
 same configuration concepts and remapping behavior.
 
 | Purpose | TOML | DVK |
@@ -102,8 +102,8 @@ dvorak {
 
 ## Specify the format
 
-The format is selected from the file extension. Pass `--format dvk` or
-`--format toml` to read the root file in that format regardless of its extension:
+The file extension selects the input format. Use `--format dvk` (or
+`--format dvorakz`) or `--format toml` to override it:
 
 ```powershell
 .\dvorakz.exe --config config.txt --format toml
@@ -115,7 +115,7 @@ Included files still use their own extensions.
 
 Run `dvorakz --print-config` to print the configuration with its includes merged.
 The output uses the format of the root file. To convert it, specify the output
-format with `=`:
+format with `=`. You can use `dvorakz` as an alias for `dvk`:
 
 ```powershell
 .\dvorakz.exe --config config.toml --print-config=dvk

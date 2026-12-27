@@ -60,6 +60,7 @@ func loadFile(path string, format Format, opts ...Option) (config.Config, error)
 }
 
 func parse(data []byte, format Format, opts ...Option) (config.Config, error) {
+	format = format.Canonical()
 	if format != FormatDVK && format != FormatTOML {
 		return config.Config{}, fmt.Errorf("unsupported config format %q", format)
 	}
@@ -87,7 +88,7 @@ func writeResolvedFile(w io.Writer, path string, input, output Format, opts ...O
 	if output == FormatTOML {
 		return toml.Write(w, doc, loaded.DefaultLayer)
 	}
-	if output == FormatDVK {
+	if output.Canonical() == FormatDVK {
 		return dvk.Write(w, doc, loaded.DefaultLayer)
 	}
 	return fmt.Errorf("unsupported config format %q", output)
@@ -111,7 +112,8 @@ func loadConfig(path string, format Format, opts ...Option) (ast.Document, confi
 	switch format {
 	case FormatAuto:
 		format, err = formatForPath(path)
-	case FormatDVK, FormatTOML:
+	case FormatDVK, FormatDvorakZ, FormatTOML:
+		format = format.Canonical()
 	default:
 		err = fmt.Errorf("unsupported config format %q", format)
 	}

@@ -15,8 +15,18 @@ const (
 	// FormatAuto selects the format from the file extension.
 	FormatAuto Format = ""
 	FormatDVK  Format = "dvk"
-	FormatTOML Format = "toml"
+	// FormatDvorakZ is an alias for FormatDVK.
+	FormatDvorakZ Format = "dvorakz"
+	FormatTOML    Format = "toml"
 )
+
+// Canonical returns the underlying format for an alias.
+func (f Format) Canonical() Format {
+	if f == FormatDvorakZ {
+		return FormatDVK
+	}
+	return f
+}
 
 // Option configures parsing and environment resolution.
 type Option func(*parseOptions)

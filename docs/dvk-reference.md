@@ -1,6 +1,6 @@
 # DVK Syntax Reference
 
-Concise template-based reference for `.dvk` configuration files. For conceptual explanations and runtime behavior, see [/docs/config.md](/docs/config.md).
+Reference for DVK configuration files (`.dvk` and `.dvorakz`). For conceptual explanations and runtime behavior, see [/docs/config.md](/docs/config.md).
 
 ## Comments & Strings
 
@@ -310,4 +310,4 @@ include {
 ```
 
 - Relative paths resolve from the declaring file's directory (max 256 file reads; circular includes rejected).
-- `.toml` and `.dvk` files may both be included. Files merge in listed order followed by the root file; tables merge recursively, and later scalars, arrays, and `def` blocks replace earlier ones. Shifting `def` blocks with the same condition replace each other regardless of spelling (`def-ctrl-shift` and `def-shift-ctrl`, or `def:ctrl` in TOML).
+- `.toml`, `.dvk`, and `.dvorakz` files may all be included. Files merge in listed order followed by the root file; tables merge recursively, and later scalars, arrays, and `def` blocks replace earlier ones. Shifting `def` blocks with the same condition replace each other regardless of spelling (`def-ctrl-shift` and `def-shift-ctrl`, or `def:ctrl` in TOML).

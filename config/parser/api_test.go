@@ -581,11 +581,13 @@ func writeIncludeFixture(t *testing.T, dir, name, content string) string {
 func TestParse(t *testing.T) {
 	t.Parallel()
 
-	cfg, err := parser.Parse([]byte("global { remaps { a: b } }\n"), parser.FormatDVK)
-	require.NoError(t, err)
-	assertDestination(t, cfg, "a", "b")
+	for _, format := range []parser.Format{parser.FormatDVK, parser.FormatDvorakZ} {
+		cfg, err := parser.Parse([]byte("global { remaps { a: b } }\n"), format)
+		require.NoError(t, err)
+		assertDestination(t, cfg, "a", "b")
+	}
 
-	cfg, err = parser.Parse([]byte("[global.remaps]\nx = 'y'\n"), parser.FormatTOML)
+	cfg, err := parser.Parse([]byte("[global.remaps]\nx = 'y'\n"), parser.FormatTOML)
 	require.NoError(t, err)
 	assertDestination(t, cfg, "x", "y")
 
@@ -599,7 +601,7 @@ func TestParseFile(t *testing.T) {
 	t.Run("non-toml extensions parse as dvk", func(t *testing.T) {
 		t.Parallel()
 
-		for _, path := range []string{"config.dvk", "CONFIG.DVK", "<input>", "config", "config.txt"} {
+		for _, path := range []string{"config.dvk", "CONFIG.DVK", "config.dvorakz", "CONFIG.DVORAKZ", "<input>", "config", "config.txt"} {
 			cfg, err := parser.ParseFile(path, []byte("global { remaps { a: b } }\n"))
 			require.NoError(t, err, path)
 			assertDestination(t, cfg, "a", "b")
@@ -693,6 +695,10 @@ func TestWriteResolvedFileFormat(t *testing.T) {
 	require.NoError(t, parser.WriteResolvedFile(&out, tomlPath))
 	assert.Equal(t, "[global]\n[global.remaps]\na = 'b'\n", out.String())
 
+	out.Reset()
+	require.NoError(t, parser.WriteResolvedFileAs(&out, tomlPath, parser.FormatAuto, parser.FormatDvorakZ))
+	assert.Equal(t, "global {\n  remaps {\n    a: b\n  }\n}\n", out.String())
+
 	for _, name := range []string{"config.dvk", "config", "config.txt"} {
 		out.Reset()
 		path := filepath.Join(dir, name)
@@ -709,7 +715,7 @@ func TestWriteResolvedRoundTrip(t *testing.T) {
 	for _, root := range []string{"../tests/valid", "../../tests", "../../examples"} {
 		require.NoError(t, filepath.WalkDir(root, func(path string, _ os.DirEntry, err error) error {
 			extension := filepath.Ext(path)
-			if err != nil || (extension != ".dvk" && extension != ".toml") {
+			if err != nil || (extension != ".dvk" && extension != ".dvorakz" && extension != ".toml") {
 				return err
 			}
 			t.Run(filepath.ToSlash(path), func(t *testing.T) {
@@ -845,8 +851,12 @@ base {
 func TestParseTruncatedDVK(t *testing.T) {
 	t.Parallel()
 
-	paths, err := filepath.Glob("../tests/valid/*/*.dvk")
-	require.NoError(t, err)
+	var paths []string
+	for _, extension := range []string{".dvk", ".dvorakz"} {
+		matches, err := filepath.Glob("../tests/valid/*/*" + extension)
+		require.NoError(t, err)
+		paths = append(paths, matches...)
+	}
 	require.NotEmpty(t, paths)
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
@@ -857,7 +867,7 @@ func TestParseTruncatedDVK(t *testing.T) {
 		}
 	}
 
-	_, err = parser.Parse([]byte(`main { remaps { a: ("x"`), parser.FormatDVK)
+	_, err := parser.Parse([]byte(`main { remaps { a: ("x"`), parser.FormatDVK)
 	require.ErrorContains(t, err, `unclosed "("`)
 }
 
