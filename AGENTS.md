@@ -27,7 +27,7 @@ Write documents that explain the implementation in `docs/internal/`.
 
 ### Linting
 
-Run `golangci-lint run files` to check code style.
+Run `task lint -- <packages>` to lint the Go packages containing changed files.
 
 ### Comments
 
@@ -38,5 +38,5 @@ Run `golangci-lint run files` to check code style.
 
 ## Checklist
 
-- Run `task lint`.
-- Run `task test` and check coverage target (100% for changed code)
+- Review `git diff --check` for whitespace errors in changed files.
+- For changed Go files, run `task lint -- <packages>` and `task test PACKAGES='<packages>'` for the packages containing those files. Check that changed Go code has 100% statement coverage.
