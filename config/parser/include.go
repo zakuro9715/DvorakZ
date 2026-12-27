@@ -320,14 +320,30 @@ func alignKeySpellings(section string, target, incoming *ast.EntryNode) {
 		if !ok || override == nil || target.Value.Entries[override.Key] != nil {
 			continue
 		}
-		delete(target.Value.Entries, name)
-		// The key is read according to the format of its value.
-		value := *entry.Value
-		value.FromTOML = override.Value.FromTOML
-		renamed := *override
-		renamed.Value = &value
-		target.Value.Entries[override.Key] = &renamed
+		if section == ast.TapDanceField && inheritsTapDanceTargets(override) {
+			// The number of keys must keep matching the inherited targets.
+			if incoming.Value.Entries[name] == nil {
+				respell(incoming.Value.Entries, override, entry)
+			}
+			continue
+		}
+		respell(target.Value.Entries, entry, override)
 	}
+}
+
+func inheritsTapDanceTargets(override *ast.EntryNode) bool {
+	return ast.IsTapOptionsTable(override.Value.Entries) && override.Value.Entries[ast.TapOptionTo] == nil
+}
+
+// respell moves entry to the key of spelling.
+func respell(entries map[string]*ast.EntryNode, entry, spelling *ast.EntryNode) {
+	delete(entries, entry.Key)
+	// The key is read according to the format of its value.
+	value := *entry.Value
+	value.FromTOML = spelling.Value.FromTOML
+	renamed := *spelling
+	renamed.Value = &value
+	entries[spelling.Key] = &renamed
 }
 
 // keyIdentity returns a value shared by all spellings of the same keys. Invalid keys are reported by validation.

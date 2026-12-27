@@ -1,0 +1,7 @@
+global {
+  tap-dance {
+    a { to: x y z, timeout: 1s }
+    b b b { to: x y z, timeout: 1s }
+    c { to: x y z, timeout: 1s }
+  }
+}
