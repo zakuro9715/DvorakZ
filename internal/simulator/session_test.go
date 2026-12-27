@@ -514,13 +514,15 @@ b = "wheeldown"
 		{"a", keyboard.Release, nil},
 		{"b", keyboard.Press, []string{"wheeldown press"}},
 		{"b", keyboard.Release, []string{"wheeldown release"}},
+		{"wheelleft", keyboard.Press, []string{"wheelleft press"}},
+		{"wheelleft", keyboard.Release, []string{"wheelleft release"}},
 	}
 	for _, step := range steps {
 		update, err := s.HandleKey(step.key, step.kind)
 		require.NoError(t, err)
 		var got []string
 		for _, event := range update.Events {
-			if event.Source == SourceSynthetic {
+			if event.Source == SourceSynthetic || event.Source == SourcePassthrough {
 				got = append(got, event.Key+" "+event.Kind)
 			}
 		}

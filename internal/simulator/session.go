@@ -385,10 +385,7 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 	if event.Delta != 0 {
 		name = formatWheel(event.Key, event.Delta)
 	}
-	// Wheel keys scroll once and have no held state.
-	if !keys.IsWheel(event.Key) {
-		applyKeyTransition(s.outputPressed, event.Key, event.Kind)
-	}
+	applyKeyTransition(s.outputPressed, event.Key, event.Kind)
 	s.appendEventLocked(LogEvent{
 		Source: SourceSynthetic,
 		Key:    name,
@@ -597,6 +594,10 @@ func sortedKeyNames(pressed map[keys.Key]bool) []string {
 }
 
 func applyKeyTransition(pressed map[keys.Key]bool, key keys.Key, kind keyboard.EventKind) {
+	// Wheel keys scroll once and have no held state.
+	if keys.IsWheel(key) {
+		return
+	}
 	if kind == keyboard.Press {
 		pressed[key] = true
 		return
