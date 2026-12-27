@@ -1,8 +1,8 @@
 // Package dsl splits the event DSL into tokens.
 package dsl
 
-// Tokens returns the space-separated tokens of text without comments. Quoted text can contain
-// spaces and `#`.
+// Tokens returns the space-separated tokens of text without comments. The quoted text
+// of a clipboard token can contain spaces and `#`.
 func Tokens(text string) []string {
 	return tokens(text)
 }

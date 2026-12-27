@@ -86,6 +86,10 @@ func TestUnicodeDSL(t *testing.T) {
 	}
 }
 
+func TestUnicodeDSLWithQuote(t *testing.T) {
+	New(t).Config(`global.remaps = { a = { unicode = '"' } }`).Test("a b", `unicode:" b`)
+}
+
 func TestFormatEventsWithWheelDelta(t *testing.T) {
 	got := formatEvents([]recordedEvent{
 		{keyEvent: keyboard.Event{Key: keys.Key{Wheel: keys.WheelUp}, Kind: keyboard.Press, Delta: 60}},

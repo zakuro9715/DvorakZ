@@ -17,6 +17,7 @@ func TestTokens(t *testing.T) {
 		{"# comment only", nil},
 		{"a:down\tb # comment\n c#d", []string{"a:down", "b", "c"}},
 		{`clip:"a \"b\" # c" d`, []string{`clip:"a \"b\" # c"`, "d"}},
+		{`unicode:" b unicode:"# c"`, []string{`unicode:"`, "b", `unicode:"`}},
 		{"clip:\"a # b\nc", []string{`clip:"a # b`, "c"}},
 	} {
 		require.Equal(t, test.want, dsl.Tokens(test.text), test.text)
