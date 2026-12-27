@@ -16,6 +16,7 @@ import (
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -362,7 +363,7 @@ func TestRunFollowsFocusWithoutForegroundHook(t *testing.T) {
 		return 0
 	})
 	var log bytes.Buffer
-	err := run(context.Background(), applicationConfig(t), nil, &log, func(k *keyboard.SimulatedKeyboard) func() {
+	err := run(context.Background(), applicationConfig(t), nil, logging.Options{Output: &log}, func(k *keyboard.SimulatedKeyboard) func() {
 		simulated = k
 		return func() {}
 	})
@@ -451,7 +452,7 @@ func TestRunRetriesUntilFramedApplicationIsAttached(t *testing.T) {
 		msg.Message = wmForegroundRetry
 		return 1
 	})
-	if err := run(context.Background(), frameHostConfig(), nil, nil, func(k *keyboard.SimulatedKeyboard) func() {
+	if err := run(context.Background(), frameHostConfig(), nil, logging.Options{}, func(k *keyboard.SimulatedKeyboard) func() {
 		simulated = k
 		return func() {}
 	}); err != nil {
@@ -730,7 +731,7 @@ func TestHookUsesNewTitleBeforeTitleEvent(t *testing.T) {
 		t.Error("key passed through before the title was synchronized")
 		return 0
 	})
-	if got := handleHookEvent(simulated, timer, watcher, nil, 0, 0, &keyboardHook{ScanCode: keys.A}); got != 1 {
+	if got := handleHookEvent(simulated, timer, watcher, logging.Options{}, 0, 0, &keyboardHook{ScanCode: keys.A}); got != 1 {
 		t.Errorf("hook returned %d, want 1", got)
 	}
 	if got := simulated.State().ActiveLayer; got != "github" {
