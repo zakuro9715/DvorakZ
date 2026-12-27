@@ -298,10 +298,9 @@ func (m model) dispatch(msg tea.Msg) (model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.handleKeyPress(msg)
 	case tea.KeyReleaseMsg:
-		return m.handleKeyRelease(msg), nil
+		return m.handleKeyRelease(msg)
 	case tea.MouseReleaseMsg:
-		m.releaseMouseHeld()
-		return m, nil
+		return m, m.releaseMouseHeld()
 	case tea.MouseWheelMsg:
 		return m.handleMouseWheel(msg)
 	}
@@ -567,16 +566,15 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m model) handleKeyRelease(msg tea.KeyReleaseMsg) model {
+func (m model) handleKeyRelease(msg tea.KeyReleaseMsg) (model, tea.Cmd) {
 	if !m.reportsAllKeys {
-		return m
+		return m, nil
 	}
 	keyName, _, ok := teaKeyToName(msg.Key())
 	if !ok || m.latchedKeys[keyName] {
-		return m
+		return m, nil
 	}
-	m.sendKey(keyName, keyboard.Release)
-	return m
+	return m, m.sendKey(keyName, keyboard.Release)
 }
 
 func (m model) handleMouseClick(msg tea.MouseClickMsg) (model, tea.Cmd) {
@@ -845,16 +843,15 @@ func (m *model) releaseHeldKeys() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m *model) releaseMouseHeld() {
-	if len(m.mouseHeld) == 0 {
-		return
-	}
+func (m *model) releaseMouseHeld() tea.Cmd {
+	var cmds []tea.Cmd
 	for keyName := range m.mouseHeld {
 		delete(m.mouseHeld, keyName)
 		if !m.latchedKeys[keyName] {
-			m.sendKey(keyName, keyboard.Release)
+			cmds = append(cmds, m.sendKey(keyName, keyboard.Release))
 		}
 	}
+	return tea.Batch(cmds...)
 }
 
 func (m *model) toggleLatch(keyName string) tea.Cmd {

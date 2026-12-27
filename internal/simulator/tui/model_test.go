@@ -40,12 +40,8 @@ func keyPress(code rune, mods ...tea.KeyMod) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: code, Mod: mod}
 }
 
-func keyRelease(code rune, mods ...tea.KeyMod) tea.KeyReleaseMsg {
-	var mod tea.KeyMod
-	for _, item := range mods {
-		mod |= item
-	}
-	return tea.KeyReleaseMsg{Code: code, Mod: mod}
+func keyRelease(code rune) tea.KeyReleaseMsg {
+	return tea.KeyReleaseMsg{Code: code}
 }
 
 func TestKeymapConversions(t *testing.T) {
@@ -1841,4 +1837,31 @@ func TestModelIgnoresStaleAsyncState(t *testing.T) {
 	assert.Equal(t, "y", m.bindings["s"].Label)
 	assert.Equal(t, uint64(99), m.events[len(m.events)-1].Seq)
 	assert.Equal(t, "az", m.textBuf.text)
+}
+
+func TestModelReleaseExpiresFlash(t *testing.T) {
+	// Releasing "a" presses the suppressed Shift again, which flashes it.
+	newHeld := func() model {
+		m := mustNewModel(t, "", "[global.remaps]\nS-a = 'b'\n")
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+		m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+		_ = m.toggleLatch("shift")
+		return m
+	}
+	assertExpires := func(m model, cmd tea.Cmd) {
+		assert.Contains(t, m.flashOutput, "shift")
+		require.NotNil(t, cmd)
+		m, _ = updateModel(m, cmd())
+		assert.Empty(t, m.flashOutput)
+	}
+
+	m := newHeld()
+	m, _ = updateModel(m, keyPress('a', tea.ModShift))
+	m, cmd := updateModel(m, keyRelease('a'))
+	assertExpires(m, cmd)
+
+	m = newHeld()
+	_ = m.pressVirtualKey("a")
+	m, cmd = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
+	assertExpires(m, cmd)
 }
