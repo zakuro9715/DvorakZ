@@ -554,6 +554,9 @@ func (m model) handleKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	for _, step := range teaKeyToTapSteps(key) {
+		if step.kind == keyboard.Release && m.latchedKeys[step.keyName] {
+			continue
+		}
 		if c := m.sendKey(step.keyName, step.kind); c != nil {
 			cmd = c
 		}

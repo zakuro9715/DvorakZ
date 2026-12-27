@@ -1619,3 +1619,18 @@ func TestModelReleasesHeldKeysForDialogs(t *testing.T) {
 	require.NotNil(t, m.openConfigEditor())
 	assert.Equal(t, latched, m.physicalPressed)
 }
+
+func TestModelTypingKeepsLatchedKeys(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	_ = m.toggleLatch("shift")
+	latched := map[string]bool{"shift": true}
+
+	m, _ = updateModel(m, keyPress('a', tea.ModShift))
+	assert.Equal(t, latched, m.latchedKeys)
+	assert.Equal(t, latched, m.physicalPressed)
+
+	// The latched modifier still applies to later keys.
+	m, _ = updateModel(m, keyPress('b'))
+	assert.Equal(t, "AB", m.textBuf.text)
+}
