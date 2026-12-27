@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mattn/go-isatty"
 	urfavecli "github.com/urfave/cli/v3"
 
 	"github.com/zakuro9715/DvorakZ/config"
@@ -101,17 +102,22 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 			return errors.New("configuration file path cannot be empty")
 		}
 	}
-	displayPath := ""
-	if configPath == "" {
-		displayPath = "config.toml"
-	}
+	useDefaultPath := configPath == ""
 	executablePath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("resolve executable path: %w", err)
 	}
-	configPath, err = resolveConfigPath(configPath, executablePath)
+	var input io.Reader
+	if file, ok := command.Reader.(*os.File); ok && (isatty.IsTerminal(file.Fd()) || isatty.IsCygwinTerminal(file.Fd())) {
+		input = file
+	}
+	configPath, err = resolveConfigPath(ctx, configPath, executablePath, input, command.ErrWriter)
 	if err != nil {
 		return err
+	}
+	displayPath := ""
+	if useDefaultPath {
+		displayPath = filepath.Base(configPath)
 	}
 	warnings := &warningReporter{output: command.ErrWriter}
 	format := parser.Format(command.String("format"))
@@ -273,12 +279,24 @@ func colorOutput(file *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-func resolveConfigPath(explicitPath, executablePath string) (string, error) {
+func resolveConfigPath(ctx context.Context, explicitPath, executablePath string, input io.Reader, prompt io.Writer) (string, error) {
 	if explicitPath != "" {
 		return filepath.Clean(explicitPath), nil
 	}
 	if executablePath == "" {
 		return "", errors.New("resolve default config path: executable path is empty")
 	}
-	return filepath.Join(filepath.Dir(executablePath), "config.toml"), nil
+	dir := filepath.Dir(executablePath)
+	tomlPath := filepath.Join(dir, "config.toml")
+	dvkPath := filepath.Join(dir, "config.dvk")
+	_, tomlErr := os.Stat(tomlPath)
+	_, dvkErr := os.Stat(dvkPath)
+	switch {
+	case tomlErr == nil && dvkErr == nil:
+		return chooseConfigPath(ctx, input, prompt, tomlPath, dvkPath)
+	case errors.Is(tomlErr, os.ErrNotExist) && !errors.Is(dvkErr, os.ErrNotExist):
+		return dvkPath, nil
+	default:
+		return tomlPath, nil
+	}
 }

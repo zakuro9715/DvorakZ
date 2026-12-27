@@ -1,5 +1,10 @@
 # Configuration Reference
 
+## Default configuration file
+
+By default, DvorakZ looks for `config.toml` or `config.dvk` next to the executable.
+If both exist, choose one in the terminal or specify it with `--config <path>`.
+
 ## Formats
 
 DvorakZ supports TOML (`.toml`) and DVK (`.dvk`). Both formats use the

@@ -8,16 +8,32 @@ import (
 )
 
 func TestResolveConfigPath(t *testing.T) {
-	path, err := resolveConfigPath("", filepath.Join("C:", "tools", "dvorakz.exe"))
-	if err != nil {
-		t.Fatalf("resolveConfigPath() error = %v", err)
-	}
-	want := filepath.Join("C:", "tools", "config.toml")
-	if path != want {
-		t.Errorf("resolveConfigPath() = %q, want %q", path, want)
+	dir := t.TempDir()
+	executable := filepath.Join(dir, "dvorakz.exe")
+	assertDefault := func(name string) {
+		t.Helper()
+		path, err := resolveConfigPath(t.Context(), "", executable, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := filepath.Join(dir, name); path != want {
+			t.Errorf("resolveConfigPath() = %q, want %q", path, want)
+		}
 	}
 
-	path, err = resolveConfigPath("custom.toml", "")
+	assertDefault("config.toml")
+	if err := os.WriteFile(filepath.Join(dir, "config.dvk"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	assertDefault("config.dvk")
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolveConfigPath(t.Context(), "", executable, nil, nil); err == nil || !strings.Contains(err.Error(), "--config") {
+		t.Errorf("expected --config guidance, got %v", err)
+	}
+
+	path, err := resolveConfigPath(t.Context(), "custom.toml", "", nil, nil)
 	if err != nil {
 		t.Fatalf("resolveConfigPath() with explicit path error = %v", err)
 	}

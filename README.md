@@ -20,7 +20,8 @@
 go build -o dvorakz.exe ./cmd/dvorakz
 ```
 
-By default, it loads `config.toml`. Pass a different file with `--config`:
+By default, DvorakZ looks for `config.toml` or `config.dvk` next to the executable.
+If both exist, choose one in the terminal or specify it with `--config <path>`.
 
 ```powershell
 .\dvorakz.exe --config C:\path\to\config.toml
