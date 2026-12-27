@@ -416,6 +416,8 @@ func (m *mouseHookManager) stop() {
 	if m.hook != 0 {
 		_, _, _ = syscall.SyscallN(procUnhookWindowsHookEx.Addr(), m.hook)
 		m.hook = 0
+		// Scrolling is not tracked while the hook is uninstalled.
+		m.wheel = wheelNotches{}
 		debugf(m.logOptions.Output, "mouse hook stopped")
 	}
 }

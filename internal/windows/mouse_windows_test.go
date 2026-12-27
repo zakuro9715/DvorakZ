@@ -429,6 +429,39 @@ func TestHandleHighResolutionWheel(t *testing.T) {
 	}
 }
 
+func TestMouseHookReinstallStartsNewWheelNotch(t *testing.T) {
+	cfg := config.NewConfig("", config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(keys.Key{Wheel: keys.WheelUp}): config.NewKeyBinding(keys.Key{ScanCode: keys.A}),
+	}, nil), nil)
+	presses := 0
+	stubProcedure(t, &procSetWindowsHookExW, func(_, _, _, _ uintptr) uintptr { return 1 })
+	stubProcedure(t, &procUnhookWindowsHookEx, func(_ uintptr) uintptr { return 1 })
+	stubProcedure(t, &procSendInput, func(_ uintptr, in *input, _ uintptr) uintptr {
+		if in.Ki.Flags&keyeventfKeyUp == 0 {
+			presses++
+		}
+		return 1
+	})
+
+	var foreground *foregroundWatcher
+	sim := keyboard.NewSimulatedKeyboard(cfg, output{})
+	manager := newMouseHookManager(sim, &hookTimer{threadID: threadID}, &foreground, logging.Options{})
+	for i := range 2 {
+		manager.want.Store(true)
+		if err := manager.sync(); err != nil {
+			t.Fatal(err)
+		}
+		ev := mouseHook{MouseData: 30 << 16}
+		if got := manager.handle(0, wmMouseWheel, &ev); got != 1 || presses != i+1 {
+			t.Errorf("install %d: got %d with %d total presses, want 1 with %d", i, got, presses, i+1)
+		}
+		manager.want.Store(false)
+		if err := manager.sync(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestUsesMouseInput(t *testing.T) {
 	mouseLeft := keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}
 	keyA := keys.Key{ScanCode: keys.A}
