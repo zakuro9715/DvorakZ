@@ -238,6 +238,17 @@ const UNSHIFTED_CHARS: Record<string, string> = {
 
 const NON_TEXT_MODIFIERS = ['ctrl', 'rctl', 'alt', 'ralt', 'lmet', 'rmet']
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+function previousCursor(text: string, cursor: number): number {
+  return graphemes.segment(text).containing(cursor - 1)?.index ?? 0
+}
+
+function nextCursor(text: string, cursor: number): number {
+  const next = graphemes.segment(text).containing(cursor)
+  return next ? next.index + next.segment.length : text.length
+}
+
 export function applyOutputKeyToText(
   state: TextBufferState,
   keyName: string,
@@ -256,19 +267,19 @@ export function applyOutputKeyToText(
       if (cursor === 0) return state
       return {
         ...state,
-        text: text.slice(0, cursor - 1) + text.slice(cursor),
-        cursor: cursor - 1,
+        text: text.slice(0, previousCursor(text, cursor)) + text.slice(cursor),
+        cursor: previousCursor(text, cursor),
       }
     case 'del':
       if (cursor >= text.length) return state
       return {
         ...state,
-        text: text.slice(0, cursor) + text.slice(cursor + 1),
+        text: text.slice(0, cursor) + text.slice(nextCursor(text, cursor)),
       }
     case 'left':
-      return { ...state, cursor: Math.max(0, cursor - 1) }
+      return { ...state, cursor: previousCursor(text, cursor) }
     case 'right':
-      return { ...state, cursor: Math.min(text.length, cursor + 1) }
+      return { ...state, cursor: nextCursor(text, cursor) }
     case 'home': {
       const lineStart = text.lastIndexOf('\n', cursor - 1) + 1
       return { ...state, cursor: lineStart }
@@ -292,7 +303,10 @@ export function applyOutputKeyToText(
   }
 }
 
-function insertText(state: TextBufferState, value: string): TextBufferState {
+export function insertText(
+  state: TextBufferState,
+  value: string,
+): TextBufferState {
   const { text, cursor } = state
   return {
     ...state,

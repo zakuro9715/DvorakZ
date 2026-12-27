@@ -24,8 +24,9 @@ type sourceToken struct {
 }
 
 const (
-	exitToken   = "exit"
-	focusPrefix = "focus:"
+	exitToken     = "exit"
+	focusPrefix   = "focus:"
+	unicodePrefix = "unicode:"
 )
 
 var modifierNames = map[string]string{
@@ -43,6 +44,10 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 	}
 	events := make([]keyboard.Event, 0, len(tokens))
 	for _, token := range tokens {
+		if text, ok := strings.CutPrefix(token, unicodePrefix); ok && text != "" {
+			events = append(events, keyboard.Event{Text: text})
+			continue
+		}
 		events = append(events, parseEventToken(t, token)...)
 	}
 	return events, exit

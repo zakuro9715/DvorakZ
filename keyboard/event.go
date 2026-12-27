@@ -12,13 +12,15 @@ const (
 	Release
 )
 
-// Event describes a key transition.
+// Event describes a key transition, or synthetic text input when Text is not empty.
+// Key and Kind are unused for text input.
 type Event struct {
 	Key  keys.Key
 	Kind EventKind
+	Text string
 }
 
-// Output emits synthetic key events.
+// Output emits synthetic key and text events.
 type Output interface {
 	Send(Event) error
 }

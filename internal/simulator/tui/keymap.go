@@ -3,9 +3,9 @@ package tui
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -381,18 +381,15 @@ func (b *textBuffer) applyOutputKey(keyName string, outputPressed map[string]boo
 
 	switch keyName {
 	case keyBspc:
-		_, size := utf8.DecodeLastRuneInString(b.text[:b.cursor])
-		b.text = b.text[:b.cursor-size] + b.text[b.cursor:]
-		b.cursor -= size
+		start := b.previousCursor()
+		b.text = b.text[:start] + b.text[b.cursor:]
+		b.cursor = start
 	case keyDel:
-		_, size := utf8.DecodeRuneInString(b.text[b.cursor:])
-		b.text = b.text[:b.cursor] + b.text[b.cursor+size:]
+		b.text = b.text[:b.cursor] + b.text[b.nextCursor():]
 	case keyLeft:
-		_, size := utf8.DecodeLastRuneInString(b.text[:b.cursor])
-		b.cursor -= size
+		b.cursor = b.previousCursor()
 	case keyRight:
-		_, size := utf8.DecodeRuneInString(b.text[b.cursor:])
-		b.cursor += size
+		b.cursor = b.nextCursor()
 	case keyHome:
 		idx := strings.LastIndexByte(b.text[:b.cursor], '\n')
 		b.cursor = idx + 1
@@ -415,6 +412,21 @@ func (b *textBuffer) applyOutputKey(keyName string, outputPressed map[string]boo
 			b.insert(ch)
 		}
 	}
+}
+
+func (b *textBuffer) previousCursor() int {
+	start := 0
+	for end := 0; end < b.cursor; {
+		start = end
+		cluster, _ := ansi.FirstGraphemeCluster(b.text[end:], ansi.GraphemeWidth)
+		end += len(cluster)
+	}
+	return start
+}
+
+func (b *textBuffer) nextCursor() int {
+	cluster, _ := ansi.FirstGraphemeCluster(b.text[b.cursor:], ansi.GraphemeWidth)
+	return b.cursor + len(cluster)
 }
 
 func (b *textBuffer) insert(s string) {

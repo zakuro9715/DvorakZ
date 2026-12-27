@@ -1,0 +1,22 @@
+// Text is sent without the modifiers matched by the remap. Other modifiers stay held.
+global {
+  remaps {
+    C-a: unicode é
+    S-b: (send-keys X, unicode é)
+    C-c: (ctrl, unicode é)
+  }
+}
+
+// Input:
+// C-a
+// S-b
+// C-c
+// S-d
+// shift:down ctrl:down a:down a:up ctrl:up shift:up
+
+// Output:
+// ctrl:down ctrl:up unicode:é ctrl:down ctrl:up
+// shift:down x shift:up unicode:é shift:down shift:up
+// ctrl:down unicode:é ctrl:up
+// shift:down d shift:up
+// shift:down ctrl:down ctrl:up unicode:é ctrl:down ctrl:up shift:up

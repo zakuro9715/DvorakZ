@@ -1,0 +1,10 @@
+[global.remaps]
+e = { unicode = "é" }
+h = { unicode = "こんにちは" }
+s = { unicode = "U+1F600" }
+
+# Input:
+# e h s a
+
+# Output:
+# unicode:é unicode:こんにちは unicode:😀 a

@@ -229,3 +229,10 @@ func TestNewPauseAndResumeActions(t *testing.T) {
 		t.Errorf("NewResumeAction() = %#v", got)
 	}
 }
+
+func TestNewUnicodeAction(t *testing.T) {
+	action := config.NewUnicodeAction("é")
+	if action.Kind != config.UnicodeAction || action.Text != "é" {
+		t.Errorf("NewUnicodeAction() = %#v", action)
+	}
+}

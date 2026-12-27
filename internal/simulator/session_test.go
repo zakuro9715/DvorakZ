@@ -464,6 +464,20 @@ f1 = "@delayed"
 	s.handleExitIfNeeded(kb2)
 }
 
+func TestSessionUnicodeAction(t *testing.T) {
+	s := NewSession()
+	s.SetPreviewKeys([]string{"a"})
+	result := s.LoadConfig(`global.remaps = { a = { unicode = "é" } }`)
+	require.True(t, result.OK)
+	assert.Equal(t, BindingInfo{Kind: "action", Label: "é", Detail: "unicode: é"}, result.Update.Bindings["a"])
+
+	update, err := s.HandleKey("a", keyboard.Press)
+	require.NoError(t, err)
+	require.Len(t, update.Events, 2)
+	assert.Equal(t, LogEvent{Seq: 2, Source: SourceSynthetic, Kind: "text", Text: "é"}, update.Events[1])
+	assert.Empty(t, update.OutputPressed)
+}
+
 func TestSessionTimerCancelsStaleStop(t *testing.T) {
 	now := time.Unix(0, 0)
 	canceled := false

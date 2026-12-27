@@ -28,6 +28,7 @@ const (
 const (
 	eventKindPress   = "press"
 	eventKindRelease = "release"
+	eventKindText    = "text"
 	eventKindExit    = "exit"
 	eventKindError   = "error"
 
@@ -41,6 +42,7 @@ type LogEvent struct {
 	Source      EventSource `json:"source"`
 	Key         string      `json:"key,omitempty"`
 	Kind        string      `json:"kind"`
+	Text        string      `json:"text,omitempty"`
 	Disposition string      `json:"disposition,omitempty"`
 	Repeat      bool        `json:"repeat,omitempty"`
 	Message     string      `json:"message,omitempty"`
@@ -373,6 +375,10 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.kb != origin {
+		return
+	}
+	if event.Text != "" {
+		s.appendEventLocked(LogEvent{Source: SourceSynthetic, Kind: eventKindText, Text: event.Text})
 		return
 	}
 	applyKeyTransition(s.outputPressed, event.Key, event.Kind)

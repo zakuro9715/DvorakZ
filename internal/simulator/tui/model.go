@@ -900,6 +900,7 @@ func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
 		if m.recordPressFlash(ev) {
 			flashed = true
 		}
+		m.textBuf.insert(ev.Text)
 		if (ev.Source == simulator.SourceSynthetic || ev.Source == simulator.SourcePassthrough) && ev.Key != "" {
 			switch ev.Kind {
 			case "press":
@@ -1012,6 +1013,9 @@ func (m model) formatLogEvent(ev simulator.LogEvent) string {
 	}
 	if ev.Key != "" {
 		parts = append(parts, ev.Key)
+	}
+	if ev.Text != "" {
+		parts = append(parts, ev.Text)
 	}
 	parts = append(parts, ev.Kind)
 	if ev.Disposition != "" {
