@@ -2076,3 +2076,30 @@ func TestModelSaveAsExpandsHome(t *testing.T) {
 	assert.Contains(t, m.saveAsErr, "Save config")
 	assert.NoDirExists(t, filepath.Join(work, "~"))
 }
+
+func TestModelRevertReportsLoadError(t *testing.T) {
+	dir := t.TempDir()
+	included := filepath.Join(dir, "included.toml")
+	require.NoError(t, os.WriteFile(included, []byte("[global.remaps]\na = 'b'\n"), 0o600))
+	source := "include = ['included.toml']\n"
+	m := mustNewModel(t, filepath.Join(dir, "config.toml"), source)
+	ok, _ := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
+	require.True(t, ok)
+
+	// Going back to the saved text fails while its include is missing.
+	require.NoError(t, os.Remove(included))
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue(source)
+	m.applyTUIEditor()
+	assert.True(t, m.editorOpen)
+	assert.Contains(t, m.editorErr, "does not exist")
+	assert.True(t, m.draftDirty)
+	assert.Equal(t, "c", m.bindings["a"].Label)
+
+	// It works again once the include is back.
+	require.NoError(t, os.WriteFile(included, []byte("[global.remaps]\na = 'b'\n"), 0o600))
+	m.applyTUIEditor()
+	assert.False(t, m.editorOpen)
+	assert.False(t, m.draftDirty)
+	assert.Equal(t, "b", m.bindings["a"].Label)
+}

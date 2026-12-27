@@ -210,8 +210,7 @@ func (m *model) openConfigEditor() tea.Cmd {
 
 func (m *model) applyEditedConfig(edited string) (bool, string) {
 	if edited == m.savedSource {
-		m.revertToSavedConfig()
-		return true, ""
+		return m.revertToSavedConfig()
 	}
 	res := m.session.LoadConfigWithPath(m.configPath, edited)
 	if !res.OK {
@@ -269,15 +268,19 @@ func (m *model) reopenRejectedEdit(reason string) tea.Cmd {
 	return cmd
 }
 
-func (m *model) revertToSavedConfig() {
+func (m *model) revertToSavedConfig() (bool, string) {
 	if m.configSource != m.savedSource {
-		m.session.LoadConfigWithPath(m.configPath, m.savedSource)
+		// The same text can stop loading when an included file changes.
+		if res := m.session.LoadConfigWithPath(m.configPath, m.savedSource); !res.OK {
+			return false, res.Error
+		}
 		m.resetAfterConfigLoad()
 	}
 	m.configSource = m.savedSource
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
+	return true, ""
 }
 
 func (m model) canSaveDraft() bool {
