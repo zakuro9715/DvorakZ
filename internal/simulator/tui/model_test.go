@@ -1720,3 +1720,30 @@ func TestModelSaveAsResolvesIncludes(t *testing.T) {
 	// A file cannot be used as the parent directory.
 	require.Error(t, writeConfigFile(filepath.Join(cfgPath, "child.toml"), source))
 }
+
+func TestModelSaveRetryAfterFailure(t *testing.T) {
+	// A directory at the config path makes the first save fail.
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	require.NoError(t, os.Mkdir(cfgPath, 0o700))
+	draft := "[global.remaps]\na = 'b'\n"
+
+	m := mustNewModel(t, cfgPath, "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	ok, _ := m.applyEditedConfig(draft)
+	require.True(t, ok)
+	assert.Nil(t, m.saveDraft())
+	assert.Contains(t, m.configErr, "Save config")
+
+	// Save stays available, both as a button and when quitting.
+	_, regions := m.renderLayout()
+	assert.NotEqual(t, rectRegion{}, regions.saveConfig)
+	assert.True(t, m.canSaveOnQuit())
+
+	require.NoError(t, os.Remove(cfgPath))
+	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveConfig.x1 + 1, Y: regions.saveConfig.y1, Button: tea.MouseLeft})
+	assert.Empty(t, m.configErr)
+	assert.False(t, m.draftDirty)
+	saved, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, draft, string(saved))
+}

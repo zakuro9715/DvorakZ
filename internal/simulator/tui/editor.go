@@ -222,7 +222,7 @@ func (m *model) revertToSavedConfig() {
 }
 
 func (m model) canSaveDraft() bool {
-	return m.draftDirty && m.configPath != "" && m.configErr == ""
+	return m.draftDirty && m.configPath != ""
 }
 
 func (m *model) reloadSourceAt(path string) error {
