@@ -225,11 +225,12 @@ func (m *model) applyEditedConfig(edited string) (bool, string) {
 }
 
 func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
+	editorFailure := ""
 	if msg.err != nil {
-		m.configErr = "Editor failed: " + msg.err.Error()
-		return nil
+		editorFailure = "Editor failed: " + msg.err.Error()
 	}
 	if m.tempConfigPath == "" {
+		m.configErr = editorFailure
 		return nil
 	}
 	data, err := os.ReadFile(m.tempConfigPath)
@@ -237,13 +238,25 @@ func (m *model) handleEditorFinished(msg editorFinishedMsg) tea.Cmd {
 		m.configErr = "Read temp config: " + err.Error()
 		return nil
 	}
-	ok, errMsg := m.applyEditedConfig(string(data))
-	if ok {
-		return nil
+	edited := string(data)
+	if msg.err != nil {
+		if edited == m.configSource {
+			m.configErr = editorFailure
+			return nil
+		}
+		return m.reopenRejectedEdit(editorFailure)
 	}
-	// Keep rejected edits open so they count as unsaved changes.
+	if ok, errMsg := m.applyEditedConfig(edited); !ok {
+		return m.reopenRejectedEdit(errMsg)
+	}
+	return nil
+}
+
+// reopenRejectedEdit shows the temp file in the TUI editor so its text counts as
+// unsaved changes.
+func (m *model) reopenRejectedEdit(reason string) tea.Cmd {
 	cmd := m.openTUIEditor()
-	m.editorErr = errMsg
+	m.editorErr = reason
 	return cmd
 }
 

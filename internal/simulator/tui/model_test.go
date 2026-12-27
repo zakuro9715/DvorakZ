@@ -1892,3 +1892,32 @@ func TestResolveEditorCommandWithSpaces(t *testing.T) {
 	}, lookPath)
 	assert.Equal(t, "nano", name)
 }
+
+func TestModelEditorFailureKeepsEdits(t *testing.T) {
+	source := "[global.remaps]\na = 'b'\n"
+	draft := "[global.remaps]\na = 'c'\n"
+	m := mustNewModel(t, filepath.Join(t.TempDir(), "config.toml"), source)
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
+	failed := editorFinishedMsg{err: errors.New("exit 1")}
+
+	// Without edits there is nothing to reopen.
+	require.NotNil(t, m.openConfigEditor())
+	m, _ = updateModel(m, failed)
+	assert.False(t, m.editorOpen)
+	assert.Contains(t, m.configErr, "Editor failed")
+
+	// Unapplied edits come back in the TUI editor and still guard quitting.
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue(draft)
+	require.NotNil(t, m.openConfigEditor())
+	assert.False(t, m.editorOpen)
+	m, _ = updateModel(m, failed)
+	assert.True(t, m.editorOpen)
+	assert.Equal(t, draft, m.editorArea.Value())
+	assert.Contains(t, m.View().Content, "Editor failed")
+	m, cmd := updateModel(m, keyPress('q', tea.ModCtrl))
+	assert.Nil(t, cmd)
+	assert.True(t, m.quitConfirmOpen)
+}
