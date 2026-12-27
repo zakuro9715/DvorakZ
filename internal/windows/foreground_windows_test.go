@@ -172,8 +172,28 @@ func TestForegroundEventBeforeFocus(t *testing.T) {
 	}
 	currentWindow = ownWindow
 	watcher.retry()
-	if got := simulated.State().ActiveLayer; got != "own" || watcher.retryTimer != nil {
-		t.Errorf("layer after the focus change = %q, retrying = %t, want own and false", got, watcher.retryTimer != nil)
+	if got := simulated.State().ActiveLayer; got != "own" {
+		t.Errorf("layer after the focus change = %q, want own", got)
+	}
+
+	// Another window gets the focus between the event and the focus change.
+	currentWindow = unknownWindow
+	for _, window := range []uintptr{ownWindow, unknownWindow} {
+		_, _, _ = syscall.SyscallN(callback, foregroundHookID, eventSystemForeground, window, 0, 0, 0, 0)
+	}
+	if got := simulated.State().ActiveLayer; got != "base" {
+		t.Errorf("layer of the window in between = %q, want base", got)
+	}
+	currentWindow = ownWindow
+	watcher.retry()
+	if got := simulated.State().ActiveLayer; got != "own" {
+		t.Errorf("layer after the delayed focus change = %q, want own", got)
+	}
+	for range maxForegroundRetries {
+		watcher.retry()
+	}
+	if watcher.retryTimer != nil {
+		t.Error("retry continued past the limit")
 	}
 }
 

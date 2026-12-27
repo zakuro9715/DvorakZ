@@ -55,8 +55,7 @@ type foregroundWatcher struct {
 	titleHook   uintptr
 	onTitle     uintptr
 	window      uintptr
-	announced   uintptr // The window of the last foreground event.
-	waits       int     // Remaining retries until announced gets the focus.
+	waits       int // Remaining checks after a foreground event.
 	title       string
 	hosted      bool
 	logged      config.Window
@@ -69,15 +68,13 @@ type foregroundWatcher struct {
 // must call retry when it receives wmForegroundRetry.
 func watchForeground(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, debugOutput io.Writer) (*foregroundWatcher, error) {
 	w := &foregroundWatcher{simulated: simulated, timer: timer, debugOutput: debugOutput}
-	callback := func(_, _, window, _, _, _, _ uintptr) uintptr {
-		w.announced = window
+	callback := func(_, _, _, _, _, _, _ uintptr) uintptr {
 		// The event may be older than the window that a key press already synchronized.
 		w.syncWindow()
-		// It may also arrive before the window gets the focus, as with starting UWP applications.
-		if window != w.window {
-			w.waits = maxForegroundRetries
-			w.scheduleRetry()
-		}
+		// It may also arrive before the window gets the focus, as with starting UWP applications,
+		// and events of other windows can follow in between.
+		w.waits = maxForegroundRetries
+		w.scheduleRetry()
 		return 0
 	}
 	w.onTitle = syscall.NewCallback(func(_, _, window, object, child, _, _ uintptr) uintptr {
@@ -161,7 +158,7 @@ func (w *foregroundWatcher) retry() {
 }
 
 func (w *foregroundWatcher) retrying() bool {
-	return w.retries > 0 || w.waits > 0 && w.announced != w.window
+	return w.retries > 0 || w.waits > 0
 }
 
 func (w *foregroundWatcher) update() {
