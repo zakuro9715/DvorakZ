@@ -317,7 +317,10 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		m.reportsAllKeys = msg.SupportsEventTypes() && msg.SupportsAllKeysAsEscapeCodes()
 		return m, nil, true
 	case asyncUpdateMsg:
-		return m, m.applyUpdate(msg.update), true
+		// Newer input may have been handled since the update was sent.
+		current := m.session.Snapshot()
+		current.Events = msg.update.Events
+		return m, m.applyUpdate(current), true
 	case keyFlashExpireMsg:
 		m.expireFlash(msg.seq)
 		return m, nil, true

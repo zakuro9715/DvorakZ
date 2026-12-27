@@ -400,7 +400,7 @@ func TestModelMouseAndVirtualKeyboard(t *testing.T) {
 	assert.IsType(t, tea.QuitMsg{}, quitCmd())
 }
 
-func TestModelAsyncUpdateAndLogCapAndExitedState(t *testing.T) {
+func TestModelLogCapAndExitedState(t *testing.T) {
 	m := mustNewModel(t, "", "")
 	m.latchedKeys["caps"] = true
 
@@ -422,19 +422,17 @@ func TestModelAsyncUpdateAndLogCapAndExitedState(t *testing.T) {
 		Repeat:  true,
 	}
 
-	m, _ = updateModel(m, asyncUpdateMsg{
-		update: simulator.Update{
-			State: simulator.StateSnapshot{
-				DefaultLayer:    "base",
-				BaseLayer:       "base",
-				ActiveLayer:     "nav",
-				ToggledLayers:   []string{"nav"},
-				ActiveModifiers: []string{"ctrl"},
-				Paused:          true,
-				Exited:          true,
-			},
-			Events: events,
+	_ = m.applyUpdate(simulator.Update{
+		State: simulator.StateSnapshot{
+			DefaultLayer:    "base",
+			BaseLayer:       "base",
+			ActiveLayer:     "nav",
+			ToggledLayers:   []string{"nav"},
+			ActiveModifiers: []string{"ctrl"},
+			Paused:          true,
+			Exited:          true,
 		},
+		Events: events,
 	})
 
 	assert.Len(t, m.events, maxLogEntries)
@@ -1825,4 +1823,22 @@ func TestModelLogFollowsHeight(t *testing.T) {
 	m.logView.SetYOffset(3)
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 55})
 	assert.Equal(t, 3, m.logView.YOffset())
+}
+
+func TestModelIgnoresStaleAsyncState(t *testing.T) {
+	m := mustNewModel(t, "", "[global.remaps]\ns = 'x'\n")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	stale := m.session.Snapshot()
+	stale.Events = []simulator.LogEvent{{Seq: 99, Source: simulator.SourceSynthetic, Key: "z", Kind: "press"}}
+
+	// Input and a config load happen before the delayed update arrives.
+	ok, _ := m.applyEditedConfig("[global.remaps]\ns = 'y'\n")
+	require.True(t, ok)
+	_ = m.pressVirtualKey("a")
+	m, _ = updateModel(m, asyncUpdateMsg{update: stale})
+
+	assert.True(t, m.physicalPressed["a"])
+	assert.Equal(t, "y", m.bindings["s"].Label)
+	assert.Equal(t, uint64(99), m.events[len(m.events)-1].Seq)
+	assert.Equal(t, "az", m.textBuf.text)
 }
