@@ -528,7 +528,9 @@ func (m model) View() tea.View {
 	v.ReportFocus = true
 	v.KeyboardEnhancements.ReportEventTypes = true
 	// Standalone modifiers need escape codes, but text inputs need plain text.
+	// Alternate keys include the US layout key, which identifies the physical key.
 	v.KeyboardEnhancements.ReportAllKeysAsEscapeCodes = !m.dialogOpen()
+	v.KeyboardEnhancements.ReportAlternateKeys = !m.dialogOpen()
 	return v
 }
 

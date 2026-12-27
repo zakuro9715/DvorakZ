@@ -2245,3 +2245,26 @@ func TestModelKeyboardLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestModelUsesPhysicalKeyPosition(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes | ansi.KittyReportAlternateKeys})
+	assert.True(t, m.View().KeyboardEnhancements.ReportAlternateKeys)
+
+	// AZERTY "&" and "é", and JIS "@", sit on US "1", "2", and "[".
+	for _, key := range []tea.KeyPressMsg{{Code: '&', BaseCode: '1'}, {Code: 'é', BaseCode: '2'}, {Code: '@', BaseCode: '['}} {
+		m, _ = updateModel(m, key)
+	}
+	assert.Equal(t, map[string]bool{"1": true, "2": true, "[": true}, m.physicalPressed)
+
+	// Shortcuts follow the key label: AZERTY Ctrl+A sits on US "q".
+	m, cmd := updateModel(m, tea.KeyPressMsg{Code: 'a', BaseCode: 'q', Mod: tea.ModCtrl})
+	assert.True(t, m.physicalPressed["q"])
+	if cmd != nil {
+		assert.NotEqual(t, tea.QuitMsg{}, cmd())
+	}
+
+	_ = m.openTUIEditor()
+	assert.False(t, m.View().KeyboardEnhancements.ReportAlternateKeys)
+}
