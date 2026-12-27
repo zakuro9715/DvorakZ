@@ -2958,3 +2958,29 @@ func TestModelLongLogLinesFit(t *testing.T) {
 		assert.LessOrEqual(t, lipgloss.Height(content), 48, "width %d", width)
 	}
 }
+
+func TestModelLatchedKeyStyle(t *testing.T) {
+	// "a" is output as is, while "s" outputs another key.
+	m := mustNewModel(t, "", "[global.remaps]\ns = 'x'\n")
+	styleOf := func(m model, keyName string) lipgloss.Style {
+		return keyCapStyle(keyName, "", keyboardRenderParams{
+			physicalPressed: m.physicalPressed,
+			outputPressed:   m.outputPressed,
+			latchedKeys:     m.latchedKeys,
+			styles:          m.styles,
+		})
+	}
+	_ = m.toggleLatch("a")
+	_ = m.toggleLatch("s")
+	assert.Equal(t, m.styles.keyLatchedOutput, styleOf(m, "a"))
+	assert.Equal(t, m.styles.keyLatched, styleOf(m, "s"))
+	for _, height := range []int{40, 24} {
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: height})
+		assert.Contains(t, ansi.Strip(m.View().Content), "║", "height %d", height)
+	}
+
+	_ = m.toggleLatch("a")
+	_ = m.toggleLatch("s")
+	assert.Equal(t, m.styles.keyDefault, styleOf(m, "a"))
+	assert.NotContains(t, ansi.Strip(m.View().Content), "║")
+}

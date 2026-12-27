@@ -154,15 +154,18 @@ func keyCapStyle(keyName, bindingKind string, params keyboardRenderParams) lipgl
 	isOutput := params.outputPressed[keyName]
 	isLatched := params.latchedKeys[keyName]
 
+	// A latched key is also pressed, so check it first.
 	switch {
+	case isLatched && isOutput:
+		return params.styles.keyLatchedOutput
+	case isLatched:
+		return params.styles.keyLatched
 	case isPhysical && isOutput:
 		return params.styles.keyBoth
 	case isOutput:
 		return params.styles.keyOutput
 	case isPhysical:
 		return params.styles.keyPhysical
-	case isLatched:
-		return params.styles.keyLatched
 	}
 
 	switch bindingKind {
