@@ -29,10 +29,8 @@ is used instead. The child can be attached after the focus event, for example
 while the application starts, so the lookup is repeated every 100 ms for up to
 five seconds, and after that on each key event. Each retry is posted to the hook thread, and a new focus event
 replaces pending retries. Until the child appears, the
-application is treated as unknown and `config.Window.Pending` is set (see
-[Starting applications](#starting-applications)). The lookup is also repeated if the
-process of the child cannot be identified. After five seconds `Overdue` is also set, so
-leaving a frame that never gets a child counts as leaving another application.
+application is treated as unknown. The lookup is also repeated if the
+process of the child cannot be identified.
 
 A second hook for `EVENT_OBJECT_NAMECHANGE` follows the title. These events are
 frequent, so the hook covers only the thread of the focused window and is
@@ -85,23 +83,3 @@ before the focus change are resolved in the previous layer. Focus is also tracke
 application changes or the manually selected layer no longer exists, so unrelated
 reloads keep a manual switch. Removing a base layer that `app` hides does not
 select `app` again, so switches that are still delayed take effect.
-
-### Starting applications
-
-A pending window does not change `app`. Instead, `layerStack.starting` hides it and
-holds the layer of the entry that matches without the executable, if any. If that is the
-entry of the last identified window, a manual switch is kept. When the
-window is identified, `starting` is removed and the entry is compared with that of
-the last identified window, as if the focus had moved there directly. Reloads and
-layer switches pressed before the focus change therefore apply to `app` as usual.
-A switch pressed in the pending window is recorded in `starting` and applied to `app`
-only if `config.Window.Handle` shows that the same window was identified, or if the
-next window matches the same entry. Otherwise, switches that are still delayed or
-buffered when the focus leaves the pending window change only `base`.
-
-An identified window that becomes pending again keeps its entry and layer until it is
-identified again or loses the focus.
-
-If the window is still not identified after the retries, `config.Window.Overdue` makes it the
-last identified window, with the entry that matches without the executable. `starting` remains,
-so switches pressed in the window still apply if it is identified later.

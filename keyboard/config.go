@@ -338,19 +338,11 @@ func (k *SimulatedKeyboard) ReplaceConfig(cfg config.Config) {
 	k.config = compiled
 	base := k.layers.base
 	k.layers.prune(compiled.layers)
-	pruned := k.layers.base != base
 	// Keep a manual layer-switch unless its layer or the application's rule changed.
 	// Selecting a layer expires delayed switches, so a removed base layer that the
 	// application's layer hides must not select it again.
-	changed := func(window config.Window, overridden bool) bool {
-		return pruned && overridden || compiled.matchApp(window).layerName() != previous.matchApp(window).layerName()
-	}
-	if changed(k.settled, k.layers.app == "") {
-		k.layers.selectApp(compiled.matchApp(k.settled).layerName())
-	}
-	starting := k.layers.starting
-	if k.focused.Pending && changed(k.focused, starting.manual || starting.layer != previous.matchApp(k.focused).layerName()) {
-		k.layers.startApp(compiled.matchApp(k.focused).layerName(), false, true)
+	if k.layers.base != base && k.layers.app == "" || compiled.matchApp(k.focused).layerName() != previous.matchApp(k.focused).layerName() {
+		k.layers.selectApp(compiled.matchApp(k.focused).layerName())
 	}
 	k.mu.Unlock()
 }

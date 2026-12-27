@@ -17,7 +17,6 @@ type SimulatedKeyboard struct {
 	config        compiledConfig
 	layers        layerStack
 	focused       config.Window
-	settled       config.Window // The last focused window that was not pending.
 	pressed       map[keys.Key]*keyPress
 	inFlight      map[*keyPress]keys.Key
 	out           outputState
@@ -78,81 +77,21 @@ func (k *SimulatedKeyboard) SetApplication(window config.Window, now time.Time) 
 	if k.exiting() {
 		return nil
 	}
-	if window.Pending && !k.focused.Pending && window.Handle != 0 && window.Handle == k.focused.Handle {
-		// An identified window can lose its application for a moment.
-		return nil
-	}
-	err := k.setApplicationLocked(window, now)
-	if window.Overdue {
-		k.settleOverdue(window)
-	}
-	return err
-}
-
-// settleOverdue records that the last identified application was left, while the layer and
-// the switches of the starting application stay in layerStack.starting.
-func (k *SimulatedKeyboard) settleOverdue(window config.Window) {
-	if app := k.config.matchApp(window); app != k.config.matchApp(k.settled) {
-		k.layers.selectApp(app.layerName())
-	}
-	k.settled = window
-}
-
-func (k *SimulatedKeyboard) setApplicationLocked(window config.Window, now time.Time) error {
-	previous, settled := k.focused, k.settled
+	previous := k.focused
 	k.focused = window
-	if !window.Pending {
-		k.settled = window
-	}
 	app := k.config.matchApp(window)
-	samePrevious := app == k.config.matchApp(previous)
-	continued := previous.Pending && (window.Handle == previous.Handle || app != nil && samePrevious)
-	sameEntry := app == k.config.matchApp(settled)
-	if window.Pending && continued && samePrevious || !window.Pending && !previous.Pending && sameEntry {
+	if app == k.config.matchApp(previous) {
 		return nil
 	}
-	change := func(s *layerStack) { s.startApp(app.layerName(), sameEntry, continued) }
-	if !window.Pending {
-		change = func(s *layerStack) { s.identifyApp(app.layerName(), sameEntry, continued) }
-	}
-	left := k.layers.starting
-	err := k.changeApp(now, change)
-	if left != nil {
-		switch {
-		case !continued:
-			k.expireLayerSwitches(left.seq, k.layers.seq)
-		case !window.Pending && left.layerSeq > left.seq:
-			k.expireLayerSwitches(left.seq, left.layerSeq-1)
-		}
-	}
-	return err
-}
-
-// expireLayerSwitches makes unfinished layer switches pressed in the given sequence range change only the base layer.
-func (k *SimulatedKeyboard) expireLayerSwitches(first, last uint64) {
-	for p := range k.inFlight {
-		if p.layerSeq >= first && p.layerSeq <= last {
-			p.layerSeq = 0
-		}
-	}
-	for _, t := range k.taps {
-		for _, entry := range t.entries {
-			if entry.layerSeq >= first && entry.layerSeq <= last {
-				entry.layerSeq = 0
-			}
-		}
-	}
-}
-
-func (k *SimulatedKeyboard) changeApp(now time.Time, change func(*layerStack)) error {
+	layer := app.layerName()
 	var err error
 	next := k.layers
-	change(&next)
+	next.selectApp(layer)
 	if next.active(k.config.defaultLayer) != k.activeLayerName() {
 		// Keys pressed before the focus change belong to the previous layer.
 		err = k.flushAllTapTrackers(now)
 	}
-	change(&k.layers)
+	k.layers.selectApp(layer)
 	return err
 }
 

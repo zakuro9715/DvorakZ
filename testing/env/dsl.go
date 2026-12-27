@@ -24,11 +24,8 @@ type sourceToken struct {
 }
 
 const (
-	exitToken     = "exit"
-	focusPrefix   = "focus:"
-	startedPrefix = "started:"
-	pendingExe    = "?"
-	overdueExe    = "??"
+	exitToken   = "exit"
+	focusPrefix = "focus:"
 )
 
 var modifierNames = map[string]string{
@@ -53,11 +50,6 @@ func parseExpectedOutput(t testingT, text string) ([]keyboard.Event, bool) {
 
 func parseInputSteps(t testingT, text string) []inputStep {
 	t.Helper()
-	return parseInputStepsWithHandle(t, text, new(uintptr))
-}
-
-func parseInputStepsWithHandle(t testingT, text string, handle *uintptr) []inputStep {
-	t.Helper()
 	var steps []inputStep
 	for token := range strings.FieldsSeq(stripComments(text)) {
 		if wait, isDuration, ok := parseDurationToken(token); isDuration {
@@ -67,24 +59,13 @@ func parseInputStepsWithHandle(t testingT, text string, handle *uintptr) []input
 			steps = append(steps, inputStep{wait: wait})
 			continue
 		}
-		target, isFocus := strings.CutPrefix(token, focusPrefix)
-		started, isStarted := strings.CutPrefix(token, startedPrefix)
-		if isFocus || isStarted {
-			if isFocus {
-				*handle++
-			} else {
-				target = started
-			}
+		if target, isFocus := strings.CutPrefix(token, focusPrefix); isFocus {
 			exe, rest, _ := strings.Cut(target, "|")
 			class, title, _ := strings.Cut(rest, "|")
 			focus := config.Window{Exe: exe, Class: class, Title: title}
-			if exe == pendingExe || exe == overdueExe {
-				focus.Exe, focus.Pending, focus.Overdue = "", true, exe == overdueExe
-			}
 			if focus == (config.Window{}) {
 				t.Fatalf("invalid focus %q", token)
 			}
-			focus.Handle = *handle
 			steps = append(steps, inputStep{focus: focus, token: token})
 			continue
 		}

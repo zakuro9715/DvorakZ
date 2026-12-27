@@ -462,48 +462,6 @@ func TestRunRetriesUntilFramedApplicationIsAttached(t *testing.T) {
 	}
 }
 
-func TestStartingFramedApplicationKeepsManualLayer(t *testing.T) {
-	stubNoForeground(t)
-	attached := true
-	stubFrameHost(t, &attached)
-	currentWindow := uintptr(frameWindow)
-	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
-	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
-	cfg := frameHostConfig()
-	cfg.Apps = []config.App{{Not: []config.Conditions{{Exe: config.Condition{Pattern: "game.exe"}}}, Layer: "other"}}
-	a := keys.Key{ScanCode: keys.A}
-	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "calculator"})}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	defer watcher.stop()
-
-	watcher.focus(frameWindow)
-	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	attached = false
-	watcher.focus(frameWindow)
-	attached = true
-	watcher.retry()
-	if got := simulated.State().ActiveLayer; got != "calculator" {
-		t.Errorf("layer = %q, want the manual layer calculator", got)
-	}
-
-	// The application closes before it has started.
-	attached = false
-	watcher.focus(frameWindow)
-	stubProcedure(t, &procGetWindowThreadProcessID, func(_ uintptr, _ *uint32) uintptr { return 0 })
-	stubProcedure(t, &procGetClassNameW, func(_ uintptr, _ *uint16, _ uintptr) uintptr { return 0 })
-	currentWindow = 0
-	watcher.retry()
-	attached = true
-	stubFrameHost(t, &attached)
-	watcher.focus(frameWindow)
-	if got := simulated.State().ActiveLayer; got != "calculator" {
-		t.Errorf("layer after the application closed = %q, want the manual layer calculator", got)
-	}
-}
-
 func TestForegroundRetryStops(t *testing.T) {
 	stubNoForeground(t)
 	foreground := uintptr(frameWindow)
@@ -600,15 +558,6 @@ func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	watcher.retry()
 	expectLayer("after identification", "calculator")
 
-	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	failing = true
-	watcher.focus(frameWindow)
-	failing = false
-	watcher.retry()
-	expectLayer("after a temporary failure", "manual")
-
 	failing = true
 	currentWindow = otherFrameWindow
 	watcher.focus(currentWindow)
@@ -622,64 +571,6 @@ func TestForegroundRetriesUnidentifiedFramedApplication(t *testing.T) {
 	failing = false
 	watcher.syncWindow()
 	expectLayer("after a late identification", "calculator")
-}
-
-func TestFrameWithoutApplicationBecomesUnknown(t *testing.T) {
-	stubNoForeground(t)
-	currentWindow := uintptr(frameWindow)
-	stubProcedure(t, &procGetForegroundWindow, func() uintptr { return currentWindow })
-	stubProcedure(t, &procPostThreadMessageW, func(_, _, _, _ uintptr) uintptr { return 1 })
-	attached := true
-	stubFrameHost(t, &attached)
-	cfg := frameHostConfig()
-	cfg.Layers["manual"] = config.Layer{}
-	a := keys.Key{ScanCode: keys.A}
-	cfg.Global.Remaps = config.Remaps{keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.LayerSwitchAction, Layer: "manual"})}
-	simulated := keyboard.NewSimulatedKeyboard(cfg, new(recordingOutput))
-	watcher := watchForeground(simulated, &hookTimer{threadID: threadID}, nil)
-	defer watcher.stop()
-	expectLayer := func(when, want string) {
-		t.Helper()
-		if got := simulated.State().ActiveLayer; got != want {
-			t.Errorf("layer %s = %q, want %q", when, got, want)
-		}
-	}
-	if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: keyboard.Press}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-
-	// The window of the application is detached for a moment while its title changes.
-	attached = false
-	watcher.update()
-	attached = true
-	watcher.syncWindow()
-	expectLayer("after a short detachment", "manual")
-
-	attached = false
-	currentWindow = otherFrameWindow
-	watcher.focus(currentWindow)
-	for range maxForegroundRetries {
-		watcher.retry()
-	}
-	attached = true
-	currentWindow = frameWindow
-	watcher.syncWindow()
-	expectLayer("after returning from a frame without an application", "calculator")
-
-	attached = false
-	currentWindow = otherFrameWindow
-	watcher.focus(currentWindow)
-	for _, kind := range []keyboard.EventKind{keyboard.Release, keyboard.Press} {
-		if _, err := simulated.Handle(keyboard.Event{Key: a, Kind: kind}, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for range maxForegroundRetries {
-		watcher.retry()
-	}
-	attached = true
-	watcher.syncWindow()
-	expectLayer("after a switch during a slow start", "manual")
 }
 
 func TestForegroundEventKeepsUnidentifiedApplication(t *testing.T) {
