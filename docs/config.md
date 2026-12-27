@@ -316,6 +316,8 @@ Use `"{_}"` as a destination to emit an underscore.
 
 ### Key names
 
+See [/keys/key_names.go](/keys/key_names.go) for all available key names and aliases.
+
 Letter key names (`a` through `z`) are case-sensitive.
 All other key names are case-insensitive. For example, `esc` and `Esc` refer to the same key.
 
