@@ -1,0 +1,38 @@
+default = "base"
+
+[base]
+[work]
+[home]
+
+# Every environment has a layer.
+[[app]]
+exe = "layer.exe"
+"layer:env:W=1" = "work"
+"layer:env:W!=1" = "home"
+
+# Every environment has a condition.
+[[app]]
+"exe:env:W=1" = "work.exe"
+"exe:env:W!=1" = "home.exe"
+layer = "work"
+
+[[app]]
+class = "Frame"
+layer = "work"
+[app.not]
+"title:env:W=1" = "Work"
+"title:env:W!=1" = "Home"
+
+# Env:
+# W=1
+
+# Expected:
+# default: base
+# layers:
+#   base: {}
+#   home: {}
+#   work: {}
+# apps:
+#   exe[ignore-case](layer.exe) -> work
+#   exe[ignore-case](work.exe) -> work
+#   class[ignore-case](Frame) not(title[regex](Work)) -> work

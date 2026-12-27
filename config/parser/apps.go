@@ -31,7 +31,7 @@ func (p *validator) apps(value any, layers map[string]config.Layer) []config.App
 		not, notOK := p.appNot(table["not"], path+".not")
 		layer, layerOK := p.appLayer(table["layer"], path+".layer", layers)
 		if !hasCondition(table) && notOK && len(not) == 0 {
-			p.reportf(path, "%s requires exe, class, title, or not", path)
+			p.reportRequiredf(path, "%s requires exe, class, title, or not", path)
 			continue
 		}
 		if !ok {
@@ -82,7 +82,7 @@ func (p *validator) appNotEntry(value any, path string) (config.Conditions, bool
 	if table == nil {
 		return config.Conditions{}, false
 	}
-	if !hasCondition(table) {
+	if !p.otherEnv && !hasCondition(table) {
 		p.reportf(path, "%s requires exe, class, or title", path)
 	}
 	return p.appConditions(table, path)
@@ -174,6 +174,10 @@ func foldRune(r rune) rune {
 }
 
 func (p *validator) appLayer(value any, path string, layers map[string]config.Layer) (string, bool) {
+	if value == nil {
+		p.reportRequiredf(path, "%s must be a non-empty string layer name", path)
+		return "", false
+	}
 	name, _ := value.(string)
 	if name == "" {
 		p.reportContentf(path, "%s must be a non-empty string layer name", path)
