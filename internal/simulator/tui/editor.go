@@ -323,6 +323,12 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 }
 
 func (m *model) saveDraft() tea.Cmd {
+	if m.editorOpen {
+		m.applyTUIEditor()
+		if m.editorErr != "" {
+			return nil
+		}
+	}
 	if !m.canSaveDraft() {
 		return nil
 	}

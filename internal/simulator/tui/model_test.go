@@ -1921,3 +1921,33 @@ func TestModelEditorFailureKeepsEdits(t *testing.T) {
 	assert.Nil(t, cmd)
 	assert.True(t, m.quitConfirmOpen)
 }
+
+func TestModelSaveAppliesOpenEditor(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	m := mustNewModel(t, cfgPath, "")
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	ok, _ := m.applyEditedConfig("[global.remaps]\na = 'b'\n")
+	require.True(t, ok)
+	clickSave := func() {
+		_, regions := m.renderLayout()
+		m, _ = updateModel(m, tea.MouseClickMsg{X: regions.saveConfig.x1 + 1, Y: regions.saveConfig.y1, Button: tea.MouseLeft})
+	}
+
+	// Invalid text is not saved and stays in the editor.
+	_ = m.openTUIEditor()
+	m.editorArea.SetValue("[global]\nunknown = true\n")
+	clickSave()
+	assert.True(t, m.editorOpen)
+	assert.Contains(t, m.editorErr, "unknown")
+	assert.NoFileExists(t, cfgPath)
+
+	// Valid text is applied and saved instead of the earlier draft.
+	latest := "[global.remaps]\na = 'c'\n"
+	m.editorArea.SetValue(latest)
+	clickSave()
+	assert.False(t, m.editorOpen)
+	saved, err := os.ReadFile(cfgPath)
+	require.NoError(t, err)
+	assert.Equal(t, latest, string(saved))
+}
