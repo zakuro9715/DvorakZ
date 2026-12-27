@@ -10,6 +10,14 @@ extra {
   }
 }
 
+missing {
+  def {
+    (send-keys a, // note
+      b) "x"
+    y
+  }
+}
+
 // Expected:
 // [line-break-length-mismatch.dvk:6, 7]: source and layer definitions have different lengths: 4 and 5
 //    6 |   def {
@@ -18,3 +26,8 @@ extra {
 //   def: 1 2 3 4
 //   src: <extra>
 //   def: 5
+// [line-break-length-mismatch.dvk:14, 7]: source and layer definitions have different lengths: 4 and 3
+//   14 |   def {
+//      |       ^
+//   src: a                         b   c d
+//   def: (send-keys a, // note ... "x" y <missing>

@@ -139,21 +139,22 @@ func (v *validator) checkDefinitionLength(path string, node *ast.ValueNode, toke
 	return false
 }
 
+// definitionRows groups entries by line. An entry spanning lines keeps the entries after it on its row.
 func definitionRows(spans []ast.Span) [][]string {
 	var rows [][]string
-	escape := strings.NewReplacer("\r", `\r`, "\n", `\n`, "\t", `\t`)
-	for start := 0; start < len(spans); {
-		line := spans[start].Location().Line
-		end := start
-		var entries []string
-		for end < len(spans) && spans[end].Location().Line == line {
-			span := spans[end]
-			raw := string(span.Source.Data[span.Offset : span.Offset+span.Length])
-			entries = append(entries, escape.Replace(raw))
-			end++
+	escape := strings.NewReplacer("\r", `\r`, "\t", `\t`)
+	lastLine := 0
+	for _, span := range spans {
+		raw := string(span.Source.Data[span.Offset : span.Offset+span.Length])
+		line := span.Location().Line
+		if line != lastLine {
+			rows = append(rows, nil)
 		}
-		rows = append(rows, entries)
-		start = end
+		lastLine = line + strings.Count(raw, "\n")
+		if first, _, multiline := strings.Cut(raw, "\n"); multiline {
+			raw = strings.TrimSpace(first) + " ..."
+		}
+		rows[len(rows)-1] = append(rows[len(rows)-1], escape.Replace(raw))
 	}
 	return rows
 }
