@@ -180,3 +180,29 @@ func TestWarningCheckUsesLoadedIncludes(t *testing.T) {
 		t.Fatalf("warnings = %v, want only %q", warnings, want)
 	}
 }
+
+func TestLoadIncludeLinkFromLinkedDirectory(t *testing.T) {
+	dir := t.TempDir()
+	for _, sub := range []string{"deep/config", "deep/shared"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeIncludeFixture(t, dir, "deep/shared/child.toml", "[global.remaps]\na = 'b'\n")
+	writeIncludeFixture(t, dir, "deep/config/config.toml", "include = ['child.toml']\n")
+	for name, target := range map[string]string{
+		"linked":                 "deep/config",
+		"deep/config/child.toml": "../shared/child.toml",
+	} {
+		if err := os.Symlink(filepath.FromSlash(target), filepath.Join(dir, name)); err != nil {
+			if runtime.GOOS == "windows" {
+				t.Skipf("cannot create symlink: %v", err)
+			}
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(filepath.Join(dir, "linked"))
+	if _, err := LoadFile("config.toml", lookupEnvOption(nil)); err != nil {
+		t.Fatalf("LoadFile() error = %v", err)
+	}
+}

@@ -215,12 +215,14 @@ func resolveAndLoadIncludeWithOS(goos, basePath, name string, sp ast.Span, trave
 	return loadDocument(target, include.data, format, traversal)
 }
 
+// canonicalPath makes path absolute first, because a relative link target with ".." cannot be
+// resolved correctly from a working directory that is itself a link.
 func canonicalPath(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", err
+	absolute, err := filepath.Abs(path)
+	if err == nil {
+		absolute, err = filepath.EvalSymlinks(absolute)
 	}
-	return filepath.Abs(resolved)
+	return absolute, err
 }
 
 func checkWindowsNamespacePath(goos, name, target string, sp ast.Span) error {
