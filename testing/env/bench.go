@@ -23,7 +23,8 @@ func (discardClipboard) Write([]keyboard.ClipboardItem, uint32) error { return n
 func (discardClipboard) EncodeText(string) []keyboard.ClipboardItem   { return nil }
 func (discardClipboard) Sequence() uint32                             { return 0 }
 
-// Bench benchmarks simulating input events described by the DSL.
+// Bench benchmarks simulating input events described by the DSL. The clipboard is always empty,
+// and clip steps are ignored.
 func (environment *Environment) Bench(input string) *Environment {
 	environment.t.Helper()
 	b, ok := environment.t.(*testing.B)
