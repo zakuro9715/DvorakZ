@@ -418,11 +418,10 @@ func replaceFile(path, source string) error {
 }
 
 func (m *model) saveToPath(path string) (tea.Cmd, error) {
-	cleanPath := strings.TrimSpace(path)
-	if cleanPath == "" {
+	if path == "" {
 		return nil, errors.New("file path is empty")
 	}
-	cleanPath = filepath.Clean(cleanPath)
+	cleanPath := filepath.Clean(path)
 	if sameFile(cleanPath, m.configPath) {
 		if err := m.checkDiskChanges(); err != nil {
 			return nil, err

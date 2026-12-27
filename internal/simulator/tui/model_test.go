@@ -3028,3 +3028,25 @@ func TestKeyReleaseWhileModalOpen(t *testing.T) {
 	m, _ = updateModel(m, keyRelease('a'))
 	assert.False(t, m.physicalPressed["a"])
 }
+
+func TestModelSavePreservesPathSpaces(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	spaced := " config.toml"
+	plain := "config.toml"
+	require.NoError(t, os.WriteFile(spaced, []byte("# spaced\n"), 0o600))
+	require.NoError(t, os.WriteFile(plain, []byte("# plain\n"), 0o600))
+
+	m := mustNewModel(t, spaced, "# spaced\n")
+	ok, _ := m.applyEditedConfig("# updated\n")
+	require.True(t, ok)
+
+	require.NotNil(t, m.saveDraft())
+	assert.Empty(t, m.configErr)
+	spacedData, err := os.ReadFile(spaced)
+	require.NoError(t, err)
+	assert.Equal(t, "# updated\n", string(spacedData))
+	plainData, err := os.ReadFile(plain)
+	require.NoError(t, err)
+	assert.Equal(t, "# plain\n", string(plainData))
+}
