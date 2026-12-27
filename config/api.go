@@ -111,6 +111,11 @@ func NewSendKeysAction(target ...keys.Chord) Action {
 	return newSendKeysAction(target...)
 }
 
+// NewUnicodeAction constructs an action that types text.
+func NewUnicodeAction(text string) Action {
+	return newUnicodeAction(text)
+}
+
 // NewLayerSwitchAction constructs a layer-switch action.
 func NewLayerSwitchAction(layer string) Action {
 	return newLayerSwitchAction(layer)

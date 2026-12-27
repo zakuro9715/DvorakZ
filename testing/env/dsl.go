@@ -50,6 +50,7 @@ type sourceToken struct {
 const (
 	exitToken      = "exit"
 	focusPrefix    = "focus:"
+	unicodePrefix  = "unicode:"
 	clipPrefix     = "clip:"
 	clipClearToken = "clip:clear"
 )
@@ -69,6 +70,10 @@ func parseExpectedOutput(t testingT, text string) ([]recordedEvent, bool) {
 	}
 	events := make([]recordedEvent, 0, len(tokens))
 	for _, token := range tokens {
+		if text, ok := strings.CutPrefix(token, unicodePrefix); ok && text != "" {
+			events = append(events, recordedEvent{kind: recordedKey, keyEvent: keyboard.Event{Text: text}})
+			continue
+		}
 		if op, clipText, ok := parseClipToken(t, token); ok {
 			if op == clipClear {
 				events = append(events, recordedEvent{kind: recordedClipClear})

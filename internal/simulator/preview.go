@@ -66,7 +66,7 @@ func isSingleHoldRemap(preview keyboard.BindingPreview) bool {
 		return false
 	}
 	step := preview.Steps[0]
-	return len(step.Taps) == 0 && step.Delay == 0 && step.Control == 0 && step.Clipboard == 0
+	return len(step.Taps) == 0 && step.Text == "" && step.Delay == 0 && step.Control == 0 && step.Clipboard == 0
 }
 
 func isSingleControlStep(preview keyboard.BindingPreview) bool {
@@ -121,6 +121,9 @@ func describeStep(step keyboard.StepPreview) (string, string) {
 		}
 		joined := strings.Join(chords, " ")
 		return "» " + joined, "send-keys: " + joined
+	}
+	if step.Text != "" {
+		return step.Text, "unicode: " + step.Text
 	}
 	label := formatHoldKeys(step.Keys)
 	return label, "keys: " + formatKeyList(step.Keys)

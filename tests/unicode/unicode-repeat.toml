@@ -1,0 +1,9 @@
+# Text is sent on every press repeat and not on release.
+[global.remaps]
+a = { unicode = "é" }
+
+# Input:
+# a:down a:down b a:up
+
+# Output:
+# unicode:é unicode:é b

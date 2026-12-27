@@ -261,3 +261,13 @@ func TestSimulatedKeyboardPreview(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, keyboard.BindingPreview{Passthrough: true}, kb.Preview(keyF9))
 }
+
+func TestPreviewUnicodeAction(t *testing.T) {
+	keyA := keyMust(t, "a")
+	global := config.NewLayer(nil, nil, config.Remaps{
+		keys.NewChord(keyA): config.NewInlineActionBinding(config.NewUnicodeAction("é")),
+	}, nil)
+	k := keyboard.NewSimulatedKeyboard(config.NewConfig("", global, nil), nil)
+
+	assert.Equal(t, keyboard.BindingPreview{Steps: []keyboard.StepPreview{{Text: "é"}}}, k.Preview(keyA))
+}

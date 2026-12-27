@@ -209,6 +209,10 @@ func (o *outputState) tapChord(chord keys.Chord) error {
 	return errors.Join(tapErr, o.releaseTapKeys(pressed))
 }
 
+func (o *outputState) sendText(text string) error {
+	return o.sink.Send(Event{Text: text})
+}
+
 func (o *outputState) tapKey(key keys.Key) error {
 	if err := o.pressTapKey(key); err != nil {
 		return err

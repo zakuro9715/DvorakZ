@@ -24,6 +24,7 @@ type State struct {
 type StepPreview struct {
 	Keys          []keys.Key
 	Taps          []keys.Chord
+	Text          string
 	Delay         time.Duration
 	Control       config.ActionKind
 	Clipboard     config.ActionKind
@@ -93,6 +94,7 @@ func (k *SimulatedKeyboard) Preview(key keys.Key) BindingPreview {
 			steps[i] = StepPreview{
 				Keys:          slices.Clone(step.keys),
 				Taps:          slices.Clone(step.taps),
+				Text:          step.text,
 				Delay:         step.delay,
 				Control:       step.control,
 				Clipboard:     step.clipboard,

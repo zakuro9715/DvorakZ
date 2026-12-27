@@ -224,6 +224,12 @@ func appendActionSteps(layers map[string]config.Layer, action config.Action, pla
 	case config.SendKeysAction:
 		plan.steps = append(plan.steps, actionStep{taps: slices.Clone(action.Keys)})
 		return true
+	case config.UnicodeAction:
+		if action.Text == "" {
+			return false
+		}
+		plan.steps = append(plan.steps, actionStep{text: action.Text})
+		return true
 	case config.DelayAction:
 		if action.Delay <= 0 {
 			return false

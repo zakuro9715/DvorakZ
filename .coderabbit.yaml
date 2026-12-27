@@ -2,5 +2,5 @@
 version: 3
 reviews:
   auto_review:
-    enabled: false
-    incremental_review: false
+    enabled: true
+    incremental_review: true

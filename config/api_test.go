@@ -250,3 +250,10 @@ func TestNewClipboardActions(t *testing.T) {
 		t.Errorf("NewClipboardSwapAction(a, b) = %#v", got)
 	}
 }
+
+func TestNewUnicodeAction(t *testing.T) {
+	action := config.NewUnicodeAction("é")
+	if action.Kind != config.UnicodeAction || action.Text != "é" {
+		t.Errorf("NewUnicodeAction() = %#v", action)
+	}
+}

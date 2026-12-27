@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
@@ -16,6 +19,12 @@ import (
 type actionArg struct {
 	node *ast.ValueNode
 	path string
+}
+
+type textArg struct {
+	value string
+	span  ast.Span
+	path  string
 }
 
 type rawActionStep struct {
@@ -41,6 +50,7 @@ const (
 var argActions = []string{
 	ast.KeysActionName,
 	ast.SendKeysActionName,
+	ast.UnicodeActionName,
 	ast.DelayActionName,
 	ast.LayerSwitchActionName,
 	ast.LayerToggleActionName,
@@ -240,6 +250,13 @@ func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan as
 	case ast.KeysActionName, ast.SendKeysActionName:
 		act, ok := v.parseCommandKeys(cmd, args, fullSpan, path)
 		return act, true, ok
+	case ast.UnicodeActionName:
+		texts := make([]textArg, len(args))
+		for i, arg := range args {
+			texts[i] = textArg{value: arg.Value, span: arg.Span, path: path}
+		}
+		act, ok := v.buildUnicodeAction(texts, fullSpan, path)
+		return act, true, ok
 	case ast.DelayActionName:
 		if len(args) != 1 {
 			v.addError(path, fullSpan, "delay must contain exactly one duration")
@@ -301,6 +318,40 @@ func (v *validator) buildLayerAction(kind, name string, sp ast.Span, path string
 		return config.NewLayerToggleAction(layer), true
 	}
 	return config.NewLayerSwitchAction(layer), true
+}
+
+func (v *validator) buildUnicodeAction(args []textArg, fullSpan ast.Span, path string) (config.Action, bool) {
+	var text strings.Builder
+	for _, arg := range args {
+		decoded, ok := decodeCodePoint(arg.value)
+		if !ok {
+			v.addError(arg.path, arg.span, fmt.Sprintf("invalid code point %q", arg.value))
+			return config.Action{}, false
+		}
+		if strings.ContainsFunc(decoded, unicode.IsControl) {
+			v.addError(arg.path, arg.span, ast.UnicodeActionName+" must not contain control characters")
+			return config.Action{}, false
+		}
+		text.WriteString(decoded)
+	}
+	if text.Len() == 0 {
+		v.addError(path, fullSpan, ast.UnicodeActionName+" must contain at least one character")
+		return config.Action{}, false
+	}
+	return config.NewUnicodeAction(text.String()), true
+}
+
+// decodeCodePoint converts U+ notation to its character and returns other text unchanged.
+func decodeCodePoint(value string) (string, bool) {
+	digits, found := strings.CutPrefix(value, "U+")
+	if !found || digits == "" || strings.Trim(digits, "0123456789abcdefABCDEF") != "" {
+		return value, true
+	}
+	code, err := strconv.ParseInt(digits, 16, 32)
+	if err != nil || !utf8.ValidRune(rune(code)) {
+		return "", false
+	}
+	return string(rune(code)), true
 }
 
 func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
@@ -385,6 +436,16 @@ func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName strin
 			return config.Action{}, false
 		}
 		return buildKeysAction(kind, resolved), true
+	case ast.UnicodeActionName:
+		texts := make([]textArg, len(args))
+		for i, arg := range args {
+			if arg.node.Kind != ast.ValueScalar {
+				v.addError(arg.path, arg.node.Span, fmt.Sprintf("%s argument at position %d must be a string", kind, i))
+				return config.Action{}, false
+			}
+			texts[i] = textArg{value: arg.node.Scalar, span: arg.node.ContentSpan(), path: arg.path}
+		}
+		return v.buildUnicodeAction(texts, entry.Value.Span, kindPath)
 	case ast.DelayActionName:
 		raw, sp, argPath, ok := v.singleStringArg(args, kindPath, entry.Value.Span, ast.DelayActionName, "duration")
 		if !ok {

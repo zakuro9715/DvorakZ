@@ -70,7 +70,13 @@ func Parse(data []byte, format formats.Format, opts ...Option) (config.Config, e
 // Paths with a .toml extension (case-insensitive) are parsed as TOML, known unsupported formats such as .yaml are rejected,
 // and all other paths are parsed as .dvk.
 func ParseFile(path string, data []byte, opts ...Option) (config.Config, error) {
-	return parseFile(path, data, opts...)
+	return parseFile(path, data, formats.Auto, opts...)
+}
+
+// ParseFileAs is like ParseFile, but parses data as format regardless of the extension of path.
+// Included files are still parsed according to their extensions.
+func ParseFileAs(path string, data []byte, format formats.Format, opts ...Option) (config.Config, error) {
+	return parseFile(path, data, format, opts...)
 }
 
 // WriteResolvedFile writes the validated configuration with includes and environment conditions expanded, in the format of the file.

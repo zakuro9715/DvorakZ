@@ -29,6 +29,7 @@ const (
 
 	KeysActionName             = "keys"
 	SendKeysActionName         = "send-keys"
+	UnicodeActionName          = "unicode"
 	DelayActionName            = "delay"
 	LayerSwitchActionName      = "layer-switch"
 	LayerToggleActionName      = "layer-toggle"

@@ -202,7 +202,7 @@ func tomlCall(tokens []ast.CommandToken) any {
 		if len(args) == 1 {
 			return map[string]any{name: args[0].Value}
 		}
-	case name != ast.KeysActionName && name != ast.SendKeysActionName:
+	case name != ast.KeysActionName && name != ast.SendKeysActionName && name != ast.UnicodeActionName:
 		name, args = ast.KeysActionName, tokens
 	}
 	words := make([]any, len(args))

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -28,6 +29,7 @@ const (
 const (
 	eventKindPress     = "press"
 	eventKindRelease   = "release"
+	eventKindText      = "text"
 	eventKindExit      = "exit"
 	eventKindError     = "error"
 	eventKindClipboard = "clipboard"
@@ -42,6 +44,7 @@ type LogEvent struct {
 	Source      EventSource `json:"source"`
 	Key         string      `json:"key,omitempty"`
 	Kind        string      `json:"kind"`
+	Text        string      `json:"text,omitempty"`
 	Disposition string      `json:"disposition,omitempty"`
 	Repeat      bool        `json:"repeat,omitempty"`
 	Message     string      `json:"message,omitempty"`
@@ -68,7 +71,7 @@ type Update struct {
 	Events          []LogEvent             `json:"events"`
 }
 
-// ConfigResult reports the outcome of loading a TOML configuration string.
+// ConfigResult reports the outcome of loading configuration text.
 type ConfigResult struct {
 	OK          bool         `json:"ok"`
 	Error       string       `json:"error,omitempty"`
@@ -90,7 +93,7 @@ func withClock(now func() time.Time, after func(time.Duration, func()) func()) O
 	}
 }
 
-func withOnUpdate(fn func(Update)) Option {
+func withOnUpdate(fn func()) Option {
 	return func(s *Session) {
 		s.onUpdate = fn
 	}
@@ -107,7 +110,7 @@ type Session struct {
 	timerStop       func()
 	timerSeq        uint64
 	timerSyncGen    uint64
-	onUpdate        func(Update)
+	onUpdate        func()
 	previewKeys     []previewTarget
 	physicalPressed map[keys.Key]bool
 	outputPressed   map[keys.Key]bool
@@ -192,7 +195,8 @@ func (s *Session) newKeyboardWithOutput(cfg config.Config, out *sessionOutput) *
 }
 
 // SetOnUpdate replaces the callback invoked when asynchronous delayed actions complete.
-func (s *Session) SetOnUpdate(fn func(Update)) {
+// The callback should make the caller fetch the result with Drain.
+func (s *Session) SetOnUpdate(fn func()) {
 	s.mu.Lock()
 	s.onUpdate = fn
 	s.mu.Unlock()
@@ -215,7 +219,21 @@ func (s *Session) SetPreviewKeys(names []string) Update {
 
 // LoadConfig parses and validates TOML configuration text and applies it to the engine.
 func (s *Session) LoadConfig(source string) ConfigResult {
-	cfg, err := parser.ParseFile("config.toml", []byte(source))
+	return s.LoadConfigWithPath("config.toml", source)
+}
+
+// LoadConfigWithPath parses and validates configuration text using path for its format, relative includes, and diagnostics.
+func (s *Session) LoadConfigWithPath(path, source string) ConfigResult {
+	return s.LoadConfigAs(path, formats.Auto, source)
+}
+
+// LoadConfigAs is like LoadConfigWithPath, but parses source as format regardless of the extension of path.
+// An empty path selects the default file name for format.
+func (s *Session) LoadConfigAs(path string, format formats.Format, source string) ConfigResult {
+	if path == "" {
+		path = DefaultConfigName(format)
+	}
+	cfg, err := parser.ParseFileAs(path, []byte(source), format)
 	if err != nil {
 		msg, diags := formatConfigError(err)
 		return ConfigResult{
@@ -344,6 +362,14 @@ func (s *Session) Snapshot() Update {
 	return s.buildUpdate(kb, false)
 }
 
+// Drain returns the current simulator state with the events that no update has returned yet.
+func (s *Session) Drain() Update {
+	s.mu.Lock()
+	kb := s.kb
+	s.mu.Unlock()
+	return s.drainUpdate(kb)
+}
+
 func (s *Session) replaceKeyboard(cfg config.Config) *keyboard.SimulatedKeyboard {
 	s.mu.Lock()
 	old := s.kb
@@ -375,6 +401,10 @@ func (s *Session) recordSynthetic(origin *keyboard.SimulatedKeyboard, event keyb
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.kb != origin {
+		return
+	}
+	if event.Text != "" {
+		s.appendEventLocked(LogEvent{Source: SourceSynthetic, Kind: eventKindText, Text: event.Text})
 		return
 	}
 	applyKeyTransition(s.outputPressed, event.Key, event.Kind)
@@ -472,13 +502,13 @@ func (s *Session) onTimer(origin *keyboard.SimulatedKeyboard, deadline time.Time
 
 	s.handleExitIfNeeded(origin)
 	s.syncTimer(origin)
-	update := s.drainUpdate(origin)
 
+	// Events stay pending so that they keep their order with later input.
 	s.mu.Lock()
 	cb := s.onUpdate
 	s.mu.Unlock()
 	if cb != nil {
-		cb(update)
+		cb()
 	}
 }
 

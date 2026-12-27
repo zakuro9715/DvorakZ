@@ -46,6 +46,7 @@ focus:firefox.exe|MozillaWindowClass # also set the window class; the file name 
 focus:msedge.exe||GitHub # also set the title, without spaces; repeat with another title to change it
 clip:"hello world"       # set simulated clipboard text (input) or expect a clipboard write (output)
 clip:clear               # clear simulated clipboard (input) or expect a clipboard clear (output)
+unicode:é # text sent by the unicode action, without spaces or `#` (output only)
 exit   # expect the keyboard to exit (last token in output only)
 
 a b c  # events are separated by space

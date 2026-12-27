@@ -73,6 +73,49 @@ func TestSend(t *testing.T) {
 	}
 }
 
+func TestSendText(t *testing.T) {
+	// é is one UTF-16 code unit and 😀 is a surrogate pair.
+	const text = "é😀"
+	units := []uint16{0x00E9, 0xD83D, 0xDE00}
+	for _, tc := range []struct {
+		name  string
+		level logging.Level
+		sent  uintptr
+		log   string
+	}{
+		{"debug", logging.Debug, 6, "dvorakz: debug: send text=\"é😀\"\n"},
+		{"trace", logging.Trace, 6, "dvorakz: debug: output text=\"é😀\" sent\n"},
+		{"partial", logging.Debug, 5, ""},
+		{"failure", logging.Debug, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			stubProcedure(t, &procSendInput, func(count uintptr, first *input, size uintptr) uintptr {
+				calls++
+				if count != uintptr(len(units)*2) || size != unsafe.Sizeof(*first) {
+					t.Errorf("unexpected SendInput arguments: count=%d size=%d", count, size)
+					return 0
+				}
+				for i, actual := range unsafe.Slice(first, count) {
+					want := keyboardInput{ScanCode: units[i/2], Flags: keyeventfUnicode, ExtraInfo: injectionMarker}
+					if i%2 == 1 {
+						want.Flags |= keyeventfKeyUp
+					}
+					if actual.Type != inputKeyboard || actual.Ki != want {
+						t.Errorf("input %d: got %+v, want %+v", i, actual, want)
+					}
+				}
+				return tc.sent
+			})
+			var log bytes.Buffer
+			err := output{logOptions: logging.Options{Output: &log, Level: tc.level}}.Send(keyboard.Event{Text: text})
+			if (err != nil) != (tc.sent != 6) || calls != 1 || log.String() != tc.log {
+				t.Fatalf("Send returned %v after %d calls with log %q", err, calls, log.String())
+			}
+		})
+	}
+}
+
 const (
 	threadID      = 21
 	hookID        = 42

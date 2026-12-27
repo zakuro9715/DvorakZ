@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/zakuro9715/DvorakZ/config"
@@ -29,6 +30,7 @@ const (
 	keyeventfScancode    = 0x0008
 	keyeventfExtendedKey = 0x0001
 	keyeventfKeyUp       = 0x0002
+	keyeventfUnicode     = 0x0004
 	injectionMarker      = 0x44564B52
 )
 
@@ -83,6 +85,9 @@ type output struct {
 }
 
 func (o output) Send(event keyboard.Event) error {
+	if event.Text != "" {
+		return o.sendText(event.Text)
+	}
 	flags := uint32(0)
 	inputKey := keyboardInput{ExtraInfo: injectionMarker}
 	if event.Key.VirtualKeyCode != 0 {
@@ -112,6 +117,28 @@ func (o output) Send(event keyboard.Event) error {
 		debugf(o.logOptions.Output, "output key=%s (%s) sent", keys.Name(event.Key), eventType)
 	} else if o.logOptions.Output != nil {
 		debugf(o.logOptions.Output, "send key=%s (%s)", keys.Name(event.Key), eventType)
+	}
+	return nil
+}
+
+func (o output) sendText(text string) error {
+	units := utf16.Encode([]rune(text))
+	inputs := make([]input, 0, len(units)*2)
+	for _, unit := range units {
+		key := keyboardInput{ScanCode: unit, Flags: keyeventfUnicode, ExtraInfo: injectionMarker}
+		inputs = append(inputs, input{Type: inputKeyboard, Ki: key})
+		key.Flags |= keyeventfKeyUp
+		inputs = append(inputs, input{Type: inputKeyboard, Ki: key})
+	}
+	// Send everything in one call so that other input cannot split a surrogate pair.
+	sent, _, err := syscall.SyscallN(procSendInput.Addr(), uintptr(len(inputs)), uintptr(unsafe.Pointer(&inputs[0])), unsafe.Sizeof(inputs[0]))
+	if sent != uintptr(len(inputs)) {
+		return fmt.Errorf("sent %d of %d text input events: %w", sent, len(inputs), err)
+	}
+	if o.logOptions.Level == logging.Trace {
+		debugf(o.logOptions.Output, "output text=%q sent", text)
+	} else {
+		debugf(o.logOptions.Output, "send text=%q", text)
 	}
 	return nil
 }

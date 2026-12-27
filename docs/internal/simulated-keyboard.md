@@ -23,11 +23,11 @@ Core public types defined in [/keyboard/event.go](/keyboard/event.go) and [/keyb
 | Type | Definition |
 | --- | --- |
 | `EventKind` | `Press` or `Release` (repeated `Press` events while a key is held are handled internally as repeats). |
-| `Event` | `{Key keys.Key, Kind EventKind}` representing both incoming physical transitions and outgoing synthetic transitions. |
-| `Output` | Single-method interface `Send(Event) error` for emitting synthetic key events. |
+| `Event` | `{Key keys.Key, Kind EventKind, Text string}` representing incoming physical transitions, outgoing synthetic transitions, and outgoing text (see [/docs/internal/unicode.md](/docs/internal/unicode.md)). |
+| `Output` | Single-method interface `Send(Event) error` for emitting synthetic key and text events. |
 | `Disposition` | `PassThrough` (`false`) lets the backend forward the original input; `Consume` (`true`) suppresses it. |
 | `State` | Read-only snapshot of active/base/default/toggled layers, pause/exit flags, and active modifiers. |
-| `StepPreview` | Summarized compiled step (`Keys`, `Taps`, `Delay`, `Control`) returned inside `BindingPreview`. |
+| `StepPreview` | Summarized compiled step (`Keys`, `Taps`, `Text`, `Delay`, `Control`) returned inside `BindingPreview`. |
 | `BindingPreview` | Read-only preview of a key's resolved binding (`Passthrough`, `Steps`, `SwitchLayer`, `ToggleLayer`). |
 
 ## Code Organization and Pipeline
@@ -98,7 +98,7 @@ flowchart TD
 - Single-key remaps chain across stages (`global.def` -> `global.remaps` -> `global.taps` -> `layer.def` -> `layer.remaps` -> `layer.taps`).
 - `@action` references, inline actions, and destination modifier chords (`Modifiers != 0`) are resolved and expanded once at compile time (`expandHoldChords`, `ActionScope` lookup, layer target validation, and `SendKeysAction` slice cloning), eliminating per-press allocations and action-scope lookups.
 - `PassthroughAction` records a placeholder step (`passthroughKey: true`) so `materializePlan` clones `steps` only when substituting `res.current` at resolution time.
-- Invalid targets (missing action references, unknown kinds, empty keys/multi actions, non-positive delays, missing layer targets, or duplicate `passthrough` in a `MultiAction`) compile to passthrough.
+- Invalid targets (missing action references, unknown kinds, empty keys/unicode/multi actions, non-positive delays, missing layer targets, or duplicate `passthrough` in a `MultiAction`) compile to passthrough.
 
 Definition destinations and remap chords resolve US shifted symbols to a base key and
 `ModShift` using the symbol table in [/keys/keys.go](/keys/keys.go). The compiler handles these chords
@@ -117,7 +117,7 @@ resolution, so `{_}` reaches the resolver while `_` passes through.
 `computeSuppressMods(consumedMods, steps)` determines which consumed modifiers must be temporarily suppressed:
 
 - Returns `0` when `consumedMods == 0` or `!hasKeyOutput(steps)`.
-- Otherwise skips leading `delay` steps, collects modifiers held by leading hold steps before any tap step, or uses `commonOutputMods(steps)` when a tap step comes first.
+- Otherwise skips leading `delay` steps, collects modifiers held by leading hold steps before any tap or text step, or uses `commonOutputMods(steps)` when a tap or text step comes first.
 - Both live (`executeLivePlan`) and flushed (`executeSyntheticPlan`) execution paths store `suppressMods` in `keyPress.pendingSuppress` and suppress/restore modifiers lazily via `suppressPendingExcept` and `unsuppressKeys`.
 
 ## Synthetic Output Ownership (`outputState`)

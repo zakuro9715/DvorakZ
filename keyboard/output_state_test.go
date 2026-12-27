@@ -1,9 +1,15 @@
 package keyboard
 
 import (
+	"errors"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -53,4 +59,42 @@ func TestOutputStateNestedSuppressionRefCount(t *testing.T) {
 	if !slices.Equal(sink.events, want) {
 		t.Errorf("events = %v, want %v", sink.events, want)
 	}
+}
+
+func TestUnicodeActionFailures(t *testing.T) {
+	keyA, _ := keys.Lookup("a")
+	ctrl, _ := keys.Lookup("ctrl")
+	ctrlA := keys.NewChord(keyA)
+	ctrlA.Modifiers = keys.ModLeftCtrl
+	global := config.NewLayer(nil, nil, config.Remaps{
+		ctrlA: config.NewInlineActionBinding(config.NewUnicodeAction("é")),
+	}, nil)
+	releaseCtrl := Event{Key: ctrl, Kind: Release}
+	text := Event{Text: "é"}
+	for _, tc := range []struct {
+		name   string
+		failAt int
+		want   []Event
+	}{
+		{"suppress modifier", 1, []Event{releaseCtrl}},
+		{"send text", 2, []Event{releaseCtrl, text, {Key: ctrl}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sendErr := errors.New("send failed")
+			output := &testOutput{err: sendErr, failAt: tc.failAt}
+			k := NewSimulatedKeyboard(config.NewConfig("", global, nil), output)
+			_, err := k.Handle(Event{Key: ctrl}, time.Time{})
+			require.NoError(t, err)
+
+			disposition, err := k.Handle(Event{Key: keyA}, time.Time{})
+			require.ErrorIs(t, err, sendErr)
+			assert.Equal(t, PassThrough, disposition)
+			assert.Equal(t, tc.want, output.events)
+		})
+	}
+}
+
+func TestEmptyUnicodeActionPassesThrough(t *testing.T) {
+	binding := compileBinding(nil, config.ActionScope{}, config.NewInlineActionBinding(config.NewUnicodeAction("")))
+	assert.True(t, binding.terminal.passthrough)
 }

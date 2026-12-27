@@ -16,7 +16,7 @@ ctrl:down minus ctrl:up browser-back
 }
 
 func TestParseExpectedOutputRejectsInvalidTokens(t *testing.T) {
-	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit", "clip:foo", `clip:"\q"`, `clip:"unterminated`} {
+	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit", "unicode:", "clip:foo", `clip:"\q"`, `clip:"unterminated`} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {
@@ -73,5 +73,12 @@ func TestParseInputStepsRejectsInvalidDelayTokens(t *testing.T) {
 			}()
 			parseInputSteps(&testingT, input)
 		})
+	}
+}
+
+func TestUnicodeDSL(t *testing.T) {
+	environment := New(t).Config(`global.remaps = { a = { unicode = "é" } }`).Test("a b", "unicode:é b")
+	if got := formatEvents(environment.output.events, nil, nil); got != "unicode:é b" {
+		t.Fatalf("formatEvents returned %q", got)
 	}
 }

@@ -1,0 +1,27 @@
+[global.actions]
+character = { unicode = "é" }
+code-point = { unicode = "U+00E9" }
+lowercase-code-point = { unicode = "U+1f600" }
+text = { unicode = " a # こんにちは　" }
+joined = { unicode = ["👨", "U+200D", "👩"] }
+literal-code-point = { unicode = ["U", "+00E9"] }
+prefix-only = { unicode = "U+" }
+not-hex = { unicode = "U+XYZ" }
+two-code-points = { unicode = "U+0061 U+0062" }
+symbols = { unicode = ["{x}", "\"\\", "//", "@", "a b", ""] }
+combo = [{ send-keys = "a" }, "@character"]
+
+# Expected:
+# global:
+#   actions:
+#     character: unicode("é")
+#     code-point: unicode("é")
+#     combo: multi(send-keys(a), unicode("é"))
+#     joined: unicode("👨\u200d👩")
+#     literal-code-point: unicode("U+00E9")
+#     lowercase-code-point: unicode("😀")
+#     not-hex: unicode("U+XYZ")
+#     prefix-only: unicode("U+")
+#     symbols: unicode("{x}\"\\//@a b")
+#     text: unicode(" a # こんにちは\u3000")
+#     two-code-points: unicode("U+0061 U+0062")

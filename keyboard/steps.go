@@ -240,17 +240,21 @@ func (k *SimulatedKeyboard) runStepsFrom(trigger keys.Key, p *keyPress, start in
 			k.scheduleResume(trigger, p, i+1, now, step.delay)
 			return true, nil
 		}
-		if len(step.taps) > 0 {
-			if err := k.runTapStep(p, step.taps); err != nil {
-				return false, err
-			}
-			continue
-		}
-		if err := k.runKeyStep(p, step.keys, repeat); err != nil {
+		if err := k.runOutputStep(p, step, repeat); err != nil {
 			return false, err
 		}
 	}
 	return false, nil
+}
+
+func (k *SimulatedKeyboard) runOutputStep(p *keyPress, step actionStep, repeat bool) error {
+	if len(step.taps) > 0 {
+		return k.runTapStep(p, step.taps)
+	}
+	if step.text != "" {
+		return k.runTextStep(p, step.text)
+	}
+	return k.runKeyStep(p, step.keys, repeat)
 }
 
 func (k *SimulatedKeyboard) runKeyStep(p *keyPress, target []keys.Key, repeat bool) error {
@@ -282,6 +286,13 @@ func (k *SimulatedKeyboard) runTapStep(p *keyPress, taps []keys.Chord) error {
 		}
 	}
 	return nil
+}
+
+func (k *SimulatedKeyboard) runTextStep(p *keyPress, text string) error {
+	if err := k.suppressPendingExcept(p, nil); err != nil {
+		return err
+	}
+	return k.out.sendText(text)
 }
 
 func (k *SimulatedKeyboard) suppressPendingExcept(p *keyPress, keep []keys.Key) error {
