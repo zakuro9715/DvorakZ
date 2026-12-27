@@ -379,11 +379,11 @@ func (m model) handleQuitConfirmKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 		return m, nil
 	case "enter", "space", " ":
 		return m, m.activateQuitFocus()
-	case "s", "S":
+	case "s", "S", "y", "Y":
 		if m.canSaveOnQuit() {
 			return m, m.saveAndQuit()
 		}
-	case "d", "D", "y", "Y", keyCtrlC, keyCtrlQ:
+	case "d", "D", keyCtrlC, keyCtrlQ:
 		return m, tea.Quit
 	case keyEsc, "n", "N":
 		m.quitConfirmOpen = false
@@ -1009,9 +1009,9 @@ func (m model) renderLayout() (string, uiRegions) {
 	statusBar := m.renderStatusBar(&regions, lipgloss.Height(header))
 	if m.quitConfirmOpen {
 		quitPanel := m.renderQuitConfirmPanel(&regions, lipgloss.Height(header)+lipgloss.Height(statusBar))
-		quitHelp := "Tab / Shift+Tab: move  |  Enter: select  |  d / y / Ctrl+Q: discard & quit  |  Esc / n: cancel"
+		quitHelp := "Tab / Shift+Tab: move  |  Enter: select  |  d / Ctrl+Q: discard & quit  |  Esc / n: cancel"
 		if m.canSaveOnQuit() {
-			quitHelp = "Tab / Shift+Tab: move  |  Enter: select  |  s: save & quit  |  d / y / Ctrl+Q: discard & quit  |  Esc / n: cancel"
+			quitHelp = "Tab / Shift+Tab: move  |  Enter: select  |  s / y: save & quit  |  d / Ctrl+Q: discard & quit  |  Esc / n: cancel"
 		}
 		return lipgloss.JoinVertical(lipgloss.Left, header, statusBar, quitPanel, m.styles.hint.Render(quitHelp)), regions
 	}

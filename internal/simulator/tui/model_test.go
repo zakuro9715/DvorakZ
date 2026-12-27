@@ -1003,7 +1003,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	edModel.editorArea.SetValue(tuiFinal)
 	edModel, _ = updateModel(edModel, keyPress('q', tea.ModCtrl))
 	assert.True(t, edModel.quitConfirmOpen)
-	edModel, cmd = updateModel(edModel, keyPress('s'))
+	edModel, cmd = updateModel(edModel, keyPress('y'))
 	require.NotNil(t, cmd)
 	assert.IsType(t, tea.QuitMsg{}, cmd())
 	diskFromEditor, err := os.ReadFile(cfgPath)
@@ -1045,6 +1045,9 @@ func TestModelQuitConfirm(t *testing.T) {
 	noPath, _ = updateModel(noPath, keyPress(tea.KeyTab))
 	assert.Equal(t, btnQuitDiscard, noPath.quitFocus)
 	assert.Nil(t, noPath.saveAndQuit())
+	noPath, cmd = updateModel(noPath, keyPress('y'))
+	assert.Nil(t, cmd)
+	assert.True(t, noPath.quitConfirmOpen)
 	noPathView := noPath.View().Content
 	assert.NotContains(t, noPathView, "Save & Quit")
 	assert.Contains(t, noPathView, "Discard & Quit")
