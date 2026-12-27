@@ -3,6 +3,7 @@ package toml
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	gotoml "github.com/pelletier/go-toml/v2"
 
@@ -20,6 +21,7 @@ func writeDocument(w io.Writer, doc ast.Document, defaultLayer string) error {
 		if name == ast.SrcSection || name == ast.GlobalSection || name == ast.AppSection {
 			t.unsupported(entry.KeySpan, fmt.Sprintf("layer name %q is reserved in TOML", name))
 		}
+		t.checkName("layer", name, entry.KeySpan)
 		raw[name] = t.layer(entry.Value.Entries)
 	}
 	if doc.Src != nil {
@@ -55,6 +57,13 @@ func (t *tomlWriter) unsupported(sp ast.Span, message string) {
 	t.issues = append(t.issues, diag.NewFieldError(sp.Location(), "", "cannot write as TOML: "+message))
 }
 
+// checkName reports a name that TOML would read as an environment condition.
+func (t *tomlWriter) checkName(kind, name string, sp ast.Span) {
+	if strings.HasPrefix(name, envPrefix) || strings.Contains(name, envSuffixMarker) {
+		t.unsupported(sp, fmt.Sprintf("%s name %q is read as an environment condition in TOML", kind, name))
+	}
+}
+
 func (t *tomlWriter) layer(fields map[string]*ast.EntryNode) map[string]any {
 	table := make(map[string]any, len(fields))
 	for name, entry := range fields {
@@ -64,6 +73,9 @@ func (t *tomlWriter) layer(fields map[string]*ast.EntryNode) map[string]any {
 		}
 		section := make(map[string]any, len(entry.Value.Entries))
 		for key, item := range entry.Value.Entries {
+			if name == ast.ActionsField {
+				t.checkName("action", key, item.KeySpan)
+			}
 			section[key] = t.binding(name, item.Value)
 		}
 		table[name] = section

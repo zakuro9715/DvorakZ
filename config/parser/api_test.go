@@ -356,6 +356,32 @@ app {
 	assert.Equal(t, loaded, parsed)
 }
 
+func TestWriteResolvedFileEnvLikeNames(t *testing.T) {
+	t.Parallel()
+	path := writeIncludeFixture(t, t.TempDir(), "config.dvk", `
+"x:env:Y" { actions { "env:A": noop } }
+env {}
+default: env
+global { actions { "a:env:B=1": noop
+  "a:env": noop } }
+`)
+	var output strings.Builder
+	require.NoError(t, parser.WriteResolvedFile(&output, path))
+	output.Reset()
+	err := parser.WriteResolvedFileAs(&output, path, parser.FormatAuto, parser.FormatTOML)
+	assert.Empty(t, output.String())
+	formatted := strings.ReplaceAll(diag.FormatError(err, false), path, "config.dvk")
+	const suffix = " is read as an environment condition in TOML"
+	for _, want := range []string{
+		`[config.dvk:2, 1]: cannot write as TOML: layer name "x:env:Y"` + suffix,
+		`[config.dvk:2, 23]: cannot write as TOML: action name "env:A"` + suffix,
+		`[config.dvk:5, 20]: cannot write as TOML: action name "a:env:B=1"` + suffix,
+	} {
+		assert.Contains(t, formatted, want)
+	}
+	assert.NotContains(t, formatted, `"a:env"`)
+}
+
 func TestWriteResolvedFileDefaultLayer(t *testing.T) {
 	t.Parallel()
 	type fixture struct{ defaultLayer, moreDefault, namedLayer string }
