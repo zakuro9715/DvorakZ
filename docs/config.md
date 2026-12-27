@@ -49,6 +49,15 @@ _ _ _ _ _ _ _
 '''
 ```
 
+## Test and Edit Config with the simulator
+
+You can test and edit a configuration with `dvorakz simulator` without remapping your real
+keyboard.
+
+```sh
+dvorakz simulator --config config.toml
+```
+
 ## Print the resolved configuration
 
 Run `dvorakz --print-config`
