@@ -298,8 +298,10 @@ func resolveConfigPath(ctx context.Context, explicitPath, executablePath string,
 	var paths []string
 	for _, name := range defaultConfigNames {
 		path := filepath.Join(dir, name)
-		if _, err := os.Stat(path); err == nil {
-			paths = append(paths, path)
+		if info, err := os.Stat(path); err == nil {
+			if !info.IsDir() {
+				paths = append(paths, path)
+			}
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}

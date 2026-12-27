@@ -58,6 +58,21 @@ func TestResolveConfigPath(t *testing.T) {
 	}
 }
 
+func TestResolveConfigPathIgnoresDirectories(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "config.toml"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(dir, "config.dvk")
+	if err := os.WriteFile(want, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path, err := resolveConfigPath(t.Context(), "", filepath.Join(dir, "dvorakz.exe"), nil, nil)
+	if err != nil || path != want {
+		t.Errorf("resolveConfigPath() = %q, %v, want %q", path, err, want)
+	}
+}
+
 func TestResolveConfigPathStatError(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.dvorakz")
