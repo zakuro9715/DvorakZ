@@ -1,0 +1,7 @@
+[global.actions]
+bad = { keys = "C-ctrl-A" }
+
+# Expected:
+# [duplicate-modifier.toml:2, 17]: duplicate modifier in key "C-ctrl-A"
+#    2 | bad = { keys = "C-ctrl-A" }
+#      |                 ^^^^^^^^

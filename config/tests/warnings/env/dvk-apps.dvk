@@ -1,0 +1,24 @@
+default: base
+base {}
+
+app { exe: a.exe, layer: base }
+env A=1 {
+  app { exe: a.exe, layer: base }
+  app { exe: b.exe, layer: missing }
+}
+app {
+  exe: c.exe
+  env A=1 { not { title: ( } }
+  layer: base
+}
+
+// Expected:
+// [dvk-apps.dvk:6, 3]: duplicate application condition (when A=1)
+//    6 |   app { exe: a.exe, layer: base }
+//      |   ^^^
+// [dvk-apps.dvk:7, 28]: app[2].layer references undefined layer "missing" (when A=1)
+//    7 |   app { exe: b.exe, layer: missing }
+//      |                            ^^^^^^^
+// [dvk-apps.dvk:11, 26]: app[3].not[0].title is not a valid regular expression: error parsing regexp: missing closing ): `(` (when A=1)
+//   11 |   env A=1 { not { title: ( } }
+//      |                          ^

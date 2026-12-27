@@ -1,0 +1,9 @@
+default: a
+
+a {}
+default {}
+
+// Expected:
+// [default-name-before-layer.dvk:4, 1]: cannot use "default: <layer>" with a layer named "default"
+//    4 | default {}
+//      | ^^^^^^^

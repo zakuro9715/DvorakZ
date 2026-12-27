@@ -58,26 +58,39 @@ func TestReadFixture(t *testing.T) {
 
 	invalidCases := []struct {
 		name    string
+		ext     string
 		content string
 		want    string
 	}{
-		{"missing marker", "[global]\n", `missing "# Expected:" marker`},
-		{"duplicate marker", "# Expected:\n# a\n# Expected:\n# b\n", `duplicate "# Expected:" marker`},
-		{"duplicate env marker", "# Env:\n# A=1\n# Env:\n# B=2\n# Expected:\n# (empty)\n", `duplicate "# Env:" marker`},
-		{"env missing prefix", "# Env:\nA=1\n# Expected:\n# (empty)\n", `env line must start with "# "`},
-		{"env missing equals", "# Env:\n# A\n# Expected:\n# (empty)\n", `env line must be KEY=VALUE`},
-		{"missing prefix", "# Expected:\nbad\n", `expected line must start with "# "`},
-		{"empty expected", "# Expected:\n#   \n", "expected output is empty"},
+		{"missing marker", ".toml", "[global]\n", `missing "# Expected:" marker`},
+		{"duplicate marker", ".toml", "# Expected:\n# a\n# Expected:\n# b\n", `duplicate "# Expected:" marker`},
+		{"duplicate env marker", ".toml", "# Env:\n# A=1\n# Env:\n# B=2\n# Expected:\n# (empty)\n", `duplicate "# Env:" marker`},
+		{"env missing prefix", ".toml", "# Env:\nA=1\n# Expected:\n# (empty)\n", `env line must start with "# "`},
+		{"env missing equals", ".toml", "# Env:\n# A\n# Expected:\n# (empty)\n", `env line must be KEY=VALUE`},
+		{"missing prefix", ".toml", "# Expected:\nbad\n", `expected line must start with "# "`},
+		{"empty expected", ".toml", "# Expected:\n#   \n", "expected output is empty"},
+		{"dvk missing marker", ".dvk", "global {}\n", `missing "// Expected:" marker`},
+		{"dvk missing prefix", ".dvk", "// Expected:\nbad\n", `expected line must start with "// "`},
+		{"dvk env missing prefix", ".dvk", "// Env:\n# A=1\n// Expected:\n// (empty)\n", `env line must start with "// "`},
 	}
 	for _, tc := range invalidCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := writeFile(t, filepath.Join(dir, tc.name+".toml"), tc.content)
+			p := writeFile(t, filepath.Join(dir, tc.name+tc.ext), tc.content)
 			_, err := readFixture(p)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("readFixture() error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+
+	dvkValid := writeFile(t, filepath.Join(dir, "valid.dvk"), "global { remaps { a: b } }\n\n// Expected:\n// global:\n//   remaps:\n//     a -> b\n")
+	f, err = readFixture(dvkValid)
+	if err != nil {
+		t.Fatalf("readFixture(dvkValid) error = %v", err)
+	}
+	if f.input != "global { remaps { a: b } }\n\n" || f.expected != "global:\n  remaps:\n    a -> b" {
+		t.Errorf("dvk got = %#v", f)
 	}
 }
 
@@ -95,10 +108,10 @@ func TestCheckFailures(t *testing.T) {
 		want  string
 	}{
 		{"parse error", func() error {
-			return checkValid(discoveredFixture{}, fixture{input: invalid})
+			return checkValid(discoveredFixture{path: "invalid.toml"}, fixture{input: invalid})
 		}, "parse failed"},
 		{"parsed output mismatch", func() error {
-			return checkValid(discoveredFixture{}, fixture{input: valid, expected: "(empty)"})
+			return checkValid(discoveredFixture{path: "ok.toml"}, fixture{input: valid, expected: "(empty)"})
 		}, "unexpected parsed config"},
 		{"temp fixture write error", func() error {
 			return checkSingleError("fixture.toml", fixture{}, filepath.Join(dir, "missing"), errorFixtures)
@@ -107,7 +120,7 @@ func TestCheckFailures(t *testing.T) {
 			return checkError(validPath, "want", nil, errorFixtures)
 		}, "parser accepted an invalid configuration"},
 		{"unexpected warnings", func() error {
-			return checkValid(discoveredFixture{}, fixture{input: "[global.remaps]\n'a:env:X=1' = 'badkey'\n"})
+			return checkValid(discoveredFixture{path: "warning.toml"}, fixture{input: "[global.remaps]\n'a:env:X=1' = 'badkey'\n"})
 		}, "unexpected warnings"},
 		{"invalid warning fixture", func() error {
 			return checkError(invalidPath, "want", nil, warningFixtures)

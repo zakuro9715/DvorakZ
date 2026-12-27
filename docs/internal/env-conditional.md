@@ -1,16 +1,20 @@
 # Environment Conditional Configuration
 
-This document explains how `env:` conditions are resolved and validated in [/config/parser](/config/parser).
+This document explains how environment conditions are resolved and validated in [/config/parser](/config/parser).
 
 ## Overview
 
-Conditions are resolved per file, after TOML decoding and before `include` expansion. This allows conditional `include` entries, and later steps never see `env:` keys.
+Conditions are resolved per file, after parsing and before `include` expansion. This allows conditional `include` entries, and later steps never see conditions.
+
+`toml.Parse` and `dvk.Parse` convert `env:` keys and `env` blocks to the same form: entries with `Conditions` in the `Conditionals` of a table ([/config/parser/internal/ast/env.go](/config/parser/internal/ast/env.go)). An entry without a key is a block whose contents belong to the enclosing table. `ast.DocumentFromTable` builds the `ast.Document` once the conditions are resolved.
+
+Malformed conditions are syntax errors in `.dvk`. `toml.Parse` returns them as validation errors, so that they are reported together with other problems.
 
 ```mermaid
 flowchart TD
-    Decode["toml.Unmarshal + collectSourcePositions"] --> Scan["envKeyScanner\n(syntax errors + condition sets)"]
-    Scan --> Env["envResolver\n(active tree + positions)"]
-    Env --> Include["include expansion & mergeTables"]
+    Decode["toml.Parse / dvk.Parse\n(ast.ValueNode table)"] --> Scan["envScanner\n(conditional definitions)"]
+    Scan --> Env["envResolver + ast.DocumentFromTable"]
+    Env --> Include["include expansion & mergeDocument"]
     Include --> Validate["validator.resolve"]
     Validate --> Errors["Errors"]
     Validate -->|"Valid, and WithWarnings is set"| States["validateEnvStates\n(other environment states, then each definition)"]
@@ -19,13 +23,13 @@ flowchart TD
 
 ## Resolution
 
-[/config/parser/env.go](/config/parser/env.go) parses the conditions in each key and builds a table that contains only the matching settings.
+[/config/parser/env.go](/config/parser/env.go) builds a table that contains only the matching settings.
 
 When several definitions of a setting match, `envPriority` picks the one with more conditions, then the later one in the file.
 
 - Down to the `remaps`, `actions`, `taps`, and `tap-dance` tables, tables are merged. When a non-table value competes with the merged table, the table takes the priority of its strongest matching definition.
 - Entries below them are replaced as a whole. Conditions inside an entry are resolved separately and do not raise its priority.
-- This applies within a file. `mergeTables` later merges entries across includes recursively, with or without conditions.
+- This applies within a file. `mergeDocument` later merges entries across includes recursively, with or without conditions.
 - A layer exists when the conditions up to its name match, even if everything in it is inactive.
 - An entry or `[src]` left empty because none of its conditions match is dropped. Array elements are kept, since dropping one would shift the others. The validator ignores such elements in `app` and its `not`. An `app` array with only such elements is dropped, so it does not replace another one.
 

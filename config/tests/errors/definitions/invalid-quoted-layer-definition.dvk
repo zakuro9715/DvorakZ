@@ -1,0 +1,23 @@
+default: my.layer
+
+src { 1 2 }
+
+"my.layer" {
+  def { a badkey }
+  def-shift { a badkey }
+}
+
+"my[layer" {
+  def { a badkey }
+}
+
+// Expected:
+// [invalid-quoted-layer-definition.dvk:6, 11]: unsupported layer key "badkey"
+//    6 |   def { a badkey }
+//      |           ^^^^^^
+// [invalid-quoted-layer-definition.dvk:7, 17]: unsupported layer key "badkey"
+//    7 |   def-shift { a badkey }
+//      |                 ^^^^^^
+// [invalid-quoted-layer-definition.dvk:11, 11]: unsupported layer key "badkey"
+//   11 |   def { a badkey }
+//      |           ^^^^^^

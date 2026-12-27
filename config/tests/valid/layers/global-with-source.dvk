@@ -1,0 +1,11 @@
+src { a b }
+
+layer global {}
+
+// Expected:
+// default: global
+// layers:
+//   global:
+//     def:
+//       a -> a
+//       b -> b

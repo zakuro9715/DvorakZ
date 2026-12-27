@@ -1,0 +1,6 @@
+app { title: a{2} }
+
+// Expected:
+// [dvk-syntax-braces.dvk:1, 15]: unexpected "{"; quote a value that contains braces
+//    1 | app { title: a{2} }
+//      |               ^

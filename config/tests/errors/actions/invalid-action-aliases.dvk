@@ -1,0 +1,35 @@
+default: base
+
+base {
+  actions {
+    local: noop
+  }
+}
+
+global {
+  actions {
+    empty: @
+    missing-ref: @missing
+    wrong-scope: @local
+    self: @self
+    cycle-a: @cycle-b
+    cycle-b: @cycle-a
+  }
+}
+
+// Expected:
+// [invalid-action-aliases.dvk:11, 12]: undefined action ""
+//   11 |     empty: @
+//      |            ^
+// [invalid-action-aliases.dvk:12, 18]: undefined action "missing"
+//   12 |     missing-ref: @missing
+//      |                  ^^^^^^^^
+// [invalid-action-aliases.dvk:13, 18]: undefined action "local"
+//   13 |     wrong-scope: @local
+//      |                  ^^^^^^
+// [invalid-action-aliases.dvk:14, 11]: circular action reference "self"
+//   14 |     self: @self
+//      |           ^^^^^
+// [invalid-action-aliases.dvk:16, 14]: circular action reference "cycle-a"
+//   16 |     cycle-b: @cycle-a
+//      |              ^^^^^^^^

@@ -1,0 +1,6 @@
+env "A"B {}
+
+// Expected:
+// [dvk-syntax-trailing.dvk:1, 8]: unexpected trailing token after quoted string
+//    1 | env "A"B {}
+//      |        ^

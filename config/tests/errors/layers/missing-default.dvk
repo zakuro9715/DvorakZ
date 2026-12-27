@@ -1,0 +1,16 @@
+base {
+  remaps {
+    a: b
+  }
+}
+
+other {
+  remaps {
+    a: c
+  }
+}
+
+// Expected:
+// [missing-default.dvk:1, 1]: default is required when multiple layers are defined
+//    1 | base {
+//      | ^

@@ -39,7 +39,7 @@ x = ['@missing']
 y = { layer-switch = 'missing' }
 
 [chord]
-def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+def = ['C-', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
 [mismatch]
 def = [{ unknown = [] }]
 
@@ -86,7 +86,7 @@ def = [{ unknown = [] }]
 # [invalid-inline-actions.toml:31, 5]: action "d" must contain at least one action
 #   31 | d = []
 #      |     ^^
-# [invalid-inline-actions.toml:32, 6]: action "e" element at position 0 must be a TOML table or string
+# [invalid-inline-actions.toml:32, 6]: action "e" element at position 0 must be a string or table
 #   32 | e = [1, '@local-pass']
 #      |      ^
 # [invalid-inline-actions.toml:32, 9]: undefined action "local-pass"
@@ -107,9 +107,9 @@ def = [{ unknown = [] }]
 # [invalid-inline-actions.toml:39, 23]: layer-switch references undefined layer "missing"
 #   39 | y = { layer-switch = 'missing' }
 #      |                       ^^^^^^^
-# [invalid-inline-actions.toml:42, 8]: unsupported layer key "C-a"
-#   42 | def = ['C-a', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
-#      |        ^^^^^
+# [invalid-inline-actions.toml:42, 8]: unsupported layer key "C-"
+#   42 | def = ['C-', 'a', 'b', 'c', 'd', 'e', 'f', 'g']
+#      |        ^^^^
 # [invalid-inline-actions.toml:44, 7]: source and layer definitions have different lengths: 8 and 1
 #   44 | def = [{ unknown = [] }]
 #      |       ^^^^^^^^^^^^^^^^^^

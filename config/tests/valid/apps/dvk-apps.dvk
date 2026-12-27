@@ -1,0 +1,34 @@
+default: base
+base {}
+work {}
+layer app {}
+
+app { exe: firefox.exe, layer: work }
+app {
+  exe { chrome.exe, C:\Program Files\Edge\msedge.exe }  // Spaces need no quotes
+  bin: "D:\\b.exe"
+  title: \b(git|hub)\b
+  ignore-case: true
+  layer: app
+}
+app {
+  class: Chrome_WidgetWin_1
+  not { exe: Code.exe }
+  not { exe { a.exe, b.exe }, title: "^\\d{2}, " }
+  layer: work
+}
+app { exe: \\x\.exe$, regex: true, layer: "work" }
+app { not { title: true, regex: false }, layer: work }
+
+// Expected:
+// default: base
+// layers:
+//   app: {}
+//   base: {}
+//   work: {}
+// apps:
+//   exe[ignore-case](firefox.exe) -> work
+//   any(exe[ignore-case](chrome.exe) title[regex,ignore-case](\b(git|hub)\b)) any(exe[ignore-case](C:\Program Files\Edge\msedge.exe) title[regex,ignore-case](\b(git|hub)\b)) any(exe[ignore-case](D:\b.exe) title[regex,ignore-case](\b(git|hub)\b)) -> app
+//   class[ignore-case](Chrome_WidgetWin_1) not(exe[ignore-case](Code.exe)) not(exe[ignore-case](a.exe) title[regex](^\d{2}, )) not(exe[ignore-case](b.exe) title[regex](^\d{2}, )) -> work
+//   exe[regex,ignore-case](\\x\.exe$) -> work
+//   not(title(true)) -> work

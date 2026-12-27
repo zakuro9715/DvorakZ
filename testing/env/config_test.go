@@ -48,7 +48,7 @@ func TestLoadConfigReportsDiagnostics(t *testing.T) {
 			name: "multiple validation errors",
 			path: "multiple-validation-errors.toml",
 			text: "[global]\nhotkeys = []\nremaps = { unknown = 'ctrl' }\n",
-			want: `[{path}:2, 1]: unsupported [global] field "hotkeys"
+			want: `[{path}:2, 1]: unsupported global field "hotkeys"
    2 | hotkeys = []
      | ^^^^^^^
 [{path}:3, 12]: unsupported remap source key "unknown"

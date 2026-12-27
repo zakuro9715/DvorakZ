@@ -1,0 +1,12 @@
+src { env A=1 { a } }
+
+// Expected:
+// [dvk-syntax-def-block.dvk:1, 7]: unsupported source layer key "env"
+//    1 | src { env A=1 { a } }
+//      |       ^^^
+// [dvk-syntax-def-block.dvk:1, 11]: unsupported source layer key "A=1"
+//    1 | src { env A=1 { a } }
+//      |           ^^^
+// [dvk-syntax-def-block.dvk:1, 15]: unsupported source layer key " a "
+//    1 | src { env A=1 { a } }
+//      |               ^^^^^

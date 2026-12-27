@@ -39,10 +39,10 @@ tap-dance = [{ a = ["1", "2"] }]
 "z" = ["2", "3"]
 
 # Expected:
-# [invalid-tap-dance.toml:4, 13]: [base].tap-dance must be a TOML table
+# [invalid-tap-dance.toml:4, 13]: base.tap-dance must be a table
 #    4 | tap-dance = false
 #      |             ^^^^^
-# [invalid-tap-dance.toml:7, 13]: [other].tap-dance must be a TOML table
+# [invalid-tap-dance.toml:7, 13]: other.tap-dance must be a table
 #    7 | tap-dance = [{ a = ["1", "2"] }]
 #      |             ^^^^^^^^^^^^^^^^^^^^
 # [invalid-tap-dance.toml:13, 9]: invalid tap entry: expected string, table, or array, got number
@@ -66,7 +66,7 @@ tap-dance = [{ a = ["1", "2"] }]
 # [invalid-tap-dance.toml:21, 7]: tap-dance target array must contain at least 2 elements
 #   21 | "c" = ["x"]
 #      |       ^^^^^
-# [invalid-tap-dance.toml:22, 9]: tap-dance sequence and target array have different lengths: 2 and 3
+# [invalid-tap-dance.toml:22, 9]: tap-dance sequence and target list have different lengths: 2 and 3
 #   22 | "d e" = ["1", "2", "3"]
 #      |         ^^^^^^^^^^^^^^^
 # [invalid-tap-dance.toml:23, 7]: tap-dance entry "f" requires a "to" field

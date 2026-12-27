@@ -1,0 +1,6 @@
+app firefox { exe: a }
+
+// Expected:
+// [dvk-syntax-name.dvk:1, 5]: expected "{"
+//    1 | app firefox { exe: a }
+//      |     ^

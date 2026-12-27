@@ -1,0 +1,10 @@
+default: ""
+
+src { a }
+
+base {}
+
+// Expected:
+// [empty-default.dvk:1, 11]: default must be a non-empty string layer name
+//    1 | default: ""
+//      |           ^

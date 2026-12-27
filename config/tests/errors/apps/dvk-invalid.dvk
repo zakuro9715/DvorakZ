@@ -1,0 +1,58 @@
+default: base
+base {}
+
+app {}
+app { exe: a.exe }
+app { exe {}, layer: missing }
+app { exe: bin/a.exe, regex: "true", ignore-case: yes, name: x, layer: base }
+app { class: A, not {}, not { layer: base, title: ( }, layer: base }
+app { title: "", layer: "" }
+app { exe: b.exe, layer: base }
+app { exe: B.exe, layer: base }
+
+// Expected:
+// [dvk-invalid.dvk:4, 1]: app[0].layer must be a non-empty string layer name
+//    4 | app {}
+//      | ^^^
+// [dvk-invalid.dvk:4, 1]: app[0] requires exe, class, title, or not
+//    4 | app {}
+//      | ^^^
+// [dvk-invalid.dvk:5, 1]: app[1].layer must be a non-empty string layer name
+//    5 | app { exe: a.exe }
+//      | ^^^
+// [dvk-invalid.dvk:6, 11]: app[2].exe must not be empty
+//    6 | app { exe {}, layer: missing }
+//      |           ^^
+// [dvk-invalid.dvk:6, 22]: app[2].layer references undefined layer "missing"
+//    6 | app { exe {}, layer: missing }
+//      |                      ^^^^^^^
+// [dvk-invalid.dvk:7, 12]: app[3].exe must be a file name or an absolute path, got "bin/a.exe"
+//    7 | app { exe: bin/a.exe, regex: "true", ignore-case: yes, name: x, layer: base }
+//      |            ^^^^^^^^^
+// [dvk-invalid.dvk:7, 30]: app[3].regex must be a boolean
+//    7 | app { exe: bin/a.exe, regex: "true", ignore-case: yes, name: x, layer: base }
+//      |                              ^^^^^^
+// [dvk-invalid.dvk:7, 51]: app[3].ignore-case must be a boolean
+//    7 | app { exe: bin/a.exe, regex: "true", ignore-case: yes, name: x, layer: base }
+//      |                                                   ^^^
+// [dvk-invalid.dvk:7, 56]: unsupported app[3] field "name"
+//    7 | app { exe: bin/a.exe, regex: "true", ignore-case: yes, name: x, layer: base }
+//      |                                                        ^^^^
+// [dvk-invalid.dvk:8, 17]: app[4].not[0] requires exe, class, or title
+//    8 | app { class: A, not {}, not { layer: base, title: ( }, layer: base }
+//      |                 ^^^
+// [dvk-invalid.dvk:8, 31]: unsupported app[4].not[1] field "layer"
+//    8 | app { class: A, not {}, not { layer: base, title: ( }, layer: base }
+//      |                               ^^^^^
+// [dvk-invalid.dvk:8, 51]: app[4].not[1].title is not a valid regular expression: error parsing regexp: missing closing ): `(`
+//    8 | app { class: A, not {}, not { layer: base, title: ( }, layer: base }
+//      |                                                   ^
+// [dvk-invalid.dvk:9, 15]: app[5].title must be a non-empty string
+//    9 | app { title: "", layer: "" }
+//      |               ^
+// [dvk-invalid.dvk:9, 26]: app[5].layer must be a non-empty string layer name
+//    9 | app { title: "", layer: "" }
+//      |                          ^
+// [dvk-invalid.dvk:11, 1]: duplicate application condition
+//   11 | app { exe: B.exe, layer: base }
+//      | ^^^

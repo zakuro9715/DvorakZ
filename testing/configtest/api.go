@@ -5,14 +5,14 @@ import (
 )
 
 // RunValid runs valid configuration fixtures under dir, covering both
-// single-file fixtures (<dir>/<category>/*.toml) and include suites (<dir>/<category>/<suite>/config.toml).
+// single-file fixtures (<dir>/<category>/*.toml|*.dvk|*.dvorakz) and include suites (<dir>/<category>/<suite>/config.toml|config.dvk|config.dvorakz).
 func RunValid(t *testing.T, dir string) error {
 	t.Helper()
 	return run(t, dir, validFixtures)
 }
 
 // RunErrors runs error configuration fixtures under dir, covering both
-// single-file fixtures (<dir>/<category>/*.toml) and include suites (<dir>/<category>/<suite>/config.toml).
+// single-file fixtures (<dir>/<category>/*.toml|*.dvk|*.dvorakz) and include suites (<dir>/<category>/<suite>/config.toml|config.dvk|config.dvorakz).
 func RunErrors(t *testing.T, dir string) error {
 	t.Helper()
 	return run(t, dir, errorFixtures)

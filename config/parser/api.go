@@ -1,12 +1,14 @@
+// Package parser parses DvorakZ configuration files in .dvk and .toml formats.
 package parser
 
 import (
 	"io"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
 
-// Option configures configuration parsing.
+// Option configures parsing and environment resolution.
 type Option func(*parseOptions)
 
 // WithLookupEnv sets the environment variable lookup function used during conditional resolution.
@@ -26,6 +28,7 @@ func WithWarnings(fn func(error)) Option {
 // environments or used concurrently.
 type WarningCheck struct {
 	path          string
+	format        formats.Format
 	canonicalRoot string
 	data          []byte
 	includes      map[string]loadedInclude
@@ -46,21 +49,38 @@ func WithWarningCheck(check *WarningCheck) Option {
 }
 
 // LoadFile reads, parses, and validates a configuration file.
+// Paths with a .toml extension (case-insensitive) are parsed as TOML, known unsupported formats such as .yaml are rejected,
+// and all other paths are parsed as .dvk.
 func LoadFile(path string, opts ...Option) (config.Config, error) {
-	return loadFile(path, opts...)
+	return loadFile(path, formats.Auto, opts...)
 }
 
-// WriteResolvedFile writes the validated configuration with includes and environment conditions expanded.
-func WriteResolvedFile(w io.Writer, path string, opts ...Option) error {
-	return writeResolvedFile(w, path, opts...)
+// LoadFileAs is like LoadFile, but parses the file as format regardless of its extension.
+// Included files are still parsed according to their extensions.
+func LoadFileAs(path string, format formats.Format, opts ...Option) (config.Config, error) {
+	return loadFile(path, format, opts...)
 }
 
-// Parse decodes TOML and validates action references and configured bindings.
-func Parse(data []byte, opts ...Option) (config.Config, error) {
-	return parseFile("", data, opts...)
+// Parse parses and validates configuration bytes using the specified format.
+func Parse(data []byte, format formats.Format, opts ...Option) (config.Config, error) {
+	return parse(data, format, opts...)
 }
 
-// ParseFile validates configuration bytes and attaches path to diagnostics.
+// ParseFile parses and validates configuration bytes and attaches path to diagnostics.
+// Paths with a .toml extension (case-insensitive) are parsed as TOML, known unsupported formats such as .yaml are rejected,
+// and all other paths are parsed as .dvk.
 func ParseFile(path string, data []byte, opts ...Option) (config.Config, error) {
 	return parseFile(path, data, opts...)
+}
+
+// WriteResolvedFile writes the validated configuration with includes and environment conditions expanded, in the format of the file.
+func WriteResolvedFile(w io.Writer, path string, opts ...Option) error {
+	return writeResolvedFile(w, path, formats.Auto, formats.Auto, opts...)
+}
+
+// WriteResolvedFileAs is like WriteResolvedFile, but parses the file as input and writes it as output.
+// formats.Auto selects input from the extension, and output from input.
+// Settings that cannot be expressed in TOML, such as reserved layer names or env-style names, are errors for TOML output.
+func WriteResolvedFileAs(w io.Writer, path string, input, output formats.Format, opts ...Option) error {
+	return writeResolvedFile(w, path, input, output, opts...)
 }

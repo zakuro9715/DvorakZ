@@ -1,0 +1,6 @@
+global { remaps { env A { a } } }
+
+// Expected:
+// [dvk-syntax-nested-error.dvk:1, 27]: expected ":" or "{"
+//    1 | global { remaps { env A { a } } }
+//      |                           ^

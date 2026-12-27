@@ -1,0 +1,24 @@
+global {
+  remaps {
+    env A=1 {
+      esc: a
+      escape: b
+      c: badkey
+    }
+  }
+  env A { unknown { a: b } }
+}
+
+// Env:
+// A=1
+
+// Expected:
+// [dvk-active-errors.dvk:5, 7]: duplicate remap source key "escape"
+//    5 |       escape: b
+//      |       ^^^^^^
+// [dvk-active-errors.dvk:6, 10]: unsupported remap destination key "badkey"
+//    6 |       c: badkey
+//      |          ^^^^^^
+// [dvk-active-errors.dvk:9, 11]: unsupported global field "unknown"
+//    9 |   env A { unknown { a: b } }
+//      |           ^^^^^^^

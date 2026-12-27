@@ -1,0 +1,22 @@
+default: base
+
+base {
+  actions {
+    local: noop
+  }
+}
+
+global {
+  remaps {
+    a: "   "
+    b: (@local,)
+  }
+}
+
+// Expected:
+// [invalid-inline-remaps.dvk:11, 9]: unsupported remap destination key "   "
+//   11 |     a: "   "
+//      |         ^^^
+// [invalid-inline-remaps.dvk:12, 9]: undefined action "local"
+//   12 |     b: (@local,)
+//      |         ^^^^^^

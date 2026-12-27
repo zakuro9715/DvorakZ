@@ -1,4 +1,4 @@
-// Package configtest runs TOML-backed configuration parsing and error fixtures.
+// Package configtest runs configuration parsing and error fixtures.
 package configtest
 
 import (
@@ -12,12 +12,8 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
-)
-
-const (
-	envMarker      = "# Env:"
-	expectedMarker = "# Expected:"
 )
 
 type fixtureKind uint8
@@ -40,25 +36,34 @@ type discoveredFixture struct {
 	loadFile bool
 }
 
+func commentPrefix(path string) string {
+	if format, _ := formats.FromPath(path); format == formats.TOML {
+		return "# "
+	}
+	return "// "
+}
+
 func readFixture(path string) (fixture, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fixture{}, fmt.Errorf("read fixture %q: %w", path, err)
 	}
+	prefix := commentPrefix(path)
+	marker, envMarker := prefix+"Expected:", prefix+"Env:"
 	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	divider := slices.Index(lines, expectedMarker)
+	divider := slices.Index(lines, marker)
 	if divider < 0 {
-		return fixture{}, fmt.Errorf("%s: missing %q marker", path, expectedMarker)
+		return fixture{}, fmt.Errorf("%s: missing %q marker", path, marker)
 	}
 	expected := lines[divider+1:]
-	if slices.Contains(expected, expectedMarker) {
-		return fixture{}, fmt.Errorf("%s: duplicate %q marker", path, expectedMarker)
+	if slices.Contains(expected, marker) {
+		return fixture{}, fmt.Errorf("%s: duplicate %q marker", path, marker)
 	}
 	for i, line := range expected {
-		comment, ok := strings.CutPrefix(line, "# ")
+		comment, ok := strings.CutPrefix(line, prefix)
 		if !ok {
-			return fixture{}, fmt.Errorf("%s:%d: expected line must start with %q", path, divider+i+2, "# ")
+			return fixture{}, fmt.Errorf("%s:%d: expected line must start with %q", path, divider+i+2, prefix)
 		}
 		expected[i] = comment
 	}
@@ -75,7 +80,7 @@ func readFixture(path string) (fixture, error) {
 			return fixture{}, fmt.Errorf("%s: duplicate %q marker", path, envMarker)
 		}
 		var err error
-		envMap, err = parseEnvLines(path, envDivider+2, beforeExpected[envDivider+1:])
+		envMap, err = parseEnvLines(path, prefix, envDivider+2, beforeExpected[envDivider+1:])
 		if err != nil {
 			return fixture{}, err
 		}
@@ -88,15 +93,15 @@ func readFixture(path string) (fixture, error) {
 	return fixture{input: input, env: envMap, expected: want}, nil
 }
 
-func parseEnvLines(path string, startLine int, lines []string) (map[string]string, error) {
+func parseEnvLines(path, prefix string, startLine int, lines []string) (map[string]string, error) {
 	envMap := make(map[string]string, len(lines))
 	for i, line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		comment, ok := strings.CutPrefix(line, "# ")
+		comment, ok := strings.CutPrefix(line, prefix)
 		if !ok {
-			return nil, fmt.Errorf("%s:%d: env line must start with %q", path, startLine+i, "# ")
+			return nil, fmt.Errorf("%s:%d: env line must start with %q", path, startLine+i, prefix)
 		}
 		key, val, ok := strings.Cut(comment, "=")
 		key = strings.TrimSpace(key)
@@ -144,7 +149,11 @@ func discoverFixtures(dir string) ([]discoveredFixture, error) {
 		loadFile bool
 	}{
 		{pattern: filepath.Join(dir, "*", "*.toml"), loadFile: false},
+		{pattern: filepath.Join(dir, "*", "*.dvk"), loadFile: false},
+		{pattern: filepath.Join(dir, "*", "*.dvorakz"), loadFile: false},
 		{pattern: filepath.Join(dir, "*", "*", "config.toml"), loadFile: true},
+		{pattern: filepath.Join(dir, "*", "*", "config.dvk"), loadFile: true},
+		{pattern: filepath.Join(dir, "*", "*", "config.dvorakz"), loadFile: true},
 	}
 
 	var fixtures []discoveredFixture
@@ -154,19 +163,15 @@ func discoverFixtures(dir string) ([]discoveredFixture, error) {
 			return nil, fmt.Errorf("find fixtures %q: %w", spec.pattern, err)
 		}
 		for _, path := range paths {
-			target := path
-			if spec.loadFile {
-				target = filepath.Dir(path)
-			}
 			fixtures = append(fixtures, discoveredFixture{
-				name:     strings.TrimPrefix(filepath.ToSlash(target), prefix),
+				name:     strings.TrimPrefix(filepath.ToSlash(path), prefix),
 				path:     path,
 				loadFile: spec.loadFile,
 			})
 		}
 	}
 	if len(fixtures) == 0 {
-		return nil, fmt.Errorf("no TOML fixtures found under %q", dir)
+		return nil, fmt.Errorf("no config fixtures found under %q", dir)
 	}
 	return fixtures, nil
 }
@@ -185,7 +190,8 @@ func checkValid(f discoveredFixture, contents fixture) error {
 	if f.loadFile {
 		cfg, err = parser.LoadFile(f.path, opts...)
 	} else {
-		cfg, err = parser.Parse([]byte(contents.input), opts...)
+		format, _ := formats.FromPath(f.path)
+		cfg, err = parser.Parse([]byte(contents.input), format, opts...)
 	}
 	if err != nil {
 		return fmt.Errorf("parse failed: %w", err)

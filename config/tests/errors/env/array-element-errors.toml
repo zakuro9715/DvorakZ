@@ -12,6 +12,6 @@ syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
 # [array-element-errors.toml:3, 36]: invalid env condition in key "env:": missing variable name
 #    3 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
 #      |                                    ^^^^^^
-# [array-element-errors.toml:3, 61]: env condition "env:BAD" must be a TOML table
+# [array-element-errors.toml:3, 61]: env condition "env:BAD" must be a table
 #    3 | syntax_bad = [{ "send-keys" = "a", "env:" = {}, "env:BAD" = "x" }]
 #      |                                                             ^^^

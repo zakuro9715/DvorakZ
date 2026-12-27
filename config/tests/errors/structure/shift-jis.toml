@@ -1,0 +1,6 @@
+# “ú
+
+# Expected:
+# [shift-jis.toml:1, 3]: invalid UTF-8 character in comment
+#    1 | # “ú
+#      |   ^

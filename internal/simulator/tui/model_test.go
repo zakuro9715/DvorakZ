@@ -1012,7 +1012,9 @@ func TestModelQuitConfirm(t *testing.T) {
 	assert.IsType(t, tea.QuitMsg{}, cmd())
 
 	// Save write error during Save & Quit returns to main UI with configErr.
-	errModel := mustNewModel(t, dir, initialSrc)
+	dirPath := filepath.Join(dir, "directory.toml")
+	require.NoError(t, os.Mkdir(dirPath, 0o700))
+	errModel := mustNewModel(t, dirPath, initialSrc)
 	defer errModel.cleanupTempFile()
 	errModel.draftDirty = true
 	errModel.quitConfirmOpen = true

@@ -152,7 +152,7 @@ func TestBenchRejectsInvalidFixturesAndFSErrors(t *testing.T) {
 		{
 			name:     "empty",
 			fixtures: fstest.MapFS{},
-			want:     "no TOML fixtures found",
+			want:     "no behavior fixtures found",
 		},
 		{
 			name: "invalid fixture",
@@ -200,7 +200,7 @@ func TestRunRejectsInvalidFixtures(t *testing.T) {
 	}{
 		{
 			name: "empty",
-			want: "no TOML fixtures found",
+			want: "no behavior fixtures found",
 		},
 		{
 			name: "invalid fixture",

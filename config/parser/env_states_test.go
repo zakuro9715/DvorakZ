@@ -9,14 +9,16 @@ import (
 	"testing"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 func TestEnvStates(t *testing.T) {
 	t.Parallel()
-	a1 := envCondition{name: "A", op: envOpEqual, value: "1"}
-	a2 := envCondition{name: "A", op: envOpEqual, value: "2"}
-	notA1 := envCondition{name: "A", op: envOpNotEqual, value: "1"}
-	hasB := envCondition{name: "B"}
+	a1 := ast.EnvCondition{Name: "A", Op: ast.EnvEqual, Value: "1"}
+	a2 := ast.EnvCondition{Name: "A", Op: ast.EnvEqual, Value: "2"}
+	notA1 := ast.EnvCondition{Name: "A", Op: ast.EnvNotEqual, Value: "1"}
+	hasB := ast.EnvCondition{Name: "B"}
 	files := envConditionSets{"config.toml": {{a1}, {a1, hasB}, {notA1, hasB}, {a1, a2}}}
 	current := func(name string) (string, bool) {
 		if name == "A" {
@@ -100,7 +102,7 @@ m = ["@act", "10ms"]
 	if _, err := parseWithWarnings([]byte(src), lookupEnvOption(map[string]string{"X": "1"})); err != nil {
 		t.Fatalf("Parse(X=1) error = %v", err)
 	}
-	if _, err := Parse([]byte(src), lookupEnvOption(nil)); err == nil {
+	if _, err := Parse([]byte(src), formats.TOML, lookupEnvOption(nil)); err == nil {
 		t.Fatal("Parse(unset) expected empty action error")
 	}
 }
@@ -113,7 +115,7 @@ func TestEnvEntryWithOnlyUnmatchedConditions(t *testing.T) {
 [global.remaps]
 k = "@act"
 `
-	_, err := Parse([]byte(referenced), lookupEnvOption(nil))
+	_, err := Parse([]byte(referenced), formats.TOML, lookupEnvOption(nil))
 	if text := diag.FormatError(err, false); !strings.Contains(text, `undefined action "act"`) {
 		t.Errorf("reference to dropped entry: unexpected diagnostics:\n%s", text)
 	}
@@ -121,7 +123,7 @@ k = "@act"
 [global.actions]
 act = {}
 `
-	_, err = Parse([]byte(empty), lookupEnvOption(nil))
+	_, err = Parse([]byte(empty), formats.TOML, lookupEnvOption(nil))
 	if text := diag.FormatError(err, false); !strings.Contains(text, `action "act" must contain exactly one action`) {
 		t.Errorf("empty entry: unexpected diagnostics:\n%s", text)
 	}
@@ -168,11 +170,11 @@ func TestEnvStateIncludes(t *testing.T) {
 func TestEnvStatesGrowLinearly(t *testing.T) {
 	t.Parallel()
 	const pairs = 40
-	sets := make([][]envCondition, 0, pairs)
+	sets := make([][]ast.EnvCondition, 0, pairs)
 	for i := range pairs {
-		sets = append(sets, []envCondition{
-			{name: fmt.Sprintf("A%d", i), op: envOpEqual, value: "1"},
-			{name: fmt.Sprintf("B%d", i)},
+		sets = append(sets, []ast.EnvCondition{
+			{Name: fmt.Sprintf("A%d", i), Op: ast.EnvEqual, Value: "1"},
+			{Name: fmt.Sprintf("B%d", i)},
 		})
 	}
 	unset := func(string) (string, bool) { return "", false }
@@ -243,27 +245,30 @@ func TestDefinitionsOfUnreadableStatesAreValidated(t *testing.T) {
 func TestDecodedFileIsReused(t *testing.T) {
 	t.Parallel()
 	const source = "[global]\n'def:env:X=1' = ['a', { 'keys:env:X=1' = 'b' }]\n[global.remaps]\na = 'b'\n'a:env:X=1' = 'c'\n"
-	traversal := newIncludeTraversal(make(map[string]envFile))
-	first, err := traversal.decode("config.toml", []byte(source))
+	traversal := newIncludeTraversal(nil, make(map[string]envFile))
+	first, err := traversal.decode("config.toml", []byte(source), formats.TOML)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := decodeFile("config.toml", []byte(source))
+	fresh, err := decodeFile(&ast.Source{Path: "config.toml", Data: []byte(source)}, formats.TOML)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Sources split their lines on first use.
+	first.source.Lines()
+	fresh.source.Lines()
 	for _, x := range []string{"1", "", "1"} {
 		lookup := func(string) (string, bool) { return x, true }
 		doc := first.resolve(lookup)
-		(&validator{positions: doc.positions, rootSource: doc.source}).resolve(doc.raw)
-		if !reflect.DeepEqual(first.raw, fresh.raw) || len(first.positions) != len(fresh.positions) {
+		(&validator{rootSource: doc.Source}).resolve(doc)
+		if !reflect.DeepEqual(first.table, fresh.table) {
 			t.Fatalf("resolving with X=%q changed the decoded file", x)
 		}
 	}
-	if again, err := traversal.decode("config.toml", []byte(source)); err != nil || again.source != first.source {
+	if again, err := traversal.decode("config.toml", []byte(source), formats.TOML); err != nil || again.source != first.source {
 		t.Fatalf("decode() did not reuse the file: %v", err)
 	}
-	if changed, err := traversal.decode("config.toml", []byte("[global]\n")); err != nil || changed.source == first.source {
+	if changed, err := traversal.decode("config.toml", []byte("[global]\n"), formats.TOML); err != nil || changed.source == first.source {
 		t.Fatalf("decode() reused a file with other contents: %v", err)
 	}
 }

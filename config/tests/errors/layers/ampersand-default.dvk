@@ -1,0 +1,10 @@
+default: &base
+
+src { a }
+
+base {}
+
+// Expected:
+// [ampersand-default.dvk:1, 10]: default references undefined layer "&base"
+//    1 | default: &base
+//      |          ^^^^^

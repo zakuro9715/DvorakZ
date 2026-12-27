@@ -1,0 +1,12 @@
+include { extra.toml }
+
+global { remaps { c: d } }
+
+// Env:
+// MODE=on
+
+// Expected:
+// global:
+//   remaps:
+//     a -> x
+//     c -> d

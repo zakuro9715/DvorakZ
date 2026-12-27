@@ -7,7 +7,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/testing/behavior"
 )
 
-//go:embed *.toml
+//go:embed *.dvk
 var fixtures embed.FS
 
 func TestBenchmarks(t *testing.T) {

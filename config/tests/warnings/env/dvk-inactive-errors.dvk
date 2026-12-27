@@ -1,0 +1,23 @@
+global {
+  remaps {
+    a: b
+    env A=1 { a: badkey }
+    env A=1 B { c: @missing }
+  }
+}
+
+env A=1 {
+  main { def { x } }
+  env C=2 { include { "" } }
+}
+
+// Expected:
+// [dvk-inactive-errors.dvk:4, 18]: unsupported remap destination key "badkey" (when A=1)
+//    4 |     env A=1 { a: badkey }
+//      |                  ^^^^^^
+// [dvk-inactive-errors.dvk:5, 20]: undefined action "missing" (when A=1 and B has another value)
+//    5 |     env A=1 B { c: @missing }
+//      |                    ^^^^^^^^
+// [dvk-inactive-errors.dvk:11, 23]: include path must be a non-empty string (when A=1 and C=2)
+//   11 |   env C=2 { include { "" } }
+//      |                       ^^

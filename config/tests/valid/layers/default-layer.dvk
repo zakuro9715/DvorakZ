@@ -1,0 +1,17 @@
+default {
+  remaps { a: b }
+}
+
+nav {
+  remaps { a: (layer-switch default) }
+}
+
+// Expected:
+// default: default
+// layers:
+//   default:
+//     remaps:
+//       a -> b
+//   nav:
+//     remaps:
+//       a -> inline(layer-switch(default))

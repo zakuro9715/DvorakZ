@@ -1,0 +1,67 @@
+default: main
+
+src { 1 2 }
+
+main {
+  def { a b }
+  env MODE=alt {
+    def-ctrl { c d }
+  }
+}
+
+global {
+  actions {
+    act: x
+    env MODE=alt { act: send-keys y }
+  }
+  remaps {
+    x: y
+    env MODE=alt { x: @act, z: a }
+  }
+  taps {
+    j k: esc
+    env MODE=alt {
+      j k { to: tab, env MODE { timeout: 1s } }
+    }
+  }
+  tap-dance {
+    env MODE!=alt { f: x y }
+    env MODE=alt { g: x y }
+  }
+}
+
+env MODE=alt {
+  default: other
+  src { 3 4 }
+  other { def { e f } }
+  env MISSING { broken { remaps { q: w } } }
+}
+
+// Env:
+// MODE=alt
+
+// Expected:
+// default: other
+// global:
+//   actions:
+//     act: send-keys(y)
+//   remaps:
+//     x -> @act
+//     z -> a
+//   taps:
+//     [j, k] (1s) -> tab
+//   tap-dance:
+//     [g, g] (200ms) -> [x, y]
+// layers:
+//   main:
+//     def:
+//       3 -> a
+//       4 -> b
+//     shifted-def:
+//       C:
+//         3 -> c
+//         4 -> d
+//   other:
+//     def:
+//       3 -> e
+//       4 -> f

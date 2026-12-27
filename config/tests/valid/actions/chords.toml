@@ -1,0 +1,27 @@
+[global.actions]
+single = "C-c"
+shorthand = "C-x s"
+keys = { keys = ["C-A", "C-}", "b"] }
+send = { send-keys = "C-x C-s" }
+multi = ["C-c", { send-keys = ["S-LC-a"] }, "10ms"]
+
+[global.remaps]
+a = ["C-c", "@single"]
+b = { send-keys = "C--" }
+
+[global.tap-dance]
+f = ["C-a", ["C-b", "c"]]
+
+# Expected:
+# global:
+#   actions:
+#     keys: keys(C-S-a, C-S-], b)
+#     multi: multi(keys(C-c), send-keys(LC-S-a), delay(10ms))
+#     send: send-keys(C-x, C-s)
+#     shorthand: keys(C-x, s)
+#     single: keys(C-c)
+#   remaps:
+#     a -> inline(multi(keys(C-c), keys(C-c)))
+#     b -> inline(send-keys(C--))
+#   tap-dance:
+#     [f, f] (200ms) -> [C-a, inline(multi(keys(C-b), keys(c)))]

@@ -30,7 +30,7 @@ to = "j"
 # Z=1
 
 # Expected:
-# [hidden-definitions.toml:3, 10]: [global].remaps must be a TOML table (when X=1)
+# [hidden-definitions.toml:3, 10]: global.remaps must be a table (when X=1)
 #    3 | remaps = 1
 #      |          ^
 # [hidden-definitions.toml:9, 6]: unsupported remap destination key "badkey" (when not overridden)

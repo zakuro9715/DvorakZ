@@ -2,6 +2,6 @@
 remaps = [{ caps = 1, bad = 'invalid' }, { nope = 'ctrl' }, { x = '@missing' }]
 
 # Expected:
-# [invalid-global-remap-array.toml:2, 10]: [global].remaps must be a TOML table
+# [invalid-global-remap-array.toml:2, 10]: global.remaps must be a table
 #    2 | remaps = [{ caps = 1, bad = 'invalid' }, { nope = 'ctrl' }, { x = '@missing' }]
 #      |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,46 @@
+[src]
+def = "1 2 3 4 5 6"
+
+[text]
+def = "C-c S-a | C-A LC-RM-f1 _ C-%"
+
+[list]
+def = ["C-c", "C-{", "{C}", "C-x C-s", ["C-a", "10ms", { send-keys = "C-b" }], "C-,"]
+def-ctrl = "S-1 2 3 4 5 6"
+
+[default]
+
+# Expected:
+# default: default
+# layers:
+#   default:
+#     def:
+#       1 -> 1
+#       2 -> 2
+#       3 -> 3
+#       4 -> 4
+#       5 -> 5
+#       6 -> 6
+#   list:
+#     def:
+#       1 -> C-c
+#       2 -> C-S-[
+#       3 -> S-c
+#       4 -> inline(keys(C-x, C-s))
+#       5 -> inline(multi(keys(C-a), delay(10ms), send-keys(C-b)))
+#       6 -> C-,
+#     shifted-def:
+#       C:
+#         1 -> S-1
+#         2 -> 2
+#         3 -> 3
+#         4 -> 4
+#         5 -> 5
+#         6 -> 6
+#   text:
+#     def:
+#       1 -> C-c
+#       2 -> S-a
+#       3 -> C-S-a
+#       4 -> LC-RM-f1
+#       6 -> C-S-5

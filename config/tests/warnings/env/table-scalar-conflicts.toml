@@ -15,12 +15,12 @@ tap-dance = 3
 # X=1
 
 # Expected:
-# [table-scalar-conflicts.toml:6, 10]: [global].remaps must be a TOML table (when X is empty)
+# [table-scalar-conflicts.toml:6, 10]: global.remaps must be a table (when X is empty)
 #    6 | remaps = 1
 #      |          ^
-# [table-scalar-conflicts.toml:7, 8]: [global].taps must be a TOML table (when X is empty)
+# [table-scalar-conflicts.toml:7, 8]: global.taps must be a table (when X is empty)
 #    7 | taps = 2
 #      |        ^
-# [table-scalar-conflicts.toml:9, 13]: [global].tap-dance must be a TOML table (when X is empty)
+# [table-scalar-conflicts.toml:9, 13]: global.tap-dance must be a table (when X is empty)
 #    9 | tap-dance = 3
 #      |             ^

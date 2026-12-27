@@ -1,0 +1,14 @@
+default: base
+
+src { a b }
+
+base {}
+
+block {
+  def { {{b}} }
+}
+
+// Expected:
+// [invalid-definition-escapes.dvk:8, 10]: nested { is not allowed
+//    8 |   def { {{b}} }
+//      |          ^

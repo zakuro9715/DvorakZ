@@ -4,6 +4,7 @@ def = ["a"]
 [base]
 
 [global.actions]
+padded-at = " @ "
 single-str = "b"
 single-table = { keys = "b" }
 single-arr = { keys = ["b"] }
@@ -27,6 +28,7 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 #     multi-table-arr: keys(ctrl, c)
 #     multi-table-arr-str: keys(ctrl, c)
 #     multi-table-str: keys(ctrl, c)
+#     padded-at: keys(S-2)
 #     single-arr: keys(b)
 #     single-str: keys(b)
 #     single-table: keys(b)

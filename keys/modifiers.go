@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/bits"
 	"strings"
+	"unicode/utf8"
 )
 
 // Modifiers is a bitmask of physical and side-agnostic modifier keys.
@@ -107,6 +108,15 @@ var shortModifierAliases = map[string]Modifiers{
 	"w":  ModWin,
 	"lw": ModLeftWin,
 	"rw": ModRightWin,
+}
+
+var symbolModifierAliases = map[rune]Modifiers{
+	'⌃': ModCtrl,
+	'⇧': ModShift,
+	'⌥': ModAlt,
+	'⌘': ModWin,
+	'⊞': ModWin,
+	'❖': ModWin,
 }
 
 func lookupModifierKeyName(lower string) (Modifiers, bool) {
@@ -258,26 +268,50 @@ func lookupChordWithShiftedSymbols(name string) (Chord, bool) {
 	return lookupChord(name)
 }
 
+func consumeModifier(rest string, lookup func(string) (Modifiers, bool)) (bit Modifiers, token, next string, err error) {
+	r, size := utf8.DecodeRuneInString(rest)
+	if bit, ok := symbolModifierAliases[r]; ok && size < len(rest) {
+		next = rest[size:]
+		if next[0] == '-' || next[0] == '+' {
+			if len(next) == 1 {
+				return 0, "", "", ErrInvalidChord
+			}
+			next = next[1:]
+		}
+		return bit, string(r), next, nil
+	}
+	sep := strings.IndexAny(rest, "-+")
+	if sep <= 0 || sep == len(rest)-1 {
+		return 0, "", "", ErrInvalidChord
+	}
+	token = rest[:sep]
+	bit, ok := lookup(token)
+	if !ok {
+		return 0, token, "", ErrInvalidChord
+	}
+	return bit, token, rest[sep+1:], nil
+}
+
 func parseChord(name string) (Chord, error) {
-	if chord, ok := lookupChordWithShiftedSymbols(name); ok {
+	cleaned := stripVariationSelectors(name)
+	if chord, ok := lookupChordWithShiftedSymbols(cleaned); ok {
 		return chord, nil
 	}
 	var mods Modifiers
-	rest := name
+	rest := cleaned
 	for {
-		sep := strings.IndexAny(rest, "-+")
-		if sep <= 0 || sep == len(rest)-1 {
+		bit, token, next, err := consumeModifier(rest, lookupModifier)
+		if err != nil {
+			if token != "" {
+				return Chord{}, fmt.Errorf("%w: unknown modifier %q in %q", ErrInvalidChord, token, name)
+			}
 			return Chord{}, fmt.Errorf("%w: %q", ErrInvalidChord, name)
 		}
-		bit, ok := lookupModifier(rest[:sep])
-		if !ok {
-			return Chord{}, fmt.Errorf("%w: unknown modifier %q in %q", ErrInvalidChord, rest[:sep], name)
-		}
 		if conflictsModifier(mods, bit) {
-			return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, rest[:sep], name)
+			return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, token, name)
 		}
 		mods |= bit
-		rest = rest[sep+1:]
+		rest = next
 		if chord, ok := lookupChordWithShiftedSymbols(rest); ok {
 			if keyMod, isMod := ModifierOf(chord.Key); isMod && mods.Covers(keyMod) {
 				return Chord{}, fmt.Errorf("%w: %q", ErrSelfModifyingChord, name)
@@ -291,10 +325,11 @@ func parseChord(name string) (Chord, error) {
 }
 
 func parseShift(name string) (Chord, error) {
-	if name == "" {
+	cleaned := stripVariationSelectors(name)
+	if cleaned == "" {
 		return Chord{}, fmt.Errorf("%w: %q", ErrInvalidChord, name)
 	}
-	lower := strings.ToLower(name)
+	lower := strings.ToLower(cleaned)
 	if mod, ok := lookupModifierKeyName(lower); ok {
 		return Chord{Modifiers: mod}, nil
 	}
@@ -304,19 +339,18 @@ func parseShift(name string) (Chord, error) {
 	var mods Modifiers
 	rest := lower
 	for {
-		sep := strings.IndexAny(rest, "-+")
-		if sep <= 0 || sep == len(rest)-1 {
+		bit, token, next, err := consumeModifier(rest, lookupModifierKeyName)
+		if err != nil {
+			if token != "" {
+				return Chord{}, fmt.Errorf("%w: unknown modifier %q in %q", ErrInvalidChord, token, name)
+			}
 			return Chord{}, fmt.Errorf("%w: %q", ErrInvalidChord, name)
 		}
-		bit, ok := lookupModifierKeyName(rest[:sep])
-		if !ok {
-			return Chord{}, fmt.Errorf("%w: unknown modifier %q in %q", ErrInvalidChord, rest[:sep], name)
-		}
 		if conflictsModifier(mods, bit) {
-			return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, rest[:sep], name)
+			return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, token, name)
 		}
 		mods |= bit
-		rest = rest[sep+1:]
+		rest = next
 		if lastMod, ok := lookupModifierKeyName(rest); ok {
 			if conflictsModifier(mods, lastMod) {
 				return Chord{}, fmt.Errorf("%w: %q in %q", ErrDuplicateModifier, rest, name)

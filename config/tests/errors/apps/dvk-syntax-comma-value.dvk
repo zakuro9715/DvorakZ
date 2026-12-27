@@ -1,0 +1,6 @@
+app { exe { , } }
+
+// Expected:
+// [dvk-syntax-comma-value.dvk:1, 13]: expected value
+//    1 | app { exe { , } }
+//      |             ^

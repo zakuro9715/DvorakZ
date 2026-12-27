@@ -1,0 +1,10 @@
+default: missing
+
+src { a b }
+
+base {}
+
+// Expected:
+// [undefined-default.dvk:1, 10]: default references undefined layer "missing"
+//    1 | default: missing
+//      |          ^^^^^^^

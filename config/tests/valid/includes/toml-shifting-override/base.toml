@@ -1,0 +1,5 @@
+[src]
+def = 'a'
+[base]
+def = 'a'
+'def:ctrl' = 'b'

@@ -1,0 +1,23 @@
+include = "base.toml"
+
+[global.actions]
+send = { send-keys = "c" }
+
+[global.remaps]
+esc = { send-keys = "c" }
+x = { delay = "10ms" }
+
+[global.taps]
+"a b" = { to = { send-keys = "y" } }
+"c d" = { send-keys = "y" }
+
+# Expected:
+# global:
+#   actions:
+#     send: send-keys(c)
+#   remaps:
+#     esc -> inline(send-keys(c))
+#     x -> inline(delay(10ms))
+#   taps:
+#     [a, b] (1s) -> inline(send-keys(y))
+#     [c, d] (200ms) -> inline(send-keys(y))

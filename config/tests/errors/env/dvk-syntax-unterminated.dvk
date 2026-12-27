@@ -1,0 +1,6 @@
+env "A {}
+
+// Expected:
+// [dvk-syntax-unterminated.dvk:1, 5]: unterminated string
+//    1 | env "A {}
+//      |     ^

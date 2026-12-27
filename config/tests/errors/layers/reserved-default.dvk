@@ -1,0 +1,10 @@
+default: src
+
+src { a b }
+
+base {}
+
+// Expected:
+// [reserved-default.dvk:1, 10]: default references undefined layer "src"
+//    1 | default: src
+//      |          ^^^

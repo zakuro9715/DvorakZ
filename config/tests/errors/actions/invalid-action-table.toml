@@ -2,6 +2,6 @@
 actions = []
 
 # Expected:
-# [invalid-action-table.toml:2, 11]: global.actions must be a TOML table
+# [invalid-action-table.toml:2, 11]: global.actions must be a table
 #    2 | actions = []
 #      |           ^^

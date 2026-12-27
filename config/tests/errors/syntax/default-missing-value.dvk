@@ -1,0 +1,7 @@
+default:
+a {}
+
+// Expected:
+// [default-missing-value.dvk:1, 9]: expected value
+//    1 | default:
+//      |         ^

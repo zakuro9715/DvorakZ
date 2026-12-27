@@ -81,7 +81,7 @@ func TestParseFixture(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			config, envVars, input, output, err := parseFixture(tt.text)
+			config, envVars, input, output, err := parseFixture(tt.text, ".toml")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +135,7 @@ func TestParseFixtureRejectsInvalidLayout(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, _, _, _, err := parseFixture(tt.text); err == nil {
+			if _, _, _, _, err := parseFixture(tt.text, ".toml"); err == nil {
 				t.Fatal("parseFixture accepted invalid fixture")
 			}
 		})
@@ -172,7 +172,7 @@ hotkeys = []
 remaps = { a = 2 }
 `
 	const want = `
-[invalid.toml:2, 1]: unsupported [global] field "hotkeys"
+[invalid.toml:2, 1]: unsupported global field "hotkeys"
    2 | hotkeys = []
      | ^^^^^^^
 [invalid.toml:3, 16]: invalid remap destination: expected string, table, or array, got number

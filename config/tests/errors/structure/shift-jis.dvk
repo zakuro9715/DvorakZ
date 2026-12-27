@@ -1,0 +1,6 @@
+// “ú
+
+// Expected:
+// [shift-jis.dvk:1, 4]: invalid UTF-8 character; save the file as UTF-8
+//    1 | // “ú
+//      |    ^

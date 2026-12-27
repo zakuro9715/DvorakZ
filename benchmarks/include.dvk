@@ -1,0 +1,17 @@
+include {
+  includes/src.dvk
+  includes/dvorak.dvk
+  includes/nav.dvk
+}
+
+global {
+  remaps {
+    M-a: C-a
+  }
+}
+
+// Input:
+// k j d spc caps:down h j k l caps:up M-a
+
+// Output:
+// t h e spc left down up right alt:down alt:up C-a alt:down alt:up

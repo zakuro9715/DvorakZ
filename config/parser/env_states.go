@@ -8,10 +8,12 @@ import (
 	"strings"
 
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 )
 
 // envConditionSets lists the AND-ed conditions guarding each conditional key, by file path.
-type envConditionSets map[string][][]envCondition
+type envConditionSets map[string][][]ast.EnvCondition
 
 func conditionSets(files map[string]envFile) envConditionSets {
 	sets := make(envConditionSets, len(files))
@@ -23,78 +25,56 @@ func conditionSets(files map[string]envFile) envConditionSets {
 	return sets
 }
 
-type envKeyScanner struct {
-	validator
+// envScanner lists the conditional definitions in a file.
+type envScanner struct {
 	definitions []envDefinition
-	// includeLayer and includeSetting are the raw paths of the last top-level include keys.
-	includeLayer   string
-	includeSetting string
+	// includeLayer and includeSetting are the last top-level include entries.
+	includeLayer   *ast.EntryNode
+	includeSetting *ast.EntryNode
 }
 
 // envScope describes the keys enclosing a value.
 type envScope struct {
-	conds   []envCondition
-	keys    []string
-	relPath []string
-	// entry is the enclosing entry, which is replaced as a whole when overridden.
-	entry *envDefinition
+	conds []ast.EnvCondition
+	keys  []*ast.EntryNode
+	path  envPath
+	// inEntry is set inside an entry, which is replaced as a whole when overridden.
+	inEntry bool
 }
 
-func (s *envKeyScanner) scanTable(table map[string]any, prefix string, scope envScope) {
-	for _, key := range slices.Sorted(maps.Keys(table)) {
-		path := joinPath(prefix, key)
-		value := table[key]
-		baseKey, isTableCond, conds, errMsg := parseEnvKey(key)
-		if errMsg != "" {
-			s.reportf(path, "%s", errMsg)
-			continue
-		}
-		_, isTable := value.(map[string]any)
-		if isTableCond && !isTable {
-			s.reportValuef(path, "env condition %q must be a TOML table", key)
-			continue
-		}
+func (s *envScanner) scan(value *ast.ValueNode, scope envScope) {
+	for entry := range value.AllEntries() {
 		inner := scope
-		if inner.entry == nil && !isTableCond {
-			inner.relPath = appendPath(scope.relPath, baseKey)
-			s.recordInclude(inner.relPath, path, isTable)
-			if !isTable || len(inner.relPath) > 2 {
-				inner.entry = &envDefinition{value: value, rawPath: path, relPath: inner.relPath}
-			}
+		if !inner.inEntry && !entry.IsEnvBlock() {
+			isTable := entry.Value.Kind == ast.ValueTable
+			inner.path = scope.path.append(entry)
+			s.recordInclude(inner.path, isTable)
+			inner.inEntry = !isTable || len(inner.path) > 2
 		}
-		if len(conds) > 0 {
-			inner.conds = slices.Concat(scope.conds, conds)
-			inner.keys = appendPath(scope.keys, path)
-			def := envDefinition{value: value, rawPath: path, relPath: inner.relPath, contents: isTableCond}
-			if inner.entry != nil {
-				def = *inner.entry
+		if len(entry.Conditions) > 0 {
+			inner.conds = slices.Concat(scope.conds, entry.Conditions)
+			inner.keys = append(slices.Clip(scope.keys), entry)
+			def := envDefinition{conds: inner.conds, keys: inner.keys, path: inner.path}
+			if !inner.inEntry && entry.IsEnvBlock() {
+				def.contents = entry.Value
 			}
-			def.conds, def.keys = inner.conds, inner.keys
 			s.definitions = append(s.definitions, def)
 		}
-		s.scanValue(value, path, inner)
+		s.scan(entry.Value, inner)
+	}
+	for _, item := range value.Items {
+		s.scan(item, scope)
 	}
 }
 
-func (s *envKeyScanner) recordInclude(relPath []string, path string, isTable bool) {
-	if len(relPath) != 1 || relPath[0] != "include" {
+func (s *envScanner) recordInclude(path envPath, isTable bool) {
+	if len(path) != 1 || path[0].Key != ast.IncludeSection {
 		return
 	}
 	if isTable {
-		s.includeLayer = path
+		s.includeLayer = path[0]
 	} else {
-		s.includeSetting = path
-	}
-}
-
-func (s *envKeyScanner) scanValue(value any, path string, scope envScope) {
-	switch v := value.(type) {
-	case map[string]any:
-		s.scanTable(v, path, scope)
-	case []any:
-		for i, elem := range v {
-			s.scanValue(elem, indexPath(path, i), scope)
-		}
+		s.includeSetting = path[0]
 	}
 }
 
@@ -110,8 +90,8 @@ func envNameKey(goos, name string) string {
 	return name
 }
 
-func (c envCondition) nameKey() string {
-	return envNameKey(runtime.GOOS, c.name)
+func conditionNameKey(c ast.EnvCondition) string {
+	return envNameKey(runtime.GOOS, c.Name)
 }
 
 // envState overrides variables of the current environment, by envNameKey.
@@ -169,20 +149,20 @@ func envStates(files envConditionSets, current func(string) (string, bool)) []en
 
 // envValues returns one value per distinguishable outcome of each variable, current value first.
 func envValues(files envConditionSets, current func(string) (string, bool)) map[string][]string {
-	conds := make(map[string][]envCondition)
+	conds := make(map[string][]ast.EnvCondition)
 	for _, path := range slices.Sorted(maps.Keys(files)) {
 		for _, cond := range slices.Concat(files[path]...) {
-			if key := cond.nameKey(); !slices.Contains(conds[key], cond) {
+			if key := conditionNameKey(cond); !slices.Contains(conds[key], cond) {
 				conds[key] = append(conds[key], cond)
 			}
 		}
 	}
 	values := make(map[string][]string, len(conds))
 	for name, conds := range conds {
-		value, _ := current(conds[0].name)
+		value, _ := current(conds[0].Name)
 		candidates := []string{value, ""}
 		for _, cond := range conds {
-			candidates = append(candidates, cond.value)
+			candidates = append(candidates, cond.Value)
 		}
 		seen := make(map[string]bool)
 		for _, candidate := range append(candidates, unlistedValue) {
@@ -196,30 +176,30 @@ func envValues(files envConditionSets, current func(string) (string, bool)) map[
 	return values
 }
 
-func matchOutcome(conds []envCondition, value string) string {
+func matchOutcome(conds []ast.EnvCondition, value string) string {
 	outcome := make([]byte, len(conds))
 	for i, cond := range conds {
-		if cond.match(value) {
+		if cond.Match(value) {
 			outcome[i] = 1
 		}
 	}
 	return string(outcome)
 }
 
-func satisfyingState(set []envCondition, values map[string][]string) (envState, bool) {
+func satisfyingState(set []ast.EnvCondition, values map[string][]string) (envState, bool) {
 	state := make(envState)
 	for _, cond := range set {
-		candidates := values[cond.nameKey()]
+		candidates := values[conditionNameKey(cond)]
 		index := slices.IndexFunc(candidates, func(value string) bool {
-			return !slices.ContainsFunc(set, func(other envCondition) bool {
-				return other.nameKey() == cond.nameKey() && !other.match(value)
+			return !slices.ContainsFunc(set, func(other ast.EnvCondition) bool {
+				return conditionNameKey(other) == conditionNameKey(cond) && !other.Match(value)
 			})
 		})
 		if index < 0 {
 			return nil, false
 		}
 		if index > 0 {
-			state[cond.nameKey()] = candidates[index]
+			state[conditionNameKey(cond)] = candidates[index]
 		}
 	}
 	return state, true
@@ -238,13 +218,16 @@ type issueKey struct {
 
 type envIssues struct {
 	reported map[issueKey]bool
-	issues   []error
+	issues   []*diag.FieldError
 }
 
 // add reports each issue once, naming the first condition that causes it.
-func (e *envIssues) add(issues []error, when string) {
-	for _, issue := range issues {
-		key := issueKey{at: issueLocation(issue), message: issue.Error()}
+func (e *envIssues) add(err error, when string) {
+	for _, issue := range diag.Issues(err) {
+		key := issueKey{message: issue.Error()}
+		if located, ok := issue.(interface{ Location() diag.Location }); ok {
+			key.at = located.Location()
+		}
 		if !e.reported[key] {
 			e.reported[key] = true
 			e.issues = append(e.issues, diag.NewFieldError(key.at, "", fmt.Sprintf("%s (when %s)", key.message, when)))
@@ -254,7 +237,8 @@ func (e *envIssues) add(issues []error, when string) {
 
 // validateEnvStates validates the configuration as it resolves in other environments,
 // then each definition on its own to find mistakes hidden by overrides in all of them.
-func validateEnvStates(path string, data []byte, initial *includeTraversal, current func(string) (string, bool)) []error {
+func validateEnvStates(path string, data []byte, format formats.Format, initial *includeTraversal) error {
+	current := initial.lookup
 	files := initial.envFiles
 	known := maps.Clone(files)
 	seen := map[string]bool{envState{}.key(): true}
@@ -277,8 +261,8 @@ func validateEnvStates(path string, data []byte, initial *includeTraversal, curr
 				continue
 			}
 			seen[key] = true
-			found, stateIssues := validateEnvState(path, data, state.lookup(current), initial)
-			issues.add(stateIssues, state.String())
+			found, err := validateEnvState(path, data, format, state.lookup(current), initial)
+			issues.add(err, state.String())
 			for file := range found {
 				loadedIn[file] = append(loadedIn[file], state)
 			}
@@ -298,7 +282,7 @@ func validateEnvStates(path string, data []byte, initial *includeTraversal, curr
 			key := state.key()
 			if !seen[key] {
 				seen[key] = true
-				found, _ := validateEnvState(path, data, state.lookup(current), initial)
+				found, _ := validateEnvState(path, data, format, state.lookup(current), initial)
 				for loaded := range found {
 					loadedIn[loaded] = append(loadedIn[loaded], state)
 				}
@@ -308,24 +292,26 @@ func validateEnvStates(path string, data []byte, initial *includeTraversal, curr
 			})
 		})
 	}
-	return issues.issues
+	if len(issues.issues) == 0 {
+		return nil
+	}
+	return ast.NewValidationError(issues.issues)
 }
 
-func validateEnvState(path string, data []byte, lookup func(string) (string, bool), initial *includeTraversal) (map[string]envFile, []error) {
-	traversal := newIncludeTraversal(initial.decoded)
+func validateEnvState(path string, data []byte, format formats.Format, lookup func(string) (string, bool), initial *includeTraversal) (map[string]envFile, error) {
+	traversal := newIncludeTraversal(lookup, initial.decoded)
 	traversal.canonicalRoot = initial.canonicalRoot
 	traversal.includes = initial.includes
 	// The file may exist only on machines where the condition matches.
 	traversal.skipUnreadable = true
-	doc, err := loadDocument(path, data, traversal, lookup)
+	doc, err := loadDocument(path, data, format, traversal)
 	if err != nil {
-		return traversal.envFiles, diag.Issues(err)
+		return traversal.envFiles, err
 	}
 	if traversal.unreadable {
 		// The missing file could define or override anything.
 		return traversal.envFiles, nil
 	}
-	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues, otherEnv: true}
-	p.resolve(doc.raw)
-	return traversal.envFiles, p.issueErrors()
+	v := validator{rootSource: doc.Source, issues: traversal.issues, otherEnv: true}
+	return traversal.envFiles, v.check(doc)
 }

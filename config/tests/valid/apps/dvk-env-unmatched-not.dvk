@@ -1,0 +1,22 @@
+default: base
+base {}
+
+app {
+  env A {
+    exe: a.exe
+    layer: base
+    not { title: x }
+  }
+}
+app {
+  exe: b.exe
+  env A { not { title: x } }
+  layer: base
+}
+
+// Expected:
+// default: base
+// layers:
+//   base: {}
+// apps:
+//   exe[ignore-case](b.exe) -> base

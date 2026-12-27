@@ -85,7 +85,7 @@ Use a new environment for another simulation after exit.
 
 The reusable behavior test runner is provided by
 [/testing/behavior/behavior.go](/testing/behavior/behavior.go). Pass it an `fs.FS`
-containing TOML fixtures:
+containing TOML or DVK fixtures:
 
 ```go
 import (
@@ -106,7 +106,7 @@ func TestConfig(t *testing.T) {
 - Optionally place `# Env:` before `# Input:` with `# KEY=VALUE` lines to set environment variables for the fixture (omitting `# Env:` runs with an empty environment).
 - After `# Input:`, write the input events in the DSL.
 - After `# Output:`, write the expected events in the DSL, including events that pass through unchanged.
-- Prefix each DSL line with `# `. A section with no events can be left empty.
+- Prefix each DSL line with `# ` in TOML. In DVK, use `// ` for section markers, environment variables, and DSL lines. A section with no events can be left empty.
 
 ```toml
 [global]
@@ -132,14 +132,15 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 ### Config Parse Tests
 
-The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/diag` against `# Expected:`.
+The fixture runner is provided by [/testing/configtest](/testing/configtest), which parses each fixture with `config/parser` and compares the deterministic output of `config/diag` against `# Expected:` (`.toml`) or `// Expected:` (`.dvk`).
 
-Add a `.toml` file under the relevant category in [/config/tests/valid](/config/tests/valid).
-Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml` as the entry point.
+Add a `.toml`, `.dvk`, or `.dvorakz` file under the relevant category in [/config/tests/valid](/config/tests/valid).
+Put cases that load a second configuration file in a subdirectory under [/config/tests/valid/includes](/config/tests/valid/includes) with `config.toml`, `config.dvk`, or `config.dvorakz` as the entry point.
 
 Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to supply environment variables for the fixture (omitting `# Env:` runs with an empty environment).
+In DVK fixtures, use `// Env:` with `// KEY=VALUE` lines.
 
-Place the expected formatted `config.Config` output after `# Expected:`, with each line prefixed by `# `.
+Place the expected formatted `config.Config` output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for DVK).
 
 ```toml
 default = "base"
@@ -160,12 +161,13 @@ a = "b"
 
 ### Config Error Tests
 
-Add a `.toml` file under the relevant category in [/config/tests/errors](/config/tests/errors).
-Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml` as the entry point.
+Add a `.toml`, `.dvk`, or `.dvorakz` file under the relevant category in [/config/tests/errors](/config/tests/errors).
+Put cases that load a second configuration file in a subdirectory under [/config/tests/errors/includes](/config/tests/errors/includes) with `config.toml`, `config.dvk`, or `config.dvorakz` as the entry point.
 
 Optionally place `# Env:` with `# KEY=VALUE` lines before `# Expected:` to supply environment variables for the fixture.
+In DVK fixtures, use `// Env:` with `// KEY=VALUE` lines.
 
-Place the exact CLI output after `# Expected:`, with each line prefixed by `# `.
+Place the exact CLI output after `# Expected:` with each line prefixed by `# ` (or after `// Expected:` with each line prefixed by `// ` for DVK).
 Preserve the output's indentation.
 
 ```toml

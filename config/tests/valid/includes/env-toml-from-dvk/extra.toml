@@ -1,0 +1,3 @@
+[global.remaps]
+a = "b"
+"a:env:MODE=on" = "x"

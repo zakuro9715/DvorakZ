@@ -1,0 +1,35 @@
+default: base
+base {}
+work {}
+
+env W=1 {
+  app { exe: first.exe, layer: work }
+  env X { app { exe: inactive.exe, layer: work } }
+}
+app {
+  exe: b.exe
+  env W=1 {
+    exe: c.exe
+    not { title: Work }
+    env X { not { title: inactive } }
+  }
+  not { title: Always }
+  layer: base
+  env W=1 { layer: work }
+}
+env W=1 X!=1 {
+  app { env W=1 { exe: last.exe }, layer: base }
+}
+
+// Env:
+// W=1
+
+// Expected:
+// default: base
+// layers:
+//   base: {}
+//   work: {}
+// apps:
+//   exe[ignore-case](first.exe) -> work
+//   exe[ignore-case](c.exe) not(title[regex](Work)) not(title[regex](Always)) -> work
+//   exe[ignore-case](last.exe) -> base

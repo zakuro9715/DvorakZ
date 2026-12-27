@@ -1,25 +1,28 @@
-// Package parser parses configuration files.
 package parser
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 type actionArg struct {
-	value any
-	path  string
+	node *ast.ValueNode
+	path string
 }
 
 type rawActionStep struct {
 	action  config.Action
 	ref     string
 	refPath string
+	refSpan ast.Span
 }
 
 type rawAction struct {
@@ -29,58 +32,68 @@ type rawAction struct {
 }
 
 const (
+	unsupportedActionTable   = `action tables are not supported in .dvk; use "action args" or "(action args)"`
 	maxReferencedActionSteps = 4096
 	maxConfigReferenceCost   = 65536
-	keysActionName           = "keys"
-	sendKeysActionName       = "send-keys"
-	delayActionName          = "delay"
-	layerSwitchActionName    = "layer-switch"
-	layerToggleActionName    = "layer-toggle"
+	keyWord                  = "key"
 )
 
+var argActions = []string{
+	ast.KeysActionName,
+	ast.SendKeysActionName,
+	ast.DelayActionName,
+	ast.LayerSwitchActionName,
+	ast.LayerToggleActionName,
+}
+
 var noArgActions = map[string]config.Action{
-	"noop":        config.NewNoopAction(),
-	"exit":        config.NewExitAction(),
-	"pause":       config.NewPauseAction(),
-	"resume":      config.NewResumeAction(),
-	"passthrough": config.NewPassthroughAction(),
-	"_":           config.NewPassthroughAction(),
+	ast.NoopActionName:        config.NewNoopAction(),
+	ast.ExitActionName:        config.NewExitAction(),
+	ast.PauseActionName:       config.NewPauseAction(),
+	ast.ResumeActionName:      config.NewResumeAction(),
+	ast.PassthroughActionName: config.NewPassthroughAction(),
+	ast.PassthroughShorthand:  config.NewPassthroughAction(),
 }
 
-func normalizeActionArgs(value any, path string) []actionArg {
-	if items, ok := value.([]any); ok {
-		args := make([]actionArg, len(items))
-		for i, item := range items {
-			args[i] = actionArg{value: item, path: indexPath(path, i)}
-		}
-		return args
+func (v *validator) addError(path string, sp ast.Span, message string) {
+	at := v.rootSource.Location(0, 1)
+	if sp.Valid() {
+		at = sp.Location()
 	}
-	return []actionArg{{value: value, path: path}}
+	v.issues = append(v.issues, diag.NewFieldError(at, path, message))
 }
 
-func (p *validator) parseActions(value any, path string, global config.Actions) config.Actions {
-	if value == nil {
+// addRequiredError reports a missing setting. Other environments may never occur in
+// practice, so settings missing only there are ignored.
+func (v *validator) addRequiredError(path string, sp ast.Span, message string) {
+	if !v.otherEnv {
+		v.addError(path, sp, message)
+	}
+}
+
+func (v *validator) parseActions(entry *ast.EntryNode, path string, global config.Actions) config.Actions {
+	if entry == nil {
 		return make(config.Actions)
 	}
-	table, ok := value.(map[string]any)
-	if !ok {
-		p.reportValuef(path, "%s must be a TOML table", path)
+	if entry.Value.Kind != ast.ValueTable {
+		v.addError(path, entry.Value.Span, path+" must be a "+entry.Value.SyntaxTerm("table", "block"))
 		return make(config.Actions)
 	}
-	rawActions := make(map[string]rawAction, len(table))
-	for _, name := range slices.Sorted(maps.Keys(table)) {
-		rawActions[name] = p.parseRawAction(table[name], joinPath(path, name), name)
+	rawActions := make(map[string]rawAction, len(entry.Value.Entries))
+	for _, name := range slices.Sorted(maps.Keys(entry.Value.Entries)) {
+		item := entry.Value.Entries[name]
+		rawActions[name] = v.parseRawAction(item.Value, ast.JoinPath(path, name), name)
 	}
-	return p.resolveRawActions(rawActions, global, path)
+	return v.resolveRawActions(rawActions, global, entry.Value.Entries)
 }
 
-func (p *validator) parseRawAction(entry any, actionPath, name string) rawAction {
-	if entries, ok := entry.([]any); ok {
-		return p.parseMultiAction(entries, actionPath, name)
+func (v *validator) parseRawAction(node *ast.ValueNode, actionPath, name string) rawAction {
+	if node.Kind == ast.ValueArray {
+		return v.parseMultiAction(node.Items, node.Span, actionPath, name)
 	}
-	step, ok, matched := p.parseActionStep(entry, actionPath, name)
+	step, ok, matched := v.parseActionStep(node, actionPath, name)
 	if !matched {
-		p.reportValuef(actionPath, "action %q must be a TOML table, array, or string", name)
+		v.addError(actionPath, node.Span, fmt.Sprintf("action %q must be %s", name, node.SyntaxTerm("a "+tomlBindingTypes, "an action or multi-action")))
 		return rawAction{invalid: true}
 	}
 	if !ok {
@@ -89,18 +102,18 @@ func (p *validator) parseRawAction(entry any, actionPath, name string) rawAction
 	return rawAction{steps: []rawActionStep{step}}
 }
 
-func (p *validator) parseMultiAction(entries []any, actionPath, name string) rawAction {
-	if len(entries) == 0 {
-		p.reportValuef(actionPath, "action %q must contain at least one action", name)
+func (v *validator) parseMultiAction(items []*ast.ValueNode, containerSpan ast.Span, actionPath, name string) rawAction {
+	if len(items) == 0 {
+		v.addError(actionPath, containerSpan, fmt.Sprintf("action %q must contain at least one action", name))
 		return rawAction{multi: true, invalid: true}
 	}
-	steps := make([]rawActionStep, 0, len(entries))
+	steps := make([]rawActionStep, 0, len(items))
 	invalid := false
-	for index, elem := range entries {
-		elemPath := indexPath(actionPath, index)
-		step, ok, matched := p.parseActionStep(elem, elemPath, name)
+	for i, elem := range items {
+		elemPath := ast.IndexPath(actionPath, i)
+		step, ok, matched := v.parseActionStep(elem, elemPath, name)
 		if !matched {
-			p.reportf(elemPath, "action %q element at position %d must be a TOML table or string", name, index)
+			v.addError(elemPath, elem.Span, fmt.Sprintf("action %q element at position %d must be a %s", name, i, elem.SyntaxTerm("string or table", "single action")))
 			invalid = true
 			continue
 		}
@@ -113,130 +126,282 @@ func (p *validator) parseMultiAction(entries []any, actionPath, name string) raw
 	return rawAction{multi: true, steps: steps, invalid: invalid}
 }
 
-func (p *validator) parseActionStep(raw any, path, name string) (rawActionStep, bool, bool) {
-	switch elem := raw.(type) {
-	case map[string]any:
-		act, ok := p.parseActionTable(elem, path, name)
+func (v *validator) parseActionStep(node *ast.ValueNode, path, name string) (rawActionStep, bool, bool) {
+	switch node.Kind {
+	case ast.ValueTable:
+		act, ok := v.parseActionTableNode(node, path, name)
 		return rawActionStep{action: act}, ok, true
-	case string:
-		if refName, isRef := strings.CutPrefix(elem, "@"); isRef {
+	case ast.ValueCall:
+		if step, ok := singleTokenStep(node); ok {
+			return v.parseActionStep(step, path, name)
+		}
+		act, ok := v.parseCallAction(node, path, name)
+		return rawActionStep{action: act}, ok, true
+	case ast.ValueScalar:
+		if refName, isRef := strings.CutPrefix(node.Scalar, "@"); isRef && (node.Quoted || len(node.CmdTokens) <= 1) {
 			if refName == "" {
-				p.reportContentf(path, "undefined action %q", "")
+				v.addError(path, node.ContentSpan(), fmt.Sprintf("undefined action %q", ""))
 				return rawActionStep{}, false, true
 			}
-			return rawActionStep{ref: refName, refPath: path}, true, true
+			return rawActionStep{ref: refName, refPath: path, refSpan: node.ContentSpan()}, true, true
 		}
-		act, _, ok := p.parseStringAction(elem, path, true)
+		if isActionTableEntry(node) {
+			v.addError(path, node.Span, unsupportedActionTable)
+			return rawActionStep{}, false, true
+		}
+		if act, matched, ok := v.parseCommandAction(node, path); matched {
+			return rawActionStep{action: act}, ok, true
+		}
+		if len(node.CmdTokens) > 1 {
+			v.addMultiKeyError(path, node.Span)
+			return rawActionStep{}, false, true
+		}
+		act, _, ok := v.parseStringAction(node.Scalar, node.ContentSpan(), path, true, node.FromTOML, node.Quoted)
 		return rawActionStep{action: act}, ok, true
+	case ast.ValueArray, ast.ValueDefBlock, ast.ValueOther:
+	}
+	return rawActionStep{}, false, false
+}
+
+// isActionTableEntry reports whether node is a TOML-style "send-keys: a" step.
+func isActionTableEntry(node *ast.ValueNode) bool {
+	if node.Quoted || len(node.CmdTokens) == 0 {
+		return false
+	}
+	name, ok := strings.CutSuffix(node.CmdTokens[0].Value, ":")
+	if !ok {
+		return false
+	}
+	if len(node.CmdTokens) >= 2 && name != "" {
+		return true
+	}
+	_, noArg := noArgActions[name]
+	return noArg || slices.Contains(argActions, name)
+}
+
+func (v *validator) parseActionTableNode(node *ast.ValueNode, path, name string) (config.Action, bool) {
+	if !node.FromTOML {
+		v.addError(path, node.Span, unsupportedActionTable)
+		return config.Action{}, false
+	}
+	return v.parseActionTable(node, path, name)
+}
+
+// singleTokenStep unwraps "(x)" into the step x.
+func singleTokenStep(node *ast.ValueNode) (*ast.ValueNode, bool) {
+	if len(node.CmdTokens) != 1 {
+		return nil, false
+	}
+	step := *node
+	step.Kind = ast.ValueScalar
+	return &step, true
+}
+
+func (v *validator) parseCallAction(node *ast.ValueNode, path, name string) (config.Action, bool) {
+	if len(node.CmdTokens) == 0 {
+		v.addError(path, node.Span, fmt.Sprintf("action %q must specify an action", name))
+		return config.Action{}, false
+	}
+	act, matched, ok := v.parseCommandTokens(node.CmdTokens, node.Span, path)
+	if !matched {
+		return v.parseCommandKeys(ast.KeysActionName, node.CmdTokens, node.Span, path)
+	}
+	return act, ok
+}
+
+func (v *validator) parseCommandAction(node *ast.ValueNode, path string) (config.Action, bool, bool) {
+	if node.Quoted {
+		return config.Action{}, false, false
+	}
+	return v.parseCommandTokens(node.CmdTokens, node.Span, path)
+}
+
+func (v *validator) parseCommandTokens(cmdTokens []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool, bool) {
+	if len(cmdTokens) == 0 || cmdTokens[0].Quoted {
+		return config.Action{}, false, false
+	}
+	cmd := cmdTokens[0].Value
+	args := cmdTokens[1:]
+	if act, matched, ok := v.buildNoArgAction(cmd, len(args) > 0, fullSpan, path); matched {
+		return act, true, ok
+	}
+	switch cmd {
+	case ast.KeysActionName, ast.SendKeysActionName:
+		act, ok := v.parseCommandKeys(cmd, args, fullSpan, path)
+		return act, true, ok
+	case ast.DelayActionName:
+		if len(args) != 1 {
+			v.addError(path, fullSpan, "delay must contain exactly one duration")
+			return config.Action{}, true, false
+		}
+		d, ok := v.parsePositiveDuration(args[0].Value, args[0].Span, path, ast.DelayActionName)
+		return config.NewDelayAction(d), true, ok
+	case ast.LayerSwitchActionName, ast.LayerToggleActionName:
+		if len(args) != 1 {
+			v.addError(path, fullSpan, cmd+" must contain exactly one layer")
+			return config.Action{}, true, false
+		}
+		act, ok := v.buildLayerAction(cmd, args[0].Value, args[0].Span, path)
+		return act, true, ok
 	default:
-		return rawActionStep{}, false, false
+		return config.Action{}, false, false
 	}
 }
 
-func (p *validator) parseStringAction(value, path string, allowSingleKey bool) (config.Action, bool, bool) {
+func (v *validator) buildNoArgAction(kind string, hasArgs bool, sp ast.Span, path string) (config.Action, bool, bool) {
+	act, ok := noArgActions[kind]
+	if !ok {
+		return config.Action{}, false, false
+	}
+	if hasArgs {
+		label := kind
+		if label == ast.PassthroughShorthand {
+			label = ast.PassthroughActionName
+		}
+		v.addError(path, sp, label+" action does not accept arguments")
+		return config.Action{}, true, false
+	}
+	return act, true, true
+}
+
+func keysActionContext(kind string) string {
+	if kind == ast.SendKeysActionName {
+		return ast.SendKeysActionName
+	}
+	return ""
+}
+
+func buildKeysAction(kind string, chords []keys.Chord) config.Action {
+	if kind == ast.SendKeysActionName {
+		return config.NewSendKeysAction(chords...)
+	}
+	return config.NewKeysAction(chords...)
+}
+
+func (v *validator) buildLayerAction(kind, name string, sp ast.Span, path string) (config.Action, bool) {
+	layer, ok := v.validateLayerName(name, sp, path, kind)
+	if !ok {
+		return config.Action{}, false
+	}
+	if kind == ast.LayerToggleActionName {
+		return config.NewLayerToggleAction(layer), true
+	}
+	return config.NewLayerSwitchAction(layer), true
+}
+
+func (v *validator) parseCommandKeys(cmd string, args []ast.CommandToken, fullSpan ast.Span, path string) (config.Action, bool) {
+	if len(args) == 0 {
+		v.addError(path, fullSpan, cmd+" must contain at least one key")
+		return config.Action{}, false
+	}
+	context := keysActionContext(cmd)
+	resolved := make([]keys.Chord, len(args))
+	for i, arg := range args {
+		chord, ok := v.parseChordArg(arg.Value, arg.Span, path, context, false, arg.Quoted)
+		if !ok {
+			return config.Action{}, false
+		}
+		resolved[i] = chord
+	}
+	return buildKeysAction(cmd, resolved), true
+}
+
+func (v *validator) addMultiKeyError(path string, sp ast.Span) {
+	v.addError(path, sp, `multi-key keys shorthand must be enclosed in parentheses, e.g. "(ctrl c)"`)
+}
+
+func (v *validator) parseStringAction(value string, sp ast.Span, path string, allowSingleKey, allowMultiKey, quoted bool) (config.Action, bool, bool) {
 	if act, ok := noArgActions[value]; ok {
 		return act, true, true
 	}
-	if isDelayShorthand(value) {
-		d, ok := p.parsePositiveDuration(value, path, delayActionName)
+	if ast.IsDelayShorthand(value) {
+		d, ok := v.parsePositiveDuration(value, sp, path, ast.DelayActionName)
 		return config.NewDelayAction(d), true, ok
 	}
-	if !allowSingleKey && (!strings.ContainsAny(value, " \t\r\n") || len(strings.Fields(value)) < 2) {
+	fields := strings.Fields(value)
+	if len(fields) >= 2 && !allowMultiKey {
+		v.addMultiKeyError(path, sp)
+		return config.Action{}, true, false
+	}
+	if !allowSingleKey && len(fields) < 2 {
 		return config.Action{}, false, false
 	}
-	resolved, ok := p.parseActionKeys([]actionArg{{value: value, path: path}}, path, keysActionName, "key")
-	if !ok {
+	if len(fields) == 0 {
+		v.addError(path, sp, ast.KeysActionName+" must contain at least one key")
 		return config.Action{}, true, false
+	}
+	resolved := make([]keys.Chord, len(fields))
+	for i, field := range fields {
+		chord, ok := v.parseChordArg(field, sp, path, "", allowMultiKey, quoted)
+		if !ok {
+			return config.Action{}, true, false
+		}
+		resolved[i] = chord
 	}
 	return config.NewKeysAction(resolved...), true, true
 }
 
-func isDelayShorthand(s string) bool {
-	if len(s) < 2 || strings.ContainsAny(s, " \t\r\n") {
-		return false
-	}
-	last := s[len(s)-1]
-	if last != 's' && last != 'm' && last != 'h' {
-		return false
-	}
-	rest := strings.TrimLeft(s, "+-")
-	if len(rest) < 2 || len(s)-len(rest) > 1 {
-		return false
-	}
-	if rest[0] == '.' {
-		return len(rest) >= 3 && rest[1] >= '0' && rest[1] <= '9'
-	}
-	return rest[0] >= '0' && rest[0] <= '9'
-}
-
-func (p *validator) parseActionTable(body map[string]any, path, actionName string) (config.Action, bool) {
-	if len(body) == 0 {
-		p.reportRequiredf(path, "action %q must contain exactly one action", actionName)
+func (v *validator) parseActionTable(node *ast.ValueNode, path, actionName string) (config.Action, bool) {
+	if len(node.Entries) == 0 {
+		v.addRequiredError(path, node.Span, fmt.Sprintf("action %q must contain exactly one action", actionName))
 		// Keep the name defined in other environments so references to it stay valid.
-		return noArgActions["noop"], p.otherEnv
+		return noArgActions[ast.NoopActionName], v.otherEnv
 	}
-	if len(body) != 1 {
-		p.reportValuef(path, "action %q must contain exactly one action", actionName)
+	if len(node.Entries) != 1 {
+		v.addError(path, node.Span, fmt.Sprintf("action %q must contain exactly one action", actionName))
 		return config.Action{}, false
 	}
-	var kind string
-	var value any
-	for key, item := range body {
-		kind, value = key, item
+	var entry *ast.EntryNode
+	for _, item := range node.Entries {
+		entry = item
 	}
-	kindPath := joinPath(path, kind)
-	args := normalizeActionArgs(value, kindPath)
-	if act, ok := noArgActions[kind]; ok {
-		if len(args) != 0 {
-			label := kind
-			if label == "_" {
-				label = "passthrough"
-			}
-			p.reportValuef(kindPath, "%s action does not accept arguments", label)
-			return config.Action{}, false
-		}
-		return act, true
+	kind := entry.Key
+	kindPath := ast.JoinPath(path, kind)
+	args := normalizeTableActionArgs(entry.Value, kindPath)
+	if act, matched, ok := v.buildNoArgAction(kind, len(args) != 0, entry.Value.Span, kindPath); matched {
+		return act, ok
 	}
 	switch kind {
-	case keysActionName, sendKeysActionName:
-		keyLabel := "key"
-		if kind == sendKeysActionName {
-			keyLabel = "send-keys key"
-		}
-		resolved, ok := p.parseActionKeys(args, kindPath, kind, keyLabel)
+	case ast.KeysActionName, ast.SendKeysActionName:
+		resolved, ok := v.parseActionKeys(args, entry.Value.Span, kindPath, kind, keysActionContext(kind))
 		if !ok {
 			return config.Action{}, false
 		}
-		if kind == sendKeysActionName {
-			return config.NewSendKeysAction(resolved...), true
-		}
-		return config.NewKeysAction(resolved...), true
-	case delayActionName:
-		raw, argPath, ok := p.singleStringArg(args, kindPath, delayActionName, "duration")
+		return buildKeysAction(kind, resolved), true
+	case ast.DelayActionName:
+		raw, sp, argPath, ok := v.singleStringArg(args, kindPath, entry.Value.Span, ast.DelayActionName, "duration")
 		if !ok {
 			return config.Action{}, false
 		}
-		d, ok := p.parsePositiveDuration(raw, argPath, delayActionName)
+		d, ok := v.parsePositiveDuration(raw, sp, argPath, ast.DelayActionName)
 		if !ok {
 			return config.Action{}, false
 		}
 		return config.NewDelayAction(d), true
-	case layerSwitchActionName, layerToggleActionName:
-		layer, ok := p.parseLayerTarget(args, kindPath, kind)
+	case ast.LayerSwitchActionName, ast.LayerToggleActionName:
+		name, sp, argPath, ok := v.singleStringArg(args, kindPath, entry.Value.Span, kind, "layer")
 		if !ok {
 			return config.Action{}, false
 		}
-		if kind == layerToggleActionName {
-			return config.NewLayerToggleAction(layer), true
-		}
-		return config.NewLayerSwitchAction(layer), true
+		return v.buildLayerAction(kind, name, sp, argPath)
 	default:
-		p.reportf(kindPath, "unsupported action in %q", actionName)
+		v.addError(kindPath, entry.KeySpan, fmt.Sprintf("unsupported action in %q", actionName))
 		return config.Action{}, false
 	}
 }
 
-func (p *validator) resolveRawActions(rawActions map[string]rawAction, global config.Actions, path string) config.Actions {
+func normalizeTableActionArgs(node *ast.ValueNode, path string) []actionArg {
+	if node.Kind == ast.ValueArray {
+		args := make([]actionArg, len(node.Items))
+		for i, item := range node.Items {
+			args[i] = actionArg{node: item, path: ast.IndexPath(path, i)}
+		}
+		return args
+	}
+	return []actionArg{{node: node, path: path}}
+}
+
+func (v *validator) resolveRawActions(rawActions map[string]rawAction, global config.Actions, entries map[string]*ast.EntryNode) config.Actions {
 	actions := make(config.Actions, len(rawActions))
 	visiting := make(map[string]bool, len(rawActions))
 	done := make(map[string]bool, len(rawActions))
@@ -250,13 +415,13 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 		}
 		raw := rawActions[name]
 		visiting[name] = true
-		flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-			if p.standalone {
+		flat, ok := v.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+			if v.standalone {
 				return nil, true
 			}
 			if _, inLocal := rawActions[step.ref]; inLocal {
 				if visiting[step.ref] {
-					p.reportContentf(step.refPath, "circular action reference %q", step.ref)
+					v.addError(step.refPath, step.refSpan, fmt.Sprintf("circular action reference %q", step.ref))
 					return nil, false
 				}
 				return resolve(step.ref)
@@ -264,7 +429,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 			if globalAct, inGlobal := global[step.ref]; inGlobal {
 				return actionSteps(globalAct), true
 			}
-			p.reportContentf(step.refPath, "undefined action %q", step.ref)
+			v.addError(step.refPath, step.refSpan, fmt.Sprintf("undefined action %q", step.ref))
 			return nil, false
 		})
 		delete(visiting, name)
@@ -276,7 +441,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 			actions[name] = flat[0]
 			return flat, true
 		}
-		if !p.validateMultiPassthrough(flat, joinPath(path, name)) {
+		if !v.validateMultiPassthrough(flat, ast.JoinPath("", name), entries[name].Value.Span) {
 			return nil, false
 		}
 		actions[name] = config.NewMultiAction(flat...)
@@ -288,7 +453,7 @@ func (p *validator) resolveRawActions(rawActions map[string]rawAction, global co
 	return actions
 }
 
-func (p *validator) expandActionSteps(
+func (v *validator) expandActionSteps(
 	name string,
 	raw rawAction,
 	lookup func(rawActionStep) ([]config.Action, bool),
@@ -306,7 +471,7 @@ func (p *validator) expandActionSteps(
 			valid = false
 			continue
 		}
-		if !p.reserveActionReference(name, step.refPath, sub, &remaining) {
+		if !v.reserveActionReference(name, step.refPath, step.refSpan, sub, &remaining) {
 			return nil, false
 		}
 		flat = append(flat, sub...)
@@ -317,25 +482,25 @@ func (p *validator) expandActionSteps(
 	return flat, true
 }
 
-func (p *validator) reserveActionReference(name, path string, steps []config.Action, remaining *int) bool {
+func (v *validator) reserveActionReference(name, path string, sp ast.Span, steps []config.Action, remaining *int) bool {
 	if len(steps) > *remaining {
-		p.reportContentf(path, "action %q exceeds the limit of %d referenced steps", name, maxReferencedActionSteps)
+		v.addError(path, sp, fmt.Sprintf("action %q exceeds the limit of %d referenced steps", name, maxReferencedActionSteps))
 		return false
 	}
-	budget := maxConfigReferenceCost - p.referenceCost - len(steps)
+	budget := maxConfigReferenceCost - v.referenceCost - len(steps)
 	for _, step := range steps {
 		budget -= len(step.Keys)
 		if budget < 0 {
-			p.reportContentf(path, "action references exceed the configuration limit of %d expanded steps and keys", maxConfigReferenceCost)
+			v.addError(path, sp, fmt.Sprintf("action references exceed the configuration limit of %d expanded steps and keys", maxConfigReferenceCost))
 			return false
 		}
 	}
-	p.referenceCost = maxConfigReferenceCost - budget
+	v.referenceCost = maxConfigReferenceCost - budget
 	*remaining -= len(steps)
 	return true
 }
 
-func (p *validator) validateMultiPassthrough(steps []config.Action, path string) bool {
+func (v *validator) validateMultiPassthrough(steps []config.Action, path string, sp ast.Span) bool {
 	var count int
 	for _, step := range steps {
 		if step.Kind == config.PassthroughAction {
@@ -343,26 +508,26 @@ func (p *validator) validateMultiPassthrough(steps []config.Action, path string)
 		}
 	}
 	if count > 1 {
-		p.reportValuef(path, "multi-action can contain only one passthrough step")
+		v.addError(path, sp, "multi-action can contain only one passthrough step")
 		return false
 	}
 	return true
 }
 
-func (p *validator) resolveInlineMultiAction(entries []any, path, name string) (config.Action, bool) {
-	raw := p.parseMultiAction(entries, path, name)
-	flat, ok := p.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
-		if p.standalone {
+func (v *validator) resolveInlineMultiAction(node *ast.ValueNode, path, name string) (config.Action, bool) {
+	raw := v.parseMultiAction(node.Items, node.Span, path, name)
+	flat, ok := v.expandActionSteps(name, raw, func(step rawActionStep) ([]config.Action, bool) {
+		if v.standalone {
 			return nil, true
 		}
-		target, ok := p.scope.Lookup(step.ref)
+		target, ok := v.scope.Lookup(step.ref)
 		if !ok {
-			p.reportContentf(step.refPath, "undefined action %q", step.ref)
+			v.addError(step.refPath, step.refSpan, fmt.Sprintf("undefined action %q", step.ref))
 			return nil, false
 		}
 		return actionSteps(target), true
 	})
-	if !ok || !p.validateMultiPassthrough(flat, path) {
+	if !ok || !v.validateMultiPassthrough(flat, path, node.Span) {
 		return config.Action{}, false
 	}
 	return config.NewMultiAction(flat...), true
@@ -375,36 +540,42 @@ func actionSteps(action config.Action) []config.Action {
 	return []config.Action{action}
 }
 
-func (p *validator) parseActionKeys(args []actionArg, path, actionName, keyLabel string) ([]keys.Chord, bool) {
+func (v *validator) parseActionKeys(args []actionArg, containerSpan ast.Span, path, actionName, context string) ([]keys.Chord, bool) {
 	if len(args) == 0 {
-		p.reportValuef(path, "%s must contain at least one key", actionName)
+		v.addError(path, containerSpan, actionName+" must contain at least one key")
 		return nil, false
 	}
 	names := make([]string, len(args))
+	spans := make([]ast.Span, len(args))
+	paths := make([]string, len(args))
 	for i, arg := range args {
-		s, ok := arg.value.(string)
-		if !ok {
-			p.reportValuef(arg.path, "%s argument at position %d must be a string", actionName, i)
+		if arg.node.Kind != ast.ValueScalar {
+			v.addError(arg.path, arg.node.Span, fmt.Sprintf("%s argument at position %d must be a string", actionName, i))
 			return nil, false
 		}
-		names[i] = s
+		names[i] = arg.node.Scalar
+		spans[i] = arg.node.ContentSpan()
+		paths[i] = arg.path
 	}
 	if len(args) == 1 {
 		names = strings.Fields(names[0])
 		if len(names) == 0 {
-			p.reportValuef(args[0].path, "%s must contain at least one key", actionName)
+			v.addError(args[0].path, args[0].node.Span, actionName+" must contain at least one key")
 			return nil, false
 		}
 	}
 	resolved := make([]keys.Chord, len(names))
 	for i, name := range names {
-		errPath := args[0].path
+		errPath := paths[0]
+		errSpan := spans[0]
+		argNode := args[0].node
 		if len(args) > 1 {
-			errPath = args[i].path
+			errPath = paths[i]
+			errSpan = spans[i]
+			argNode = args[i].node
 		}
-		chord, ok := keys.LookupChord(name)
+		chord, ok := v.parseChordArg(name, errSpan, errPath, context, argNode.FromTOML, argNode.Quoted)
 		if !ok {
-			p.reportContentf(errPath, "unsupported %s %q", keyLabel, name)
 			return nil, false
 		}
 		resolved[i] = chord
@@ -412,48 +583,39 @@ func (p *validator) parseActionKeys(args []actionArg, path, actionName, keyLabel
 	return resolved, true
 }
 
-func (p *validator) singleStringArg(args []actionArg, path, actionName, itemLabel string) (string, string, bool) {
+func (v *validator) singleStringArg(args []actionArg, path string, valSpan ast.Span, actionName, itemLabel string) (string, ast.Span, string, bool) {
 	if len(args) != 1 {
-		p.reportValuef(path, "%s must contain exactly one %s", actionName, itemLabel)
-		return "", "", false
+		v.addError(path, valSpan, fmt.Sprintf("%s must contain exactly one %s", actionName, itemLabel))
+		return "", ast.Span{}, "", false
 	}
 	arg := args[0]
-	value, ok := arg.value.(string)
-	if !ok {
-		if arg.path == path {
-			p.reportValuef(path, "%s argument must be a string", actionName)
-		} else {
-			p.reportf(arg.path, "%s argument must be a string", actionName)
-		}
-		return "", "", false
+	if arg.node.Kind != ast.ValueScalar {
+		v.addError(arg.path, arg.node.Span, actionName+" argument must be a string")
+		return "", ast.Span{}, "", false
 	}
-	return value, arg.path, true
+	return arg.node.Scalar, arg.node.ContentSpan(), arg.path, true
 }
 
-func (p *validator) parseLayerTarget(args []actionArg, path, actionName string) (string, bool) {
-	name, argPath, ok := p.singleStringArg(args, path, actionName, "layer")
-	if !ok {
-		return "", false
-	}
+func (v *validator) validateLayerName(name string, sp ast.Span, path, actionName string) (string, bool) {
 	if name == "" {
-		p.reportContentf(argPath, "%s must specify a layer name", actionName)
+		v.addError(path, sp, actionName+" must specify a layer name")
 		return "", false
 	}
-	if !p.standalone && !p.layers[name] {
-		p.reportContentf(argPath, "%s references undefined layer %q", actionName, name)
+	if !v.standalone && !v.layers[name] {
+		v.addError(path, sp, fmt.Sprintf("%s references undefined layer %q", actionName, name))
 		return "", false
 	}
 	return name, true
 }
 
-func (p *validator) parsePositiveDuration(raw, path, label string) (time.Duration, bool) {
+func (v *validator) parsePositiveDuration(raw string, sp ast.Span, path, label string) (time.Duration, bool) {
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		p.reportContentf(path, "invalid %s duration %q", label, raw)
+		v.addError(path, sp, fmt.Sprintf("invalid %s duration %q", label, raw))
 		return 0, false
 	}
 	if d <= 0 {
-		p.reportContentf(path, "%s must be greater than 0", label)
+		v.addError(path, sp, label+" must be greater than 0")
 		return 0, false
 	}
 	return d, true

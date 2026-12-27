@@ -1,0 +1,8 @@
+global: {
+  def { a }
+}
+
+// Expected:
+// [colon-top-level-block.dvk:1, 7]: expected "{"
+//    1 | global: {
+//      |       ^

@@ -1,0 +1,9 @@
+env A {
+  default: x
+  default {}
+}
+
+// Expected:
+// [dvk-syntax-default-conflict.dvk:3, 3]: cannot use "default: <layer>" with a layer named "default"
+//    3 |   default {}
+//      |   ^^^^^^^

@@ -14,6 +14,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 	"github.com/zakuro9715/DvorakZ/keys"
@@ -25,7 +26,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := loadConfig(configPath, "config.toml", &warningReporter{output: io.Discard})
+	_, err := loadConfig(configPath, "config.toml", formats.Auto, &warningReporter{output: io.Discard})
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -34,7 +35,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 	if !ok || field.Location().Path != configPath {
 		t.Fatalf("field error = %#v, want actual path %q", field, configPath)
 	}
-	want := `[config.toml:2, 1]: unsupported [global] field "unknown"
+	want := `[config.toml:2, 1]: unsupported global field "unknown"
    2 | unknown = true
      | ^^^^^^^`
 	assertErrorOutput(t, FormatError(err, false), want)
@@ -60,7 +61,7 @@ func TestConfigWarningsDoNotStopLoading(t *testing.T) {
 	load := func(want string) {
 		t.Helper()
 		output.Reset()
-		cfg, err := loadConfig(path, "config.toml", warnings)
+		cfg, err := loadConfig(path, "config.toml", formats.Auto, warnings)
 		if err != nil || len(cfg.Global.Remaps) != 1 {
 			t.Fatalf("loadConfig() = %v, %v, want one remap", cfg, err)
 		}
@@ -114,7 +115,8 @@ func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
 		var output strings.Builder
 		warnings := &warningReporter{output: &output}
 		write("b", "bad1")
-		initial, err := loadConfig(path, "", warnings)
+		load := func() (config.Config, error) { return loadConfig(path, "", formats.Auto, warnings) }
+		initial, err := load()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +126,7 @@ func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			watchConfig(ctx, path, "", initial, updates, ticks, nil, warnings)
+			watchConfig(ctx, path, "", load, initial, updates, ticks, nil, warnings)
 		}()
 		defer func() { cancel(); <-done }()
 		expect := func(step, want string) {
@@ -164,7 +166,8 @@ func TestWatchConfigDoesNotWaitForSlowCheck(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				watchConfig(ctx, path, "", config.Config{}, updates, ticks, nil, warnings)
+				load := func() (config.Config, error) { return loadConfig(path, "", formats.Auto, warnings) }
+				watchConfig(ctx, path, "", load, config.Config{}, updates, ticks, nil, warnings)
 			}()
 			ticks <- time.Now()
 			<-updates
@@ -202,7 +205,7 @@ func TestFormatReloadErrorRendersValidationError(t *testing.T) {
 	}
 
 	want := fmt.Sprintf(`dvorakz: reload config %q:
-[%s:2, 1]: unsupported [global] field "unknown"
+[%s:2, 1]: unsupported global field "unknown"
    2 | unknown = true
      | ^^^^^^^`, configPath, configPath)
 	assertErrorOutput(t, formatReloadError(configPath, err, false), want)
@@ -218,7 +221,9 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		if err := os.WriteFile(included, []byte("[global.remaps]\na='a'"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		initial, err := loadConfig(path, "", &warningReporter{output: io.Discard})
+		warnings := &warningReporter{output: io.Discard}
+		load := func() (config.Config, error) { return loadConfig(path, "", formats.Auto, warnings) }
+		initial, err := load()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +233,7 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			watchConfig(ctx, path, "", initial, updates, ticks, nil, &warningReporter{output: io.Discard})
+			watchConfig(ctx, path, "", load, initial, updates, ticks, nil, warnings)
 		}()
 		defer func() { cancel(); <-done }()
 		stamp := time.Now().Add(-time.Hour)
@@ -289,7 +294,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadConfig(path, "config.toml", &warningReporter{output: io.Discard})
+	_, err := loadConfig(path, "config.toml", formats.Auto, &warningReporter{output: io.Discard})
 	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)

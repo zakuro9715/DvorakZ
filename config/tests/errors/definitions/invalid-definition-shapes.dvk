@@ -1,0 +1,31 @@
+default: base
+
+src { a b }
+
+base {}
+
+empty-block {
+  def { }
+}
+
+tbl {
+  def { (unknown) }
+}
+
+mixed {
+  def { a () }
+}
+
+// Expected:
+// [invalid-definition-shapes.dvk:8, 7]: empty-block.def must contain at least one key
+//    8 |   def { }
+//      |       ^^^
+// [invalid-definition-shapes.dvk:12, 7]: source and layer definitions have different lengths: 2 and 1
+//   12 |   def { (unknown) }
+//      |       ^^^^^^^^^^^^^
+// [invalid-definition-shapes.dvk:12, 10]: unsupported key "unknown"
+//   12 |   def { (unknown) }
+//      |          ^^^^^^^
+// [invalid-definition-shapes.dvk:16, 11]: action "mixed.def[1]" must specify an action
+//   16 |   def { a () }
+//      |           ^^

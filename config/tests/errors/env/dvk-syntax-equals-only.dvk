@@ -1,0 +1,6 @@
+env A = 1 {}
+
+// Expected:
+// [dvk-syntax-equals-only.dvk:1, 7]: invalid env condition "="; expected NAME, NAME=value, or NAME!=value
+//    1 | env A = 1 {}
+//      |       ^

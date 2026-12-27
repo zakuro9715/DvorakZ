@@ -2,16 +2,16 @@ package parser
 
 import (
 	"bytes"
-	"cmp"
 	"fmt"
 	"io"
 	"os"
-	"slices"
-
-	"github.com/pelletier/go-toml/v2"
 
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
+	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/ast"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/dvk"
+	"github.com/zakuro9715/DvorakZ/config/parser/internal/toml"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -40,7 +40,7 @@ func withWarningCheck(check *WarningCheck) Option {
 }
 
 func buildParseOptions(opts []Option) parseOptions {
-	cfg := parseOptions{lookupEnv: os.LookupEnv}
+	var cfg parseOptions
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
@@ -52,91 +52,90 @@ func buildParseOptions(opts []Option) parseOptions {
 	return cfg
 }
 
-func loadFile(path string, opts ...Option) (config.Config, error) {
-	_, loaded, err := loadValidatedFile(path, opts...)
+func loadFile(path string, format formats.Format, opts ...Option) (config.Config, error) {
+	_, loaded, _, err := loadConfig(path, format, opts...)
 	return loaded, err
 }
 
-func writeResolvedFile(w io.Writer, path string, opts ...Option) error {
-	doc, loaded, err := loadValidatedFile(path, opts...)
+func parse(data []byte, format formats.Format, opts ...Option) (config.Config, error) {
+	format, err := formats.Parse(string(format))
 	if err != nil {
-		return err
+		return config.Config{}, err
 	}
-	if loaded.DefaultLayer != "" && loaded.DefaultLayer != defaultField {
-		doc.raw[defaultField] = loaded.DefaultLayer
-	}
-	dropEmptyApps(doc.raw)
-	if err := toml.NewEncoder(w).Encode(doc.raw); err != nil {
-		return fmt.Errorf("write resolved config: %w", err)
-	}
-	return nil
-}
-
-// dropEmptyApps removes the entries that validation ignored because none of their env conditions
-// match. Without the conditions, they would be invalid.
-func dropEmptyApps(raw map[string]any) {
-	entries, ok := raw[appSection].([]any)
-	if !ok {
-		return
-	}
-	isEmpty := func(entry any) bool { return len(entry.(map[string]any)) == 0 }
-	entries = slices.DeleteFunc(entries, isEmpty)
-	for _, entry := range entries {
-		table := entry.(map[string]any)
-		if not, ok := table["not"].([]any); ok {
-			table["not"] = slices.DeleteFunc(not, isEmpty)
-		}
-	}
-	raw[appSection] = entries
-}
-
-func loadValidatedFile(path string, opts ...Option) (document, config.Config, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return document{}, config.Config{}, fmt.Errorf("read config %q: %w", path, err)
-	}
-	return parseDocument(path, data, opts...)
+	_, loaded, err := parseConfig("", data, format, opts...)
+	return loaded, err
 }
 
 func parseFile(path string, data []byte, opts ...Option) (config.Config, error) {
-	_, loaded, err := parseDocument(path, data, opts...)
+	format, err := formats.FromPath(path)
+	if err != nil {
+		return config.Config{}, fmt.Errorf("load config %q: %w", path, err)
+	}
+	_, loaded, err := parseConfig(path, data, format, opts...)
 	return loaded, err
 }
 
-func parseDocument(path string, data []byte, opts ...Option) (document, config.Config, error) {
+func writeResolvedFile(w io.Writer, path string, input, output formats.Format, opts ...Option) error {
+	doc, loaded, input, err := loadConfig(path, input, opts...)
+	if err != nil {
+		return err
+	}
+	if output == formats.Auto {
+		output = input
+	}
+	output, err = formats.Parse(string(output))
+	if err != nil {
+		return err
+	}
+	if output == formats.TOML {
+		return toml.Write(w, doc, loaded.DefaultLayer)
+	}
+	return dvk.Write(w, doc, loaded.DefaultLayer)
+}
+
+// loadConfig also returns the format that was used, which differs from format for formats.Auto.
+func loadConfig(path string, format formats.Format, opts ...Option) (ast.Document, config.Config, formats.Format, error) {
+	format, err := formats.Resolve(path, format)
+	if err != nil {
+		return ast.Document{}, config.Config{}, "", fmt.Errorf("load config %q: %w", path, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ast.Document{}, config.Config{}, "", fmt.Errorf("read config %q: %w", path, err)
+	}
+	doc, loaded, err := parseConfig(path, data, format, opts...)
+	return doc, loaded, format, err
+}
+
+func parseConfig(path string, data []byte, format formats.Format, opts ...Option) (ast.Document, config.Config, error) {
 	cfg := buildParseOptions(opts)
 	if cfg.check != nil {
 		// The check may run after the caller has reused the buffer.
 		data = bytes.Clone(data)
 	}
-	traversal := newIncludeTraversal(make(map[string]envFile))
+	traversal := newIncludeTraversal(cfg.lookupEnv, make(map[string]envFile))
 	if cfg.check != nil || cfg.warn != nil {
 		traversal.includes = make(map[string]loadedInclude)
 		if path != "" {
 			traversal.canonicalRoot, _ = canonicalPath(path)
 		}
 	}
-	doc, err := loadDocument(path, data, traversal, cfg.lookupEnv)
+	doc, err := loadDocument(path, data, format, traversal)
 	if err != nil {
-		return document{}, config.Config{}, err
+		return ast.Document{}, config.Config{}, err
 	}
-	p := validator{positions: doc.positions, rootSource: doc.source, issues: doc.issues}
-	loaded := p.resolve(doc.raw)
-	if len(p.issues) != 0 {
-		return document{}, config.Config{}, newSortedValidationError(p.issueErrors())
+	v := validator{rootSource: doc.Source, issues: traversal.issues}
+	loaded, err := v.validate(doc)
+	if err != nil {
+		return ast.Document{}, config.Config{}, err
 	}
 	check := WarningCheck{
 		path:          path,
+		format:        format,
 		canonicalRoot: traversal.canonicalRoot,
 		data:          data,
 		includes:      traversal.includes,
-		next: func() error {
-			issues := validateEnvStates(path, data, traversal, cfg.lookupEnv)
-			if len(issues) == 0 {
-				return nil
-			}
-			return newSortedValidationError(issues)
-		},
+		next:          func() error { return validateEnvStates(path, data, format, traversal) },
 	}
 	if cfg.check != nil && !cfg.check.sameInput(check) {
 		*cfg.check = check
@@ -149,37 +148,22 @@ func parseDocument(path string, data []byte, opts ...Option) (document, config.C
 	return doc, loaded, nil
 }
 
-func (p *validator) issueErrors() []error {
-	issues := make([]error, len(p.issues))
-	for i, issue := range p.issues {
-		issues[i] = issue
+func (v *validator) validate(doc ast.Document) (config.Config, error) {
+	loaded := v.resolve(doc)
+	if len(v.issues) != 0 {
+		return config.Config{}, ast.NewValidationError(v.issues)
 	}
-	return issues
+	return loaded, nil
 }
 
-func issueLocation(err error) diag.Location {
-	var at diag.Location
-	if located, ok := err.(interface{ Location() diag.Location }); ok {
-		at = located.Location()
-	}
-	return at
-}
-
-func newSortedValidationError(issues []error) error {
-	slices.SortStableFunc(issues, func(a, b error) int {
-		first, second := issueLocation(a), issueLocation(b)
-		return cmp.Or(
-			cmp.Compare(first.Path, second.Path),
-			cmp.Compare(first.Line, second.Line),
-			cmp.Compare(first.Column, second.Column),
-		)
-	})
-	return diag.NewValidationError(issues)
+// check validates doc without using the resulting configuration.
+func (v *validator) check(doc ast.Document) error {
+	_, err := v.validate(doc)
+	return err
 }
 
 type validator struct {
-	positions     sourcePositions
-	rootSource    *configSource
+	rootSource    *ast.Source
 	issues        []*diag.FieldError
 	referenceCost int
 	layers        map[string]bool

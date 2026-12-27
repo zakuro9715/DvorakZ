@@ -1,0 +1,11 @@
+[src]
+def = "1"
+
+[global]
+"def:ctrl" = "a"
+def-0 = "a"
+
+[main]
+"def:ctrl" = "a"
+def-shift-ctrl = "a"
+def-alt = "a"

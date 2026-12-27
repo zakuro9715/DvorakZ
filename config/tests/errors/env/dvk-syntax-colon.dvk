@@ -1,0 +1,6 @@
+env DIR=C:\ {}
+
+// Expected:
+// [dvk-syntax-colon.dvk:1, 10]: expected "{" after env conditions; quote a condition with special characters, e.g. "NAME=a:b"
+//    1 | env DIR=C:\ {}
+//      |          ^
