@@ -967,8 +967,12 @@ func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
 		if (ev.Source == simulator.SourceSynthetic || ev.Source == simulator.SourcePassthrough) && ev.Key != "" {
 			switch ev.Kind {
 			case "press":
+				// Holding Caps Lock repeats the press but toggles only once.
+				repeatedCaps := ev.Key == keyCaps && replayOutput[ev.Key]
 				replayOutput[ev.Key] = true
-				m.textBuf.applyOutputKey(ev.Key, replayOutput)
+				if !repeatedCaps {
+					m.textBuf.applyOutputKey(ev.Key, replayOutput)
+				}
 			case "release":
 				delete(replayOutput, ev.Key)
 			}

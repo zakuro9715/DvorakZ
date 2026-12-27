@@ -2586,3 +2586,24 @@ func TestModelIgnoresReleaseWithoutPress(t *testing.T) {
 	m, _ = updateModel(m, keyRelease('a'))
 	assert.Len(t, m.events, count)
 }
+
+func TestModelCapsLockTogglesOncePerPress(t *testing.T) {
+	for name, tt := range map[string]struct {
+		source string
+		key    rune
+	}{
+		"physical": {"", tea.KeyCapsLock},
+		"remapped": {"[global.remaps]\na = 'caps'\n", 'a'},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := mustNewModel(t, "", tt.source)
+			m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+			for _, want := range []bool{true, false} {
+				m, _ = updateModel(m, keyPress(tt.key))
+				m, _ = updateModel(m, tea.KeyPressMsg{Code: tt.key, IsRepeat: true})
+				m, _ = updateModel(m, keyRelease(tt.key))
+				assert.Equal(t, want, m.textBuf.capsLock)
+			}
+		})
+	}
+}
