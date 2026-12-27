@@ -256,8 +256,6 @@ func (m model) dispatch(msg tea.Msg) (model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		return m.handleKeyPress(msg)
-	case tea.KeyReleaseMsg:
-		return m.handleKeyRelease(msg)
 	case tea.MouseReleaseMsg:
 		return m, m.releaseMouseHeld()
 	case tea.MouseWheelMsg:
@@ -276,6 +274,9 @@ func (m model) handleCommonMsg(msg tea.Msg) (model, tea.Cmd, bool) {
 		return m, nil, true
 	case tea.BlurMsg:
 		return m, m.releaseHeldKeys(), true
+	case tea.KeyReleaseMsg:
+		next, cmd := m.handleKeyRelease(msg)
+		return next, cmd, true
 	case asyncUpdateMsg:
 		return m, m.applyUpdate(m.session.Drain()), true
 	case keyFlashExpireMsg:

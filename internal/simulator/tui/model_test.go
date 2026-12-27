@@ -2984,3 +2984,23 @@ func TestModelLatchedKeyStyle(t *testing.T) {
 	assert.Equal(t, m.styles.keyDefault, styleOf(m, "a"))
 	assert.NotContains(t, ansi.Strip(m.View().Content), "║")
 }
+
+func TestKeyReleaseWhileModalOpen(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
+
+	m, _ = updateModel(m, keyPress('a'))
+	require.True(t, m.physicalPressed["a"])
+
+	_ = m.openTUIEditor()
+	require.Equal(t, dialogEditor, m.dialog)
+
+	// Releasing a key pressed in the modal does nothing.
+	m, _ = updateModel(m, keyRelease('b'))
+	assert.True(t, m.physicalPressed["a"])
+
+	// Releasing a key that was held before opening the modal releases it.
+	m, _ = updateModel(m, keyRelease('a'))
+	assert.False(t, m.physicalPressed["a"])
+}
