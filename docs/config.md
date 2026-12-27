@@ -1015,7 +1015,7 @@ In DVK, arguments are joined without spaces. Quote text that contains spaces or 
 
 The text repeats while the trigger key is held down. Control characters are not allowed; use [`send-keys`](#send-keys) for keys such as Enter and Tab.
 
-See also [/examples/unicode.toml](/examples/unicode.toml).
+See also [/examples/unicode.toml](/examples/unicode.toml) and [/examples/unicode.dvk](/examples/unicode.dvk).
 
 #### passthrough
 

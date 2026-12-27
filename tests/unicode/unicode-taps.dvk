@@ -1,0 +1,15 @@
+// Taps and tap dances can send text.
+global {
+  taps { a a: unicode á }
+  tap-dance { b: (unicode 1️⃣) (unicode 2️⃣) }
+}
+
+// Input:
+// a a
+// b 1s
+// b b 1s
+
+// Output:
+// unicode:á
+// unicode:1️⃣
+// unicode:1️⃣ unicode:2️⃣
