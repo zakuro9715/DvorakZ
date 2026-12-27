@@ -62,7 +62,7 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 					&urfavecli.StringFlag{
 						Name:  "keyboard",
 						Value: "us",
-						Usage: "terminal input layout (us, jis, de, fr)",
+						Usage: "keyboard layout for terminal input and output preview (us, jis, de, fr)",
 					},
 				},
 				Action: func(ctx context.Context, command *urfavecli.Command) error {

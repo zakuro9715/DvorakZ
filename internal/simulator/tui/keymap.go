@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -296,7 +297,7 @@ var shiftedRuneToBase = map[rune]string{
 }
 
 func teaKeyToName(k tea.Key, layout keyboardLayout) (string, bool, bool) {
-	if key, ok := layout[k.Code]; ok {
+	if key, ok := layout.input[k.Code]; ok {
 		return key.name, key.shift, true
 	}
 	code := k.Code
@@ -438,7 +439,7 @@ func (b *textBuffer) clear() {
 	b.cursor = 0
 }
 
-func (b *textBuffer) applyOutputKey(keyName string, outputPressed map[string]bool) {
+func (b *textBuffer) applyOutputKey(keyName string, outputPressed map[string]bool, layout keyboardLayout) {
 	if keyName == keyCaps {
 		b.capsLock = !b.capsLock
 		return
@@ -449,22 +450,18 @@ func (b *textBuffer) applyOutputKey(keyName string, outputPressed map[string]boo
 
 	switch keyName {
 	case keyBspc:
-		if b.cursor > 0 {
-			b.text = b.text[:b.cursor-1] + b.text[b.cursor:]
-			b.cursor--
-		}
+		_, size := utf8.DecodeLastRuneInString(b.text[:b.cursor])
+		b.text = b.text[:b.cursor-size] + b.text[b.cursor:]
+		b.cursor -= size
 	case keyDel:
-		if b.cursor < len(b.text) {
-			b.text = b.text[:b.cursor] + b.text[b.cursor+1:]
-		}
+		_, size := utf8.DecodeRuneInString(b.text[b.cursor:])
+		b.text = b.text[:b.cursor] + b.text[b.cursor+size:]
 	case keyLeft:
-		if b.cursor > 0 {
-			b.cursor--
-		}
+		_, size := utf8.DecodeLastRuneInString(b.text[:b.cursor])
+		b.cursor -= size
 	case keyRight:
-		if b.cursor < len(b.text) {
-			b.cursor++
-		}
+		_, size := utf8.DecodeRuneInString(b.text[b.cursor:])
+		b.cursor += size
 	case keyHome:
 		idx := strings.LastIndexByte(b.text[:b.cursor], '\n')
 		b.cursor = idx + 1
@@ -483,7 +480,7 @@ func (b *textBuffer) applyOutputKey(keyName string, outputPressed map[string]boo
 		b.insert(" ")
 	default:
 		shifted := outputPressed[keyShift] || outputPressed[keyRShift]
-		if ch, ok := resolvePrintableChar(keyName, shifted, b.capsLock); ok {
+		if ch, ok := layout.outputChar(keyName, shifted, b.capsLock); ok {
 			b.insert(ch)
 		}
 	}

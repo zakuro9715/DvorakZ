@@ -71,10 +71,12 @@ Set `--keyboard=` to match the active input layout when you use the terminal:
 dvorakz simulator --keyboard=jis --config config.toml
 ```
 
-The option maps ordinary and shifted input characters to physical keys. For
-example, the JIS `:` key becomes `quote`, and the French `&` key becomes `1`.
-Keys that send the same character can still be indistinguishable. AltGr and dead
-key sequences depend on what the terminal reports.
+The simulator uses the layout for both terminal input and the output text
+preview. For example, on JIS the `:` key is read as `quote`, and an output
+`quote` appears as `:` or `*` depending on Shift. The event log uses physical
+key names. Keys that send the same character can still be indistinguishable.
+The preview covers ordinary and shifted characters. AltGr and dead key
+sequences depend on what the terminal reports.
 
 ## Print the resolved configuration
 

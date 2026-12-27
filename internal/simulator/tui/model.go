@@ -971,7 +971,7 @@ func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
 				repeatedCaps := ev.Key == keyCaps && replayOutput[ev.Key]
 				replayOutput[ev.Key] = true
 				if !repeatedCaps {
-					m.textBuf.applyOutputKey(ev.Key, replayOutput)
+					m.textBuf.applyOutputKey(ev.Key, replayOutput, m.keyboardLayout)
 				}
 			case "release":
 				delete(replayOutput, ev.Key)

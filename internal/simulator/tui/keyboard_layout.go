@@ -1,18 +1,23 @@
 package tui
 
+import "unicode"
+
 type layoutKey struct {
 	name  string
 	shift bool
 }
 
-type keyboardLayout map[rune]layoutKey
+type keyboardLayout struct {
+	input  map[rune]layoutKey
+	output map[string][2]rune
+}
 
 // Each entry lists the physical key name and its unshifted and shifted characters.
 var keyboardLayouts = map[string]keyboardLayout{
-	"us": nil,
+	"us": {},
 	"jis": newKeyboardLayout(map[string]string{
 		"2": "2\"", "6": "6&", "7": "7'", "8": "8(", "9": "9)",
-		"-": "-=", "=": "^~", "[": "@`", "]": "[{",
+		"0": "0", "-": "-=", "=": "^~", "[": "@`", "]": "[{",
 		";": ";+", keyQuote: ":*", "\\": "]}",
 		"yen": "¥|", "intlro": "\\_",
 	}),
@@ -33,11 +38,31 @@ var keyboardLayouts = map[string]keyboardLayout{
 }
 
 func newKeyboardLayout(keys map[string]string) keyboardLayout {
-	layout := make(keyboardLayout)
+	layout := keyboardLayout{
+		input:  make(map[rune]layoutKey),
+		output: make(map[string][2]rune, len(keys)),
+	}
 	for name, chars := range keys {
+		var pair [2]rune
 		for index, char := range []rune(chars) {
-			layout[char] = layoutKey{name: name, shift: index == 1}
+			pair[index] = char
+			layout.input[char] = layoutKey{name: name, shift: index == 1}
 		}
+		layout.output[name] = pair
 	}
 	return layout
+}
+
+func (layout keyboardLayout) outputChar(name string, shifted, capsLock bool) (string, bool) {
+	pair, ok := layout.output[name]
+	if !ok {
+		return resolvePrintableChar(name, shifted, capsLock)
+	}
+	if capsLock && unicode.IsLower(pair[0]) && unicode.ToUpper(pair[0]) == pair[1] {
+		shifted = !shifted
+	}
+	if shifted {
+		return string(pair[1]), pair[1] != 0
+	}
+	return string(pair[0]), true
 }

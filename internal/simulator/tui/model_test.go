@@ -66,7 +66,7 @@ func TestKeymapConversions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			name, shift, ok := teaKeyToName(tc.key, nil)
+			name, shift, ok := teaKeyToName(tc.key, keyboardLayout{})
 			assert.Equal(t, tc.wantOK, ok)
 			assert.Equal(t, tc.wantName, name)
 			assert.Equal(t, tc.wantShift, shift)
@@ -76,7 +76,7 @@ func TestKeymapConversions(t *testing.T) {
 	steps := teaKeyToTapSteps(tea.Key{
 		Code: 'a',
 		Mod:  tea.ModCtrl | tea.ModAlt | tea.ModShift | tea.ModSuper,
-	}, nil)
+	}, keyboardLayout{})
 	assert.Equal(t, []keyStep{
 		{keyName: "ctrl", kind: keyboard.Press},
 		{keyName: "alt", kind: keyboard.Press},
@@ -90,65 +90,66 @@ func TestKeymapConversions(t *testing.T) {
 		{keyName: "ctrl", kind: keyboard.Release},
 	}, steps)
 
-	modSteps := teaKeyToTapSteps(tea.Key{Code: tea.KeyLeftCtrl, Mod: tea.ModCtrl}, nil)
+	modSteps := teaKeyToTapSteps(tea.Key{Code: tea.KeyLeftCtrl, Mod: tea.ModCtrl}, keyboardLayout{})
 	assert.Equal(t, []keyStep{
 		{keyName: "ctrl", kind: keyboard.Press},
 		{keyName: "ctrl", kind: keyboard.Release},
 	}, modSteps)
 
-	assert.Nil(t, teaKeyToTapSteps(tea.Key{Code: 'あ'}, nil))
+	assert.Nil(t, teaKeyToTapSteps(tea.Key{Code: 'あ'}, keyboardLayout{}))
 }
 
 func TestTextBuffer(t *testing.T) {
 	var buf textBuffer
+	layout := keyboardLayouts["us"]
 	out := map[string]bool{}
 
-	buf.applyOutputKey("a", out)
-	buf.applyOutputKey("caps", out)
-	buf.applyOutputKey("b", out)
+	buf.applyOutputKey("a", out, layout)
+	buf.applyOutputKey("caps", out, layout)
+	buf.applyOutputKey("b", out, layout)
 	assert.Equal(t, "aB", buf.text)
 
 	out["shift"] = true
-	buf.applyOutputKey("c", out)
-	buf.applyOutputKey("1", out)
-	buf.applyOutputKey("quote", out)
+	buf.applyOutputKey("c", out, layout)
+	buf.applyOutputKey("1", out, layout)
+	buf.applyOutputKey("quote", out, layout)
 	assert.Equal(t, "aBc!\"", buf.text)
 	delete(out, "shift")
 
-	buf.applyOutputKey("caps", out)
-	buf.applyOutputKey("kp7", out)
-	buf.applyOutputKey("kp-", out)
-	buf.applyOutputKey("space", out)
-	buf.applyOutputKey("tab", out)
-	buf.applyOutputKey("enter", out)
-	buf.applyOutputKey("d", out)
+	buf.applyOutputKey("caps", out, layout)
+	buf.applyOutputKey("kp7", out, layout)
+	buf.applyOutputKey("kp-", out, layout)
+	buf.applyOutputKey("space", out, layout)
+	buf.applyOutputKey("tab", out, layout)
+	buf.applyOutputKey("enter", out, layout)
+	buf.applyOutputKey("d", out, layout)
 	assert.Equal(t, "aBc!\"7-   \nd", buf.text)
 
-	buf.applyOutputKey("left", out)
-	buf.applyOutputKey("home", out)
-	buf.applyOutputKey("right", out)
-	buf.applyOutputKey("end", out)
-	buf.applyOutputKey("bspc", out)
-	buf.applyOutputKey("home", out)
-	buf.applyOutputKey("del", out)
+	buf.applyOutputKey("left", out, layout)
+	buf.applyOutputKey("home", out, layout)
+	buf.applyOutputKey("right", out, layout)
+	buf.applyOutputKey("end", out, layout)
+	buf.applyOutputKey("bspc", out, layout)
+	buf.applyOutputKey("home", out, layout)
+	buf.applyOutputKey("del", out, layout)
 	assert.Equal(t, "aBc!\"7-   \n", buf.text)
 
 	// Non-text modifier suppresses character insertion.
 	out["ctrl"] = true
-	buf.applyOutputKey("z", out)
+	buf.applyOutputKey("z", out, layout)
 	delete(out, "ctrl")
 	assert.Equal(t, "aBc!\"7-   \n", buf.text)
 
 	// Unknown key name is ignored.
-	buf.applyOutputKey("f1", out)
+	buf.applyOutputKey("f1", out, layout)
 	assert.Equal(t, "aBc!\"7-   \n", buf.text)
 
 	// Boundary checks for cursor at 0 and end.
 	buf.clear()
-	buf.applyOutputKey("left", out)
-	buf.applyOutputKey("bspc", out)
-	buf.applyOutputKey("right", out)
-	buf.applyOutputKey("del", out)
+	buf.applyOutputKey("left", out, layout)
+	buf.applyOutputKey("bspc", out, layout)
+	buf.applyOutputKey("right", out, layout)
+	buf.applyOutputKey("del", out, layout)
 	assert.Empty(t, buf.text)
 }
 
@@ -2237,7 +2238,7 @@ func TestModelKeyboardLayout(t *testing.T) {
 		{name: "US colon", key: tea.Key{Code: ':'}, want: "S"},
 		{name: "JIS colon", key: tea.Key{Code: ':'}, layout: "jis", want: "-"},
 		{name: "JIS colon with base code", key: tea.Key{Code: ':', BaseCode: ';'}, layout: "jis", want: "-"},
-		{name: "JIS shifted colon", key: tea.Key{Code: '*'}, layout: "jis", want: "_"},
+		{name: "JIS shifted colon", key: tea.Key{Code: '*'}, layout: "jis", want: "="},
 		{name: "JIS semicolon", key: tea.Key{Code: ';'}, layout: "jis", want: "s"},
 		{name: "JIS letter", key: tea.Key{Code: 'a'}, layout: "jis", want: "a"},
 		{name: "German Z", key: tea.Key{Code: 'z'}, layout: "de", want: "c"},
@@ -2603,6 +2604,71 @@ func TestModelCapsLockTogglesOncePerPress(t *testing.T) {
 				m, _ = updateModel(m, tea.KeyPressMsg{Code: tt.key, IsRepeat: true})
 				m, _ = updateModel(m, keyRelease(tt.key))
 				assert.Equal(t, want, m.textBuf.capsLock)
+			}
+		})
+	}
+}
+
+func TestModelOutputKeyboardLayout(t *testing.T) {
+	const source = "[global.remaps]\nf1 = 'quote'\nf2 = '1'\nf3 = 'y'\nf4 = '0'\n"
+	for _, tc := range []struct {
+		name   string
+		layout string
+		key    rune
+		mod    tea.KeyMod
+		caps   bool
+		want   string
+	}{
+		{name: "US quote", layout: "us", key: tea.KeyF1, want: "'"},
+		{name: "JIS quote", layout: "jis", key: tea.KeyF1, want: ":"},
+		{name: "JIS shifted quote", layout: "jis", key: tea.KeyF1, mod: tea.ModShift, want: "*"},
+		{name: "JIS shifted zero", layout: "jis", key: tea.KeyF4, mod: tea.ModShift},
+		{name: "German quote", layout: "de", key: tea.KeyF1, want: "ä"},
+		{name: "German caps quote", layout: "de", key: tea.KeyF1, caps: true, want: "Ä"},
+		{name: "German shifted caps quote", layout: "de", key: tea.KeyF1, mod: tea.ModShift, caps: true, want: "ä"},
+		{name: "German Y position", layout: "de", key: tea.KeyF3, want: "z"},
+		{name: "French one", layout: "fr", key: tea.KeyF2, want: "&"},
+		{name: "French shifted one", layout: "fr", key: tea.KeyF2, mod: tea.ModShift, want: "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := mustNewModel(t, "", source)
+			m.keyboardLayout = keyboardLayouts[tc.layout]
+			m.textBuf.capsLock = tc.caps
+			m, _ = updateModel(m, keyPress(tc.key, tc.mod))
+			assert.Equal(t, tc.want, m.textBuf.text)
+		})
+	}
+}
+
+func TestTextBufferEditsMultibyteOutput(t *testing.T) {
+	layout := keyboardLayouts["fr"]
+	var buf textBuffer
+	buf.applyOutputKey("2", nil, layout)
+	buf.applyOutputKey("7", nil, layout)
+	buf.applyOutputKey("9", nil, layout)
+	assert.Equal(t, "éèç", buf.text)
+
+	buf.applyOutputKey(keyLeft, nil, layout)
+	assert.Equal(t, len("éè"), buf.cursor)
+	buf.applyOutputKey(keyBspc, nil, layout)
+	assert.Equal(t, "éç", buf.text)
+	buf.applyOutputKey(keyRight, nil, layout)
+	assert.Equal(t, len("éç"), buf.cursor)
+	buf.applyOutputKey(keyLeft, nil, layout)
+	buf.applyOutputKey(keyDel, nil, layout)
+	assert.Equal(t, "é", buf.text)
+	assert.Equal(t, len("é"), buf.cursor)
+}
+
+func TestModelPreviewShowsTypedCharacters(t *testing.T) {
+	for name, layout := range keyboardLayouts {
+		t.Run(name, func(t *testing.T) {
+			m := mustNewModel(t, "", "")
+			m.keyboardLayout = layout
+			for char := range layout.input {
+				m.textBuf.clear()
+				m, _ = updateModel(m, keyPress(char))
+				assert.Equal(t, string(char), m.textBuf.text)
 			}
 		})
 	}
