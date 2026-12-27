@@ -2,7 +2,7 @@
 
 `[/config/parser/internal/dvk](/config/parser/internal/dvk)` implements the `.dvk` lexer, parser (`Parse`), and formatter (`Write`) over the shared AST in `[/config/parser/internal/ast](/config/parser/internal/ast)`. For the overall parsing pipeline, public API, AST types, and TOML frontend, see `[/docs/internal/config-parser.md](/docs/internal/config-parser.md)` and `[/docs/internal/config-ast.md](/docs/internal/config-ast.md)`.
 
-## Lexer & Parser (`[/config/parser/internal/dvk/lexer.go](/config/parser/internal/dvk/lexer.go)`, `[/config/parser/internal/dvk/env.go](/config/parser/internal/dvk/env.go)`, `[/config/parser/internal/dvk/app.go](/config/parser/internal/dvk/app.go)`)
+## Lexer & Parser (`[/config/parser/internal/dvk/lexer.go](/config/parser/internal/dvk/lexer.go)`, `[/config/parser/internal/dvk/parser.go](/config/parser/internal/dvk/parser.go)`, `[/config/parser/internal/dvk/env.go](/config/parser/internal/dvk/env.go)`, `[/config/parser/internal/dvk/app.go](/config/parser/internal/dvk/app.go)`)
 
 - **Comments**: Supports `//` line comments and nestable `/* ... */` block comments.
 - **Env Blocks (`[/config/parser/internal/dvk/env.go](/config/parser/internal/dvk/env.go)`)**: `parseEnvBlock` parses `env <condition>... { ... }` at top level and inside tables, recording entries in `Conditionals` while preserving enclosing conditions in `envConds`. Without conditions, `env` is treated as an ordinary identifier.

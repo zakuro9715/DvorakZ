@@ -105,7 +105,7 @@ Included documents are merged in order, followed by the including document so th
 ## Format Subpackages
 
 - **`[/config/parser/internal/dvk](/config/parser/internal/dvk)`**:
-  - `Parse` (`[/config/parser/internal/dvk/lexer.go](/config/parser/internal/dvk/lexer.go)`) and `Write` (`[/config/parser/internal/dvk/writer.go](/config/parser/internal/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
+  - `Parse` (`[/config/parser/internal/dvk/parser.go](/config/parser/internal/dvk/parser.go)`) and `Write` (`[/config/parser/internal/dvk/writer.go](/config/parser/internal/dvk/writer.go)`). See `[/docs/internal/dvk-parser.md](/docs/internal/dvk-parser.md)` for lexer and syntax details.
 - **`[/config/parser/internal/toml](/config/parser/internal/toml)`**:
   - `Parse` (`[/config/parser/internal/toml/loader.go](/config/parser/internal/toml/loader.go)`) returns the top-level table with its conditions unresolved. It unmarshals TOML with `pelletier/go-toml/v2` and walks `pelletier/go-toml/v2/unstable` expressions to attach exact key, value, and inner content spans (`collectSpans`).
   - `SplitDefinition` (`[/config/parser/internal/toml/definition.go](/config/parser/internal/toml/definition.go)`) splits TOML definition strings on whitespace and `|` while computing per-token source spans across escape sequences and quotes.
