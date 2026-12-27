@@ -331,6 +331,9 @@ func alignKeySpellings(section string, target, incoming *ast.EntryNode) {
 
 // keyIdentity returns a value shared by all spellings of the same keys. Invalid keys are reported by validation.
 func keyIdentity(section string, entry *ast.EntryNode) (string, bool) {
+	if section == ast.TapDanceField {
+		return tapDanceIdentity(entry)
+	}
 	v := validator{rootSource: entry.KeySpan.Source}
 	if section == ast.RemapsField {
 		chord, ok := v.remapSource(entry, "")
