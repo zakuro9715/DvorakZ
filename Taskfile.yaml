@@ -27,9 +27,9 @@ tasks:
     - go get -u ./...
     - go mod tidy
   lint:
-    - golangci-lint run
+    - golangci-lint run {{.CLI_ARGS}}
   test:
-    - go test ./... -cover
+    - go test ./... -cover {{.CLI_ARGS}}
   bench:
     - go test -bench=. -benchmem -run='^$' ./benchmarks/... {{.CLI_ARGS}}
   bench.record:
