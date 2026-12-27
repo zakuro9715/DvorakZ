@@ -2497,3 +2497,71 @@ func TestModelApplyReloadsIncludes(t *testing.T) {
 	assert.NotEmpty(t, m.editorErr)
 	assert.Equal(t, "c", m.bindings["a"].Label)
 }
+
+func TestModelPickerUnreadableDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs Unix permissions")
+	}
+	chmod := func(path string, mode os.FileMode) {
+		t.Helper()
+		require.NoError(t, os.Chmod(path, mode))
+	}
+	root := filepath.Join(t.TempDir(), "root")
+	child, locked := filepath.Join(root, "child"), filepath.Join(root, "locked")
+	require.NoError(t, os.MkdirAll(child, 0o700))
+	require.NoError(t, os.Mkdir(locked, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(child, "x.toml"), nil, 0o600))
+	chmod(locked, 0)
+	t.Cleanup(func() {
+		_ = os.Chmod(root, 0o700)   //nolint:gosec // directories need the execute bit
+		_ = os.Chmod(locked, 0o700) //nolint:gosec // directories need the execute bit
+	})
+
+	open := func(dir string) model {
+		m := mustNewModel(t, filepath.Join(dir, "config.toml"), "")
+		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 40})
+		m, _ = updateModel(m, m.openConfigPicker()())
+		return m
+	}
+	press := func(m model, code rune) model {
+		m, cmd := updateModel(m, keyPress(code))
+		if cmd != nil {
+			m, _ = updateModel(m, cmd())
+		}
+		return m
+	}
+
+	// Entering by key or click stays on the locked directory's row.
+	m := press(open(root), tea.KeyDown)
+	require.Equal(t, locked, m.picker.HighlightedPath())
+	m = press(m, tea.KeyEnter)
+	assert.Equal(t, locked, m.picker.HighlightedPath())
+	assert.Contains(t, m.View().Content, "permission denied")
+	m.pickerErr = ""
+	assert.Nil(t, m.handlePickerClick(1))
+	assert.Equal(t, locked, m.picker.HighlightedPath())
+	assert.NotEmpty(t, m.pickerErr)
+
+	// A readable directory clears the error.
+	m = press(press(m, tea.KeyUp), tea.KeyEnter)
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
+	assert.Empty(t, m.pickerErr)
+
+	// The execute bit alone lets the child open but not list its parent.
+	chmod(root, 0o100)
+	m = press(m, tea.KeyBackspace)
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
+	assert.NotEmpty(t, m.pickerErr)
+	chmod(root, 0o700)
+	m = press(m, tea.KeyBackspace)
+	assert.Equal(t, child, m.picker.HighlightedPath())
+	assert.Empty(t, m.pickerErr)
+
+	// Starting in a locked directory shows the error and can go up.
+	m = open(locked)
+	assert.Empty(t, m.picker.HighlightedPath())
+	assert.NotEmpty(t, m.pickerErr)
+	m = press(m, tea.KeyBackspace)
+	assert.Equal(t, root, m.picker.CurrentDirectory)
+	assert.Empty(t, m.pickerErr)
+}

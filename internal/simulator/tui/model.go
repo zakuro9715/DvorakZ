@@ -503,8 +503,7 @@ func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 		m.pickerErr = ""
 		return m, nil
 	}
-	var cmd tea.Cmd
-	m.picker, cmd = m.picker.Update(msg)
+	cmd := m.pressPickerKey(msg)
 	if didSelect, path := m.picker.DidSelectFile(msg); didSelect {
 		if err := m.loadConfigFile(path); err != nil {
 			m.pickerErr = err.Error()
@@ -514,6 +513,34 @@ func (m model) handlePickerKeyPress(msg tea.KeyPressMsg) (model, tea.Cmd) {
 		}
 	}
 	return m, cmd
+}
+
+// pressPickerKey passes a key to the picker, but stays in the current directory when
+// the next one cannot be read. The picker itself would keep showing the old files.
+func (m *model) pressPickerKey(msg tea.KeyPressMsg) tea.Cmd {
+	dir := m.picker.CurrentDirectory
+	if key.Matches(msg, m.picker.KeyMap.Back) {
+		// Going back drops the saved selection, so check first.
+		if _, err := os.ReadDir(filepath.Dir(dir)); err != nil {
+			m.pickerErr = err.Error()
+			return nil
+		}
+	}
+	var cmd tea.Cmd
+	m.picker, cmd = m.picker.Update(msg)
+	if m.picker.CurrentDirectory == dir {
+		return cmd
+	}
+	m.pickerErr = ""
+	if key.Matches(msg, m.picker.KeyMap.Back) {
+		return cmd
+	}
+	if _, err := os.ReadDir(m.picker.CurrentDirectory); err != nil {
+		m.pickerErr = err.Error()
+		m.picker, _ = m.picker.Update(tea.KeyPressMsg{Text: m.picker.KeyMap.Back.Keys()[0]})
+		return nil
+	}
+	return cmd
 }
 
 func (m model) dialogOpen() bool {
@@ -640,7 +667,7 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		return true, m.toggleConfigPicker()
 	case btnPickerParent:
 		var cmd tea.Cmd
-		m.picker, cmd = m.picker.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		cmd = m.pressPickerKey(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		return true, tea.Batch(cmd, m.flashButton(btnPickerParent))
 	case btnPickerCancel:
 		m.pickerOpen = false
@@ -728,6 +755,9 @@ func (m *model) openConfigPicker() tea.Cmd {
 	m.configErr = ""
 	m.statusNotice = ""
 	m.picker = newConfigPicker(m.configPath)
+	if _, err := os.ReadDir(m.picker.CurrentDirectory); err != nil {
+		m.pickerErr = err.Error()
+	}
 	m.fitDialog()
 	return m.picker.Init()
 }
@@ -1376,8 +1406,7 @@ func (m *model) handlePickerClick(relY int) tea.Cmd {
 		return nil
 	}
 	enterMsg := tea.KeyPressMsg{Code: tea.KeyEnter}
-	var cmd tea.Cmd
-	m.picker, cmd = m.picker.Update(enterMsg)
+	cmd := m.pressPickerKey(enterMsg)
 	if didSelect, path := m.picker.DidSelectFile(enterMsg); didSelect {
 		if err := m.loadConfigFile(path); err != nil {
 			m.pickerErr = err.Error()
