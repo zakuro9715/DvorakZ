@@ -81,8 +81,6 @@ func mouseSendParams(event keyboard.Event) (flags, mouseData uint32) {
 			return mouseeventfHWheel, uint32(delta)
 		case keys.WheelLeft:
 			return mouseeventfHWheel, uint32(-delta)
-		default:
-			return 0, 0
 		}
 	}
 	isUp := event.Kind == keyboard.Release
