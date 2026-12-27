@@ -37,6 +37,7 @@ func TestFormatConfigFull(t *testing.T) {
 			keys.NewChord(keyA, keys.ModCtrl|keys.ModShift): config.NewInlineActionBinding(
 				config.NewMultiAction(
 					config.NewKeysAction(keys.NewChord(keyC)),
+					config.NewWheelAction(keys.Key{Wheel: keys.WheelUp}, 60),
 					config.NewDelayAction(25*time.Millisecond),
 					config.NewPassthroughAction(),
 					config.NewLayerSwitchAction("base"),
@@ -107,7 +108,7 @@ global:
     LC-RC-LS-RS-M-LM-RM-W-LW-RW-a:
       a -> b
   remaps:
-    C-S-a -> inline(multi(keys(c), delay(25ms), passthrough, layer-switch(base), layer-toggle(nav), exit, pause, resume, clipboard("hello\nworld"), clipboard-clear, clipboard-save, clipboard-save("slot1"), clipboard-restore, clipboard-restore("slot1"), clipboard-swap, clipboard-swap("a"), clipboard-swap("a", "b")))
+    C-S-a -> inline(multi(keys(c), wheel(wheelup, 60), delay(25ms), passthrough, layer-switch(base), layer-toggle(nav), exit, pause, resume, clipboard("hello\nworld"), clipboard-clear, clipboard-save, clipboard-save("slot1"), clipboard-restore, clipboard-restore("slot1"), clipboard-swap, clipboard-swap("a"), clipboard-swap("a", "b")))
   taps:
     [a, b] (150ms) -> c
   tap-dance:
@@ -247,6 +248,17 @@ func TestFormatError(t *testing.T) {
 		want := "[config.toml:2, 4]: missing value\n   2 | a =\n     |    ^"
 		if got := diag.FormatError(err, false); got != want {
 			t.Errorf("FormatError() = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("colored definition markers", func(t *testing.T) {
+		t.Parallel()
+		at := diag.Location{Path: "config.toml", Line: 1, Column: 1, Length: 1, Text: "def"}
+		message := "length mismatch\n  src: a <extra>\n  def: <missing> b"
+		want := "\x1b[31m[config.toml:1, 1]: length mismatch\x1b[0m\n   1 | def\n     | \x1b[31m^\x1b[0m" +
+			"\n\x1b[36m  src: a \x1b[33m<extra>\x1b[36m\x1b[0m\n\x1b[35m  def: \x1b[31m<missing>\x1b[35m b\x1b[0m"
+		if got := diag.FormatLocation(at, message, true); got != want {
+			t.Errorf("FormatLocation() = %q, want %q", got, want)
 		}
 	})
 

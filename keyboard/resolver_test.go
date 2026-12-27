@@ -518,4 +518,22 @@ func TestResolvePlanTapSuppressionCommonMods(t *testing.T) {
 	if plan := resolvePlan(layerSC, "", a, 0, nil); plan.passthrough || plan.switchLayer != "nav" {
 		t.Errorf("layer short-circuit = %#v, want switchLayer=nav", plan)
 	}
+
+	// Invalid WheelAction falls back to passthrough; distinct Wheel directions sort deterministically.
+	invalidWheelCfg := compileConfig(config.NewConfig("", config.Layer{
+		ShiftedDefinitions: config.ShiftedDefinitions{
+			keys.NewChord(keys.Key{Wheel: keys.WheelDown}): {a: config.NewKeyBinding(b)},
+			keys.NewChord(keys.Key{Wheel: keys.WheelUp}):   {a: config.NewKeyBinding(c)},
+		},
+		Remaps: config.Remaps{
+			keys.NewChord(a): config.NewInlineActionBinding(config.Action{Kind: config.WheelAction, Wheel: b, WheelDelta: 120}),
+			keys.NewChord(b): config.NewInlineActionBinding(config.Action{Kind: config.WheelAction, Wheel: keys.Key{Wheel: keys.WheelUp}, WheelDelta: 0}),
+		},
+	}, nil))
+	if plan := resolvePlan(invalidWheelCfg, "", a, 0, nil); !plan.passthrough {
+		t.Errorf("invalid wheel key plan = %#v, want passthrough", plan)
+	}
+	if plan := resolvePlan(invalidWheelCfg, "", b, 0, nil); !plan.passthrough {
+		t.Errorf("zero wheel delta plan = %#v, want passthrough", plan)
+	}
 }

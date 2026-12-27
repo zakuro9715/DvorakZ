@@ -1,0 +1,17 @@
+# A second press of a held mouse button means that its release was missed.
+[global.remaps]
+mouseright = "mouseleft"
+mouseback = "ctrl"
+mouseforward = { send-keys = "a" }
+
+# Input:
+# mouseright:down mouseright:down mouseright:up
+# mouseback:down mouseback:down mouseback:up
+# mouseforward:down mouseforward:down mouseforward:up
+# mousemiddle:down mousemiddle:down mousemiddle:up
+
+# Output:
+# mouseleft:down mouseleft:up mouseleft:down mouseleft:up
+# ctrl:down ctrl:up ctrl:down ctrl:up
+# a a
+# mousemiddle:down mousemiddle:down mousemiddle:up

@@ -12,6 +12,8 @@ type actionStep struct {
 	keys           []keys.Key
 	taps           []keys.Chord
 	text           string
+	wheelKey       keys.Key
+	wheelDelta     int32
 	delay          time.Duration
 	control        config.ActionKind
 	clipboard      config.ActionKind
@@ -22,7 +24,7 @@ type actionStep struct {
 
 func hasKeyOutput(steps []actionStep) bool {
 	for _, step := range steps {
-		if len(step.keys) > 0 || len(step.taps) > 0 || step.text != "" {
+		if len(step.keys) > 0 || len(step.taps) > 0 || step.text != "" || step.wheelKey != (keys.Key{}) {
 			return true
 		}
 	}
@@ -252,6 +254,8 @@ func commonOutputMods(steps []actionStep) keys.Modifiers {
 			stepMods = keyModifiers(step.keys)
 		case step.text != "":
 			// Text is typed without modifiers.
+		case step.wheelKey != (keys.Key{}):
+			stepMods = 0
 		default:
 			continue
 		}
@@ -274,7 +278,7 @@ func computeSuppressMods(consumed keys.Modifiers, steps []actionStep) keys.Modif
 		if step.delay > 0 {
 			continue
 		}
-		if len(step.taps) > 0 || step.text != "" {
+		if len(step.taps) > 0 || step.text != "" || step.wheelKey != (keys.Key{}) {
 			if heldMods == 0 {
 				heldMods = commonOutputMods(steps)
 			}

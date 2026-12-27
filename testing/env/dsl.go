@@ -218,7 +218,7 @@ func parseEventToken(t testingT, token string) []keyboard.Event {
 	t.Helper()
 	name, action, hasAction := strings.Cut(token, ":")
 	name, modifiers := parseModifiers(name)
-	if name == "" || (hasAction && (len(modifiers) > 0 || (action != "down" && action != "up"))) {
+	if name == "" || (hasAction && len(modifiers) > 0) {
 		t.Fatalf("invalid key event %q", token)
 	}
 	key, ok := parseKey(name)
@@ -236,11 +236,21 @@ func parseEventToken(t testingT, token string) []keyboard.Event {
 		}
 		return events
 	}
-	kind := keyboard.Press
-	if action == "up" {
-		kind = keyboard.Release
+	switch action {
+	case "down":
+		return []keyboard.Event{{Key: key, Kind: keyboard.Press}}
+	case "up":
+		return []keyboard.Event{{Key: key, Kind: keyboard.Release}}
+	default:
+		if keys.IsWheel(key) {
+			delta, err := strconv.ParseInt(action, 10, 32)
+			if err == nil && delta > 0 {
+				return []keyboard.Event{{Key: key, Kind: keyboard.Press, Delta: int32(delta)}}
+			}
+		}
+		t.Fatalf("invalid key event %q", token)
+		return nil
 	}
-	return []keyboard.Event{{Key: key, Kind: kind}}
 }
 
 func parseModifiers(name string) (string, []keys.Key) {

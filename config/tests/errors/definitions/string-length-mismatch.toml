@@ -7,3 +7,5 @@ def = 'a'
 # [string-length-mismatch.toml:4, 7]: source and layer definitions have different lengths: 2 and 1
 #    4 | def = 'a'
 #      |       ^^^
+#   src: a b
+#   def: a <missing>

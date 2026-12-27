@@ -261,6 +261,9 @@ func (k *SimulatedKeyboard) runOutputStep(p *keyPress, step actionStep, repeat b
 	if step.text != "" {
 		return k.runTextStep(p, step.text)
 	}
+	if step.wheelKey != (keys.Key{}) {
+		return k.runWheelStep(p, step.wheelKey, step.wheelDelta)
+	}
 	return k.runKeyStep(p, step.keys, repeat)
 }
 
@@ -300,6 +303,13 @@ func (k *SimulatedKeyboard) runTextStep(p *keyPress, text string) error {
 		return err
 	}
 	return k.out.sendText(text)
+}
+
+func (k *SimulatedKeyboard) runWheelStep(p *keyPress, key keys.Key, delta int32) error {
+	if err := k.suppressPendingExcept(p, nil); err != nil {
+		return err
+	}
+	return k.out.sink.Send(Event{Key: key, Kind: Press, Delta: delta})
 }
 
 func (k *SimulatedKeyboard) suppressPendingExcept(p *keyPress, keep []keys.Key) error {

@@ -1,0 +1,25 @@
+[src]
+def = """
+  a b c
+
+  # Another source row.
+  d e f"
+"""
+
+[base]
+def = """
+1 2 3 4
+5 6 7
+"""
+
+# Expected:
+# [multiline-length-mismatch.toml:6, 7]: unsupported source layer key "f\""
+#    6 |   d e f"
+#      |       ^^
+# [multiline-length-mismatch.toml:10, 7]: source and layer definitions have different lengths: 6 and 7
+#   10 | def = """
+#      |       ^^^
+#   src: a b c <extra>
+#   def: 1 2 3 4
+#   src: d e f"
+#   def: 5 6 7

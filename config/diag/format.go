@@ -81,7 +81,8 @@ func formatLocation(at Location, message string, color bool) string {
 }
 
 func writeLocatedError(output *strings.Builder, at Location, message string, color bool) {
-	heading := fmt.Sprintf("[%s:%d, %d]: %s", at.Path, at.Line, at.Column, message)
+	summary, details, hasDetails := strings.Cut(message, "\n")
+	heading := fmt.Sprintf("[%s:%d, %d]: %s", at.Path, at.Line, at.Column, summary)
 	offset := min(max(0, at.Column-1), len(at.Text))
 	prefix := strings.Map(func(r rune) rune {
 		if r == '\t' {
@@ -96,4 +97,26 @@ func writeLocatedError(output *strings.Builder, at Location, message string, col
 		marker = "\x1b[31m" + marker + "\x1b[0m"
 	}
 	fmt.Fprintf(output, "%s\n%4d | %s\n     | %s", heading, at.Line, at.Text, marker)
+	if hasDetails {
+		if color {
+			lines := strings.Split(details, "\n")
+			for i, line := range lines {
+				switch {
+				case strings.HasPrefix(line, "  src:"):
+					lines[i] = colorDefinitionRow(line, "\x1b[36m", "<extra>", "\x1b[33m")
+				case strings.HasPrefix(line, "  def:"):
+					lines[i] = colorDefinitionRow(line, "\x1b[35m", "<missing>", "\x1b[31m")
+				}
+			}
+			details = strings.Join(lines, "\n")
+		}
+		output.WriteByte('\n')
+		output.WriteString(details)
+	}
+}
+
+func colorDefinitionRow(line, rowColor, marker, markerColor string) string {
+	const reset = "\x1b[0m"
+	line = strings.ReplaceAll(line, marker, markerColor+marker+rowColor)
+	return rowColor + line + reset
 }

@@ -18,6 +18,8 @@ other {
 // [invalid-inactive-layer.dvk:8, 7]: source and layer definitions have different lengths: 2 and 1
 //    8 |   def { unknown }
 //      |       ^^^^^^^^^^^
+//   src: a       b
+//   def: unknown <missing>
 // [invalid-inactive-layer.dvk:8, 9]: unsupported layer key "unknown"
 //    8 |   def { unknown }
 //      |         ^^^^^^^

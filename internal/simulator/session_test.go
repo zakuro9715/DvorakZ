@@ -542,6 +542,59 @@ func TestSessionUnicodeAction(t *testing.T) {
 	assert.Empty(t, update.OutputPressed)
 }
 
+func TestSessionWheelActionPreview(t *testing.T) {
+	s := NewSession()
+	s.SetPreviewKeys([]string{"a", "b", "c", "d"})
+	result := s.LoadConfig(`[global.remaps]
+a = { wheel = "up 3" }
+b = { wheel = "left 0.5" }
+c = [{ keys = "x" }, { wheel = "down" }]
+d = "wheelup"
+`)
+	require.True(t, result.OK)
+	assert.Equal(t, map[string]BindingInfo{
+		"a": {Kind: "action", Label: "wheelup 3", Detail: "wheel: up 3"},
+		"b": {Kind: "action", Label: "wheelleft 0.5", Detail: "wheel: left 0.5"},
+		"c": {Kind: "action", Label: "x", Detail: "keys: x → wheel: down 1"},
+		"d": {Kind: "remap", Label: "wheelup", Detail: "remap: wheelup"},
+	}, result.Update.Bindings)
+}
+
+func TestSessionWheelOutputIsNotHeld(t *testing.T) {
+	s := NewSession()
+	result := s.LoadConfig(`[global.remaps]
+a = { wheel = "up 3" }
+b = "wheeldown"
+`)
+	require.True(t, result.OK)
+
+	steps := []struct {
+		key  string
+		kind keyboard.EventKind
+		want []string
+	}{
+		{"a", keyboard.Press, []string{"wheelup 3 press"}},
+		{"a", keyboard.Press, []string{"wheelup 3 press"}},
+		{"a", keyboard.Release, nil},
+		{"b", keyboard.Press, []string{"wheeldown press"}},
+		{"b", keyboard.Release, []string{"wheeldown release"}},
+		{"wheelleft", keyboard.Press, []string{"wheelleft press"}},
+		{"wheelleft", keyboard.Release, []string{"wheelleft release"}},
+	}
+	for _, step := range steps {
+		update, err := s.HandleKey(step.key, step.kind)
+		require.NoError(t, err)
+		var got []string
+		for _, event := range update.Events {
+			if event.Source == SourceSynthetic || event.Source == SourcePassthrough {
+				got = append(got, event.Key+" "+event.Kind)
+			}
+		}
+		assert.Equal(t, step.want, got)
+		assert.Empty(t, update.OutputPressed)
+	}
+}
+
 func TestSessionTimerCancelsStaleStop(t *testing.T) {
 	now := time.Unix(0, 0)
 	canceled := false

@@ -1,0 +1,38 @@
+global {
+  actions {
+    empty: (wheel)
+    too-many: (wheel up 1 2)
+    bad-dir: wheel north 1
+    bad-amount: wheel up abc
+    zero: (wheel up 0)
+    neg: (wheel down -1)
+    too-small: (wheel up 0.001)
+    too-large: (wheel up 1000)
+  }
+}
+
+// Expected:
+// [invalid-wheel.dvk:3, 12]: wheel must specify a direction
+//    3 |     empty: (wheel)
+//      |            ^^^^^^^
+// [invalid-wheel.dvk:4, 15]: wheel accepts at most direction and amount
+//    4 |     too-many: (wheel up 1 2)
+//      |               ^^^^^^^^^^^^^^
+// [invalid-wheel.dvk:5, 20]: wheel direction must be "up", "down", "left", or "right", got "north"
+//    5 |     bad-dir: wheel north 1
+//      |                    ^^^^^
+// [invalid-wheel.dvk:6, 26]: wheel amount must be a positive number, got "abc"
+//    6 |     bad-amount: wheel up abc
+//      |                          ^^^
+// [invalid-wheel.dvk:7, 21]: wheel amount must be a positive number, got "0"
+//    7 |     zero: (wheel up 0)
+//      |                     ^
+// [invalid-wheel.dvk:8, 22]: wheel amount must be a positive number, got "-1"
+//    8 |     neg: (wheel down -1)
+//      |                      ^^
+// [invalid-wheel.dvk:9, 26]: wheel amount "0.001" is too small
+//    9 |     too-small: (wheel up 0.001)
+//      |                          ^^^^^
+// [invalid-wheel.dvk:10, 26]: wheel amount "1000" is too large
+//   10 |     too-large: (wheel up 1000)
+//      |                          ^^^^

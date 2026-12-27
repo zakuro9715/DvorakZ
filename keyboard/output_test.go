@@ -927,3 +927,150 @@ C-b = "C-c"
 		t.Errorf("events = %v, want %v", out.events, want)
 	}
 }
+
+func TestRepeatSkipsMouseButton(t *testing.T) {
+	t.Parallel()
+
+	f, a := key(keys.F), key(keys.A)
+	left := keys.Key{VirtualKeyCode: keys.VirtualKeyMouseLeft}
+	cfg := parseConfig(t, `
+[global.actions]
+hold = "a mouseleft"
+[global.remaps]
+f = "@hold"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{pressEvent(f), pressEvent(f), pressEvent(f), releaseEvent(f)} {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Key: a, Kind: keyboard.Press},
+		{Key: left, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Press},
+		{Key: a, Kind: keyboard.Press},
+		{Key: left, Kind: keyboard.Release},
+		{Key: a, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestRepeatContinuesMouseWheel(t *testing.T) {
+	t.Parallel()
+
+	u := key(keys.U)
+	up := keys.Key{Wheel: keys.WheelUp}
+	cfg := parseConfig(t, `
+[global.remaps]
+u = "wheelup"
+`)
+	out := new(recordingOutput)
+	k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+	for _, ev := range []keyboard.Event{pressEvent(u), pressEvent(u), releaseEvent(u)} {
+		if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
+			t.Fatalf("Handle(%v) = (%t, %v), want Consume", ev, got, err)
+		}
+	}
+	want := []keyboard.Event{
+		{Key: up, Kind: keyboard.Press},
+		{Key: up, Kind: keyboard.Press},
+		{Key: up, Kind: keyboard.Release},
+	}
+	if !slices.Equal(out.events, want) {
+		t.Errorf("events = %v, want %v", out.events, want)
+	}
+}
+
+func TestWheelActionExecutionAndErrors(t *testing.T) {
+	t.Parallel()
+
+	ctrl, a, j, kKey := key(keys.LeftCtrl), key(keys.A), key(keys.J), key(keys.K)
+	down := keys.Key{Wheel: keys.WheelDown}
+	up := keys.Key{Wheel: keys.WheelUp}
+
+	t.Run("suppresses modifier and repeats custom delta", func(t *testing.T) {
+		cfg := parseConfig(t, `
+[global.actions]
+combo = [{ send-keys = "ctrl a" }, { wheel = "up 3" }]
+[global.remaps]
+C-j = { wheel = "down 0.5" }
+C-k = "@combo"
+`)
+		out := new(recordingOutput)
+		k := keyboard.NewSimulatedKeyboard(cfg, out)
+
+		if got, err := k.Handle(pressEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("ctrl down = (%t, %v)", got, err)
+		}
+		for _, ev := range []keyboard.Event{
+			pressEvent(j), pressEvent(j), releaseEvent(j),
+			pressEvent(kKey), releaseEvent(kKey),
+		} {
+			if got, err := k.Handle(ev, time.Time{}); got != keyboard.Consume || err != nil {
+				t.Fatalf("Handle(%v) = (%t, %v)", ev, got, err)
+			}
+		}
+		if got, err := k.Handle(releaseEvent(ctrl), time.Time{}); got != keyboard.PassThrough || err != nil {
+			t.Fatalf("ctrl up = (%t, %v)", got, err)
+		}
+
+		want := []keyboard.Event{
+			{Key: ctrl, Kind: keyboard.Release},
+			{Key: down, Kind: keyboard.Press, Delta: 60},
+			{Key: down, Kind: keyboard.Press, Delta: 60},
+			{Key: ctrl, Kind: keyboard.Press},
+			{Key: ctrl, Kind: keyboard.Release},
+			{Key: ctrl, Kind: keyboard.Press},
+			{Key: ctrl, Kind: keyboard.Release},
+			{Key: a, Kind: keyboard.Press},
+			{Key: a, Kind: keyboard.Release},
+			{Key: up, Kind: keyboard.Press, Delta: 360},
+			{Key: ctrl, Kind: keyboard.Press},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("events = %v, want %v", out.events, want)
+		}
+	})
+
+	t.Run("suppress failure and send failure roll back", func(t *testing.T) {
+		cfg := parseConfig(t, `
+[global.remaps]
+C-j = { wheel = "down 0.5" }
+`)
+		wantErr := errors.New("boom")
+
+		// 1=ctrl:up fails in suppressPendingExcept inside runWheelStep.
+		out := &recordingOutput{failAt: 1, err: wantErr}
+		k := keyboard.NewSimulatedKeyboard(cfg, out)
+		if _, err := k.Handle(pressEvent(ctrl), time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := k.Handle(pressEvent(j), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(j) suppress error = (%t, %v), want PassThrough with %v", got, err, wantErr)
+		}
+
+		// 1=ctrl:up ok, 2=wheel down fails -> rollback restores ctrl:down.
+		out = &recordingOutput{failAt: 2, err: wantErr}
+		k = keyboard.NewSimulatedKeyboard(cfg, out)
+		if _, err := k.Handle(pressEvent(ctrl), time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := k.Handle(pressEvent(j), time.Time{}); got != keyboard.PassThrough || !errors.Is(err, wantErr) {
+			t.Fatalf("Handle(j) send error = (%t, %v), want PassThrough with %v", got, err, wantErr)
+		}
+		want := []keyboard.Event{
+			{Key: ctrl, Kind: keyboard.Release},
+			{Key: down, Kind: keyboard.Press, Delta: 60},
+			{Key: ctrl, Kind: keyboard.Press},
+		}
+		if !slices.Equal(out.events, want) {
+			t.Errorf("rollback events = %v, want %v", out.events, want)
+		}
+	})
+}

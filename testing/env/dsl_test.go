@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/mock"
+	"github.com/zakuro9715/DvorakZ/keyboard"
+	"github.com/zakuro9715/DvorakZ/keys"
 )
 
 func TestEnvironmentSimulatesModifierDSL(t *testing.T) {
@@ -13,10 +15,11 @@ ctrl:down shift:down alt:down b alt:up shift:up ctrl:up
 ctrl:down minus ctrl:up browser-back
 `)
 	New(t).Test("ctrl:down a ctrl:up", "C-a")
+	New(t).Test("wheelup:60 wheeldown:360", "wheelup:60 wheeldown:360")
 }
 
 func TestParseExpectedOutputRejectsInvalidTokens(t *testing.T) {
-	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit", "unicode:", "clip:foo", `clip:"\q"`, `clip:"unterminated`} {
+	for _, input := range []string{"a:hold", ":down", "unsupported", "C-", "C-a:down", "C-unsupported", "A-a", "A", "A:down", "C-A", "exit a", "exit exit", "unicode:", "clip:foo", `clip:"\q"`, `clip:"unterminated`, "wheelup:0", "wheelup:-10", "wheelup:abc", "C-wheelup:120"} {
 		t.Run(input, func(t *testing.T) {
 			testingT := panicTestingT{}
 			defer func() {
@@ -80,5 +83,15 @@ func TestUnicodeDSL(t *testing.T) {
 	environment := New(t).Config(`global.remaps = { a = { unicode = "é" } }`).Test("a b", "unicode:é b")
 	if got := formatEvents(environment.output.events, nil, nil); got != "unicode:é b" {
 		t.Fatalf("formatEvents returned %q", got)
+	}
+}
+
+func TestFormatEventsWithWheelDelta(t *testing.T) {
+	got := formatEvents([]recordedEvent{
+		{keyEvent: keyboard.Event{Key: keys.Key{Wheel: keys.WheelUp}, Kind: keyboard.Press, Delta: 60}},
+		{keyEvent: keyboard.Event{Key: keys.Key{Wheel: keys.WheelUp}, Kind: keyboard.Release}},
+	}, nil, nil)
+	if want := "wheelup:60 wheelup:up"; got != want {
+		t.Fatalf("formatEvents() = %q, want %q", got, want)
 	}
 }

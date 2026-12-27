@@ -22,9 +22,12 @@ type State struct {
 
 // StepPreview summarizes one compiled step in a resolved key binding.
 type StepPreview struct {
-	Keys          []keys.Key
-	Taps          []keys.Chord
-	Text          string
+	Keys  []keys.Key
+	Taps  []keys.Chord
+	Text  string
+	Wheel keys.Key
+	// WheelDelta is the scroll amount in Windows wheel units.
+	WheelDelta    int32
 	Delay         time.Duration
 	Control       config.ActionKind
 	Clipboard     config.ActionKind
@@ -95,6 +98,8 @@ func (k *SimulatedKeyboard) Preview(key keys.Key) BindingPreview {
 				Keys:          slices.Clone(step.keys),
 				Taps:          slices.Clone(step.taps),
 				Text:          step.text,
+				Wheel:         step.wheelKey,
+				WheelDelta:    step.wheelDelta,
 				Delay:         step.delay,
 				Control:       step.control,
 				Clipboard:     step.clipboard,

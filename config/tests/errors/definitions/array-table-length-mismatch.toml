@@ -1,0 +1,25 @@
+[src]
+def = "a b c d"
+
+[[base.def]]
+keys = "x"
+
+[[base.def]]
+send-keys = [
+  "y",
+  "z",
+]
+
+[[base.def]]
+send-keys = "y"
+keys = "z"
+
+# Expected:
+# [array-table-length-mismatch.toml:4, 8]: source and layer definitions have different lengths: 4 and 3
+#    4 | [[base.def]]
+#      |        ^^^
+#   src: a              b                   c                               d
+#   def: { keys = "x" } { send-keys = [ ... { send-keys = "y", keys = "z" } <missing>
+# [array-table-length-mismatch.toml:13, 8]: action "base.def[2]" must contain exactly one action
+#   13 | [[base.def]]
+#      |        ^^^

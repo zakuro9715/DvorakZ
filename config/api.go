@@ -116,6 +116,12 @@ func NewUnicodeAction(text string) Action {
 	return newUnicodeAction(text)
 }
 
+// NewWheelAction constructs a mouse wheel scroll action for direction and delta.
+// Non-positive deltas default to DefaultWheelDelta.
+func NewWheelAction(direction keys.Key, delta int32) Action {
+	return newWheelAction(direction, delta)
+}
+
 // NewLayerSwitchAction constructs a layer-switch action.
 func NewLayerSwitchAction(layer string) Action {
 	return newLayerSwitchAction(layer)

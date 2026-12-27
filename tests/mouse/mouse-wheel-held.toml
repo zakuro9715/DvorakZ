@@ -1,0 +1,19 @@
+# Every wheel press scrolls, even while the same wheel key is held.
+[global.remaps]
+k = "wheelup"
+mouseback = "wheelup"
+j = { send-keys = "wheelup" }
+d = [{ keys = "wheelup" }, "50ms", { keys = "wheelup" }]
+t = { keys = "wheelup wheelup" }
+
+# Input:
+# k:down mouseback k:up
+# k:down j k:up
+# d:down 50ms d:up
+# t
+
+# Output:
+# wheelup:down wheelup:down wheelup:up
+# wheelup:down wheelup:down wheelup:up
+# wheelup:down wheelup:down wheelup:up
+# wheelup:down wheelup:down wheelup:up
