@@ -233,7 +233,7 @@ func dvkValue(node *ast.ValueNode) string {
 			return "(" + ast.KeysActionName + " " + dvkWords(words) + ")"
 		}
 		// TOML reads a padded action name such as " pause " as a key.
-		if words[0] != node.Scalar && ast.IsActionWord(words[0]) {
+		if words[0] != node.Scalar && (words[0] == "@" || ast.IsActionWord(words[0])) {
 			return "{" + words[0] + "}"
 		}
 		return dvkWords(words)
