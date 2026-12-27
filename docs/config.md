@@ -113,6 +113,11 @@ The file extension selects the input format. Use `--format dvk` (or
 
 Included files still use their own extensions.
 
+## Test and edit config with the simulator
+
+Use `dvorakz simulator --config config.toml` to try a configuration. See
+[/docs/simulator.md](/docs/simulator.md) for supported features and limitations.
+
 ## Print the resolved configuration
 
 Run `dvorakz --print-config` to print the configuration with its includes merged.

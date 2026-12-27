@@ -1,3 +1,5 @@
+export type ConfigFormat = 'toml' | 'dvk'
+
 export type EventSource = 'input' | 'synthetic' | 'passthrough' | 'control'
 
 export interface LogEvent {
@@ -64,7 +66,7 @@ export interface ConfigResult {
 
 export interface SimulatorBridge {
   setPreviewKeys(keys: string[]): Update
-  loadConfig(source: string): ConfigResult
+  loadConfig(source: string, format: ConfigFormat): ConfigResult
   handleKey(keyName: string, pressed: boolean): Update
   releaseAll(): Update
   reset(): Update

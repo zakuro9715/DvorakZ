@@ -2,7 +2,18 @@ package simulator
 
 import (
 	"time"
+
+	"github.com/zakuro9715/DvorakZ/config/formats"
 )
+
+// DefaultConfigName returns the file name used for configuration text without a path.
+// formats.Auto selects TOML.
+func DefaultConfigName(format formats.Format) string {
+	if format.Canonical() == formats.DVK {
+		return "config.dvk"
+	}
+	return "config.toml"
+}
 
 // WithClock overrides the clock and timer scheduler used by the simulator session.
 func WithClock(now func() time.Time, after func(time.Duration, func()) func()) Option {
@@ -10,7 +21,8 @@ func WithClock(now func() time.Time, after func(time.Duration, func()) func()) O
 }
 
 // WithOnUpdate registers a callback invoked after asynchronous timer completions.
-func WithOnUpdate(fn func(Update)) Option {
+// The callback should make the caller fetch the result with Session.Drain.
+func WithOnUpdate(fn func()) Option {
 	return withOnUpdate(fn)
 }
 
