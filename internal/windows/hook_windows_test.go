@@ -432,6 +432,16 @@ func TestRunDispatchesDelayedOutputOnHookThread(t *testing.T) {
 }
 
 func TestRunExitsOnExitAction(t *testing.T) {
+	t.Run("without debug output", func(t *testing.T) { testRunExitAction(t, nil) })
+	t.Run("stalled debug output", func(t *testing.T) {
+		debug := &stalledWriter{release: make(chan struct{})}
+		defer close(debug.release)
+		testRunExitAction(t, debug)
+	})
+}
+
+func testRunExitAction(t *testing.T, debug io.Writer) {
+	t.Helper()
 	var callback uintptr
 	var unhooked bool
 	var sent []keyboardInput
@@ -477,7 +487,7 @@ func TestRunExitsOnExitAction(t *testing.T) {
 			config.NewExitAction(),
 		)),
 	}, nil, nil), nil)
-	if err := run(context.Background(), cfg, nil, nil, nil); err != nil {
+	if err := run(context.Background(), cfg, nil, debug, nil); err != nil {
 		t.Fatalf("Run() = %v", err)
 	}
 	want := []keyboardInput{

@@ -47,6 +47,11 @@ const state = ref<StateSnapshot>({
 const bindings = ref<Record<string, BindingInfo>>({})
 const physicalPressed = ref<Set<string>>(new Set())
 const outputPressed = ref<Set<string>>(new Set())
+// Keys held on the real keyboard, highlighted regardless of focus or engine state.
+const typedKeys = ref<Set<string>>(new Set())
+const highlightedKeys = computed(
+  () => new Set([...physicalPressed.value, ...typedKeys.value]),
+)
 const latchedKeys = ref<Set<string>>(new Set())
 
 const events = ref<LogEvent[]>([])
@@ -225,7 +230,28 @@ function onCaptureKeyUp(event: KeyboardEvent) {
   handleKeyTransition(keyName, false)
 }
 
+function onWindowKeyDown(event: KeyboardEvent) {
+  const keyName = codeToKeyName(event.code)
+  if (!keyName) return
+  typedKeys.value.add(keyName)
+  // Keep the virtual keyboard in view instead of scrolling the page.
+  if (event.code === 'Space' && event.target === document.body) {
+    event.preventDefault()
+  }
+}
+
+function onWindowKeyUp(event: KeyboardEvent) {
+  // macOS does not send keyup for keys released while Command is held.
+  if (event.key === 'Meta') {
+    typedKeys.value.clear()
+    return
+  }
+  const keyName = codeToKeyName(event.code)
+  if (keyName) typedKeys.value.delete(keyName)
+}
+
 function onWindowBlur() {
+  typedKeys.value.clear()
   captureFocused.value = false
   if (physicalPressed.value.size > 0 || latchedKeys.value.size > 0) {
     releaseAllKeys()
@@ -233,6 +259,8 @@ function onWindowBlur() {
 }
 
 onMounted(async () => {
+  window.addEventListener('keydown', onWindowKeyDown, true)
+  window.addEventListener('keyup', onWindowKeyUp, true)
   window.addEventListener('blur', onWindowBlur)
   try {
     const sim = await loadSimulator()
@@ -250,6 +278,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('keydown', onWindowKeyDown, true)
+  window.removeEventListener('keyup', onWindowKeyUp, true)
   window.removeEventListener('blur', onWindowBlur)
   if (configTimer) {
     clearTimeout(configTimer)
@@ -442,7 +472,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
     <section class="sim-panel">
       <VirtualKeyboard
         :bindings="bindings"
-        :physical-pressed="physicalPressed"
+        :physical-pressed="highlightedKeys"
         :output-pressed="outputPressed"
         :latched-keys="latchedKeys"
         @key-down="handleKeyTransition($event, true)"
