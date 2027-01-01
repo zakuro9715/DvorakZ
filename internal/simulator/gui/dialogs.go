@@ -14,6 +14,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -763,6 +764,7 @@ func (s *guiState) layoutPickerDialog(gtx layout.Context) layout.Dimensions {
 	})
 	if clickedIdx >= 0 {
 		s.pickerSelect(clickedIdx, gtx.Now)
+		gtx.Execute(op.InvalidateCmd{})
 	}
 	return dims
 }
