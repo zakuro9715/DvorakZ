@@ -35,7 +35,7 @@ flowchart LR
 
 The terminal simulator reuses `internal/simulator.Session` through `internal/simulator/tui`.
 
-[/internal/simulator/tui/keyboard_layout.go](/internal/simulator/tui/keyboard_layout.go)
+[/internal/simulator/ui/keyboard_layout.go](/internal/simulator/ui/keyboard_layout.go)
 maps terminal characters that differ from US QWERTY to physical key names and
 records whether the character implies Shift. The TUI consults the selected map
 before falling back to its regular terminal key decoder. When a terminal reports
