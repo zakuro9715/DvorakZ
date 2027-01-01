@@ -174,14 +174,17 @@ function onContextMenu(spec: KeySpec) {
     </div>
 
     <div class="vk-legend">
-      <span class="vk-legend-item">
-        <i class="vk-swatch swatch-physical" /> Physical press
+      <span class="vk-legend-hint">
+        Click: press/release Right-click: latch/unlatch
       </span>
       <span class="vk-legend-item">
-        <i class="vk-swatch swatch-output" /> Output press
+        <i class="vk-swatch swatch-physical" /> Phys
       </span>
       <span class="vk-legend-item">
-        <i class="vk-swatch swatch-latched" /> Latched (right-click)
+        <i class="vk-swatch swatch-output" /> Out
+      </span>
+      <span class="vk-legend-item">
+        <i class="vk-swatch swatch-latched" /> Latch
       </span>
       <span class="vk-legend-item">
         <i class="vk-swatch swatch-remap" /> Remap
@@ -190,7 +193,7 @@ function onContextMenu(spec: KeySpec) {
         <i class="vk-swatch swatch-layer" /> Layer
       </span>
       <span class="vk-legend-item">
-        <i class="vk-swatch swatch-action" /> Action / Control
+        <i class="vk-swatch swatch-action" /> Action
       </span>
     </div>
   </div>
@@ -213,10 +216,6 @@ function onContextMenu(spec: KeySpec) {
 .vk-board {
   display: inline-flex;
   gap: 14px;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--vp-c-divider);
-  background: var(--vp-c-bg-soft);
   user-select: none;
 }
 
@@ -349,12 +348,43 @@ function onContextMenu(spec: KeySpec) {
   border-color: #d97706;
 }
 
+.vk-key.is-physical.is-output {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.45);
+  transform: translateY(1px);
+  transition: none;
+}
+
+.vk-key.is-physical.is-output .vk-cap-phys {
+  color: var(--vp-c-text-2);
+}
+
+.vk-key.is-physical.is-output .vk-cap-bind {
+  color: #059669;
+}
+
+.dark .vk-key.is-physical.is-output .vk-cap-bind {
+  color: #34d399;
+}
+
+.vk-key.is-latched.is-output {
+  background: rgba(16, 185, 129, 0.28);
+  border-style: dashed;
+  border-color: #d97706;
+}
+
 .vk-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
   font-size: 12px;
   color: var(--vp-c-text-2);
+}
+
+.vk-legend-hint {
+  margin-right: 0.25rem;
 }
 
 .vk-legend-item {

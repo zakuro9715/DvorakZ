@@ -89,10 +89,11 @@ release it.
 
 ## Browser
 
-Choose a preset or paste a self-contained configuration into
-**Configuration**. Select **DVK** or **TOML** under **Format**. Edits are validated and applied automatically when
-valid. The browser editor cannot resolve includes from your local filesystem.
-Use the terminal simulator for configurations split across local files.
+Choose a **Preset** or click **Edit** to paste a self-contained configuration.
+Click **Format** to switch between **DVK** and **TOML**. Edits are validated
+and applied automatically when valid. The browser editor cannot resolve
+includes from your local filesystem. Use the terminal simulator for
+configurations split across local files.
 
 Click the output preview to capture keyboard input, or use the virtual
 keyboard. Physical key positions come from the browser's keyboard events and

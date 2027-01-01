@@ -187,6 +187,14 @@ function selectFormat(format: ConfigFormat) {
   applyConfig(configSource.value)
 }
 
+function toggleFormat() {
+  selectFormat(configFormat.value === 'dvk' ? 'toml' : 'dvk')
+}
+
+function toggleLogFilter() {
+  logFilter.value = logFilter.value === 'all' ? 'output' : 'all'
+}
+
 function handleKeyTransition(keyName: string, pressed: boolean) {
   if (!bridge.value) return
   applyUpdate(bridge.value.handleKey(keyName, pressed))
@@ -335,31 +343,9 @@ function sourceBadgeLabel(ev: LogEvent): string {
 <template>
   <div class="sim-page">
     <div class="sim-header">
-      <div>
-        <h1>DvorakZ Simulator</h1>
-        <p class="sim-subtitle">
-          Interactive keyboard remapper powered by the Go DvorakZ engine via
-          WebAssembly.
-        </p>
-      </div>
+      <h1>DvorakZ Simulator</h1>
 
       <div class="sim-actions">
-        <label class="sim-preset-label">
-          <span>Preset</span>
-          <select
-            :value="selectedPresetId"
-            :disabled="loading || Boolean(loadError)"
-            @change="selectPreset(($event.target as HTMLSelectElement).value)"
-          >
-            <option
-              v-for="preset in PRESETS"
-              :key="preset.id"
-              :value="preset.id"
-            >
-              {{ preset.name }}
-            </option>
-          </select>
-        </label>
         <button
           type="button"
           class="sim-btn"
@@ -379,10 +365,6 @@ function sourceBadgeLabel(ev: LogEvent): string {
       </div>
     </div>
 
-    <p v-if="selectedPreset" class="sim-preset-desc">
-      {{ selectedPreset.description }}
-    </p>
-
     <div v-if="loading" class="sim-banner sim-banner-info">
       Loading Go WebAssembly keyboard engine...
     </div>
@@ -390,126 +372,122 @@ function sourceBadgeLabel(ev: LogEvent): string {
       Failed to initialize simulator WASM: {{ loadError }}
     </div>
 
-    <section class="sim-panel">
-      <button
-        type="button"
-        class="sim-panel-toggle"
-        :aria-expanded="configOpen"
-        @click="configOpen = !configOpen"
-      >
-        <span class="sim-panel-toggle-title">
-          <span class="sim-chevron" aria-hidden="true">{{
-            configOpen ? '▾' : '▸'
-          }}</span>
-          <h2>Configuration ({{ configFormat.toUpperCase() }})</h2>
-        </span>
+    <div class="sim-status-section">
+      <div class="sim-toolbar">
+        <select
+          class="sim-select"
+          aria-label="Preset"
+          :value="selectedPresetId"
+          :disabled="loading || Boolean(loadError)"
+          @change="selectPreset(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="preset in PRESETS" :key="preset.id" :value="preset.id">
+            {{ preset.name }}
+          </option>
+        </select>
+        <button
+          type="button"
+          class="sim-btn"
+          :disabled="!bridge"
+          @click="toggleFormat"
+        >
+          Format: {{ configFormat.toUpperCase() }}
+        </button>
+        <button
+          type="button"
+          class="sim-btn"
+          :class="{ 'sim-btn-active': configOpen }"
+          :aria-expanded="configOpen"
+          @click="configOpen = !configOpen"
+        >
+          Edit
+        </button>
         <span class="sim-mini-tag" :class="configValid ? 'tag-ok' : 'tag-err'">
           {{
             configValid ? 'Valid' : `${configDiagnostics.length || 1} error(s)`
           }}
         </span>
-      </button>
-
-      <div v-if="configOpen" class="sim-config-body">
-        <label class="sim-preset-label">
-          <span>Format</span>
-          <select
-            :value="configFormat"
-            :disabled="!bridge"
-            @change="
-              selectFormat(
-                ($event.target as HTMLSelectElement).value as ConfigFormat,
-              )
-            "
-          >
-            <option value="dvk">DVK</option>
-            <option value="toml">TOML</option>
-          </select>
-        </label>
-        <div class="sim-editor-wrap">
-          <pre
-            ref="editorHighlight"
-            class="sim-editor-highlight"
-            aria-hidden="true"
-          ><code v-html="highlightedConfig" /></pre>
-          <textarea
-            v-model="configSource"
-            class="sim-editor"
-            spellcheck="false"
-            autocomplete="off"
-            autocapitalize="off"
-            aria-label="DvorakZ configuration"
-            @scroll="syncEditorScroll"
-          />
-        </div>
-
-        <pre v-if="!configValid && configError" class="sim-error-box">{{
-          configError
-        }}</pre>
       </div>
-    </section>
 
-    <div class="sim-status-bar">
-      <span class="sim-badge">
-        <strong>Active Layer:</strong>
-        {{ state.activeLayer || '(default)' }}
-      </span>
-      <span class="sim-badge">
-        <strong>Base Layer:</strong>
-        {{ state.baseLayer || '(default)' }}
-      </span>
-      <span
-        v-if="state.toggledLayers.length > 0"
-        class="sim-badge sim-badge-green"
-      >
-        <strong>Toggled:</strong>
-        {{ state.toggledLayers.join(' → ') }}
-      </span>
-      <span
-        v-if="state.activeModifiers.length > 0"
-        class="sim-badge sim-badge-blue"
-      >
-        <strong>Modifiers:</strong>
-        {{ state.activeModifiers.join(' + ') }}
-      </span>
-      <span v-if="state.paused" class="sim-badge sim-badge-warn"> PAUSED </span>
-      <span v-if="state.exited" class="sim-badge sim-badge-error">
-        EXITED (click Reset or edit config)
-      </span>
+      <p v-if="selectedPreset" class="sim-preset-desc">
+        {{ selectedPreset.description }}
+      </p>
+
+      <div class="sim-status-bar">
+        <span class="sim-badge">
+          <strong>Active:</strong>
+          {{ state.activeLayer || '(default)' }}
+        </span>
+        <span class="sim-badge">
+          <strong>Base:</strong>
+          {{ state.baseLayer || '(default)' }}
+        </span>
+        <span
+          v-if="state.toggledLayers.length > 0"
+          class="sim-badge sim-badge-green"
+        >
+          <strong>Toggled:</strong>
+          {{ state.toggledLayers.join(' → ') }}
+        </span>
+        <span
+          v-if="state.activeModifiers.length > 0"
+          class="sim-badge sim-badge-blue"
+        >
+          <strong>Mods:</strong>
+          {{ state.activeModifiers.join(' + ') }}
+        </span>
+        <span v-if="state.paused" class="sim-badge sim-badge-warn">PAUSED</span>
+        <span v-if="state.exited" class="sim-badge sim-badge-error">
+          EXITED (click Reset)
+        </span>
+      </div>
+
+      <pre
+        v-if="!configOpen && !configValid && configError"
+        class="sim-error-box"
+        >{{ configError }}</pre>
     </div>
 
-    <section class="sim-panel">
+    <section v-if="configOpen" class="sim-panel sim-panel-focused">
       <div class="sim-panel-header">
-        <h2>Output Text Preview &amp; Keyboard Capture</h2>
+        <h2>Edit Configuration ({{ configFormat.toUpperCase() }})</h2>
         <div class="sim-panel-tools">
-          <span v-if="textBuffer.capsLock" class="sim-mini-tag">CAPS</span>
-          <button type="button" class="sim-btn-sm" @click="clearTextBuffer">
-            Clear Text
+          <span
+            class="sim-mini-tag"
+            :class="configValid ? 'tag-ok' : 'tag-err'"
+          >
+            {{
+              configValid
+                ? 'Valid'
+                : `${configDiagnostics.length || 1} error(s)`
+            }}
+          </span>
+          <button type="button" class="sim-btn-sm" @click="configOpen = false">
+            Close
           </button>
         </div>
       </div>
 
-      <div
-        class="sim-capture-box"
-        :class="{ 'is-focused': captureFocused }"
-        tabindex="0"
-        role="textbox"
-        aria-label="Keyboard input capture and output text preview"
-        @focus="captureFocused = true"
-        @blur="captureFocused = false"
-        @keydown="onCaptureKeyDown"
-        @keyup="onCaptureKeyUp"
-      >
-        <div class="sim-capture-hint">
-          {{
-            captureFocused
-              ? 'Capturing physical keyboard input (click outside to edit the configuration).'
-              : 'Click here to capture physical keyboard input, or click / right-click keys on the virtual keyboard below.'
-          }}
-        </div>
+      <div class="sim-editor-wrap">
         <pre
-          class="sim-output-text">{{ textBuffer.text.slice(0, textBuffer.cursor) }}<span class="sim-caret" />{{ textBuffer.text.slice(textBuffer.cursor) }}</pre>
+          ref="editorHighlight"
+          class="sim-editor-highlight"
+          aria-hidden="true"
+        ><code v-html="highlightedConfig" /></pre>
+        <textarea
+          v-model="configSource"
+          class="sim-editor"
+          spellcheck="false"
+          autocomplete="off"
+          autocapitalize="off"
+          aria-label="DvorakZ configuration"
+          @scroll="syncEditorScroll"
+        />
       </div>
+
+      <pre v-if="!configValid && configError" class="sim-error-box">{{
+        configError
+      }}</pre>
     </section>
 
     <section class="sim-panel">
@@ -526,16 +504,17 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
     <section class="sim-panel">
       <div class="sim-panel-header">
-        <h2>Event Log</h2>
-        <div class="sim-panel-tools">
-          <select v-model="logFilter" class="sim-select-sm">
-            <option value="all">All events</option>
-            <option value="output">Output &amp; Control</option>
-          </select>
-          <button type="button" class="sim-btn-sm" @click="clearLog">
-            Clear Log
+        <div class="sim-panel-title-group">
+          <h2>Event Log</h2>
+          <button type="button" class="sim-btn-sm" @click="toggleLogFilter">
+            {{
+              logFilter === 'all' ? 'Filter: All' : 'Filter: Output & Control'
+            }}
           </button>
         </div>
+        <button type="button" class="sim-btn-sm" @click="clearLog">
+          Clear
+        </button>
       </div>
 
       <div ref="logContainer" class="sim-log">
@@ -561,43 +540,69 @@ function sourceBadgeLabel(ev: LogEvent): string {
         </div>
       </div>
     </section>
+
+    <section
+      class="sim-panel sim-capture-panel"
+      :class="{ 'is-focused': captureFocused }"
+    >
+      <div class="sim-panel-header">
+        <div class="sim-panel-title-group">
+          <h2>Output Text Preview &amp; Keyboard Capture</h2>
+          <span v-if="textBuffer.capsLock" class="sim-mini-tag">CAPS</span>
+        </div>
+        <button type="button" class="sim-btn-sm" @click="clearTextBuffer">
+          Clear
+        </button>
+      </div>
+
+      <div class="sim-capture-hint">
+        {{
+          captureFocused
+            ? 'Capturing physical keyboard input (click outside to edit the configuration).'
+            : 'Click below to capture physical keyboard input, or click / right-click keys above.'
+        }}
+      </div>
+
+      <div
+        class="sim-capture-box"
+        :class="{ 'is-focused': captureFocused }"
+        tabindex="0"
+        role="textbox"
+        aria-label="Keyboard input capture and output text preview"
+        @focus="captureFocused = true"
+        @blur="captureFocused = false"
+        @keydown="onCaptureKeyDown"
+        @keyup="onCaptureKeyUp"
+      >
+        <pre
+          class="sim-output-text">{{ textBuffer.text.slice(0, textBuffer.cursor) }}<span class="sim-caret" />{{ textBuffer.text.slice(textBuffer.cursor) }}</pre>
+      </div>
+    </section>
   </div>
 </template>
 
 <style scoped>
 .sim-page {
-  max-width: 1240px;
+  max-width: 1140px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  padding: 1rem 1.25rem 2rem;
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .sim-header {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-end;
-  gap: 1rem;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .sim-header h1 {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: 1.5rem;
   line-height: 1.2;
-}
-
-.sim-subtitle {
-  margin: 0.25rem 0 0;
-  color: var(--vp-c-text-2);
-  font-size: 0.95rem;
-}
-
-.sim-preset-desc {
-  margin: 0;
-  color: var(--vp-c-text-2);
-  font-size: 0.9rem;
 }
 
 .sim-actions {
@@ -607,26 +612,32 @@ function sourceBadgeLabel(ev: LogEvent): string {
   gap: 0.5rem;
 }
 
-.sim-preset-label {
-  display: inline-flex;
+.sim-status-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sim-toolbar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--vp-c-text-2);
 }
 
-.sim-preset-label select,
-.sim-select-sm {
+.sim-preset-desc {
+  margin: 0;
+  color: var(--vp-c-text-2);
+  font-size: 0.85rem;
+}
+
+.sim-select {
   border: 1px solid var(--vp-c-divider);
   border-radius: 6px;
-  padding: 0.35rem 0.6rem;
+  padding: 0.3rem 0.55rem;
   background: var(--vp-c-bg-soft);
   color: var(--vp-c-text-1);
-}
-
-.sim-select-sm {
-  padding: 0.2rem 0.45rem;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
 }
 
 .sim-btn,
@@ -640,8 +651,8 @@ function sourceBadgeLabel(ev: LogEvent): string {
 }
 
 .sim-btn {
-  padding: 0.4rem 0.8rem;
-  font-size: 0.875rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.85rem;
 }
 
 .sim-btn-sm {
@@ -655,13 +666,19 @@ function sourceBadgeLabel(ev: LogEvent): string {
   color: var(--vp-c-white);
 }
 
+.sim-btn-active {
+  border-color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
 .sim-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 .sim-banner {
-  padding: 0.75rem 1rem;
+  padding: 0.65rem 0.9rem;
   border-radius: 8px;
   font-size: 0.9rem;
 }
@@ -683,18 +700,18 @@ function sourceBadgeLabel(ev: LogEvent): string {
 .sim-status-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.45rem;
 }
 
 .sim-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
+  padding: 0.2rem 0.6rem;
   border-radius: 999px;
   border: 1px solid var(--vp-c-divider);
   background: var(--vp-c-bg-soft);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 .sim-badge-green {
@@ -722,11 +739,16 @@ function sourceBadgeLabel(ev: LogEvent): string {
 .sim-panel {
   border: 1px solid var(--vp-c-divider);
   border-radius: 10px;
-  padding: 0.85rem 1rem;
+  padding: 0.75rem 0.95rem;
   background: var(--vp-c-bg);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.5rem;
+}
+
+.sim-panel-focused,
+.sim-capture-panel.is-focused {
+  border-color: var(--vp-c-brand-1);
 }
 
 .sim-panel-header {
@@ -736,48 +758,17 @@ function sourceBadgeLabel(ev: LogEvent): string {
   gap: 0.5rem;
 }
 
-.sim-panel-header h2,
-.sim-panel-toggle h2 {
+.sim-panel-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.sim-panel-header h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 600;
-}
-
-.sim-panel-toggle {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.sim-panel-toggle:hover h2 {
-  color: var(--vp-c-brand-1);
-}
-
-.sim-panel-toggle-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.sim-chevron {
-  font-size: 0.9rem;
-  color: var(--vp-c-text-2);
-  width: 0.9rem;
-  text-align: center;
-}
-
-.sim-config-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
 }
 
 .sim-panel-tools {
@@ -814,20 +805,19 @@ function sourceBadgeLabel(ev: LogEvent): string {
 }
 
 .sim-capture-box {
-  border: 2px dashed var(--vp-c-divider);
-  border-radius: 8px;
-  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  padding: 0.55rem 0.75rem;
   background: var(--vp-c-bg-soft);
   cursor: text;
   outline: none;
-  min-height: 92px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
+  height: 84px;
+  min-height: 48px;
+  resize: vertical;
+  overflow-y: auto;
 }
 
 .sim-capture-box.is-focused {
-  border-style: solid;
   border-color: var(--vp-c-brand-1);
 }
 
@@ -838,9 +828,9 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
 .sim-output-text {
   margin: 0;
-  min-height: 2.2rem;
+  min-height: 1.5rem;
   font-family: var(--vp-font-family-mono);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
@@ -982,7 +972,9 @@ function sourceBadgeLabel(ev: LogEvent): string {
 }
 
 .sim-log {
-  height: 320px;
+  height: 190px;
+  min-height: 52px;
+  resize: vertical;
   overflow-y: auto;
   border-radius: 8px;
   border: 1px solid var(--vp-c-divider);
@@ -990,6 +982,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
   padding: 0.5rem;
   font-family: var(--vp-font-family-mono);
   font-size: 0.8rem;
+  line-height: 1.4;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -997,7 +990,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
 .sim-log-empty {
   color: var(--vp-c-text-2);
-  padding: 0.5rem;
+  padding: 0.2rem 0.4rem;
 }
 
 .sim-log-row {
