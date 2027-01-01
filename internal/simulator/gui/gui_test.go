@@ -1251,3 +1251,132 @@ func TestHardwareAndMouseKeyHoldOwnership(t *testing.T) {
 	assert.Empty(t, h.state.hardwareHeld)
 	assert.False(t, h.state.physicalPressed["a"])
 }
+
+func TestRunConnectsWindowInvalidation(t *testing.T) {
+	prev := runWindowFunc
+	t.Cleanup(func() { runWindowFunc = prev })
+	invalidated := 0
+	runWindowFunc = func(_ context.Context, state *guiState, invalidateRef *func()) error {
+		defer state.closeSession()
+		state.invalidate()
+		*invalidateRef = func() { invalidated++ }
+		state.invalidate()
+		return nil
+	}
+	require.NoError(t, run(t.Context()))
+	assert.Equal(t, 1, invalidated, "updates before the window exists are ignored")
+}
+
+func TestDelayedActionInvalidatesWindow(t *testing.T) {
+	invalidated := make(chan struct{}, 1)
+	s, err := newState(runConfig{
+		customPath:   "delay.toml",
+		customSource: "[global.remaps]\na = ['1ms', { send-keys = 'x' }]\n",
+	}, func() {
+		select {
+		case invalidated <- struct{}{}:
+		default:
+		}
+	})
+	require.NoError(t, err)
+	t.Cleanup(s.closeSession)
+
+	s.sendKey("a", keyboard.Press, time.Now())
+	select {
+	case <-invalidated:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the delayed action did not invalidate the window")
+	}
+	assert.True(t, s.asyncPending.Load())
+}
+
+func TestModalShortcutsIgnoreKeyRelease(t *testing.T) {
+	for _, dialog := range []dialogKind{dialogEditor, dialogSaveAs} {
+		h := newTestHarness(t, runConfig{})
+		h.state.dialog = dialog
+		h.frame()
+		h.sendEvents(key.Event{Name: key.NameEscape, State: key.Release})
+		assert.Equal(t, dialog, h.state.dialog)
+		h.sendEvents(key.Event{Name: key.NameEscape, State: key.Press})
+		assert.Equal(t, dialogNone, h.state.dialog)
+	}
+}
+
+func TestLateInvalidEditReturnsToEditor(t *testing.T) {
+	const invalid = "[global]\nbad = 1\n"
+	writeLateEdit := func(t *testing.T, s *guiState) {
+		t.Helper()
+		tempPath, err := s.ensureTempConfigFile()
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(tempPath, []byte(invalid), 0o600))
+	}
+
+	t.Run("save as", func(t *testing.T) {
+		h := newTestHarness(t, runConfig{})
+		target := filepath.Join(t.TempDir(), "new.toml")
+		h.state.openSaveAs(h.now)
+		h.state.saveAsWidget.SetText(target)
+		writeLateEdit(t, h.state)
+		h.state.confirmSaveAs(h.now)
+		assert.NoFileExists(t, target)
+		assert.Equal(t, dialogEditor, h.state.dialog)
+		assert.Equal(t, invalid, h.state.editorWidget.Text())
+	})
+
+	t.Run("save and quit", func(t *testing.T) {
+		h := newTestHarness(t, runConfig{})
+		h.state.quitConfirmOpen = true
+		writeLateEdit(t, h.state)
+		h.state.saveAndContinue(h.now)
+		assert.False(t, h.state.quitConfirmOpen)
+		assert.False(t, h.state.quitRequested)
+		assert.Equal(t, dialogEditor, h.state.dialog)
+	})
+}
+
+func TestUnchangedOrMissingTempConfig(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	h.state.handleEditorFinished(errors.New("boom"), h.now)
+	assert.Equal(t, "Editor failed: boom", h.state.configErr)
+
+	tempPath, err := h.state.ensureTempConfigFile()
+	require.NoError(t, err)
+	assert.True(t, h.state.importTempEdit(h.now), "unchanged")
+	require.NoError(t, os.Remove(tempPath))
+	assert.True(t, h.state.importTempEdit(h.now), "missing")
+	assert.False(t, h.state.draftDirty)
+}
+
+func TestOpenExternalEditorKeepsDraftWhenTempIsReadOnly(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write read-only files")
+	}
+	h := newTestHarness(t, runConfig{})
+	h.state.editorCmd = successfulEditorCmd
+	h.state.openInlineEditor(h.now)
+	h.state.editorWidget.SetText("# draft")
+	tempPath, err := h.state.ensureTempConfigFile()
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(tempPath, 0o400))
+	t.Cleanup(func() { _ = os.Chmod(tempPath, 0o600) })
+
+	h.state.openExternalEditor(h.now)
+	assert.NotEmpty(t, h.state.configErr)
+	assert.False(t, h.state.externalEditorRunning)
+	assert.Equal(t, dialogEditor, h.state.dialog)
+	assert.Equal(t, "# draft", h.state.editorWidget.Text())
+}
+
+func TestControlAndUnknownLogEvents(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	control := simulator.LogEvent{Source: simulator.SourceControl, Kind: kindPress, Key: "a", Message: "paused"}
+	h.state.recordPressFlash(control, h.now.Add(time.Second))
+	assert.Empty(t, h.state.flashPhysical)
+	assert.Empty(t, h.state.flashOutput)
+
+	h.state.events = []simulator.LogEvent{control}
+	h.frame()
+
+	badge, _ := logBadgeStyle("unknown")
+	assert.Equal(t, "[CTRL]", badge)
+}
