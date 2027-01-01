@@ -40,12 +40,12 @@ tap-dance { d: {,} ' }       // Targets
 - Both `{x}` and `"..."` work in multi-key `taps` / `tap-dance` sequences (e.g. `a {,}: x`, `a ",": x`).
 - `//` starts a line comment and `/*` starts a nested block comment (`*/` closes it), so quote any `include` path containing `//` or `/*`.
 
-| Key | `src` / `def` | Left side of `:` | Right side of `:` |
-| --- | --- | --- | --- |
-| `,` | `,` | `comma`, `","`, `{,}`, `C-comma`, or `"C-,"` | `comma`, `","`, `{,}`, `C-comma`, or `"C-,"` |
-| `[` | `[` | `[` or `C-[` | `[` or `C-[` |
-| `]` | `]` | `]` or `C-]` | `]` or `C-]` |
-| `'` | `'` | `'` or `C-'` | `'` or `C-'` |
+| Key | `src` / `def` | Left side of `:`                             | Right side of `:`                            |
+| --- | ------------- | -------------------------------------------- | -------------------------------------------- |
+| `,` | `,`           | `comma`, `","`, `{,}`, `C-comma`, or `"C-,"` | `comma`, `","`, `{,}`, `C-comma`, or `"C-,"` |
+| `[` | `[`           | `[` or `C-[`                                 | `[` or `C-[`                                 |
+| `]` | `]`           | `]` or `C-]`                                 | `]` or `C-]`                                 |
+| `'` | `'`           | `'` or `C-'`                                 | `'` or `C-'`                                 |
 
 Outside `src` and `def`, `,` is always a separator (for `include` blocks, table entries, `(...)` multi-actions, and `tap-dance` targets). Write the comma key as `comma`, `","`, or `{,}`, and chords as `C-comma` or `"C-,"`.
 

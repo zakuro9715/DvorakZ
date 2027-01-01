@@ -20,13 +20,13 @@ same configuration concepts and remapping behavior.
 
 Save configuration files as UTF-8, with or without a BOM. Other encodings are rejected.
 
-| Purpose | TOML | DVK |
-| --- | --- | --- |
-| Startup layer | `default = "base"` | `default: base` |
-| Source keys | `[src]` with `def = "h j k l"` | `src { h j k l }` |
-| Layer | `[nav]` | `nav { ... }` |
-| Remap | `[nav.remaps]` with `h = "left"` | `nav { remaps { h: left } }` |
-| Named action | `[global.actions]` with `nav = { layer-toggle = "nav" }` | `global { actions { nav: layer-toggle nav } }` |
+| Purpose       | TOML                                                     | DVK                                            |
+| ------------- | -------------------------------------------------------- | ---------------------------------------------- |
+| Startup layer | `default = "base"`                                       | `default: base`                                |
+| Source keys   | `[src]` with `def = "h j k l"`                           | `src { h j k l }`                              |
+| Layer         | `[nav]`                                                  | `nav { ... }`                                  |
+| Remap         | `[nav.remaps]` with `h = "left"`                         | `nav { remaps { h: left } }`                   |
+| Named action  | `[global.actions]` with `nav = { layer-toggle = "nav" }` | `global { actions { nav: layer-toggle nav } }` |
 
 TOML uses tables and quoted strings. DVK uses blocks and bare tokens, with
 double quotes when needed for strings. TOML supports `#` line comments.
@@ -421,20 +421,22 @@ layer {
 Join one or more modifier prefixes and a main key with `-` or `+` (case-insensitive),
 or prepend Unicode modifier symbols directly without a separator (e.g. `⌃a`, `⌃⇧a`, `⌘c`).
 
-| Modifier    | Short | Symbol | Key names | Side |
-| ----------- | ----- | ------ | --------- | ---- |
-| Ctrl        | `C`   | `⌃`    | `ctrl` | Left or Right (Left on destination) |
-| Left Ctrl   | `LC`  |        | `lctl`, `lctrl`, `leftctrl` | Left |
-| Right Ctrl  | `RC`  |        | `rctl`, `rctrl`, `rightctrl` | Right |
-| Shift       | `S`   | `⇧`    | `shift` | Left or Right (Left on destination) |
-| Left Shift  | `LS`  |        | `lsft`, `lshift`, `leftshift` | Left |
-| Right Shift | `RS`  |        | `rsft`, `rshift`, `rightshift` | Right |
-| Alt         | `M`   | `⌥`    | `alt` | Left or Right (Left on destination) |
-| Left Alt    | `LM`  |        | `lalt`, `leftalt` | Left |
-| Right Alt   | `RM`  |        | `ralt`, `rightalt` | Right |
-| Win         | `W`   | `⌘`, `⊞`, `❖` | `win`, `windows`, `super`, `meta`, `met` | Left or Right (Left on destination) |
-| Left Win    | `LW`  |        | `lmet`, `lwin`, `leftwin` | Left |
-| Right Win   | `RW`  |        | `rmet`, `rwin`, `rightwin` | Right |
+| Modifier    | Short | Symbol        | Key names                                | Side          |
+| ----------- | ----- | ------------- | ---------------------------------------- | ------------- |
+| Ctrl        | `C`   | `⌃`           | `ctrl`                                   | Left or Right |
+| Left Ctrl   | `LC`  |               | `lctl`, `lctrl`, `leftctrl`              | Left          |
+| Right Ctrl  | `RC`  |               | `rctl`, `rctrl`, `rightctrl`             | Right         |
+| Shift       | `S`   | `⇧`           | `shift`                                  | Left or Right |
+| Left Shift  | `LS`  |               | `lsft`, `lshift`, `leftshift`            | Left          |
+| Right Shift | `RS`  |               | `rsft`, `rshift`, `rightshift`           | Right         |
+| Alt         | `M`   | `⌥`           | `alt`                                    | Left or Right |
+| Left Alt    | `LM`  |               | `lalt`, `leftalt`                        | Left          |
+| Right Alt   | `RM`  |               | `ralt`, `rightalt`                       | Right         |
+| Win         | `W`   | `⌘`, `⊞`, `❖` | `win`, `windows`, `super`, `meta`, `met` | Left or Right |
+| Left Win    | `LW`  |               | `lmet`, `lwin`, `leftwin`                | Left          |
+| Right Win   | `RW`  |               | `rmet`, `rwin`, `rightwin`               | Right         |
+
+On the destination side, `Left or Right` modifiers output the left key.
 
 Consumed modifiers are temporarily released while emitting remapped output (unless the destination also holds them)
 and restored when the trigger key is released.
@@ -542,24 +544,42 @@ See also [/examples/shifted-letters.toml](/examples/shifted-letters.toml).
 
 Mouse buttons are configured as keys and work in `remaps`, `def`, `taps`, `tap-dance`, `keys`, `send-keys`, modifier chords, and `def-<key>` conditions:
 
-| Button | Canonical | Aliases |
-| --- | --- | --- |
-| Left | `mouseleft` | `mouse-left`, `lclick`, `leftclick`, `left-click`, `mlft`, `lmb`, `mb1`, `mouse1` |
-| Right | `mouseright` | `mouse-right`, `rclick`, `rightclick`, `right-click`, `mrgt`, `rmb`, `mb2`, `mouse2` |
-| Middle | `mousemiddle` | `mouse-middle`, `mclick`, `middleclick`, `middle-click`, `mmid`, `mmb`, `mb3`, `mouse3` |
-| Back (X1) | `mouseback` | `mouse-back`, `mbck`, `mb4`, `mouse4`, `xbutton1`, `xbtn1` |
-| Forward (X2) | `mouseforward` | `mouse-forward`, `mfwd`, `mb5`, `mouse5`, `xbutton2`, `xbtn2` |
+| Button       | Canonical      | Aliases                                       |
+| ------------ | -------------- | --------------------------------------------- |
+| Left         | `mouseleft`    | `mouse-left`, `leftclick`, `left-click`       |
+|              |                | `lclick`, `mlft`, `lmb`                       |
+|              |                | `mb1`, `mouse1`                               |
+| Right        | `mouseright`   | `mouse-right`, `rightclick`, `right-click`    |
+|              |                | `rclick`, `mrgt`, `rmb`                       |
+|              |                | `mb2`, `mouse2`                               |
+| Middle       | `mousemiddle`  | `mouse-middle`, `middleclick`, `middle-click` |
+|              |                | `mclick`, `mmid`, `mmb`                       |
+|              |                | `mb3`, `mouse3`                               |
+| Back (X1)    | `mouseback`    | `mouse-back`                                  |
+|              |                | `mbck`                                        |
+|              |                | `mb4`, `mouse4`, `xbutton1`, `xbtn1`          |
+| Forward (X2) | `mouseforward` | `mouse-forward`                               |
+|              |                | `mfwd`                                        |
+|              |                | `mb5`, `mouse5`, `xbutton2`, `xbtn2`          |
 
 Holding a keyboard key remapped to a mouse button sends a single press and holds it for dragging without repeating clicks. Use [`send-keys`](#send-keys) to repeat clicks while held.
 
 Mouse wheel directions are also configured as keys (`1` standard notch per event):
 
-| Direction | Canonical | Aliases |
-| --- | --- | --- |
-| Up | `wheelup` | `wheel-up`, `mwu`, `mwheelup`, `mwheel-up`, `mousewheelup`, `mouse-wheel-up`, `scrollup`, `scroll-up` |
-| Down | `wheeldown` | `wheel-down`, `mwd`, `mwheeldown`, `mwheel-down`, `mousewheeldown`, `mouse-wheel-down`, `scrolldown`, `scroll-down` |
-| Left | `wheelleft` | `wheel-left`, `mwl`, `mwheelleft`, `mwheel-left`, `mousewheelleft`, `mouse-wheel-left`, `scrollleft`, `scroll-left` |
-| Right | `wheelright` | `wheel-right`, `mwr`, `mwheelright`, `mwheel-right`, `mousewheelright`, `mouse-wheel-right`, `scrollright`, `scroll-right` |
+| Direction | Canonical    | Aliases                                               |
+| --------- | ------------ | ----------------------------------------------------- |
+| Up        | `wheelup`    | `wheel-up`, `mousewheelup`, `mouse-wheel-up`          |
+|           |              | `scrollup`, `scroll-up`                               |
+|           |              | `mwu`, `mwheelup`, `mwheel-up`                        |
+| Down      | `wheeldown`  | `wheel-down`, `mousewheeldown`, `mouse-wheel-down`    |
+|           |              | `scrolldown`, `scroll-down`                           |
+|           |              | `mwd`, `mwheeldown`, `mwheel-down`                    |
+| Left      | `wheelleft`  | `wheel-left`, `mousewheelleft`, `mouse-wheel-left`    |
+|           |              | `scrollleft`, `scroll-left`                           |
+|           |              | `mwl`, `mwheelleft`, `mwheel-left`                    |
+| Right     | `wheelright` | `wheel-right`, `mousewheelright`, `mouse-wheel-right` |
+|           |              | `scrollright`, `scroll-right`                         |
+|           |              | `mwr`, `mwheelright`, `mwheel-right`                  |
 
 Holding a keyboard key remapped to a wheel key repeats scrolling while held. For custom or fractional scroll amounts, use the [`wheel`](#wheel) action.
 
@@ -811,15 +831,15 @@ See also [/tests/actions/action-lookup.toml](/tests/actions/action-lookup.toml).
 
 ### Syntax
 
-| Form | TOML | DVK |
-| --- | --- | --- |
-| Action with arguments | `{ send-keys = ["a", "b"] }` | `send-keys a b` or `(send-keys a b)` |
-| Single argument | `{ layer-toggle = "nav" }` | `layer-toggle nav` |
-| Zero arguments | `"noop"` or `{ noop = [] }` | `noop` or `(noop)` |
-| Action reference | `"@copy"` | `@copy` |
-| [Keys](#keys) shorthand | `"ctrl c"` | `(ctrl c)` |
-| [Delay](#delay) shorthand | `"100ms"` | `100ms` |
-| Sequence | `["ctrl c", "10ms", "@next"]` | `((ctrl c), 10ms, @next)` |
+| Form                      | TOML                          | DVK                                  |
+| ------------------------- | ----------------------------- | ------------------------------------ |
+| Action with arguments     | `{ send-keys = ["a", "b"] }`  | `send-keys a b` or `(send-keys a b)` |
+| Single argument           | `{ layer-toggle = "nav" }`    | `layer-toggle nav`                   |
+| Zero arguments            | `"noop"` or `{ noop = [] }`   | `noop` or `(noop)`                   |
+| Action reference          | `"@copy"`                     | `@copy`                              |
+| [Keys](#keys) shorthand   | `"ctrl c"`                    | `(ctrl c)`                           |
+| [Delay](#delay) shorthand | `"100ms"`                     | `100ms`                              |
+| Sequence                  | `["ctrl c", "10ms", "@next"]` | `((ctrl c), 10ms, @next)`            |
 
 In DVK definitions, parenthesize any action call with arguments so it
 counts as one entry in the layout.
@@ -1369,11 +1389,11 @@ layer = "github"
 
 `regex` and `ignore-case` apply to all conditions of the entry. Without them, each condition uses its own default:
 
-| Condition | Default `regex` | Default `ignore-case` | Matches with `regex = false` | Matches with `regex = true` |
-| --------- | --------------- | --------------------- | ---------------------------- | --------------------------- |
-| `exe`     | `false`         | `true`    | File name or absolute path | Any part of the full path, with `\` as the separator |
-| `class`   | `false`         | `true`    | Whole class name           | Any part of the class name |
-| `title`   | `true`          | `false`   | Any part of the title      | Any part of the title |
+| Condition | Default `regex` | Default `ignore-case` | Matches with `regex = false` | Matches with `regex = true`                          |
+| --------- | --------------- | --------------------- | ---------------------------- | ---------------------------------------------------- |
+| `exe`     | `false`         | `true`                | File name or absolute path   | Any part of the full path, with `\` as the separator |
+| `class`   | `false`         | `true`                | Whole class name             | Any part of the class name                           |
+| `title`   | `true`          | `false`               | Any part of the title        | Any part of the title                                |
 
 Specify at least one of `exe`, `class`, `title`, and `not`. An entry matches only when all of its conditions match.
 If several entries match, the one with the most conditions is used. Among entries with the same number of conditions, `title` takes precedence over `exe`, and `exe` over `class`. For `exe`, a full path takes precedence over a file name, and a file name over a regular expression. For `class`, a name takes precedence over a regular expression. If entries are still equal, the first one is used.
@@ -1517,10 +1537,10 @@ a = "b"
 a = "c"
 ```
 
-| `.dvk` | `.toml` | Matches when |
-| --- | --- | --- |
-| `env VAR` | `env:VAR` | `VAR` is not empty |
-| `env VAR=value` | `env:VAR=value` | `VAR` is `value` |
+| `.dvk`           | `.toml`          | Matches when         |
+| ---------------- | ---------------- | -------------------- |
+| `env VAR`        | `env:VAR`        | `VAR` is not empty   |
+| `env VAR=value`  | `env:VAR=value`  | `VAR` is `value`     |
 | `env VAR!=value` | `env:VAR!=value` | `VAR` is not `value` |
 
 Unset variables are treated as empty. To require several conditions, nest the blocks or tables, or list them together, as in `env A=1 B!=2 { ... }` or `"a:env:A=1:env:B!=2"`.
