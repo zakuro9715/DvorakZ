@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -113,4 +114,81 @@ func TestModelSaveRejectsOtherFormat(t *testing.T) {
 		require.ErrorContains(t, err, want)
 		assert.NoFileExists(t, path)
 	}
+}
+
+func TestModelToggleFormat(t *testing.T) {
+	// Empty config defaults to DVK and toggles to TOML and back via btnFormat.
+	m := mustNewModel(t, "", "")
+	defer m.cleanupTempFile()
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	assert.Equal(t, formats.DVK, m.currentFormat())
+	assert.Contains(t, m.View().Content, "Format: DVK")
+
+	clickFormat := func(m model) model {
+		_, regions := m.renderLayout()
+		m, _ = updateModel(m, tea.MouseClickMsg{
+			X:      regions.buttons[btnFormat].x1 + 1,
+			Y:      regions.buttons[btnFormat].y1,
+			Button: tea.MouseLeft,
+		})
+		return m
+	}
+
+	m = clickFormat(m)
+	assert.Equal(t, formats.TOML, m.currentFormat())
+	assert.Contains(t, m.View().Content, "Format: TOML")
+	_ = m.openSaveAs()
+	assert.Equal(t, "config.toml", m.saveAsInput.Value())
+	m.closeSaveAs()
+
+	temp, err := m.ensureTempConfigFile()
+	require.NoError(t, err)
+	assert.Equal(t, ".toml", filepath.Ext(temp))
+
+	m = clickFormat(m)
+	assert.Equal(t, formats.DVK, m.currentFormat())
+	assert.NoFileExists(t, temp)
+
+	// Invalid under new format sets configErr while preserving engine bindings; toggling back succeeds.
+	m = mustNewModel(t, "", dvkSource)
+	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
+	m = clickFormat(m)
+	assert.Equal(t, formats.TOML, m.currentFormat())
+	assert.NotEmpty(t, m.configErr)
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	m = clickFormat(m)
+	assert.Equal(t, formats.DVK, m.currentFormat())
+	assert.Empty(t, m.configErr)
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	// Toggling inside the inline editor updates its format without closing it.
+	_ = m.openTUIEditor()
+	m.editorErr = "previous error"
+	assert.Contains(t, m.View().Content, "Edit Configuration (DVK)")
+	m = clickFormat(m)
+	assert.Equal(t, dialogEditor, m.dialog)
+	assert.Empty(t, m.editorErr)
+	assert.Contains(t, m.View().Content, "Edit Configuration (TOML)")
+	m.editorArea.SetValue(tomlSource)
+	m.applyTUIEditor()
+	assert.NotEqual(t, dialogEditor, m.dialog)
+	assert.Equal(t, "b", m.bindings["a"].Label)
+
+	// External editor running blocks format toggle with notice.
+	m.externalEditorRunning = true
+	m.toggleFormat()
+	assert.Equal(t, editorRunningNotice, m.statusNotice)
+	assert.Equal(t, formats.TOML, m.currentFormat())
+	m.externalEditorRunning = false
+
+	// Invalid temp edit blocks format toggle and opens editor.
+	tempPath, err := m.ensureTempConfigFile()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(tempPath, []byte("broken = ["), 0o600))
+	m.toggleFormat()
+	assert.Equal(t, dialogEditor, m.dialog)
+	assert.NotEmpty(t, m.editorErr)
+	assert.Equal(t, formats.TOML, m.currentFormat())
+	m.cancelTUIEditor()
 }

@@ -31,8 +31,7 @@ func TestNewSessionWithClockAndUpdateCallback(t *testing.T) {
 	)
 
 	result := session.LoadConfig(`
-[global.remaps]
-a = ["10ms", "exit"]
+global { remaps { a: (10ms, exit) } }
 `)
 	require.True(t, result.OK, result.Error)
 	_, err := session.HandleKey("a", keyboard.Press)
@@ -66,10 +65,10 @@ func TestLoadConfigWithPath(t *testing.T) {
 	require.Len(t, res.Diagnostics, 1)
 	assert.Equal(t, mainPath, res.Diagnostics[0].Path)
 
-	// Empty path falls back to config.toml.
-	res = s.LoadConfigWithPath("", "[global]\nunknown = true\n")
+	// Empty path falls back to config.dvk.
+	res = s.LoadConfigWithPath("", "global { unknown: true }\n")
 	assert.False(t, res.OK)
-	assert.Contains(t, res.Error, "config.toml")
+	assert.Contains(t, res.Error, "config.dvk")
 }
 
 func TestLoadConfigAs(t *testing.T) {
@@ -96,7 +95,7 @@ func TestLoadConfigAs(t *testing.T) {
 }
 
 func TestDefaultConfigName(t *testing.T) {
-	assert.Equal(t, "config.toml", simulator.DefaultConfigName(formats.Auto))
+	assert.Equal(t, "config.dvk", simulator.DefaultConfigName(formats.Auto))
 	assert.Equal(t, "config.toml", simulator.DefaultConfigName(formats.TOML))
 	assert.Equal(t, "config.dvk", simulator.DefaultConfigName(formats.DVK))
 	assert.Equal(t, "config.dvk", simulator.DefaultConfigName(formats.DvorakZ))
