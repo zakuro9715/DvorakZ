@@ -19,11 +19,18 @@ type parseOptions struct {
 	lookupEnv func(string) (string, bool)
 	warn      func(error)
 	check     *WarningCheck
+	readFile  func(string) ([]byte, error)
 }
 
 func withLookupEnv(fn func(string) (string, bool)) Option {
 	return func(o *parseOptions) {
 		o.lookupEnv = fn
+	}
+}
+
+func withData(data []byte) Option {
+	return func(o *parseOptions) {
+		o.readFile = func(string) ([]byte, error) { return data, nil }
 	}
 }
 
@@ -48,6 +55,9 @@ func buildParseOptions(opts []Option) parseOptions {
 	}
 	if cfg.lookupEnv == nil {
 		cfg.lookupEnv = os.LookupEnv
+	}
+	if cfg.readFile == nil {
+		cfg.readFile = os.ReadFile
 	}
 	return cfg
 }
@@ -99,7 +109,7 @@ func loadConfig(path string, format formats.Format, opts ...Option) (ast.Documen
 	if err != nil {
 		return ast.Document{}, config.Config{}, "", fmt.Errorf("load config %q: %w", path, err)
 	}
-	data, err := os.ReadFile(path)
+	data, err := buildParseOptions(opts).readFile(path)
 	if err != nil {
 		return ast.Document{}, config.Config{}, "", fmt.Errorf("read config %q: %w", path, err)
 	}

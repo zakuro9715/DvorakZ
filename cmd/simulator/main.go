@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -42,7 +43,7 @@ func newCommand(tr tuiRunner, gr guiRunner) *urfavecli.Command {
 		Flags: []urfavecli.Flag{
 			&urfavecli.StringFlag{
 				Name:  "config",
-				Usage: "path to configuration file",
+				Usage: "path to configuration file, or - for standard input",
 			},
 			&urfavecli.BoolFlag{
 				Name:  "no-config",
@@ -104,6 +105,13 @@ func launchWithOptions[Opt any](
 	}
 	if configPath == "" {
 		return runner(ctx, opts...)
+	}
+	if configPath == "-" {
+		data, err := io.ReadAll(command.Reader)
+		if err != nil {
+			return fmt.Errorf("read config from standard input: %w", err)
+		}
+		return runner(ctx, append(opts, withConfig("", string(data)))...)
 	}
 	cleanPath := filepath.Clean(configPath)
 	data, err := os.ReadFile(cleanPath)

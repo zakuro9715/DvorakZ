@@ -6,6 +6,13 @@ DvorakZ looks for `config.toml`, `config.dvk`, or `config.dvorakz` next to the e
 If more than one exists, choose one in the terminal or use `--config <path>`.
 Use `--no-config` to run with an empty configuration instead.
 
+Use `--config -` to read from standard input. It is read as DVK unless `--format toml` is set,
+and includes are relative to the working directory.
+
+```sh
+echo "global { remaps { caps: ctrl } }" | dvorakz --config -
+```
+
 ## Formats
 
 DvorakZ supports TOML (`.toml`) and DVK (`.dvk` or `.dvorakz`). Both formats use the

@@ -4,9 +4,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,6 +84,22 @@ func TestRunSimulatorModes(t *testing.T) {
 	dirPath := t.TempDir()
 	err = run(t.Context(), []string{"simulator", "--config", dirPath}, tuiRun, guiRun)
 	require.ErrorContains(t, err, dirPath)
+}
+
+func TestConfigFromStdin(t *testing.T) {
+	var calls int
+	command := newCommand(nil, func(_ context.Context, opts ...gui.Option) error {
+		calls++
+		assert.Len(t, opts, 2)
+		return nil
+	})
+	command.Reader = strings.NewReader("[global.remaps]\na = 'b'\n")
+	require.NoError(t, command.Run(t.Context(), []string{"simulator", "--format=toml", "-"}))
+	assert.Equal(t, 1, calls)
+
+	command = newCommand(nil, nil)
+	command.Reader = iotest.ErrReader(errors.New("broken"))
+	require.ErrorContains(t, command.Run(t.Context(), []string{"simulator", "--config", "-"}), "read config from standard input: broken")
 }
 
 func TestNoConfigStartsWithoutOptions(t *testing.T) {

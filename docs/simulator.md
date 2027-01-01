@@ -31,8 +31,8 @@ dvorakz simulator --tui --config config.dvk
 `dvorakz simulator` runs the companion `simulator` executable from the same
 directory or `PATH` (build both with `task build`, or run `go run ./cmd/simulator`).
 
-A positional path also works. Without a path or with `--no-config`, the simulator
-starts with an empty configuration. `--no-config` cannot be combined with a path,
+A positional path also works, and `-` reads from standard input. Without a path or with
+`--no-config`, the simulator starts with an empty configuration. `--no-config` cannot be combined with a path,
 `--config`, or `--format`. Both `dvorakz simulator` and `simulator` share the same `--tui`,
 `--config`, `--no-config`, `--format`, and `--keyboard` flags, plus config switching, inline and
 external editing, saving, virtual key holds, event logging, and output text

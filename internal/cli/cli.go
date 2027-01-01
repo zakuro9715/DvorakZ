@@ -32,6 +32,12 @@ type Runner func(ctx context.Context, cfg config.Config, updates <-chan config.C
 
 const debugTrace = "trace"
 
+const (
+	stdinArgument = "-"
+	// stdinPath identifies standard input in messages. Includes are relative to the working directory.
+	stdinPath = "<stdin>"
+)
+
 var defaultConfigNames = [...]string{"config.toml", "config.dvk", "config.dvorakz"}
 
 type debugMode string
@@ -72,7 +78,7 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 		Flags: []urfavecli.Flag{
 			&urfavecli.StringFlag{
 				Name:  "config",
-				Usage: "path to configuration file",
+				Usage: "path to configuration file, or - for standard input",
 			},
 			&urfavecli.BoolFlag{
 				Name:  "no-config",
@@ -218,6 +224,15 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		return err
 	}
 	useDefaultPath := configPath == ""
+	var opts []parser.Option
+	if configPath == stdinArgument {
+		data, err := io.ReadAll(command.Reader)
+		if err != nil {
+			return fmt.Errorf("read config from standard input: %w", err)
+		}
+		configPath = stdinPath
+		opts = append(opts, parser.WithData(data))
+	}
 	executablePath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("resolve executable path: %w", err)
@@ -235,16 +250,17 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 		displayPath = filepath.Base(configPath)
 	}
 	warnings := &warningReporter{output: command.ErrWriter}
+	opts = append(opts, parser.WithWarningCheck(&warnings.check))
 	format := formats.Format(command.String("format")).Canonical()
 	if printing.enabled {
-		if err := printConfig(command.Writer, configPath, format, printing.format, parser.WithWarningCheck(&warnings.check)); err != nil {
+		if err := printConfig(command.Writer, configPath, format, printing.format, opts...); err != nil {
 			return diag.WithDisplayPath(err, configPath, displayPath)
 		}
 		check := warnings.check.Next()
 		warnings.print(diag.WithDisplayPath(check(), configPath, displayPath))
 		return nil
 	}
-	load := func() (config.Config, error) { return loadConfig(configPath, displayPath, format, warnings) }
+	load := func() (config.Config, error) { return loadConfig(configPath, displayPath, format, opts...) }
 	loaded, err := load()
 	if err != nil {
 		return err
@@ -348,8 +364,8 @@ func reportReloadFailure(path string, err error, lastFailure *string) {
 	}
 }
 
-func loadConfig(path, displayPath string, format formats.Format, warnings *warningReporter) (config.Config, error) {
-	loaded, err := parser.LoadFileAs(path, format, parser.WithWarningCheck(&warnings.check))
+func loadConfig(path, displayPath string, format formats.Format, opts ...parser.Option) (config.Config, error) {
+	loaded, err := parser.LoadFileAs(path, format, opts...)
 	return loaded, diag.WithDisplayPath(err, path, displayPath)
 }
 

@@ -28,6 +28,8 @@ Use `--no-config` to run with an empty configuration instead.
 .\dvorakz.exe --config C:\path\to\config.toml
 ```
 
+Use `--config -` to read from standard input, with `--format toml` for TOML.
+
 Pass `--debug` to log configuration loading, hook lifecycle, remapped input
 events, and each key event sent by the remapper.
 
