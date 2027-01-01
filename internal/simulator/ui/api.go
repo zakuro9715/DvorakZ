@@ -103,6 +103,11 @@ func FormatLabel(format formats.Format) string {
 	return formatLabel(format)
 }
 
+// ToggleFormat returns the other configuration format between DVK and TOML.
+func ToggleFormat(format formats.Format) formats.Format {
+	return toggleFormat(format)
+}
+
 // FilterLogEvents returns either all events or only non-input events when outputOnly is true.
 func FilterLogEvents(events []simulator.LogEvent, outputOnly bool) []simulator.LogEvent {
 	return filterLogEvents(events, outputOnly)

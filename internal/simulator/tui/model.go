@@ -67,6 +67,7 @@ type buttonID int
 const (
 	btnNone buttonID = iota
 	btnConfig
+	btnFormat
 	btnPickerParent
 	btnPickerCancel
 	btnEditConfig
@@ -620,6 +621,8 @@ func (m *model) handleButtonClick(x, y int, regions uiRegions) (bool, tea.Cmd) {
 		return true, m.flashButton(btnQuitCancel)
 	case btnConfig:
 		return true, m.toggleConfigPicker()
+	case btnFormat:
+		return true, tea.Batch(m.toggleFormat(), m.flashButton(btnFormat))
 	case btnPickerParent:
 		m.pickerGoBack()
 		return true, m.flashButton(btnPickerParent)
@@ -1387,6 +1390,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 		configLabel += " *"
 	}
 	cfgBtn := m.buttonStyle(btnConfig, false).Render("Config: " + configLabel)
+	formatBtn := m.buttonStyle(btnFormat, false).Render("Format: " + ui.FormatLabel(m.currentFormat()))
 	editBtn := m.buttonStyle(btnEditConfig, false).Render("Edit")
 	extEditBtn := m.buttonStyle(btnExtEditConfig, false).Render("Open Editor")
 	saveAsBtn := m.buttonStyle(btnSaveAsConfig, false).Render("Save As")
@@ -1425,6 +1429,7 @@ func (m model) renderStatusBar(regions *uiRegions, startY int) string {
 
 	btnItems := []layoutItem{
 		{rendered: cfgBtn, gapAfter: 1, region: &regions.buttons[btnConfig]},
+		{rendered: formatBtn, gapAfter: 1, region: &regions.buttons[btnFormat]},
 		{rendered: editBtn, gapAfter: 1, region: &regions.buttons[btnEditConfig]},
 		{rendered: extEditBtn, gapAfter: 1, region: &regions.buttons[btnExtEditConfig]},
 		{rendered: saveAsBtn, gapAfter: 1, region: &regions.buttons[btnSaveAsConfig]},

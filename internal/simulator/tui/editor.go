@@ -167,6 +167,37 @@ func (m *model) applyTUIEditor() tea.Cmd {
 	return cmd
 }
 
+func (m *model) toggleFormat() tea.Cmd {
+	if m.externalEditorRunning {
+		return m.showNotice(editorRunningNotice)
+	}
+	m.quitConfirmOpen = false
+	m.closePicker()
+	m.closeSaveAs()
+	importCmd, ok := m.importTempEdit()
+	if !ok {
+		return importCmd
+	}
+	m.configFormat = ui.ToggleFormat(m.currentFormat())
+	m.cleanupTempFile()
+	m.configErr = ""
+	m.statusNotice = ""
+	if m.dialog == dialogEditor {
+		m.editorErr = ""
+		m.fitDialog()
+		return importCmd
+	}
+	if m.configSource == "" {
+		return importCmd
+	}
+	res := m.session.LoadConfigAs(m.configPath, m.configFormat, m.configSource)
+	if !res.OK {
+		m.configErr = res.Error
+		return importCmd
+	}
+	return tea.Batch(importCmd, m.applyUpdate(*res.Update))
+}
+
 func (m *model) openConfigEditor() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)

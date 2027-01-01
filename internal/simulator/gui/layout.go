@@ -120,6 +120,9 @@ func (s *guiState) handleToolbarButtons(gtx layout.Context) {
 			s.requestConfigPicker(gtx.Now)
 		}
 	}
+	if s.btnFormat.Clicked(gtx) {
+		s.toggleFormat(gtx.Now)
+	}
 	if s.btnEdit.Clicked(gtx) {
 		s.quitConfirmOpen = false
 		s.closeSaveAs()
@@ -184,6 +187,7 @@ func (s *guiState) layoutStatusBar(gtx layout.Context) layout.Dimensions {
 
 	btnRow := []layout.FlexChild{
 		layout.Flexed(1, s.configButton("Config: "+configLabel)),
+		layout.Rigid(s.styledButton(&s.btnFormat, "Format: "+ui.FormatLabel(s.currentFormat()), false)),
 		layout.Rigid(s.styledButton(&s.btnEdit, "Edit", false)),
 		layout.Rigid(s.styledButton(&s.btnOpenEditor, "Open Editor", false)),
 		layout.Rigid(s.styledButton(&s.btnSaveAs, "Save As", false)),

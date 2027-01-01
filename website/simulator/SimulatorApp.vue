@@ -29,8 +29,8 @@ const loadError = ref('')
 const loading = ref(true)
 
 const selectedPresetId = ref(PRESETS[0].id)
-const configFormat = ref<ConfigFormat>('toml')
-const configSource = ref(PRESETS[0].sources.toml)
+const configFormat = ref<ConfigFormat>('dvk')
+const configSource = ref(PRESETS[0].sources.dvk)
 const configOpen = ref(false)
 const configValid = ref(true)
 const configError = ref('')
@@ -422,8 +422,8 @@ function sourceBadgeLabel(ev: LogEvent): string {
               )
             "
           >
-            <option value="toml">TOML</option>
             <option value="dvk">DVK</option>
+            <option value="toml">TOML</option>
           </select>
         </label>
         <div class="sim-editor-wrap">

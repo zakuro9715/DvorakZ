@@ -32,19 +32,17 @@ export default defineConfig({
       { text: 'Home', link: '/' },
       { text: 'Simulator', link: '/simulator' },
       { text: 'Dashboard', link: '/dashboard' },
-      { text: 'Dev', link: '/dev/docs/config' },
+      { text: 'Docs', link: '/docs/config' },
     ],
 
-    sidebar: [
-      {
-        text: 'Summary',
-        items: [{ text: 'Dashboard', link: '/dashboard' }],
-      },
-      {
-        text: 'Dev Documentation',
-        items: createSidebar('dev/docs'),
-      },
-    ],
+    sidebar: {
+      '/docs/': [
+        {
+          text: 'Documentation',
+          items: createSidebar('docs'),
+        },
+      ],
+    },
 
     socialLinks: [
       { icon: 'github', link: 'https://github.com/zakuro9715/DvorakZ' },

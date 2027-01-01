@@ -115,6 +115,7 @@ type guiState struct {
 	btnReset        widget.Clickable
 	btnQuit         widget.Clickable
 	btnConfig       widget.Clickable
+	btnFormat       widget.Clickable
 	btnEdit         widget.Clickable
 	btnOpenEditor   widget.Clickable
 	btnSaveAs       widget.Clickable

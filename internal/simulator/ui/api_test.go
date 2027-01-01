@@ -430,6 +430,10 @@ func TestEditorHelpers(t *testing.T) {
 	assert.False(t, ui.IsGUIEditor(&exec.Cmd{Path: "/usr/bin/vim"}))
 
 	assert.Equal(t, "TOML", ui.FormatLabel(formats.TOML))
+	assert.Equal(t, formats.DVK, ui.ToggleFormat(formats.TOML))
+	assert.Equal(t, formats.TOML, ui.ToggleFormat(formats.DVK))
+	assert.Equal(t, formats.TOML, ui.ToggleFormat(formats.DvorakZ))
+	assert.Equal(t, formats.TOML, ui.ToggleFormat(formats.Auto))
 
 	home := t.TempDir()
 	homeEnv := "HOME"
