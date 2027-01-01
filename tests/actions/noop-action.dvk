@@ -1,0 +1,14 @@
+// A noop action suppresses both the press and release of its trigger.
+global {
+  remaps {
+    a: @disabled
+  }
+  actions {
+    disabled: noop
+  }
+}
+
+// Input:
+// a
+
+// Output:

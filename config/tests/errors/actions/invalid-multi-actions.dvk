@@ -1,0 +1,49 @@
+global {
+  actions {
+    empty-list {}
+    bad-ref: (copy, @, @missing)
+    self-cycle: (@self-cycle,)
+    cycle-a: (@cycle-b,)
+    cycle-b: (@cycle-a,)
+    bad-sub: (send-keys, layer-switch missing)
+    bad-siblings: (send-keys, @missing)
+    pass: (_,)
+    duplicate-pass: (@pass, passthrough)
+    a-indirect: (@cycle-a,)
+  }
+}
+
+// Expected:
+// [invalid-multi-actions.dvk:3, 16]: action "empty-list" must contain at least one action
+//    3 |     empty-list {}
+//      |                ^^
+// [invalid-multi-actions.dvk:4, 15]: unsupported key "copy"
+//    4 |     bad-ref: (copy, @, @missing)
+//      |               ^^^^
+// [invalid-multi-actions.dvk:4, 21]: undefined action ""
+//    4 |     bad-ref: (copy, @, @missing)
+//      |                     ^
+// [invalid-multi-actions.dvk:4, 24]: undefined action "missing"
+//    4 |     bad-ref: (copy, @, @missing)
+//      |                        ^^^^^^^^
+// [invalid-multi-actions.dvk:5, 18]: circular action reference "self-cycle"
+//    5 |     self-cycle: (@self-cycle,)
+//      |                  ^^^^^^^^^^^
+// [invalid-multi-actions.dvk:7, 15]: circular action reference "cycle-a"
+//    7 |     cycle-b: (@cycle-a,)
+//      |               ^^^^^^^^
+// [invalid-multi-actions.dvk:8, 15]: send-keys must contain at least one key
+//    8 |     bad-sub: (send-keys, layer-switch missing)
+//      |               ^^^^^^^^^
+// [invalid-multi-actions.dvk:8, 39]: layer-switch references undefined layer "missing"
+//    8 |     bad-sub: (send-keys, layer-switch missing)
+//      |                                       ^^^^^^^
+// [invalid-multi-actions.dvk:9, 20]: send-keys must contain at least one key
+//    9 |     bad-siblings: (send-keys, @missing)
+//      |                    ^^^^^^^^^
+// [invalid-multi-actions.dvk:9, 31]: undefined action "missing"
+//    9 |     bad-siblings: (send-keys, @missing)
+//      |                               ^^^^^^^^
+// [invalid-multi-actions.dvk:11, 21]: multi-action can contain only one passthrough step
+//   11 |     duplicate-pass: (@pass, passthrough)
+//      |                     ^^^^^^^^^^^^^^^^^^^^

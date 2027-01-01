@@ -1,0 +1,58 @@
+[global.taps]
+a = "b"
+"a a" = "1"
+"ctrl b" = "2"
+"lctl b" = "3"
+"c c" = { timeout = "0ms", extra = 1 }
+"d d" = { to = "e", timeout = ["1s", "2s"] }
+
+[global.tap-dance]
+a = ["1", "2"]
+b = ["1"]
+c = { to = ["1"] }
+"d e" = ["1", "2", "3"]
+f = ["nope"]
+g = ["1", "2"]
+"g g" = ["3", "4"]
+"g h" = ["5", "6"]
+
+# Expected:
+# [tap-errors.toml:2, 1]: tap sequence "a" must contain at least 2 keys
+#    2 | a = "b"
+#      | ^
+# [tap-errors.toml:5, 1]: duplicate tap sequence "lctl b"
+#    5 | "lctl b" = "3"
+#      | ^^^^^^^^
+# [tap-errors.toml:6, 9]: tap entry "c c" requires a "to" field
+#    6 | "c c" = { timeout = "0ms", extra = 1 }
+#      |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+# [tap-errors.toml:6, 22]: tap timeout must be greater than 0
+#    6 | "c c" = { timeout = "0ms", extra = 1 }
+#      |                      ^^^
+# [tap-errors.toml:6, 28]: unsupported tap option "extra"
+#    6 | "c c" = { timeout = "0ms", extra = 1 }
+#      |                            ^^^^^
+# [tap-errors.toml:7, 31]: tap timeout must be a string, got array
+#    7 | "d d" = { to = "e", timeout = ["1s", "2s"] }
+#      |                               ^^^^^^^^^^^^
+# [tap-errors.toml:10, 1]: tap-dance sequence "a" conflicts with tap sequence "a a"
+#   10 | a = ["1", "2"]
+#      | ^
+# [tap-errors.toml:11, 5]: tap-dance target array must contain at least 2 elements
+#   11 | b = ["1"]
+#      |     ^^^^^
+# [tap-errors.toml:12, 12]: tap-dance target array must contain at least 2 elements
+#   12 | c = { to = ["1"] }
+#      |            ^^^^^
+# [tap-errors.toml:13, 9]: tap-dance sequence and target list have different lengths: 2 and 3
+#   13 | "d e" = ["1", "2", "3"]
+#      |         ^^^^^^^^^^^^^^^
+# [tap-errors.toml:14, 5]: tap-dance target array must contain at least 2 elements
+#   14 | f = ["nope"]
+#      |     ^^^^^^^^
+# [tap-errors.toml:16, 1]: duplicate tap-dance sequence "g g"
+#   16 | "g g" = ["3", "4"]
+#      | ^^^^^
+# [tap-errors.toml:17, 1]: tap-dance sequence "g h" conflicts with tap-dance sequence "g"
+#   17 | "g h" = ["5", "6"]
+#      | ^^^^^

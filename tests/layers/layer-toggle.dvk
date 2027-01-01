@@ -1,0 +1,41 @@
+default: base
+
+global {
+  actions {
+    hold-xyz: layer-toggle xyz
+    hold-symbols: layer-toggle symbols
+  }
+  remaps {
+    1: @hold-xyz
+    2: @hold-symbols
+  }
+}
+
+src { a b c }
+
+base {}
+
+xyz {
+  def { x y z }
+  remaps {
+    2: q
+  }
+}
+
+symbols {
+  def { , . / }
+}
+
+// Input:
+// a
+// 1:down a b c 1:up
+// a
+// 2:down a b c 2:up
+// a
+
+// Output:
+// a
+// x y z
+// a
+// , . /
+// a

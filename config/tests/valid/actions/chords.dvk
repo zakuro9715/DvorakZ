@@ -2,12 +2,20 @@ src { 1 2 3 4 5 }
 
 global {
   actions {
-    copy: C-c
-    save: send-keys C-x C-s
-    held: keys C-S-a b
-    steps: (C-c, 10ms, send-keys RC-A "C-," C-')
-    shorthand: (C-x C-s)
+    single: C-c
+    shorthand: (C-x s)
+    keys: keys C-A "C-}" b
+    send: send-keys C-x C-s
+    multi: (C-c, send-keys S-LC-a, 10ms)
+    punctuation: send-keys RC-A "C-," C-'
     symbol: %
+  }
+  remaps {
+    a: (C-c, @single)
+    b: send-keys C--
+  }
+  tap-dance {
+    f: C-a (C-b, c)
   }
 }
 
@@ -20,12 +28,18 @@ base {
 // default: base
 // global:
 //   actions:
-//     copy: keys(C-c)
-//     held: keys(C-S-a, b)
-//     save: send-keys(C-x, C-s)
-//     shorthand: keys(C-x, C-s)
-//     steps: multi(keys(C-c), delay(10ms), send-keys(RC-S-a, C-,, C-quote))
+//     keys: keys(C-S-a, C-S-], b)
+//     multi: multi(keys(C-c), send-keys(LC-S-a), delay(10ms))
+//     punctuation: send-keys(RC-S-a, C-,, C-quote)
+//     send: send-keys(C-x, C-s)
+//     shorthand: keys(C-x, s)
+//     single: keys(C-c)
 //     symbol: keys(S-5)
+//   remaps:
+//     a -> inline(multi(keys(C-c), keys(C-c)))
+//     b -> inline(send-keys(C--))
+//   tap-dance:
+//     [f, f] (200ms) -> [C-a, inline(multi(keys(C-b), keys(c)))]
 // layers:
 //   base:
 //     def:

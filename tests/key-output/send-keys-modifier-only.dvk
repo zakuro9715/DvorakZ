@@ -1,0 +1,15 @@
+// An action containing only modifiers taps each in the configured order.
+global {
+  remaps {
+    x: @emit
+  }
+  actions {
+    emit: send-keys ctrl shift alt
+  }
+}
+
+// Input:
+// x
+
+// Output:
+// ctrl shift alt

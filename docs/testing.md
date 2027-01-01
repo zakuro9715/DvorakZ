@@ -81,6 +81,7 @@ Use a new environment for another simulation after exit.
   - Cover parsing and validation edge cases.
   - For invalid configurations, focus each fixture on the intended diagnostic or interaction between diagnostics.
 - For every fixture
+  - Provide the same case under the same name in both `.toml` and `.dvk`, except for format-specific cases such as syntax errors.
   - Give it a clear purpose.
   - Choose a filename that describes the behavior or condition it checks.
 
@@ -98,7 +99,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/testing/behavior"
 )
 
-//go:embed *.toml
+//go:embed *.toml *.dvk
 var fixtures embed.FS
 
 func TestConfig(t *testing.T) {
@@ -122,6 +123,18 @@ remaps = { 'a' = 'b', 'b' = 'a' }
 # b a c d
 ```
 
+```dvk
+global {
+  remaps { a: b, b: a }
+}
+
+// Input:
+// a b c d
+
+// Output:
+// b a c d
+```
+
 ```toml
 [global.remaps]
 a = [{ keys = 'b' }, '10ms', 'exit']
@@ -131,6 +144,18 @@ a = [{ keys = 'b' }, '10ms', 'exit']
 
 # Output:
 # b:down b:up exit
+```
+
+```dvk
+global {
+  remaps { a: (keys b, 10ms, exit) }
+}
+
+// Input:
+// a:down 10ms
+
+// Output:
+// b:down b:up exit
 ```
 
 ### Config Parse Tests
@@ -162,6 +187,24 @@ a = "b"
 #   base: {}
 ```
 
+```dvk
+default: base
+
+global {
+  remaps { a: b }
+}
+
+base {}
+
+// Expected:
+// default: base
+// global:
+//   remaps:
+//     a -> b
+// layers:
+//   base: {}
+```
+
 ### Config Error Tests
 
 Add a `.toml`, `.dvk`, or `.dvorakz` file under the relevant category in [/config/tests/errors](/config/tests/errors).
@@ -174,13 +217,24 @@ Place the exact CLI output after `# Expected:` with each line prefixed by `# ` (
 Preserve the output's indentation.
 
 ```toml
-[global]
-remaps = { "1" = 2 }
+[global.remaps]
+a = "unknown"
 
 # Expected:
-# [invalid-numeric-remap-destination.toml:2, 18]: invalid remap destination: expected string, table, or array, got number
-#    2 | remaps = { "1" = 2 }
-#      |                  ^
+# [unsupported-destination.toml:2, 6]: unsupported remap destination key "unknown"
+#    2 | a = "unknown"
+#      |      ^^^^^^^
+```
+
+```dvk
+global {
+  remaps { a: unknown }
+}
+
+// Expected:
+// [unsupported-destination.dvk:2, 15]: unsupported remap destination key "unknown"
+//    2 |   remaps { a: unknown }
+//      |               ^^^^^^^
 ```
 
 ## HTML Coverage

@@ -1,0 +1,16 @@
+global {
+  remaps {
+    env "DIR=C:\\" {
+      .: a
+      period: b
+    }
+  }
+}
+
+// Env:
+// DIR=C:\
+
+// Expected:
+// [key-alias-backslash.dvk:5, 7]: duplicate remap source key "period"
+//    5 |       period: b
+//      |       ^^^^^^

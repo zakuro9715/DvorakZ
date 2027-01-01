@@ -1,0 +1,27 @@
+// Each action reference resolves in its own configuration table.
+global {
+  remaps {
+    a: @emit
+  }
+  actions {
+    emit: send-keys x
+  }
+}
+
+src { b }
+
+layer {
+  def { @emit }
+  remaps {
+    c: @emit
+  }
+  actions {
+    emit: send-keys y
+  }
+}
+
+// Input:
+// a b c
+
+// Output:
+// x y y

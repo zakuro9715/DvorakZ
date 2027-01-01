@@ -1,0 +1,36 @@
+default: base
+
+base {}
+work {}
+
+// Entries without any active setting are ignored.
+app {
+  env WORK=1 { exe: a.exe, layer: work }
+}
+
+app {
+  env WORK=1 { exe: b.exe }
+  env WORK=1 { layer: work }
+}
+
+app {
+  class: Frame
+  not { env WORK=1 { exe: c.exe } }
+  not { exe: d.exe }
+  layer: work
+}
+
+app {
+  class: Other
+  not { env WORK=1 { exe: e.exe } }
+  layer: work
+}
+
+// Expected:
+// default: base
+// layers:
+//   base: {}
+//   work: {}
+// apps:
+//   class[ignore-case](Frame) not(exe[ignore-case](d.exe)) -> work
+//   class[ignore-case](Other) -> work

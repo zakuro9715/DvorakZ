@@ -1,0 +1,27 @@
+global {
+  actions {
+    keep-key: passthrough
+  }
+  remaps {
+    // Keep `esc` unchanged across every layer, even if a layer remaps it.
+    esc: @keep-key
+    // Remap `a` -> `b` globally; `def` in `layer` below locks it in as `b`.
+    a: b
+  }
+}
+
+src { a b }
+
+layer {
+  def { _ @keep-key } // `b` skips `remaps`
+  remaps {
+    esc: x
+    b: y
+  }
+}
+
+// Input:
+// esc a b
+
+// Output:
+// esc b b

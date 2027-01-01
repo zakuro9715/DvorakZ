@@ -1,0 +1,12 @@
+// A layout rotates three keys and preserves D.
+src { a b c }
+
+layer {
+  def { b c a }
+}
+
+// Input:
+// a b c d
+
+// Output:
+// b c a d

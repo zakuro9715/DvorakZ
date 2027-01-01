@@ -1,0 +1,47 @@
+default: base
+
+src { a b }
+
+global {
+  actions {
+    nav: layer-toggle nav
+    hold-and-exit: (keys mouseleft, exit)
+  }
+  remaps {
+    mousemiddle: @nav
+    x: @hold-and-exit
+  }
+  taps {
+    mouseback mouseback: esc
+  }
+}
+
+base {
+  def { a b }
+  def-mouseforward { x y }
+  remaps {
+    C-mouseleft: enter
+  }
+}
+
+nav {
+  def { left right }
+  tap-dance {
+    mouseright: 1 2
+  }
+}
+
+// Input:
+// ctrl:down mouseleft:down mouseleft:up ctrl:up
+// mousemiddle:down a mouseright 300ms mouseright mouseright mousemiddle:up
+// mouseforward:down a b mouseforward:up
+// mouseback mouseback
+// x:down
+
+// Output:
+// ctrl:down ctrl:up enter ctrl:down ctrl:up
+// left
+// 1 1 2
+// mouseforward:down x y mouseforward:up
+// esc
+// mouseleft:down mouseleft:up exit

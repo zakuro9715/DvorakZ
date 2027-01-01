@@ -1,0 +1,10 @@
+global {
+  actions {
+    bad: keys C-ctrl-A
+  }
+}
+
+// Expected:
+// [duplicate-modifier.dvk:3, 15]: duplicate modifier in key "C-ctrl-A"
+//    3 |     bad: keys C-ctrl-A
+//      |               ^^^^^^^^

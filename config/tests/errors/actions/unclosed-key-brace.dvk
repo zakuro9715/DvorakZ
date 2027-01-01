@@ -1,0 +1,14 @@
+global {
+  actions {
+    single: keys "{bad"
+    multiple: keys a "{bad"
+  }
+}
+
+// Expected:
+// [unclosed-key-brace.dvk:3, 18]: unsupported key "{bad"
+//    3 |     single: keys "{bad"
+//      |                  ^^^^^^
+// [unclosed-key-brace.dvk:4, 22]: unsupported key "{bad"
+//    4 |     multiple: keys a "{bad"
+//      |                      ^^^^^^

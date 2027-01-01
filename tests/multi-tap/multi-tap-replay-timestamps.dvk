@@ -1,0 +1,16 @@
+global {
+  taps {
+    a b c d { to: z, timeout: 500ms }
+    b c { to: y, timeout: 100ms }
+  }
+}
+
+// Input:
+// a b 50ms c 100ms x
+// a b 101ms c x
+// a b 50ms c 500ms
+
+// Output:
+// a y x
+// a b c x
+// a y

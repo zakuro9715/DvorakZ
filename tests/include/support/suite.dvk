@@ -1,0 +1,6 @@
+include {
+  src-def-123.dvk
+  default-main.dvk
+  main-def-abc.dvk
+  global-actions.dvk
+}

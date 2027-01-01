@@ -12,7 +12,7 @@ multi-str = "ctrl c"
 multi-table-str = { keys = "ctrl c" }
 multi-table-arr-str = { keys = ["ctrl c"] }
 multi-table-arr = { keys = ["ctrl", "c"] }
-combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "base" }]
+combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "base" }, "ctrl c"]
 
 [global.remaps]
 1 = "@single-str"
@@ -23,7 +23,7 @@ combo = ["ctrl", "@multi-str", { keys = ["a", "b"] }, "noop", { layer-switch = "
 # default: base
 # global:
 #   actions:
-#     combo: multi(keys(ctrl), keys(ctrl, c), keys(a, b), noop, layer-switch(base))
+#     combo: multi(keys(ctrl), keys(ctrl, c), keys(a, b), noop, layer-switch(base), keys(ctrl, c))
 #     multi-str: keys(ctrl, c)
 #     multi-table-arr: keys(ctrl, c)
 #     multi-table-arr-str: keys(ctrl, c)

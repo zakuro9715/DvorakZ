@@ -1,0 +1,36 @@
+default: base
+
+base {}
+work {}
+
+// The first entry never has the same conditions as the second one.
+app {
+  exe: a.exe
+  env W=1 { title: Work }
+  env W!=1 { title: Home }
+  layer: work
+}
+app { exe: a.exe, layer: base }
+
+// The first entry always has a not, so the second one is not a duplicate.
+app {
+  exe: b.exe
+  layer: work
+  env W=1 { not { title: Work } }
+  env W!=1 { not { title: Home } }
+}
+app { exe: b.exe, layer: base }
+
+// Env:
+// W=1
+
+// Expected:
+// default: base
+// layers:
+//   base: {}
+//   work: {}
+// apps:
+//   exe[ignore-case](a.exe) title[regex](Work) -> work
+//   exe[ignore-case](a.exe) -> base
+//   exe[ignore-case](b.exe) not(title[regex](Work)) -> work
+//   exe[ignore-case](b.exe) -> base

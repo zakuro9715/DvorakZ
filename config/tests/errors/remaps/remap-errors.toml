@@ -1,0 +1,32 @@
+[global.remaps]
+A = "1"
+S-a = "2"
+C-ctrl = "3"
+C-C-a = "4"
+"{bad" = "5"
+b = "{bad"
+c = "unknown"
+d = "@missing"
+
+# Expected:
+# [remap-errors.toml:3, 1]: duplicate remap source key "S-a"
+#    3 | S-a = "2"
+#      | ^^^
+# [remap-errors.toml:4, 1]: remap source key "C-ctrl" cannot modify itself
+#    4 | C-ctrl = "3"
+#      | ^^^^^^
+# [remap-errors.toml:5, 1]: duplicate modifier in remap source key "C-C-a"
+#    5 | C-C-a = "4"
+#      | ^^^^^
+# [remap-errors.toml:6, 1]: "{bad" must be enclosed by one pair of braces
+#    6 | "{bad" = "5"
+#      | ^^^^^^
+# [remap-errors.toml:7, 6]: "{bad" must be enclosed by one pair of braces
+#    7 | b = "{bad"
+#      |      ^^^^
+# [remap-errors.toml:8, 6]: unsupported remap destination key "unknown"
+#    8 | c = "unknown"
+#      |      ^^^^^^^
+# [remap-errors.toml:9, 6]: undefined action "missing"
+#    9 | d = "@missing"
+#      |      ^^^^^^^^

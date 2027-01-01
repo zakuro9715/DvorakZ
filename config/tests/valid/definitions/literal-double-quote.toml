@@ -1,0 +1,12 @@
+[src]
+def = "a"
+
+[base]
+def = 'C-"'
+
+# Expected:
+# default: base
+# layers:
+#   base:
+#     def:
+#       a -> C-S-quote

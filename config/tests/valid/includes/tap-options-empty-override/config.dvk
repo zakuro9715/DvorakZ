@@ -1,0 +1,19 @@
+include { base.dvk }
+
+global {
+  taps {
+    a a {}
+  }
+  tap-dance {
+    c c c {}
+    {,} {}
+  }
+}
+
+// Expected:
+// global:
+//   taps:
+//     [a, a] (300ms) -> x
+//   tap-dance:
+//     [c, c, c] (300ms) -> [x, y, z]
+//     [,, ,] (200ms) -> [x, y]

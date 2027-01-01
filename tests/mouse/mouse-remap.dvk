@@ -1,0 +1,16 @@
+global {
+  remaps {
+    mouseleft: mouseright
+    mouseright: mouseleft
+    mousemiddle: C-w
+    mouseback: C-c
+    mouseforward: C-v
+    f: mouseleft
+  }
+}
+
+// Input:
+// mouseleft mouseright mousemiddle mouseback mouseforward f
+
+// Output:
+// mouseright mouseleft C-w C-c C-v mouseleft

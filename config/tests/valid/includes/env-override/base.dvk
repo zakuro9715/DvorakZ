@@ -1,0 +1,9 @@
+global {
+  remaps {
+    a: 1
+    env MODE=alt {
+      a: 2
+      b: 3
+    }
+  }
+}

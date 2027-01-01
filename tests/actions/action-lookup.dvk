@@ -1,0 +1,29 @@
+src { x y z }
+
+global {
+  def { @act _ _ }
+  remaps {
+    0: @act
+  }
+  actions {
+    act0: send-keys 0
+    act: send-keys 1
+  }
+}
+
+layer1 {
+  def { _ @act @act0 }
+  remaps {
+    a: @act
+    b: @act0
+  }
+  actions {
+    act: send-keys b
+  }
+}
+
+// Input:
+// 0 a b x y z
+
+// Output:
+// 1 b 0 1 b 0

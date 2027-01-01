@@ -1,0 +1,12 @@
+env A=1 {
+  include { child.dvk }
+}
+
+env C=1 {
+  include { child.dvk }
+}
+
+// Expected:
+// [warnings/env/conditional-include-routes/child.dvk:4, 10]: unsupported remap destination key "badkey" (when A=3 and C=1)
+//    4 |       a: badkey
+//      |          ^^^^^^

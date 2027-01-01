@@ -1,0 +1,15 @@
+global {
+  // Keys sharing scan codes are distinguished by their extended flags.
+  remaps {
+    enter: a
+    kpenter: b
+    ctrl: c
+    rctrl: d
+  }
+}
+
+// Input:
+// enter kpenter ctrl rctrl
+
+// Output:
+// a b c d

@@ -1,7 +1,0 @@
-base {}
-app { exe: a.exe, layer: base }
-
-// Expected:
-// [dvk-missing-default.dvk:1, 1]: default is required when app is defined
-//    1 | base {}
-//      | ^

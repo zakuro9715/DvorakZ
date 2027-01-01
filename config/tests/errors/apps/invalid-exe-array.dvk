@@ -1,0 +1,63 @@
+default: base
+
+base {}
+
+app {
+  exe {  }
+  bin: a.exe
+  layer: base
+}
+
+app {
+  exe { a.exe, "", bin/b.exe }
+  bin { bin/c.exe }
+  layer: base
+}
+
+app {
+  class: Frame
+  not { exe { a.exe, bin/b.exe } }
+  layer: base
+}
+
+app {
+  exe { d.exe, e.exe, f.exe }
+  layer: base
+}
+
+app {
+  exe { E.exe, g.exe }
+  bin: F.exe
+  layer: base
+}
+
+app {
+  exe: d.exe
+  layer: base
+}
+
+// Expected:
+// [invalid-exe-array.dvk:6, 7]: app[0].exe must not be empty
+//    6 |   exe {  }
+//      |       ^^^^
+// [invalid-exe-array.dvk:12, 17]: app[1].exe[1] must be a non-empty string
+//   12 |   exe { a.exe, "", bin/b.exe }
+//      |                 ^
+// [invalid-exe-array.dvk:12, 20]: app[1].exe[2] must be a file name or an absolute path, got "bin/b.exe"
+//   12 |   exe { a.exe, "", bin/b.exe }
+//      |                    ^^^^^^^^^
+// [invalid-exe-array.dvk:13, 9]: app[1].bin[0] must be a file name or an absolute path, got "bin/c.exe"
+//   13 |   bin { bin/c.exe }
+//      |         ^^^^^^^^^
+// [invalid-exe-array.dvk:19, 22]: app[2].not[0].exe[1] must be a file name or an absolute path, got "bin/b.exe"
+//   19 |   not { exe { a.exe, bin/b.exe } }
+//      |                      ^^^^^^^^^
+// [invalid-exe-array.dvk:28, 1]: duplicate application condition for exe "E.exe"
+//   28 | app {
+//      | ^^^
+// [invalid-exe-array.dvk:28, 1]: duplicate application condition for exe "F.exe"
+//   28 | app {
+//      | ^^^
+// [invalid-exe-array.dvk:34, 1]: duplicate application condition
+//   34 | app {
+//      | ^^^

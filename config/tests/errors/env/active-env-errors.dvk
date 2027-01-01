@@ -1,0 +1,31 @@
+src { 1 }
+
+global {
+  remaps {
+    env MODE=on {
+      a: badkey
+      badsrc: b
+    }
+  }
+  env MODE=on {
+    unknown: true
+    def { baddef }
+  }
+}
+
+// Env:
+// MODE=on
+
+// Expected:
+// [active-env-errors.dvk:6, 10]: unsupported remap destination key "badkey"
+//    6 |       a: badkey
+//      |          ^^^^^^
+// [active-env-errors.dvk:7, 7]: unsupported remap source key "badsrc"
+//    7 |       badsrc: b
+//      |       ^^^^^^
+// [active-env-errors.dvk:11, 5]: unsupported global field "unknown"
+//   11 |     unknown: true
+//      |     ^^^^^^^
+// [active-env-errors.dvk:12, 11]: unsupported layer key "baddef"
+//   12 |     def { baddef }
+//      |           ^^^^^^

@@ -1,0 +1,46 @@
+// Mistakes are found even if other settings override them in every tested environment.
+global {
+  remaps {
+    c: badkey
+    env Y=1 { c: d }
+    env Z { c: e }
+    env X=1 { f: worsekey }
+    env X=1 Y!=2 { f: g }
+    env Z { m: otherkey }
+    env Z Y!=2 { m: n }
+    env Z W!=2 { m: n }
+  }
+  taps {
+    h i {
+      to: j
+      env X=1 { timeout: soon }
+      env X=1 Y!=2 { timeout: 1s }
+      env Z X=1 { tiemout: 1s }
+    }
+  }
+  // A condition that can never match is ignored.
+  actions {
+    env X=1 X=2 { never: badkey }
+  }
+}
+
+// Env:
+// Y=1
+// Z=1
+
+// Expected:
+// [hidden-definitions.dvk:4, 8]: unsupported remap destination key "badkey" (when not overridden)
+//    4 |     c: badkey
+//      |        ^^^^^^
+// [hidden-definitions.dvk:7, 18]: unsupported remap destination key "worsekey" (when X=1)
+//    7 |     env X=1 { f: worsekey }
+//      |                  ^^^^^^^^
+// [hidden-definitions.dvk:9, 16]: unsupported remap destination key "otherkey" (when Z is set)
+//    9 |     env Z { m: otherkey }
+//      |                ^^^^^^^^
+// [hidden-definitions.dvk:16, 26]: invalid tap timeout duration "soon" (when X=1)
+//   16 |       env X=1 { timeout: soon }
+//      |                          ^^^^
+// [hidden-definitions.dvk:18, 19]: unsupported tap option "tiemout" (when X=1)
+//   18 |       env Z X=1 { tiemout: 1s }
+//      |                   ^^^^^^^

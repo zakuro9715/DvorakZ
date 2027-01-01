@@ -1,0 +1,29 @@
+default: base
+
+base {
+  taps {
+    a a: layer-switch nav
+    a a b c: z
+    b d: x
+    e f f g h: z
+    f f: layer-switch nav
+    f f y: z
+    g d: x
+  }
+}
+
+nav {
+  remaps {
+    r: layer-switch base
+  }
+}
+
+// Input:
+// a a b d
+// r a a b:down 250ms d b:up
+// r e f f g d
+
+// Output:
+// b d
+// b:down d b:up
+// e g d

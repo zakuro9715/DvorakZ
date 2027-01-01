@@ -1,0 +1,17 @@
+default: base
+
+base {
+  taps {
+    a a: exit
+    a a b c: d
+  }
+  remaps {
+    x: exit
+  }
+}
+
+// Input:
+// a a x
+
+// Output:
+// exit

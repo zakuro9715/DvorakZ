@@ -4,10 +4,10 @@ global {
   }
 }
 
-src { a b c d }
+src { a b c d e }
 
 symbols {
-  def { {,} {'} {[} {]} }
+  def { {,} {'} {[} {]} a }
 }
 
 // Expected:
@@ -22,3 +22,4 @@ symbols {
 //       b -> quote
 //       c -> [
 //       d -> ]
+//       e -> a

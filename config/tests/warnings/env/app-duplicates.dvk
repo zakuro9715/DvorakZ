@@ -1,0 +1,26 @@
+default: base
+
+base {}
+
+// The entries have the same conditions only in some environments.
+app {
+  exe: a.exe
+  env W=1 { title: Work }
+  layer: base
+}
+app { exe: a.exe, title: Work, layer: base }
+
+app {
+  exe: b.exe
+  env W!=1 { title: Home }
+  layer: base
+}
+app { exe: b.exe, layer: base }
+
+// Expected:
+// [app-duplicates.dvk:11, 1]: duplicate application condition (when W=1)
+//   11 | app { exe: a.exe, title: Work, layer: base }
+//      | ^^^
+// [app-duplicates.dvk:18, 1]: duplicate application condition (when W=1)
+//   18 | app { exe: b.exe, layer: base }
+//      | ^^^

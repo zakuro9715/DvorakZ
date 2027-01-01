@@ -1,0 +1,32 @@
+global {
+  // Keys actions in global or layer definitions short-circuit later stages just like other actions.
+  actions {
+    global-b: b
+    global-bc: (b c)
+  }
+  remaps {
+    1: @global-b
+    2: @global-bc
+  }
+}
+
+src { a b c }
+
+layer {
+  def { @def-bc x y }
+  remaps {
+    b: w
+    c: z
+  }
+  actions {
+    def-bc: (b c)
+  }
+}
+
+// Input:
+// 1 2 a
+
+// Output:
+// b
+// b:down c:down c:up b:up
+// b:down c:down c:up b:up

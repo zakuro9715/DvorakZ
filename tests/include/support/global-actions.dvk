@@ -1,0 +1,8 @@
+global {
+  remaps {
+    x: @abc
+  }
+  actions {
+    abc: send-keys a b c
+  }
+}

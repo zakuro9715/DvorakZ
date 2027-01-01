@@ -1,0 +1,17 @@
+include { includes/base-dvorak.dvk, includes/emacs-nav.dvk }
+
+global {
+  actions {
+    keep-caps: passthrough
+  }
+  // Override a single binding on this machine to pass through unchanged.
+  remaps {
+    caps: @keep-caps
+  }
+}
+
+// Input:
+// caps r C-a
+
+// Output:
+// caps p ctrl:down ctrl:up home ctrl:down ctrl:up

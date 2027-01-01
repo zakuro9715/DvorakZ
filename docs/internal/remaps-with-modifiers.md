@@ -23,6 +23,12 @@ To preserve normal shortcuts and mouse interactions, DvorakZ follows the standar
 C-a = "home"
 ```
 
+```dvk
+global {
+  remaps { C-a: home }
+}
+```
+
 Input: `ctrl:down a:down a:up ctrl:up`
 
 | Physical Input | Disposition | Synthetic Output | Notes |
@@ -91,6 +97,13 @@ copy = { keys = "ctrl c" }
 C-a = "@copy"
 ```
 
+```dvk
+global {
+  actions { copy: keys ctrl c }
+  remaps { C-a: @copy }
+}
+```
+
 Because `copy` is a hold (`keys`) step that already includes `ctrl`, `computeSuppressMods` excludes `ctrl` from suppression. On `ctrl:down a:down a:up ctrl:up`:
 
 - `ctrl:down` passes through.
@@ -111,6 +124,13 @@ to-layer1 = { layer-switch = "layer1" }
 
 [global.remaps]
 C-1 = "@to-layer1"
+```
+
+```dvk
+global {
+  actions { to-layer1: layer-switch layer1 }
+  remaps { C-1: @to-layer1 }
+}
 ```
 
 On `ctrl:down 1:down 1:up ctrl:up`, `ctrl:down` and `ctrl:up` pass through unchanged, and `1` is consumed to switch the base layer.

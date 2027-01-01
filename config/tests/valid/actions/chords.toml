@@ -1,9 +1,14 @@
+[src]
+def = "1 2 3 4 5"
+
 [global.actions]
 single = "C-c"
 shorthand = "C-x s"
 keys = { keys = ["C-A", "C-}", "b"] }
 send = { send-keys = "C-x C-s" }
 multi = ["C-c", { send-keys = ["S-LC-a"] }, "10ms"]
+punctuation = { send-keys = ["RC-A", "C-,", "C-'"] }
+symbol = "%"
 
 [global.remaps]
 a = ["C-c", "@single"]
@@ -12,16 +17,36 @@ b = { send-keys = "C--" }
 [global.tap-dance]
 f = ["C-a", ["C-b", "c"]]
 
+[base]
+def = ["C-c", "ctrl+shift+a", { send-keys = "C-x C-s" }, ["C-c", "C-v"], "-"]
+def-ctrl = "M-% _ C-, C-- _"
+
 # Expected:
+# default: base
 # global:
 #   actions:
 #     keys: keys(C-S-a, C-S-], b)
 #     multi: multi(keys(C-c), send-keys(LC-S-a), delay(10ms))
+#     punctuation: send-keys(RC-S-a, C-,, C-quote)
 #     send: send-keys(C-x, C-s)
 #     shorthand: keys(C-x, s)
 #     single: keys(C-c)
+#     symbol: keys(S-5)
 #   remaps:
 #     a -> inline(multi(keys(C-c), keys(C-c)))
 #     b -> inline(send-keys(C--))
 #   tap-dance:
 #     [f, f] (200ms) -> [C-a, inline(multi(keys(C-b), keys(c)))]
+# layers:
+#   base:
+#     def:
+#       1 -> C-c
+#       2 -> C-S-a
+#       3 -> inline(send-keys(C-x, C-s))
+#       4 -> inline(multi(keys(C-c), keys(C-v)))
+#       5 -> -
+#     shifted-def:
+#       C:
+#         1 -> S-M-5
+#         3 -> C-,
+#         4 -> C--

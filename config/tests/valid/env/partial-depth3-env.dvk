@@ -1,0 +1,56 @@
+global {
+  actions {
+    env SLOW=1 { act: send-keys x }
+    act: send-keys y
+  }
+  taps {
+    a b {
+      to: c
+      timeout: 100ms
+      env SLOW=1 { timeout: 500ms }
+      env VERY_SLOW=1 { timeout: 900ms }
+    }
+    c d {
+      to: e
+      env VERY_SLOW=1 {
+        timeout: 900ms
+        env EXTRA=1 { timeout: 1s }
+      }
+    }
+    f g {
+      to: (keys h)
+      env SLOW=1 { to: (send-keys j) }
+    }
+  }
+  tap-dance {
+    x {
+      to: y z
+      env SLOW=1 { timeout: 400ms }
+      env VERY_SLOW=1 { timeout: 900ms }
+    }
+    p q {
+      to: y z
+      env VERY_SLOW=1 { timeout: 900ms }
+    }
+    r s {
+      to: y z
+      env VERY_SLOW=1 { timeout: 900ms }
+    }
+  }
+}
+
+// Env:
+// SLOW=1
+
+// Expected:
+// global:
+//   actions:
+//     act: send-keys(x)
+//   taps:
+//     [a, b] (500ms) -> c
+//     [c, d] (200ms) -> e
+//     [f, g] (200ms) -> inline(send-keys(j))
+//   tap-dance:
+//     [p, q] (200ms) -> [y, z]
+//     [r, s] (200ms) -> [y, z]
+//     [x, x] (400ms) -> [y, z]

@@ -1,0 +1,18 @@
+include { base.dvk }
+
+global {
+  remaps {
+    a: keys
+  }
+  taps {
+    a b { timeout: 2s }
+  }
+}
+
+// Expected:
+// [errors/includes/override-location/config.dvk:5, 8]: keys must contain at least one key
+//    5 |     a: keys
+//      |        ^^^^
+// [errors/includes/override-location/config.dvk:8, 9]: tap entry "a b" requires a "to" field
+//    8 |     a b { timeout: 2s }
+//      |         ^^^^^^^^^^^^^^^

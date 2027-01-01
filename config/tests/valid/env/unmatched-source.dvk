@@ -1,0 +1,15 @@
+// src is ignored when its conditions do not match, as if it were not written.
+env X=1 {
+  src { 1 }
+}
+
+global {
+  remaps {
+    a: b
+  }
+}
+
+// Expected:
+// global:
+//   remaps:
+//     a -> b

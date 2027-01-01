@@ -1,0 +1,2 @@
+[global.tap-dance]
+"a a a" = { to = ["x", "y", "z"] }

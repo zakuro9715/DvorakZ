@@ -7,7 +7,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/testing/behavior"
 )
 
-//go:embed */*.toml */*.dvk multi-tap/exit/*.toml
+//go:embed */*.toml */*.dvk multi-tap/exit/*.toml multi-tap/exit/*.dvk
 var fixtures embed.FS
 
 var fixtureDirectories = []string{

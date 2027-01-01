@@ -1,0 +1,7 @@
+include { support/implicit-empty-layer.dvk }
+
+// Input:
+// a b c
+
+// Output:
+// a b c

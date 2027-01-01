@@ -1,0 +1,17 @@
+default: base
+
+base {}
+
+app { bin: bin/c.exe, layer: base }
+
+app { bin: D.exe, layer: base }
+
+app { exe: d.exe, layer: base }
+
+// Expected:
+// [invalid-bin.dvk:5, 12]: app[0].bin must be a file name or an absolute path, got "bin/c.exe"
+//    5 | app { bin: bin/c.exe, layer: base }
+//      |            ^^^^^^^^^
+// [invalid-bin.dvk:9, 1]: duplicate application condition
+//    9 | app { exe: d.exe, layer: base }
+//      | ^^^

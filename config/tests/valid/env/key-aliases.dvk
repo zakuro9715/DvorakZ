@@ -1,0 +1,73 @@
+// A conditional entry overrides a different spelling of the same key.
+src { 1 }
+
+global {
+  def-shift { a }
+  env X=1 {
+    def-shift { b }
+    // With equally many conditions, the later one wins.
+    def-ctrl { a }
+  }
+  env Y=1 {
+    def-ctrl { b }
+  }
+  remaps {
+    esc: a
+    env X=1 { escape: b }
+    C-x: c
+    env X=1 { ctrl-x: d }
+    env Y=1 { return: a }
+    env X=1 { enter: b }
+  }
+  taps {
+    esc q: a
+    env X=1 {
+      escape q: b
+      C-u q: a
+    }
+    env Y=1 { ctrl-u q: b }
+  }
+  tap-dance {
+    tab: a b
+    m: a b
+    n n n: a b c
+    // The number of targets may differ.
+    enter: a b
+    o o: a b
+    env X=1 {
+      "tab": c d
+      m m: c d
+      n { to: d e f }
+      return: c d e
+      o: c d e
+      r r: a b
+    }
+    env Y=1 { r: c d e }
+  }
+}
+
+// Env:
+// X=1
+// Y=1
+
+// Expected:
+// global:
+//   shifted-def:
+//     C:
+//       1 -> b
+//     S:
+//       1 -> b
+//   remaps:
+//     C-x -> d
+//     enter -> b
+//     esc -> b
+//   taps:
+//     [C-u, q] (200ms) -> b
+//     [esc, q] (200ms) -> b
+//   tap-dance:
+//     [m, m] (200ms) -> [c, d]
+//     [n, n, n] (200ms) -> [d, e, f]
+//     [o, o, o] (200ms) -> [c, d, e]
+//     [r, r, r] (200ms) -> [c, d, e]
+//     [enter, enter, enter] (200ms) -> [c, d, e]
+//     [tab, tab] (200ms) -> [c, d]

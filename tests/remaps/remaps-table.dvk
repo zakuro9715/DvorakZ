@@ -1,0 +1,12 @@
+global {
+  // A remaps block changes only its mapped key.
+  remaps {
+    a: b
+  }
+}
+
+// Input:
+// a c
+
+// Output:
+// b c

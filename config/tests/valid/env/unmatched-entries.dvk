@@ -1,0 +1,22 @@
+// Entries are ignored when none of their conditions match.
+global {
+  taps {
+    a b { env X=1 { to: c } }
+    // An ignored override does not replace the entry it would override.
+    g h: a
+    env ON=1 {
+      g h { env X=1 { to: b } }
+    }
+  }
+  tap-dance {
+    d { env X=1 { to: e f } }
+  }
+}
+
+// Env:
+// ON=1
+
+// Expected:
+// global:
+//   taps:
+//     [g, h] (200ms) -> a

@@ -1,0 +1,27 @@
+global {
+  // Layer remap actions receive keys transformed by both earlier stages.
+  remaps {
+    a: c
+    b: d
+  }
+}
+
+src { c d }
+
+layer {
+  def { x y }
+  remaps {
+    x: @block
+    y: @emit
+  }
+  actions {
+    block: noop
+    emit: send-keys e f
+  }
+}
+
+// Input:
+// a b q
+
+// Output:
+// e f q

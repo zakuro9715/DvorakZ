@@ -1,0 +1,10 @@
+src { a }
+
+l {
+  def { S-shift-a }
+}
+
+// Expected:
+// [duplicate-modifier.dvk:4, 9]: duplicate modifier in layer key "S-shift-a"
+//    4 |   def { S-shift-a }
+//      |         ^^^^^^^^^

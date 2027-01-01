@@ -1,0 +1,18 @@
+default: base
+
+base {}
+
+app {
+  exe: C:\Apps\firefox.exe
+  layer: base
+}
+
+app {
+  exe: c:/apps/Firefox.exe
+  layer: base
+}
+
+// Expected:
+// [duplicate-exe.dvk:10, 1]: duplicate application condition
+//   10 | app {
+//      | ^^^

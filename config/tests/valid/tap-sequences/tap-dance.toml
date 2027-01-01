@@ -15,6 +15,8 @@ local-act = { layer-switch = "base" }
 
 [base.tap-dance]
 "C-a" = ["_", "C-b", { send-keys = "c d" }]
+"C-d" = ["ctrl c", { send-keys = "e" }]
+"C-e" = [["x", "y"], ["z", "10ms"]]
 
 # Expected:
 # default: base
@@ -32,3 +34,5 @@ local-act = { layer-switch = "base" }
 #       local-act: layer-switch(base)
 #     tap-dance:
 #       [C-a, C-a, C-a] (200ms) -> [inline(passthrough), C-b, inline(send-keys(c, d))]
+#       [C-d, C-d] (200ms) -> [inline(keys(ctrl, c)), inline(send-keys(e))]
+#       [C-e, C-e] (200ms) -> [inline(multi(keys(x), keys(y))), inline(multi(keys(z), delay(10ms)))]
