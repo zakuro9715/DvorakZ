@@ -46,6 +46,16 @@ editor, **Open Editor** launches `VISUAL` or `EDITOR` (running terminal editors 
 physical press and release events are captured directly from the window. Pass
 `--tui` to run the terminal UI instead.
 
+The GUI window cannot capture some physical keys correctly:
+
+- Caps Lock, Insert, Menu, Pause, and Print Screen are not detected.
+- Left and right modifiers are not distinguished.
+- Numpad digits act as the number row.
+- With `jis`, `de`, or `fr`, some symbol keys are ignored or act as another key.
+
+Use the virtual keyboard for these keys, or `--tui` in a terminal that reports
+individual key events. The virtual keyboard has no numpad.
+
 The file extension selects the format. Use `--format dvk` or `--format toml` to
 override it, or to choose the format of a new configuration. Saving does not
 convert between formats.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -701,6 +702,38 @@ func TestGUIEditorCmd(t *testing.T) {
 	assert.Contains(t, h.state.configErr, "no terminal emulator found")
 	assert.Equal(t, dialogEditor, h.state.dialog)
 	assert.Equal(t, "# draft", h.state.editorWidget.Text())
+}
+
+func TestShortcutsRequireOnlyCtrl(t *testing.T) {
+	for _, extra := range []key.Modifiers{key.ModAlt, key.ModShift, key.ModSuper} {
+		h := newTestHarness(t, runConfig{})
+		h.frame()
+		h.sendEvents(
+			key.Event{Name: "Q", Modifiers: key.ModCtrl | extra, State: key.Press},
+			key.Event{Name: "O", Modifiers: key.ModCtrl | extra, State: key.Press},
+		)
+		assert.False(t, h.state.quitRequested)
+		assert.Equal(t, dialogNone, h.state.dialog)
+		assert.True(t, h.state.physicalPressed["q"])
+		assert.True(t, h.state.physicalPressed["o"])
+	}
+}
+
+func TestKeyboardRowsAlignWhenScaled(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	for _, scale := range []float32{1, 1.5, 2} {
+		gtx := layout.Context{
+			Ops:         &h.ops,
+			Metric:      unit.Metric{PxPerDp: scale, PxPerSp: scale},
+			Constraints: layout.Constraints{Max: image.Pt(4000, 4000)},
+		}
+		const unitPx = 60.0
+		gap := gtx.Dp(2)
+		for _, row := range ui.MainKeyboardRows() {
+			dims := h.state.layoutKeyboardRow(gtx, row, unitPx, 50, gap)
+			assert.Equal(t, int(math.Round(rowUnits(row)*unitPx))-gap, dims.Size.X)
+		}
+	}
 }
 
 func TestPreviewKeepsCaretVisible(t *testing.T) {

@@ -105,7 +105,7 @@ func rowUnits(row []ui.KeySpec) float64 {
 }
 
 func (s *guiState) layoutCluster(gtx layout.Context, rows [][]ui.KeySpec, unitPx float64, keyH int) layout.Dimensions {
-	const keyGap = 2
+	keyGap := gtx.Dp(2)
 	children := make([]layout.FlexChild, 0, len(rows))
 	for _, row := range rows {
 		r := row
@@ -113,7 +113,7 @@ func (s *guiState) layoutCluster(gtx layout.Context, rows [][]ui.KeySpec, unitPx
 			return s.layoutKeyboardRow(gtx, r, unitPx, keyH, keyGap)
 		}))
 	}
-	return layout.Flex{Axis: layout.Vertical, Gap: gtx.Dp(keyGap)}.Layout(gtx, children...)
+	return layout.Flex{Axis: layout.Vertical, Gap: keyGap}.Layout(gtx, children...)
 }
 
 func (s *guiState) layoutKeyboardRow(gtx layout.Context, row []ui.KeySpec, unitPx float64, keyH, keyGap int) layout.Dimensions {
@@ -127,16 +127,14 @@ func (s *guiState) layoutKeyboardRow(gtx layout.Context, row []ui.KeySpec, unitP
 		w := max(nextX-prevX-keyGap, 16)
 		prevX = nextX
 		rowChildren = append(rowChildren, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Right: unit.Dp(keyGap)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				size := image.Pt(w, keyH)
-				if sp.Spacer {
-					return layout.Dimensions{Size: size}
-				}
-				return s.layoutKeyCap(gtx, sp, size)
-			})
+			size := image.Pt(w, keyH)
+			if sp.Spacer {
+				return layout.Dimensions{Size: size}
+			}
+			return s.layoutKeyCap(gtx, sp, size)
 		}))
 	}
-	return layout.Flex{Axis: layout.Horizontal}.Layout(gtx, rowChildren...)
+	return layout.Flex{Axis: layout.Horizontal, Gap: keyGap}.Layout(gtx, rowChildren...)
 }
 
 func (s *guiState) layoutKeyCap(gtx layout.Context, spec ui.KeySpec, size image.Point) layout.Dimensions {

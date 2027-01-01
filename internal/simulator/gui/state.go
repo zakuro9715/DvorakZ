@@ -220,7 +220,7 @@ func (s *guiState) sendKey(keyName string, kind keyboard.EventKind, now time.Tim
 }
 
 func (s *guiState) handleGioKeyEvent(ev key.Event, now time.Time) {
-	if ev.State == key.Press && ev.Modifiers.Contain(key.ModCtrl) {
+	if ev.State == key.Press && ev.Modifiers == key.ModCtrl {
 		if ev.Name == "Q" {
 			s.requestQuit(now)
 			return
