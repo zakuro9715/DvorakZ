@@ -659,7 +659,11 @@ func TestGUIEditorCmd(t *testing.T) {
 	t.Setenv("TERMINAL", "alacritty")
 	cmd, err = guiEditorCmd("config.toml")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"alacritty", "-e", "vim", "config.toml"}, cmd.Args)
+	wantTerminalCmd := []string{"alacritty", "-e", "vim", "config.toml"}
+	if runtime.GOOS == "windows" {
+		wantTerminalCmd = []string{"cmd", "/c", "start", "/wait", "", "vim", "config.toml"}
+	}
+	assert.Equal(t, wantTerminalCmd, cmd.Args)
 
 	noLookPath := func(string) (string, error) { return "", errors.New("not found") }
 
