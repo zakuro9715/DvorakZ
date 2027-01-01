@@ -6,8 +6,6 @@ builds:
   - id: dvorakz
     main: ./cmd/dvorakz
     binary: dvorakz
-    env: &env
-      - CGO_ENABLED=0
     flags: &flags
       - -trimpath
     goos: &goos
@@ -18,7 +16,6 @@ builds:
   - id: simulator
     main: ./cmd/simulator
     binary: simulator
-    env: *env
     flags: *flags
     goos: *goos
     goarch: *goarch
