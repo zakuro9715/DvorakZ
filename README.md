@@ -82,7 +82,8 @@ dvorak {
 ```
 
 
-see [/docs/comfig.md](./docs/config.md)
+see [./docs/comfig.md](./docs/config.md) and [./docs/dvk-reference.md
+](./docs/dvk-reference.md)
 
 
 ## Docs
