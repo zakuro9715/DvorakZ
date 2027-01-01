@@ -1,8 +1,8 @@
 # Simulator
 
 Use the simulator to test a DvorakZ configuration without installing a Windows
-keyboard hook or sending keystrokes to other applications. It runs in a terminal,
-as a standalone native GUI window (`cmd/simulator`), or in the
+keyboard hook or sending keystrokes to other applications. It runs as a native
+GUI window (default), in a terminal (`--tui`), or in the
 [browser simulator](https://zakuro9715.github.io/DvorakZ/simulator.html).
 
 ## What you can test
@@ -21,21 +21,29 @@ remapper. The simulator can parse configurations with application rules, but
 it does not simulate foreground window changes. Test app-specific layers and
 Windows input behavior such as IME composition in the remapper itself.
 
-## Terminal and GUI
+## GUI and Terminal
 
 ```sh
 dvorakz simulator --config config.toml
+dvorakz simulator --tui --config config.toml
+```
+
+`dvorakz simulator` launches the `simulator` executable (located next to
+`dvorakz` or in `PATH`). You can also run `cmd/simulator` directly:
+
+```sh
 go run ./cmd/simulator --config config.toml
+go run ./cmd/simulator --tui --config config.toml
 ```
 
 A positional path also works. Without a path, the simulator starts with an empty
-configuration. Build the standalone GUI binary with `go build ./cmd/simulator`.
-Both `dvorakz simulator` and the GUI `simulator` share the same `--config`,
-`--format`, and `--keyboard` flags, plus config switching, inline and external
-editing, saving, virtual key holds, event logging, and output text preview. In
-the GUI window, **Edit** opens an inline editor, **Open Editor** launches
-`VISUAL` or `EDITOR` in the background, and physical press and release events
-are captured directly from the window.
+configuration. Both `dvorakz simulator` and `simulator` share the same `--tui`,
+`--config`, `--format`, and `--keyboard` flags, plus config switching, inline and
+external editing, saving, virtual key holds, event logging, and output text
+preview. By default, it opens a native GUI window where **Edit** opens an inline
+editor, **Open Editor** launches `VISUAL` or `EDITOR` in the background, and
+physical press and release events are captured directly from the window. Pass
+`--tui` to run the terminal UI instead.
 
 The file extension selects the format. Use `--format dvk` or `--format toml` to
 override it, or to choose the format of a new configuration. Saving does not

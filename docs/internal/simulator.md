@@ -2,13 +2,14 @@
 
 ## Overview
 
-The simulator runs the DvorakZ configuration parser ([/config/parser](/config/parser)) and remapping engine ([/keyboard](/keyboard)) in the browser (`js/wasm`), the terminal (`dvorakz simulator`), and a standalone native Gio GUI (`cmd/simulator`).
+The simulator runs the DvorakZ configuration parser ([/config/parser](/config/parser)) and remapping engine ([/keyboard](/keyboard)) in the browser (`js/wasm`), a native Gio GUI (`simulator` / `dvorakz simulator`), and the terminal (`simulator --tui` / `dvorakz simulator --tui`).
 
 ```mermaid
 flowchart LR
     WebUI["VitePress / Vue 3 UI\n(/website/simulator)"] <-->|"JSON + onUpdate"| WASM["cmd/simulator\n(/cmd/simulator/main_js.go)"]
-    CLI["internal/cli\n(dvorakz simulator)"] --> TUI["internal/simulator/tui\n(Bubble Tea v2 TUI)"]
-    GUIBin["cmd/simulator\n(/cmd/simulator/main.go)"] --> GUI["internal/simulator/gui\n(Gio Native GUI)"]
+    CLI["internal/cli\n(dvorakz simulator)"] -->|subprocess| SimBin["cmd/simulator\n(/cmd/simulator/main.go)"]
+    SimBin --> GUI["internal/simulator/gui\n(Gio Native GUI)"]
+    SimBin -->|"--tui"| TUI["internal/simulator/tui\n(Bubble Tea v2 TUI)"]
     TUI --> UI["internal/simulator/ui\n(Shared Desktop UI Logic)"]
     GUI --> UI
     WASM --> Session["internal/simulator\n(/internal/simulator/session.go)"]
@@ -26,11 +27,11 @@ flowchart LR
 | [/internal/simulator/ui](/internal/simulator/ui) | Desktop-shared simulator helpers: keyboard input/output layouts (`us`, `jis`, `de`, `fr`), ANSI TKL key specs, grapheme-aware `TextBuffer`, `ConfigPicker`, log filtering, atomic file writing, and external editor resolution. |
 | [/internal/simulator/tui](/internal/simulator/tui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, interactive `.toml` / `.dvk` / `.dvorakz` switching (`Config: <path>` button / `Ctrl+O`), layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
 | [/internal/simulator/gui](/internal/simulator/gui) | Cross-platform native GUI built with Gio (`gioui.org`), sharing `internal/simulator/ui` and `internal/simulator.Session` with feature parity to the TUI. |
-| [/cmd/simulator](/cmd/simulator) | `//go:build !js` native GUI binary entrypoint ([/cmd/simulator/main.go](/cmd/simulator/main.go)) and `//go:build js && wasm` WASM entrypoint ([/cmd/simulator/main_js.go](/cmd/simulator/main_js.go)) registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
+| [/cmd/simulator](/cmd/simulator) | `//go:build !js` standalone simulator entrypoint ([/cmd/simulator/main.go](/cmd/simulator/main.go)) dispatching to `internal/simulator/gui` (default) or `internal/simulator/tui` (`--tui`), and `//go:build js && wasm` WASM entrypoint ([/cmd/simulator/main_js.go](/cmd/simulator/main_js.go)) registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
 | [/website/build-wasm.mjs](/website/build-wasm.mjs) | Copies `wasm_exec.js` from `GOROOT` and builds `website/public/simulator/dvorakz.wasm`. |
 | [/website/simulator](/website/simulator) | VitePress/Vue 3 frontend: singleton SSR-safe WASM loader, ANSI TKL virtual keyboard, output text preview, TOML / DVK editor with live diagnostics, and event log. |
 
-## CLI Simulator (`dvorakz simulator`)
+## Terminal Simulator (`simulator --tui`)
 
 The terminal simulator reuses `internal/simulator.Session` through `internal/simulator/tui`.
 
@@ -49,7 +50,7 @@ UTF-8 byte offsets and moves across complete runes.
 - **Configuration Format**: The file extension selects the format. `--format` overrides it only for the initial file, so `formatFor` drops the override when another file is opened or saved to. `Save As` rejects a destination whose extension selects another format because the text is not converted.
 - **Configuration Loading & Editing**: `Session.LoadConfigWithPath` preserves `--config` file paths so relative `include` directives and diagnostic locations match the edited file. Clicking `Edit` opens an in-TUI editor (`bubbles/v2/textarea`, applied via `Apply` or `Ctrl+S`), while `Open Editor` writes the active configuration to a temporary file and suspends the TUI to launch `$VISUAL` / `$EDITOR` (with platform fallbacks) via `tea.ExecProcess`. Known GUI editors (`isGUIEditor`) run alongside the TUI instead. If the externally edited configuration is invalid, it reopens in the in-TUI editor with the error. `importTempEdit` does the same for text that an editor saved after its command had returned, before saving, quitting, or opening another file. Both paths validate and reload changes immediately without touching the original file, and enable a `Save` button to overwrite the original file (or `Save As` to write to a chosen file path, asking before it overwrites another existing file and rejecting a location where relative `include` paths do not resolve) once satisfied. Quitting or opening another configuration while unsaved changes exist prompts a warning to save, discard, or cancel.
 
-## GUI Simulator (`cmd/simulator`)
+## GUI Simulator (`simulator`)
 
 [/internal/simulator/gui](/internal/simulator/gui) wraps `internal/simulator.Session` and `internal/simulator/ui` in a Gio (`gioui.org`) window.
 
