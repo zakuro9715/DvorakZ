@@ -489,7 +489,6 @@ Use `"{_}"` as a destination to emit an underscore.
 
 See [/keys/key_names.go](/keys/key_names.go) for all available key names and aliases.
 Unicode key symbols (such as `←`, `↑`, `→`, `↓`, `⏎`, `⌫`, `⌦`, `⇥`, `⎋`, `␣`, `⇪`, `⇧`, `⌃`, `⌥`, `⌘`, `⏯`) are also accepted as aliases.
-See [Non-US keyboards](#non-us-keyboards) to find key names on non-US keyboards.
 
 Letter key names (`a` through `z`) are case-sensitive.
 All other key names are case-insensitive. For example, `esc` and `Esc` refer to the same key.
@@ -616,6 +615,10 @@ layer {
 Prefix keys are always buffered until the sequence completes, times out, or is interrupted. For immediate per-tap output (for example emitting prefix keys and transforming only the final tap), use `tap-dance` with `"_"`.
 
 See also [/examples/multi-tap.toml](/examples/multi-tap.toml).
+
+#### Non-US keyboards
+
+Key names follow the US layout, so on non-US keyboards a key's printed label can differ from its config name (for example, JIS `:` is `quote`). See [/docs/non-us-keyboards.md](/docs/non-us-keyboards.md) for mappings and how to check key names.
 
 ### Tap-dance
 
@@ -1566,22 +1569,6 @@ In `.toml`, an [`[[app]]`](#layer-switching) entry, or a table in the array of i
 Problems that would occur with other values of the variables are printed as warnings. Run `dvorakz --print-config` to see the resolved configuration.
 
 See also [/examples/env-conditional.toml](/examples/env-conditional.toml).
-
-## Non-US keyboards
-
-Key names follow the US layout, so on non-US keyboards a key's printed label can differ from its config name (for example, JIS `:` is `quote`). To find a key's config name on Windows, run:
-
-```powershell
-.\dvorakz.exe --config empty.toml --debug=trace
-```
-
-Press the key and read `key=...` from the `input` log line (`unsupported` keys cannot be used):
-
-```text
-dvorakz: debug: input sc=0x28 vk=0xBA key=quote (down)
-```
-
-Shifted symbol shorthands (`!`, `@`, `?`, etc.) also follow the US layout; use `S-<key>` instead.
 
 ## Tips
 
