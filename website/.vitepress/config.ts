@@ -32,7 +32,7 @@ export default defineConfig({
       { text: 'Home', link: '/' },
       { text: 'Simulator', link: '/simulator' },
       { text: 'Dashboard', link: '/dashboard' },
-      { text: 'Dev', link: '/dev/docs/config' },
+      { text: 'Docs', link: '/docs/config' },
     ],
 
     sidebar: [
@@ -42,7 +42,7 @@ export default defineConfig({
       },
       {
         text: 'Dev Documentation',
-        items: createSidebar('dev/docs'),
+        items: createSidebar('docs'),
       },
     ],
 
