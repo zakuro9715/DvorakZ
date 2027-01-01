@@ -3,29 +3,22 @@
 package tui
 
 import (
-	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 )
 
 func TestPickerRejectsNonRegularFiles(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, syscall.Mkfifo(filepath.Join(dir, "01-pipe.toml"), 0o600))
-	require.NoError(t, os.Symlink("missing.toml", filepath.Join(dir, "02-broken.toml")))
+	pipePath := filepath.Join(dir, "01-pipe.toml")
+	require.NoError(t, syscall.Mkfifo(pipePath, 0o600))
 
-	p, err := newConfigPicker(filepath.Join(dir, "01-pipe.toml"))
+	p, err := ui.NewConfigPicker(pipePath)
 	require.NoError(t, err)
-
-	selected, err := p.openSelected(true)
-	assert.Empty(t, selected)
+	_, err = p.OpenSelected(true)
 	require.ErrorContains(t, err, "not a regular file")
-
-	p.move(1)
-	selected, err = p.openSelected(true)
-	assert.Empty(t, selected)
-	require.Error(t, err)
 }

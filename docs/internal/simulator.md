@@ -2,14 +2,18 @@
 
 ## Overview
 
-The simulator runs the DvorakZ configuration parser ([/config/parser](/config/parser)) and remapping engine ([/keyboard](/keyboard)) in both the browser (`js/wasm`) and the terminal (`dvorakz simulator`).
+The simulator runs the DvorakZ configuration parser ([/config/parser](/config/parser)) and remapping engine ([/keyboard](/keyboard)) in the browser (`js/wasm`), the terminal (`dvorakz simulator`), and a standalone native Gio GUI (`cmd/simulator`).
 
 ```mermaid
 flowchart LR
     WebUI["VitePress / Vue 3 UI\n(/website/simulator)"] <-->|"JSON + onUpdate"| WASM["cmd/simulator\n(/cmd/simulator/main_js.go)"]
     CLI["internal/cli\n(dvorakz simulator)"] --> TUI["internal/simulator/tui\n(Bubble Tea v2 TUI)"]
+    GUIBin["cmd/simulator\n(/cmd/simulator/main.go)"] --> GUI["internal/simulator/gui\n(Gio Native GUI)"]
+    TUI --> UI["internal/simulator/ui\n(Shared Desktop UI Logic)"]
+    GUI --> UI
     WASM --> Session["internal/simulator\n(/internal/simulator/session.go)"]
     TUI --> Session
+    GUI --> Session
     Session --> KB["keyboard.SimulatedKeyboard\n(/keyboard/simulated.go)"]
     Session --> Parser["config/parser\n(/config/parser/parser.go)"]
 ```
@@ -19,8 +23,10 @@ flowchart LR
 | Package / Directory | Role |
 | --- | --- |
 | [/internal/simulator](/internal/simulator) | Platform-independent simulation session managing config loading, physical/output key tracking, event logging, binding previews, and structured diagnostics without importing `syscall/js`, `internal/cli`, or Bubble Tea. |
+| [/internal/simulator/ui](/internal/simulator/ui) | Desktop-shared simulator helpers: keyboard input/output layouts (`us`, `jis`, `de`, `fr`), ANSI TKL key specs, grapheme-aware `TextBuffer`, `ConfigPicker`, log filtering, atomic file writing, and external editor resolution. |
 | [/internal/simulator/tui](/internal/simulator/tui) | Cross-platform terminal UI built with Bubble Tea v2, Bubbles v2, and Lip Gloss v2, featuring `--config` loading, interactive `.toml` / `.dvk` / `.dvorakz` switching (`Config: <path>` button / `Ctrl+O`), layer/modifier status, clickable/latchable ANSI TKL virtual keyboard at the top, event log, and bottom-pinned output text preview & capture box. |
-| [/cmd/simulator](/cmd/simulator) | `//go:build js && wasm` entrypoint registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
+| [/internal/simulator/gui](/internal/simulator/gui) | Cross-platform native GUI built with Gio (`gioui.org`), sharing `internal/simulator/ui` and `internal/simulator.Session` with feature parity to the TUI. |
+| [/cmd/simulator](/cmd/simulator) | `//go:build !js` native GUI binary entrypoint ([/cmd/simulator/main.go](/cmd/simulator/main.go)) and `//go:build js && wasm` WASM entrypoint ([/cmd/simulator/main_js.go](/cmd/simulator/main_js.go)) registering `globalThis.__dvorakzSimulator` methods and invoking `__dvorakzSimulatorReady` before keeping the Go runtime alive. |
 | [/website/build-wasm.mjs](/website/build-wasm.mjs) | Copies `wasm_exec.js` from `GOROOT` and builds `website/public/simulator/dvorakz.wasm`. |
 | [/website/simulator](/website/simulator) | VitePress/Vue 3 frontend: singleton SSR-safe WASM loader, ANSI TKL virtual keyboard, output text preview, TOML / DVK editor with live diagnostics, and event log. |
 
@@ -42,6 +48,14 @@ UTF-8 byte offsets and moves across complete runes.
 - **Always-On Input Capture**: Key presses are forwarded directly to the remapping engine without needing to focus a specific panel (`Ctrl+Q` or `Ctrl+C` exits). When the terminal confirms both enhancements in `KeyboardEnhancementsMsg` (Kitty Keyboard Protocol), press and release events—including standalone modifiers—are forwarded individually. On other terminals, `teaKeyToTapSteps` synthesizes a press/release tap sequence (wrapping any active modifiers), virtual keys flash briefly on press, and right-clicking keys on the virtual keyboard provides latchable hold testing. Held keys other than latched ones are released when a dialog opens or the terminal loses focus, because their real releases would not arrive.
 - **Configuration Format**: The file extension selects the format. `--format` overrides it only for the initial file, so `formatFor` drops the override when another file is opened or saved to. `Save As` rejects a destination whose extension selects another format because the text is not converted.
 - **Configuration Loading & Editing**: `Session.LoadConfigWithPath` preserves `--config` file paths so relative `include` directives and diagnostic locations match the edited file. Clicking `Edit` opens an in-TUI editor (`bubbles/v2/textarea`, applied via `Apply` or `Ctrl+S`), while `Open Editor` writes the active configuration to a temporary file and suspends the TUI to launch `$VISUAL` / `$EDITOR` (with platform fallbacks) via `tea.ExecProcess`. Known GUI editors (`isGUIEditor`) run alongside the TUI instead. If the externally edited configuration is invalid, it reopens in the in-TUI editor with the error. `importTempEdit` does the same for text that an editor saved after its command had returned, before saving, quitting, or opening another file. Both paths validate and reload changes immediately without touching the original file, and enable a `Save` button to overwrite the original file (or `Save As` to write to a chosen file path, asking before it overwrites another existing file and rejecting a location where relative `include` paths do not resolve) once satisfied. Quitting or opening another configuration while unsaved changes exist prompts a warning to save, discard, or cancel.
+
+## GUI Simulator (`cmd/simulator`)
+
+[/internal/simulator/gui](/internal/simulator/gui) wraps `internal/simulator.Session` and `internal/simulator/ui` in a Gio (`gioui.org`) window.
+
+- **Key & Pointer Capture**: When no modal dialog is open, `pollCaptureKeys` captures global `key.Event` press and release events (including `key.NameTab`) and maps them through [/internal/simulator/gui/keymap.go](/internal/simulator/gui/keymap.go) and `ui.KeyboardLayout`. Virtual keycaps use `pointer.Filter` for left-click press/release and right-click latch/unlatch. Held non-latched keys are released on window focus loss (`app.ConfigEvent{Config.Focused: false}`) or when opening a dialog.
+- **Timers & Async Updates**: `Session.SetOnUpdate` marks `asyncPending` and calls `Window.Invalidate()`. Key flash highlights and status notices schedule `op.InvalidateCmd{At: ...}` inside `layout` rather than spawning extra timer goroutines.
+- **Headless Testing**: `guiState.layout(gtx)` operates purely on `layout.Context` + `op.Ops` + `input.Router`, and `runWindowLoop` accepts an injected `windowDriver` struct, enabling deterministic headless UI and window-loop tests without opening a display server.
 
 ## Concurrency and Delayed Actions
 
