@@ -83,6 +83,7 @@ type guiState struct {
 	outputPressed   map[string]bool
 	latchedKeys     map[string]bool
 	mouseHeld       map[string]bool
+	hardwareHeld    map[string]bool
 	flashPhysical   map[string]time.Time
 	flashOutput     map[string]time.Time
 
@@ -169,6 +170,7 @@ func newState(cfg runConfig, invalidate func()) (*guiState, error) {
 		outputPressed:   make(map[string]bool),
 		latchedKeys:     make(map[string]bool),
 		mouseHeld:       make(map[string]bool),
+		hardwareHeld:    make(map[string]bool),
 		flashPhysical:   make(map[string]time.Time),
 		flashOutput:     make(map[string]time.Time),
 		keyTags:         make(map[string]*byte),
@@ -235,12 +237,14 @@ func (s *guiState) handleGioKeyEvent(ev key.Event, now time.Time) {
 		return
 	}
 	if ev.State == key.Release {
-		if s.latchedKeys[keyName] || !s.physicalPressed[keyName] {
+		delete(s.hardwareHeld, keyName)
+		if s.latchedKeys[keyName] || s.mouseHeld[keyName] || !s.physicalPressed[keyName] {
 			return
 		}
 		s.sendKey(keyName, keyboard.Release, now)
 		return
 	}
+	s.hardwareHeld[keyName] = true
 	s.sendKey(keyName, keyboard.Press, now)
 }
 
@@ -260,7 +264,7 @@ func (s *guiState) releaseMouseKey(keyName string, now time.Time) {
 		return
 	}
 	delete(s.mouseHeld, keyName)
-	if !s.latchedKeys[keyName] {
+	if !s.latchedKeys[keyName] && !s.hardwareHeld[keyName] {
 		s.sendKey(keyName, keyboard.Release, now)
 	}
 }
@@ -268,7 +272,9 @@ func (s *guiState) releaseMouseKey(keyName string, now time.Time) {
 func (s *guiState) toggleLatch(keyName string, now time.Time) {
 	if s.latchedKeys[keyName] {
 		delete(s.latchedKeys, keyName)
-		s.sendKey(keyName, keyboard.Release, now)
+		if !s.hardwareHeld[keyName] && !s.mouseHeld[keyName] {
+			s.sendKey(keyName, keyboard.Release, now)
+		}
 		return
 	}
 	s.latchedKeys[keyName] = true
@@ -280,6 +286,7 @@ func (s *guiState) toggleLatch(keyName string, now time.Time) {
 // releaseHeldKeys releases every key that is not latched before focus leaves capture.
 func (s *guiState) releaseHeldKeys(now time.Time) {
 	clear(s.mouseHeld)
+	clear(s.hardwareHeld)
 	for _, keyName := range slices.Sorted(maps.Keys(s.physicalPressed)) {
 		if !s.latchedKeys[keyName] {
 			s.sendKey(keyName, keyboard.Release, now)
@@ -290,6 +297,7 @@ func (s *guiState) releaseHeldKeys(now time.Time) {
 func (s *guiState) releaseAllKeys(now time.Time) {
 	clear(s.latchedKeys)
 	clear(s.mouseHeld)
+	clear(s.hardwareHeld)
 	clear(s.flashPhysical)
 	clear(s.flashOutput)
 	s.applyUpdate(s.session.ReleaseAll(), now)
@@ -298,6 +306,7 @@ func (s *guiState) releaseAllKeys(now time.Time) {
 func (s *guiState) resetEngine(now time.Time) {
 	clear(s.latchedKeys)
 	clear(s.mouseHeld)
+	clear(s.hardwareHeld)
 	clear(s.flashPhysical)
 	clear(s.flashOutput)
 	s.applyUpdate(s.session.Reset(), now)

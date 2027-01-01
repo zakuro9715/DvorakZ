@@ -1201,3 +1201,45 @@ func TestPollCaptureKeysStopsWhenModalOpens(t *testing.T) {
 	assert.Equal(t, dialogPicker, h.state.dialog)
 	assert.False(t, h.state.physicalPressed["a"])
 }
+
+func TestHardwareAndMouseKeyHoldOwnership(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	h.frame()
+
+	// Physical press, then mouse press/release keeps the physical hold active.
+	h.sendEvents(key.Event{Name: "A", State: key.Press})
+	h.state.pressVirtualKey("a", h.now)
+	h.state.releaseMouseKey("a", h.now)
+	assert.True(t, h.state.physicalPressed["a"])
+	assert.True(t, h.state.hardwareHeld["a"])
+	assert.False(t, h.state.mouseHeld["a"])
+
+	h.sendEvents(key.Event{Name: "A", State: key.Release})
+	assert.False(t, h.state.physicalPressed["a"])
+	assert.False(t, h.state.hardwareHeld["a"])
+
+	// Mouse press, then physical press/release keeps the mouse hold active.
+	h.state.pressVirtualKey("a", h.now)
+	h.sendEvents(key.Event{Name: "A", State: key.Press})
+	h.sendEvents(key.Event{Name: "A", State: key.Release})
+	assert.True(t, h.state.physicalPressed["a"])
+	assert.True(t, h.state.mouseHeld["a"])
+	assert.False(t, h.state.hardwareHeld["a"])
+
+	h.state.releaseMouseKey("a", h.now)
+	assert.False(t, h.state.physicalPressed["a"])
+
+	// Unlatch while hardware key is held keeps the key pressed until physical release.
+	h.sendEvents(key.Event{Name: "A", State: key.Press})
+	h.state.toggleLatch("a", h.now)
+	h.state.toggleLatch("a", h.now)
+	assert.True(t, h.state.physicalPressed["a"])
+	h.sendEvents(key.Event{Name: "A", State: key.Release})
+	assert.False(t, h.state.physicalPressed["a"])
+
+	// releaseHeldKeys clears hardwareHeld.
+	h.sendEvents(key.Event{Name: "A", State: key.Press})
+	h.state.releaseHeldKeys(h.now)
+	assert.Empty(t, h.state.hardwareHeld)
+	assert.False(t, h.state.physicalPressed["a"])
+}
