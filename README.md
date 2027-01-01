@@ -57,7 +57,7 @@ AI-generated code is also welcome; however, please manually verify that it works
 - https://github.com/zakuro9715/DvorakZ/issues/220
 - https://github.com/zakuro9715/DvorakZ/issues/221
 
-# Example
+## Configuration
 
 ```
 default: dvorak
@@ -80,6 +80,9 @@ dvorak {
   }
 }
 ```
+
+
+see [/docs/comfig.md](./docs/config.md)
 
 
 ## Docs
