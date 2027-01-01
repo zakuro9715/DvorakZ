@@ -811,8 +811,9 @@ function sourceBadgeLabel(ev: LogEvent): string {
   background: var(--vp-c-bg-soft);
   cursor: text;
   outline: none;
-  min-height: 64px;
-  max-height: 112px;
+  height: 84px;
+  min-height: 48px;
+  resize: vertical;
   overflow-y: auto;
 }
 
