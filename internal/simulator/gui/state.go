@@ -108,7 +108,7 @@ type guiState struct {
 	saveAsErr     string
 	overwritePath string
 
-	keyTags map[string]*struct{}
+	keyTags map[string]*byte
 
 	btnReleaseAll   widget.Clickable
 	btnReset        widget.Clickable
@@ -171,7 +171,7 @@ func newState(cfg runConfig, invalidate func()) (*guiState, error) {
 		mouseHeld:       make(map[string]bool),
 		flashPhysical:   make(map[string]time.Time),
 		flashOutput:     make(map[string]time.Time),
-		keyTags:         make(map[string]*struct{}),
+		keyTags:         make(map[string]*byte),
 	}
 	s.logList.Axis = 1 // layout.Vertical
 	s.logList.ScrollToEnd = true
@@ -180,7 +180,7 @@ func newState(cfg runConfig, invalidate func()) (*guiState, error) {
 	s.saveAsWidget.Submit = true
 
 	for _, keyName := range ui.AllPreviewKeys() {
-		s.keyTags[keyName] = new(struct{})
+		s.keyTags[keyName] = new(byte)
 	}
 
 	sess.SetOnUpdate(func() {

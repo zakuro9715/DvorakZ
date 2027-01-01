@@ -938,3 +938,40 @@ func indexOfEntry(entries []ui.PickerEntry, name string) int {
 	}
 	return -1
 }
+
+func TestKeyCapPointerRoutingDistinctTags(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	assert.NotSame(t, h.state.keyTags["a"], h.state.keyTags["s"])
+
+	var router input.Router
+	var ops op.Ops
+	aSpec := ui.KeySpec{KeyName: "a", Label: "A", Width: 1}
+	sSpec := ui.KeySpec{KeyName: "s", Label: "S", Width: 1}
+
+	renderBoth := func(evs ...event.Event) {
+		if len(evs) > 0 {
+			router.Queue(evs...)
+		}
+		ops.Reset()
+		gtx := layout.Context{
+			Ops:         &ops,
+			Now:         h.now,
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Exact(image.Pt(120, 48)),
+			Source:      router.Source(),
+		}
+		h.state.layoutKeyCap(gtx, aSpec, image.Pt(60, 48))
+		stack := op.Offset(image.Pt(60, 0)).Push(&ops)
+		h.state.layoutKeyCap(gtx, sSpec, image.Pt(60, 48))
+		stack.Pop()
+		router.Frame(&ops)
+	}
+
+	renderBoth()
+	renderBoth(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(80, 20)})
+	assert.False(t, h.state.mouseHeld["a"])
+	assert.True(t, h.state.mouseHeld["s"])
+
+	renderBoth(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(80, 20)})
+	assert.False(t, h.state.mouseHeld["s"])
+}
