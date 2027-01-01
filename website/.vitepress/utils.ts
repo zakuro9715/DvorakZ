@@ -52,7 +52,7 @@ function githubFileUrl(href: string, pagePath: string) {
   const entry = statSync(target, { throwIfNoEntry: false })
   if (!entry) return
   if (file.startsWith(`docs${sep}`) && file.endsWith('.md')) {
-    return `/dev/${urlPath}${suffix}`
+    return `/${urlPath}${suffix}`
   }
 
   const kind = entry.isDirectory() ? 'tree' : 'blob'

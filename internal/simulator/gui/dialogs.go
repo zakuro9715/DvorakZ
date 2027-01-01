@@ -256,6 +256,36 @@ func (s *guiState) applyInlineEditor(now time.Time) bool {
 	return true
 }
 
+func (s *guiState) toggleFormat(now time.Time) {
+	if s.externalEditorRunning {
+		s.showNotice(editorRunningNotice, now)
+		return
+	}
+	s.quitConfirmOpen = false
+	s.closePicker()
+	s.closeSaveAs()
+	if !s.importTempEdit(now) {
+		return
+	}
+	s.configFormat = ui.ToggleFormat(s.currentFormat())
+	s.cleanupTempFile()
+	s.configErr = ""
+	s.statusNotice = ""
+	if s.dialog == dialogEditor {
+		s.editorErr = ""
+		return
+	}
+	if s.configSource == "" {
+		return
+	}
+	res := s.session.LoadConfigAs(s.configPath, s.configFormat, s.configSource)
+	if !res.OK {
+		s.configErr = res.Error
+		return
+	}
+	s.applyUpdate(*res.Update, now)
+}
+
 const defaultTerminalExecFlag = "-e"
 
 type terminalSpec struct {

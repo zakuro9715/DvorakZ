@@ -10,5 +10,5 @@ hero:
       link: /simulator
     - theme: alt
       text: Development documentations
-      link: /dev/docs/config.md
+      link: /docs/config
 ---

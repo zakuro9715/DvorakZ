@@ -222,9 +222,9 @@ func (s *Session) SetPreviewKeys(names []string) Update {
 	return s.drainUpdate(kb)
 }
 
-// LoadConfig parses and validates TOML configuration text and applies it to the engine.
+// LoadConfig parses and validates DVK configuration text and applies it to the engine.
 func (s *Session) LoadConfig(source string) ConfigResult {
-	return s.LoadConfigWithPath("config.toml", source)
+	return s.LoadConfigWithPath(DefaultConfigName(formats.Auto), source)
 }
 
 // LoadConfigWithPath parses and validates configuration text using path for its format, relative includes, and diagnostics.

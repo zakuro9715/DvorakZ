@@ -681,7 +681,7 @@ func TestModelEditEdgeCases(t *testing.T) {
 	defer noPath.cleanupTempFile()
 	noPath.editorCmd = func(string) *exec.Cmd { return exec.Command("true") }
 	require.NotNil(t, noPath.openConfigEditor())
-	require.NoError(t, os.WriteFile(noPath.tempConfigPath, []byte("[global.remaps]\na = 'q'\n"), 0o600))
+	require.NoError(t, os.WriteFile(noPath.tempConfigPath, []byte("global { remaps { a: q } }\n"), 0o600))
 	noPath.handleEditorFinished(editorFinishedMsg{})
 	assert.True(t, noPath.draftDirty)
 	assert.False(t, noPath.canSaveDraft())
@@ -1030,7 +1030,7 @@ func TestModelQuitConfirm(t *testing.T) {
 	noPath := mustNewModel(t, "", "")
 	defer noPath.cleanupTempFile()
 	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 120, Height: 48})
-	_, ok, _ = noPath.applyEditedConfig(updatedSrc)
+	_, ok, _ = noPath.applyEditedConfig("global { remaps { a: q } }\n")
 	require.True(t, ok)
 	noPath, cmd = updateModel(noPath, keyPress('q', tea.ModCtrl))
 	assert.Nil(t, cmd)
@@ -1184,11 +1184,11 @@ func TestModelConfigPickerMouse(t *testing.T) {
 func TestModelSaveAs(t *testing.T) {
 	dir := t.TempDir()
 
-	// Starting without --config: edit config, click Save As (pre-filled "config.toml"), save to nested path via Enter.
+	// Starting without --config: edit config, click Save As (pre-filled "config.dvk"), save to nested path via Enter.
 	noPath := mustNewModel(t, "", "")
 	defer noPath.cleanupTempFile()
 	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 120, Height: 48})
-	draftSrc := "[global.remaps]\na = 'q'\n"
+	draftSrc := "global { remaps { a: q } }\n"
 	_, ok, errMsg := noPath.applyEditedConfig(draftSrc)
 	require.True(t, ok)
 	require.Empty(t, errMsg)
@@ -1200,16 +1200,16 @@ func TestModelSaveAs(t *testing.T) {
 		Button: tea.MouseLeft,
 	})
 	assert.Equal(t, dialogSaveAs, noPath.dialog)
-	assert.Equal(t, "config.toml", noPath.saveAsInput.Value())
+	assert.Equal(t, "config.dvk", noPath.saveAsInput.Value())
 	assert.Contains(t, noPath.View().Content, "Save Configuration As")
 
 	// Resize, non-key msg, and typing pass through updateSaveAs cleanly.
 	noPath, _ = updateModel(noPath, tea.WindowSizeMsg{Width: 110, Height: 44})
 	noPath, _ = updateModel(noPath, tea.MouseReleaseMsg{Button: tea.MouseLeft})
 	noPath, _ = updateModel(noPath, tea.KeyPressMsg{Code: 'x', Text: "x"})
-	assert.Equal(t, "config.tomlx", noPath.saveAsInput.Value())
+	assert.Equal(t, "config.dvkx", noPath.saveAsInput.Value())
 
-	nestedPath := filepath.Join(dir, "nested", "new.toml")
+	nestedPath := filepath.Join(dir, "nested", "new.dvk")
 	noPath.saveAsInput.SetValue(nestedPath)
 	var saveCmd tea.Cmd
 	noPath, saveCmd = updateModel(noPath, keyPress(tea.KeyEnter))
@@ -1841,7 +1841,7 @@ func TestModelLogFollowsHeight(t *testing.T) {
 }
 
 func TestModelDelayedOutputOrder(t *testing.T) {
-	const source = "[global.actions]\nlate = [\"1ms\", { send-keys = \"x\" }, { send-keys = \"caps\" }]\n[global.remaps]\nf1 = \"@late\"\n"
+	const source = "global {\n  actions { late: (1ms, send-keys x, send-keys caps) }\n  remaps { f1: @late }\n}\n"
 	// The timer fires, but its message has not been handled yet.
 	newFired := func() model {
 		now := time.Unix(0, 0)
@@ -1897,7 +1897,7 @@ func TestModelDelayedOutputOrder(t *testing.T) {
 func TestModelReleaseExpiresFlash(t *testing.T) {
 	// Releasing "a" presses the suppressed Shift again, which flashes it.
 	newHeld := func() model {
-		m := mustNewModel(t, "", "[global.remaps]\nS-a = 'b'\n")
+		m := mustNewModel(t, "", "global { remaps { S-a: b } }\n")
 		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 		m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes | ansi.KittyReportAllKeysAsEscapeCodes})
 		_ = m.toggleLatch("shift")
@@ -2112,8 +2112,8 @@ func TestModelSaveAsExpandsHome(t *testing.T) {
 		homeEnv = "USERPROFILE"
 	}
 	t.Setenv(homeEnv, home)
-	existing := filepath.Join(home, "existing.toml")
-	require.NoError(t, os.WriteFile(existing, []byte("# theirs\n"), 0o600))
+	existing := filepath.Join(home, "existing.dvk")
+	require.NoError(t, os.WriteFile(existing, []byte("// theirs\n"), 0o600))
 
 	m := mustNewModel(t, "", "")
 	saveAs := func(path string) {
@@ -2121,21 +2121,21 @@ func TestModelSaveAsExpandsHome(t *testing.T) {
 		m.saveAsInput.SetValue(path)
 		_ = m.confirmSaveAs()
 	}
-	saveAs("~/new.toml")
+	saveAs("~/new.dvk")
 	assert.NotEqual(t, dialogSaveAs, m.dialog)
-	assert.FileExists(t, filepath.Join(home, "new.toml"))
+	assert.FileExists(t, filepath.Join(home, "new.dvk"))
 	assert.NoDirExists(t, filepath.Join(work, "~"))
 
 	// Existing files in the home directory still need confirmation.
-	saveAs("~/existing.toml")
+	saveAs("~/existing.dvk")
 	assert.Contains(t, m.saveAsErr, "already exists")
 
 	// "~" is only special as the whole first directory name.
-	saveAs("~backup.toml")
-	assert.FileExists(t, filepath.Join(work, "~backup.toml"))
+	saveAs("~backup.dvk")
+	assert.FileExists(t, filepath.Join(work, "~backup.dvk"))
 
 	t.Setenv(homeEnv, "")
-	saveAs("~/lost.toml")
+	saveAs("~/lost.dvk")
 	assert.Equal(t, dialogSaveAs, m.dialog)
 	assert.Contains(t, m.saveAsErr, "Save config")
 	assert.NoDirExists(t, filepath.Join(work, "~"))
@@ -2291,7 +2291,7 @@ func TestModelReleasesHeldKeysOnBlur(t *testing.T) {
 }
 
 func TestModelKeyboardLayout(t *testing.T) {
-	const source = "[global.remaps]\nquote = '-'\n';' = 's'\n'1' = 'b'\ny = 'c'\nq = 'd'\n"
+	const source = "global {\n  remaps {\n    quote: -\n    ;: s\n    1: b\n    y: c\n    q: d\n  }\n}\n"
 	for _, tc := range []struct {
 		name   string
 		key    tea.Key
@@ -2516,13 +2516,13 @@ func TestModelCancelDropsRejectedEdit(t *testing.T) {
 }
 
 func TestModelTUIEditorKeepsTabsOfUneditedLines(t *testing.T) {
-	source := "[global.remaps]\r\na\t= 'b'\r\nc\t= 'd'\r\n"
+	source := "global {\r\n  remaps {\r\n    a:\tb\r\n    c:\td\r\n  }\r\n}\r\n"
 	m := mustNewModel(t, "", source)
 	_ = m.openTUIEditor()
-	m.editorArea.SetValue("# new\n" + strings.Replace(m.editorArea.Value(), "'d'", "'e'", 1))
+	m.editorArea.SetValue("// new\n" + strings.Replace(m.editorArea.Value(), "d", "e", 1))
 	m.applyTUIEditor()
 	require.Empty(t, m.editorErr)
-	assert.Equal(t, "# new\r\n[global.remaps]\r\na\t= 'b'\r\nc    = 'e'\r\n", m.configSource)
+	assert.Equal(t, "// new\r\nglobal {\r\n  remaps {\r\n    a:\tb\r\n    c:    e\r\n  }\r\n}\r\n", m.configSource)
 }
 
 func TestRestoreLines(t *testing.T) {
@@ -2656,7 +2656,7 @@ func TestModelCapsLockTogglesOncePerPress(t *testing.T) {
 		key    rune
 	}{
 		"physical": {"", tea.KeyCapsLock},
-		"remapped": {"[global.remaps]\na = 'caps'\n", 'a'},
+		"remapped": {"global { remaps { a: caps } }\n", 'a'},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := mustNewModel(t, "", tt.source)
@@ -2672,7 +2672,7 @@ func TestModelCapsLockTogglesOncePerPress(t *testing.T) {
 }
 
 func TestModelOutputKeyboardLayout(t *testing.T) {
-	const source = "[global.remaps]\nf1 = 'quote'\nf2 = '1'\nf3 = 'y'\nf4 = '0'\n"
+	const source = "global { remaps { f1: quote, f2: 1, f3: y, f4: 0 } }\n"
 	for _, tc := range []struct {
 		name   string
 		layout string
@@ -2730,7 +2730,7 @@ func TestTextBufferEditsMultibyteOutput(t *testing.T) {
 func TestModelUnicodeOutput(t *testing.T) {
 	for _, text := range []string{"é", "e\u0301", "😀", "1️⃣", "👨\u200d👩\u200d👧"} {
 		t.Run(text, func(t *testing.T) {
-			m := mustNewModel(t, "", fmt.Sprintf("[global.remaps]\na = { unicode = %q }\n", "x"+text))
+			m := mustNewModel(t, "", fmt.Sprintf("global { remaps { a: unicode %q } }\n", "x"+text))
 			m, _ = updateModel(m, keyPress('a'))
 			assert.Equal(t, "x"+text, m.textBuf.Text())
 			event := m.events[slices.IndexFunc(m.events, func(ev simulator.LogEvent) bool { return ev.Text != "" })]
@@ -2966,7 +2966,7 @@ func TestModelImportsLateEditorSave(t *testing.T) {
 }
 
 func TestModelVirtualKeysAfterExit(t *testing.T) {
-	m := mustNewModel(t, "", "[global.remaps]\nf1 = 'exit'\n")
+	m := mustNewModel(t, "", "global { remaps { f1: exit } }\n")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 	_ = m.toggleLatch("s")
 	m, _ = updateModel(m, keyPress(tea.KeyF1))
@@ -2992,7 +2992,7 @@ func TestModelVirtualKeysAfterExit(t *testing.T) {
 }
 
 func TestVirtualKeyboardWideLabels(t *testing.T) {
-	const source = "[global.remaps]\ncaps = { layer-toggle = '日本語' }\na = { layer-toggle = '日本語' }\n['日本語']\n"
+	const source = "global { remaps { caps: layer-toggle 日本語, a: layer-toggle 日本語 } }\n日本語 {}\n"
 	plain, wide := mustNewModel(t, "", ""), mustNewModel(t, "", source)
 	require.Contains(t, wide.bindings["caps"].Label, "日本語")
 	for _, width := range []int{48, 62, 80, 96, 120} {
@@ -3045,7 +3045,7 @@ func TestModelLongLogLinesFit(t *testing.T) {
 
 func TestModelLatchedKeyStyle(t *testing.T) {
 	// "a" is output as is, while "s" outputs another key.
-	m := mustNewModel(t, "", "[global.remaps]\ns = 'x'\n")
+	m := mustNewModel(t, "", "global { remaps { s: x } }\n")
 	styleOf := func(m model, keyName string) lipgloss.Style {
 		return keyCapStyle(keyName, "", keyboardRenderParams{
 			physicalPressed: m.physicalPressed,
@@ -3112,7 +3112,7 @@ func TestModelSavePreservesPathSpaces(t *testing.T) {
 }
 
 func TestModelReleaseAllPropagatesFlashExpire(t *testing.T) {
-	const source = "[global.actions]\nlate = [\"1ms\", { send-keys = \"x\" }]\n[global.remaps]\nf1 = \"@late\"\n"
+	const source = "global {\n  actions { late: (1ms, send-keys x) }\n  remaps { f1: @late }\n}\n"
 	now := time.Unix(0, 0)
 	var fire func()
 	m := mustNewModel(t, "", source)
@@ -3160,7 +3160,7 @@ func TestModelCoverageBranches(t *testing.T) {
 	tb.ApplyOutputKey(ui.KeyEnd, map[string]bool{}, ui.USKeyboardLayout())
 	assert.Equal(t, 2, tb.Cursor())
 
-	m := mustNewModel(t, "", "[global.remaps]\n")
+	m := mustNewModel(t, "", "global { remaps {} }\n")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 
 	// Modal unhandled/forwarded messages and unmapped enhanced keys.

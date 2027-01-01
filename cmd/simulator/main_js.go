@@ -28,7 +28,7 @@ func main() {
 			if len(args) > 0 && args[0].Type() == js.TypeString {
 				source = args[0].String()
 			}
-			format := formats.TOML
+			format := formats.DVK
 			if len(args) > 1 && args[1].Type() == js.TypeString {
 				format = formats.Format(args[1].String())
 			}

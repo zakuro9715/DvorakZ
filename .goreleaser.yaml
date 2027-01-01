@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+
+version: 2
+
+builds:
+  - id: dvorakz
+    main: ./cmd/dvorakz
+    binary: dvorakz
+    flags: &flags
+      - -trimpath
+    goos: &goos
+      - windows
+    goarch: &goarch
+      - amd64
+      - arm64
+  - id: simulator
+    main: ./cmd/simulator
+    binary: simulator
+    flags: *flags
+    goos: *goos
+    goarch: *goarch
+
+archives:
+  - formats: [zip]
+
+release:
+  prerelease: auto
+
+changelog:
+  use: github-native

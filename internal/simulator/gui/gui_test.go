@@ -26,6 +26,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 	"github.com/zakuro9715/DvorakZ/keyboard"
@@ -570,7 +571,7 @@ func TestRunWindowLoopFocusLoss(t *testing.T) {
 func TestRunWindowLoopContextCancel(t *testing.T) {
 	s, err := newState(runConfig{}, nil)
 	require.NoError(t, err)
-	ok, msg := s.applyEditedConfig("[global.remaps]\na = 'b'\n", time.Now())
+	ok, msg := s.applyEditedConfig("global { remaps { a: b } }\n", time.Now())
 	require.True(t, ok, msg)
 	ctx, cancel := context.WithCancel(t.Context())
 	performed := make(chan system.Action, 1)
@@ -595,7 +596,7 @@ func TestRunWindowLoopContextCancel(t *testing.T) {
 }
 
 func TestRunWindowLoopClosing(t *testing.T) {
-	const edited = "[global.remaps]\na = 'b'\n"
+	const edited = "global { remaps { a: b } }\n"
 
 	t.Run("no changes", func(t *testing.T) {
 		s, err := newState(runConfig{}, nil)
@@ -797,10 +798,10 @@ func TestPreviewViewport(t *testing.T) {
 func TestGuiRemainingBranches(t *testing.T) {
 	// Default config name when customPath is empty and customSource is non-empty.
 	h := newTestHarness(t, runConfig{
-		customSource: "[global.remaps]\na = 'noop'\nb = { unicode = 'é' }\ncaps = 'caps'\n",
+		customSource: "global { remaps { a: noop, b: unicode é, caps: caps } }\n",
 	})
 	h.frame()
-	assert.Equal(t, "config.toml", h.state.configPath)
+	assert.Equal(t, "config.dvk", h.state.configPath)
 
 	// Unicode, repeat, passthrough, caps lock, and latched+output keycap colors.
 	h.sendEvents(
@@ -845,7 +846,7 @@ func TestGuiRemainingBranches(t *testing.T) {
 
 	// Empty configPath currentFormat, saveToPath errors, checkSaveFormat unsupported extension.
 	hEmpty := newTestHarness(t, runConfig{})
-	assert.Equal(t, "TOML", ui.FormatLabel(hEmpty.state.currentFormat()))
+	assert.Equal(t, "DVK", ui.FormatLabel(hEmpty.state.currentFormat()))
 	require.Error(t, hEmpty.state.saveToPath("", h.now))
 	require.Error(t, hEmpty.state.saveToPath("bad.yaml", h.now))
 
@@ -1175,7 +1176,7 @@ func TestFlashTimerScheduledAfterSameFrameRelease(t *testing.T) {
 }
 
 func TestInlineEditorSameFrameEditAndSave(t *testing.T) {
-	const initial = "[global.remaps]\na = 'b'\n"
+	const initial = "global { remaps { a: b } }\n"
 	h := newTestHarness(t, runConfig{customSource: initial})
 	h.state.openInlineEditor(h.now)
 	h.ops.Reset()
@@ -1190,13 +1191,13 @@ func TestInlineEditorSameFrameEditAndSave(t *testing.T) {
 	focusGtx.Execute(key.FocusCmd{Tag: &h.state.editorWidget})
 	h.router.Frame(&h.ops)
 
-	pos := len("[global.remaps]\na = '")
+	pos := len("global { remaps { a: ")
 	h.sendEvents(
 		key.EditEvent{Range: key.Range{Start: pos, End: pos + 1}, Text: "c"},
 		key.Event{Name: "S", Modifiers: key.ModCtrl, State: key.Press},
 	)
 	assert.Equal(t, dialogNone, h.state.dialog)
-	assert.Equal(t, "[global.remaps]\na = 'c'\n", h.state.configSource)
+	assert.Equal(t, "global { remaps { a: c } }\n", h.state.configSource)
 	assert.Equal(t, "c", h.state.bindings["a"].Label)
 }
 
@@ -1304,10 +1305,10 @@ func TestModalShortcutsIgnoreKeyRelease(t *testing.T) {
 }
 
 func TestEditorEscapeStopsSameFrameSave(t *testing.T) {
-	const initial = "[global.remaps]\na = 'b'\n"
+	const initial = "global { remaps { a: b } }\n"
 	h := newTestHarness(t, runConfig{customSource: initial})
 	h.state.openInlineEditor(h.now)
-	h.state.editorWidget.SetText("[global.remaps]\na = 'c'\n")
+	h.state.editorWidget.SetText("global { remaps { a: c } }\n")
 	h.frame()
 
 	h.sendEvents(
@@ -1436,4 +1437,73 @@ func TestToolbarActionsRemainClickableWithLongConfigPath(t *testing.T) {
 	renderStatus(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(dims.Size.X-10), 12)})
 	_, clicked := renderStatus(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(float32(dims.Size.X-10), 12)})
 	assert.True(t, clicked)
+}
+
+func TestGuiToggleFormat(t *testing.T) {
+	// Empty config defaults to DVK and toggles to TOML and back via btnFormat.
+	h := newTestHarness(t, runConfig{})
+	h.frame()
+	assert.Equal(t, formats.DVK, h.state.currentFormat())
+
+	h.state.btnFormat.Click()
+	h.frame()
+	assert.Equal(t, formats.TOML, h.state.currentFormat())
+	h.state.openSaveAs(h.now)
+	assert.Equal(t, "config.toml", h.state.saveAsWidget.Text())
+	h.state.closeSaveAs()
+
+	tempPath, err := h.state.ensureTempConfigFile()
+	require.NoError(t, err)
+	assert.Equal(t, ".toml", filepath.Ext(tempPath))
+
+	h.state.btnFormat.Click()
+	h.frame()
+	assert.Equal(t, formats.DVK, h.state.currentFormat())
+	assert.NoFileExists(t, tempPath)
+
+	// Invalid under new format sets configErr while preserving engine bindings; toggling back succeeds.
+	hSrc := newTestHarness(t, runConfig{
+		customSource: "global { remaps { a: b } }\n",
+	})
+	hSrc.frame()
+	hSrc.state.btnFormat.Click()
+	hSrc.frame()
+	assert.Equal(t, formats.TOML, hSrc.state.currentFormat())
+	assert.NotEmpty(t, hSrc.state.configErr)
+	assert.Equal(t, "b", hSrc.state.bindings["a"].Label)
+
+	hSrc.state.btnFormat.Click()
+	hSrc.frame()
+	assert.Equal(t, formats.DVK, hSrc.state.currentFormat())
+	assert.Empty(t, hSrc.state.configErr)
+	assert.Equal(t, "b", hSrc.state.bindings["a"].Label)
+
+	// Toggling inside the inline editor updates its format without closing it.
+	hSrc.state.openInlineEditor(hSrc.now)
+	hSrc.state.editorErr = "previous error"
+	hSrc.state.btnFormat.Click()
+	hSrc.frame()
+	assert.Equal(t, dialogEditor, hSrc.state.dialog)
+	assert.Empty(t, hSrc.state.editorErr)
+	assert.Equal(t, formats.TOML, hSrc.state.currentFormat())
+	hSrc.state.editorWidget.SetText("[global.remaps]\na = 'c'\n")
+	require.True(t, hSrc.state.applyInlineEditor(hSrc.now))
+	assert.Equal(t, "c", hSrc.state.bindings["a"].Label)
+
+	// External editor running blocks format toggle with notice.
+	hSrc.state.externalEditorRunning = true
+	hSrc.state.toggleFormat(hSrc.now)
+	assert.Equal(t, editorRunningNotice, hSrc.state.statusNotice)
+	assert.Equal(t, formats.TOML, hSrc.state.currentFormat())
+	hSrc.state.externalEditorRunning = false
+
+	// Invalid temp edit blocks format toggle and opens editor.
+	badTmp, err := hSrc.state.ensureTempConfigFile()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(badTmp, []byte("broken = ["), 0o600))
+	hSrc.state.toggleFormat(hSrc.now)
+	assert.Equal(t, dialogEditor, hSrc.state.dialog)
+	assert.NotEmpty(t, hSrc.state.editorErr)
+	assert.Equal(t, formats.TOML, hSrc.state.currentFormat())
+	hSrc.state.cancelInlineEditor()
 }

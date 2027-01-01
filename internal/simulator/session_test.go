@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
@@ -81,16 +82,19 @@ func TestSessionSyncTimerRejectsStaleSync(t *testing.T) {
 	)
 
 	res := s.LoadConfig(`
-default = "base"
+default: base
 
-[global.actions]
-macro = [{ send-keys = "h" }, "100ms", { send-keys = "i" }, { layer-switch = "alt" }]
+global {
+  actions {
+    macro: (send-keys h, 100ms, send-keys i, layer-switch alt)
+  }
+  remaps {
+    f1: @macro
+  }
+}
 
-[global.remaps]
-f1 = "@macro"
-
-[base]
-[alt]
+base {}
+alt {}
 `)
 	require.True(t, res.OK, res.Error)
 
@@ -129,20 +133,20 @@ func TestSessionLoadConfigAndDiagnostics(t *testing.T) {
 	s := NewSession(nil)
 
 	// Syntax error.
-	res := s.LoadConfig("broken = [")
+	res := s.LoadConfig("global {")
 	require.False(t, res.OK)
-	assert.Contains(t, res.Error, "[config.toml:")
+	assert.Contains(t, res.Error, "[config.dvk:")
 	require.NotEmpty(t, res.Diagnostics)
-	assert.Equal(t, "config.toml", res.Diagnostics[0].Path)
+	assert.Equal(t, "config.dvk", res.Diagnostics[0].Path)
 
-	// Validation error with multiple issues and tab indentation.
-	res = s.LoadConfig("[global]\nremaps = { \"\t\" = 2, \"badkey\" = \"a\" }\n")
+	// Validation error with multiple issues and tab indentation (TOML).
+	res = s.LoadConfigAs("config.toml", formats.TOML, "[global]\nremaps = { \"\t\" = 2, \"badkey\" = \"a\" }\n")
 	require.False(t, res.OK)
 	assert.GreaterOrEqual(t, len(res.Diagnostics), 1)
 	assert.Contains(t, res.Error, "|")
 
-	// Tab-indented line diagnostic marker preserves tab alignment.
-	res = s.LoadConfig("[global]\n\tremaps = { \"1\" = 2 }\n")
+	// Tab-indented line diagnostic marker preserves tab alignment (TOML).
+	res = s.LoadConfigAs("config.toml", formats.TOML, "[global]\n\tremaps = { \"1\" = 2 }\n")
 	require.False(t, res.OK)
 	assert.Contains(t, res.Error, "| \t                 ^")
 	assert.Equal(t, "global.remaps.1", res.Diagnostics[0].Field)
@@ -156,7 +160,7 @@ func TestSessionLoadConfigAndDiagnostics(t *testing.T) {
 	assert.Empty(t, diags)
 
 	// Valid config succeeds and preserves snapshot.
-	res = s.LoadConfig("[global.remaps]\na = 'b'\n")
+	res = s.LoadConfig("global { remaps { a: b } }\n")
 	require.True(t, res.OK)
 	require.NotNil(t, res.Update)
 
@@ -167,37 +171,40 @@ func TestSessionLoadConfigAndDiagnostics(t *testing.T) {
 func TestSessionPreviewAndBindings(t *testing.T) {
 	s := NewSession()
 	res := s.LoadConfig(`
-default = "base"
+default: base
 
-[global.actions]
-two-keys = { keys = "a b" }
-tap-hi = { send-keys = "H i" }
-wait-go = ["100ms", { send-keys = "x" }, { layer-switch = "alt" }]
-wait-tog = [{ keys = "shift a" }, "50ms", { layer-toggle = "alt" }]
-noop-act = "noop"
-go-alt = { layer-switch = "alt" }
-hold-alt = { layer-toggle = "alt" }
-do-pause = "pause"
-do-resume = "resume"
-do-exit = "exit"
+global {
+  actions {
+    two-keys: keys a b
+    tap-hi: send-keys H i
+    wait-go: (100ms, send-keys x, layer-switch alt)
+    wait-tog: (keys shift a, 50ms, layer-toggle alt)
+    noop-act: noop
+    go-alt: layer-switch alt
+    hold-alt: layer-toggle alt
+    do-pause: pause
+    do-resume: resume
+    do-exit: exit
+  }
+  remaps {
+    a: b
+    b: C-S-x
+    c: @two-keys
+    d: @tap-hi
+    e: @wait-go
+    f: @wait-tog
+    g: @noop-act
+    f1: @go-alt
+    f2: @hold-alt
+    f8: @do-pause
+    f9: @do-resume
+    f10: @do-exit
+    m: RC-RS-RM-RW-z
+  }
+}
 
-[global.remaps]
-a = "b"
-b = "C-S-x"
-c = "@two-keys"
-d = "@tap-hi"
-e = "@wait-go"
-f = "@wait-tog"
-g = "@noop-act"
-f1 = "@go-alt"
-f2 = "@hold-alt"
-f8 = "@do-pause"
-f9 = "@do-resume"
-f10 = "@do-exit"
-m = "RC-RS-RM-RW-z"
-
-[base]
-[alt]
+base {}
+alt {}
 `)
 	require.True(t, res.OK, res.Error)
 
@@ -261,20 +268,23 @@ func TestSessionKeyHandlingAsyncAndReset(t *testing.T) {
 	)
 
 	res := s.LoadConfig(`
-default = "base"
+default: base
 
-[global.actions]
-macro = [{ send-keys = "h" }, "100ms", { send-keys = "i" }, { layer-switch = "alt" }]
-delayed-exit = ["50ms", "exit"]
+global {
+  actions {
+    macro: (send-keys h, 100ms, send-keys i, layer-switch alt)
+    delayed-exit: (50ms, exit)
+  }
+  remaps {
+    a: b
+    f1: @macro
+    f2: @delayed-exit
+    f8: pause
+  }
+}
 
-[global.remaps]
-a = "b"
-f1 = "@macro"
-f2 = "@delayed-exit"
-f8 = "pause"
-
-[base]
-[alt]
+base {}
+alt {}
 `)
 	require.True(t, res.OK, res.Error)
 	s.SetPreviewKeys([]string{"a", "c", "f1", "ctrl"})
@@ -358,7 +368,7 @@ f8 = "pause"
 	assert.Equal(t, eventKindExit, asyncUpdates[0].Events[len(asyncUpdates[0].Events)-1].Kind)
 
 	// Reloading config after exit recreates active engine.
-	res = s.LoadConfig("[global.remaps]\na = 'b'\n")
+	res = s.LoadConfig("global { remaps { a: b } }\n")
 	require.True(t, res.OK)
 	assert.False(t, res.Update.State.Exited)
 }
@@ -375,12 +385,15 @@ func TestSessionErrors(t *testing.T) {
 	)
 
 	res := s.LoadConfig(`
-[global.actions]
-delayed = ["50ms", { send-keys = "x" }]
-
-[global.remaps]
-a = "b"
-f1 = "@delayed"
+global {
+  actions {
+    delayed: (50ms, send-keys x)
+  }
+  remaps {
+    a: b
+    f1: @delayed
+  }
+}
 `)
 	require.True(t, res.OK, res.Error)
 
@@ -435,7 +448,7 @@ f1 = "@delayed"
 	defaultSess.SetOnUpdate(func() {
 		done <- defaultSess.Drain()
 	})
-	res = defaultSess.LoadConfig("[global.remaps]\nf1 = ['1ms', { send-keys = 'x' }]\n")
+	res = defaultSess.LoadConfig("global { remaps { f1: (1ms, send-keys x) } }\n")
 	require.True(t, res.OK)
 	_, err = defaultSess.HandleKey("f1", keyboard.Press)
 	require.NoError(t, err)
@@ -446,7 +459,7 @@ f1 = "@delayed"
 		t.Fatal("timed out waiting for default timer")
 	}
 
-	res = s.LoadConfig("[global.remaps]\na = 'b'\nz = 'exit'\n")
+	res = s.LoadConfig("global { remaps { a: b, z: exit } }\n")
 	require.True(t, res.OK)
 	out2 := &sessionOutput{session: s}
 	kb2 := keyboard.NewSimulatedKeyboard(s.cfg, out2)
@@ -467,15 +480,18 @@ f1 = "@delayed"
 func TestSessionClipboardAndPreview(t *testing.T) {
 	s := NewSession()
 	res := s.LoadConfig(`
-[global.actions]
-paste-hi = ["clipboard-save", { clipboard = "hi" }, "ctrl v", "clipboard-restore"]
-
-[global.remaps]
-a = "@paste-hi"
-b = "clipboard-clear"
-c = { clipboard-save = "s1" }
-d = { clipboard-swap = ["s1", "s2"] }
-e = { clipboard = "orig" }
+global {
+  actions {
+    paste-hi: (clipboard-save, clipboard hi, keys ctrl v, clipboard-restore)
+  }
+  remaps {
+    a: @paste-hi
+    b: clipboard-clear
+    c: clipboard-save s1
+    d: clipboard-swap s1 s2
+    e: clipboard orig
+  }
+}
 `)
 	require.True(t, res.OK, res.Error)
 
@@ -531,7 +547,7 @@ e = { clipboard = "orig" }
 func TestSessionUnicodeAction(t *testing.T) {
 	s := NewSession()
 	s.SetPreviewKeys([]string{"a"})
-	result := s.LoadConfig(`global.remaps = { a = { unicode = "é" } }`)
+	result := s.LoadConfig(`global { remaps { a: unicode é } }`)
 	require.True(t, result.OK)
 	assert.Equal(t, BindingInfo{Kind: "action", Label: "é", Detail: "unicode: é"}, result.Update.Bindings["a"])
 
@@ -545,11 +561,14 @@ func TestSessionUnicodeAction(t *testing.T) {
 func TestSessionWheelActionPreview(t *testing.T) {
 	s := NewSession()
 	s.SetPreviewKeys([]string{"a", "b", "c", "d"})
-	result := s.LoadConfig(`[global.remaps]
-a = { wheel = "up 3" }
-b = { wheel = "left 0.5" }
-c = [{ keys = "x" }, { wheel = "down" }]
-d = "wheelup"
+	result := s.LoadConfig(`global {
+  remaps {
+    a: wheel up 3
+    b: wheel left 0.5
+    c: (keys x, wheel down)
+    d: wheelup
+  }
+}
 `)
 	require.True(t, result.OK)
 	assert.Equal(t, map[string]BindingInfo{
@@ -562,9 +581,12 @@ d = "wheelup"
 
 func TestSessionWheelOutputIsNotHeld(t *testing.T) {
 	s := NewSession()
-	result := s.LoadConfig(`[global.remaps]
-a = { wheel = "up 3" }
-b = "wheeldown"
+	result := s.LoadConfig(`global {
+  remaps {
+    a: wheel up 3
+    b: wheeldown
+  }
+}
 `)
 	require.True(t, result.OK)
 
@@ -609,7 +631,7 @@ func TestSessionTimerCancelsStaleStop(t *testing.T) {
 			},
 		),
 	)
-	res := s.LoadConfig("[global.remaps]\na = ['10ms', 'b']\n")
+	res := s.LoadConfig("global { remaps { a: (10ms, b) } }\n")
 	require.True(t, res.OK, res.Error)
 
 	_, err := s.HandleKey("a", keyboard.Press)
