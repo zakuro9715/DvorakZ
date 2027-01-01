@@ -84,9 +84,15 @@ func runWindowLoop(ctx context.Context, drv windowDriver, state *guiState) error
 		case app.DestroyEvent:
 			return ev.Err
 		case *app.ClosingEvent:
-			if state.hasUnsavedChanges() {
-				ev.Abort()
+			if ctx.Err() != nil {
+				break
+			}
+			if !state.quitRequested {
+				// This imports late external edits and allows the close when nothing is unsaved.
 				state.requestQuit(state.nowFunc())
+			}
+			if !state.quitRequested {
+				ev.Abort()
 				drv.invalidate()
 			}
 		case app.ConfigEvent:

@@ -26,6 +26,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
+	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
 type testHarness struct {
@@ -521,53 +522,130 @@ func successfulEditorCmd(string) (*exec.Cmd, error) {
 	return exec.Command("true"), nil
 }
 
-func TestRunWindowLoop(t *testing.T) {
-	s, err := newState(runConfig{}, nil)
-	require.NoError(t, err)
-
-	events := make(chan event.Event, 8)
-	invalidated := 0
-	var performed []system.Action
+// runWindowSteps runs the window loop with one event from each step, then destroys the window.
+func runWindowSteps(t *testing.T, s *guiState, steps ...func() event.Event) (invalidated int, performed []system.Action) {
+	t.Helper()
 	drv := windowDriver{
-		nextEvent:  func() event.Event { return <-events },
+		nextEvent: func() event.Event {
+			if len(steps) == 0 {
+				return app.DestroyEvent{}
+			}
+			step := steps[0]
+			steps = steps[1:]
+			return step()
+		},
 		invalidate: func() { invalidated++ },
 		perform:    func(a system.Action) { performed = append(performed, a) },
 	}
+	require.NoError(t, runWindowLoop(t.Context(), drv, s))
+	return invalidated, performed
+}
 
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() {
-		done <- runWindowLoop(ctx, drv, s)
-	}()
+func closingEvent() event.Event { return &app.ClosingEvent{} } //nolint:ireturn // window loop step
 
-	// Focus loss releases held keys.
-	s.sendKey("a", 0, time.Now())
-	assert.True(t, s.physicalPressed["a"])
-	events <- app.ConfigEvent{Config: app.Config{Focused: false}}
-
-	// ClosingEvent aborts when unsaved changes exist.
-	ok, msg := s.applyEditedConfig("[global.remaps]\na = 'b'\n", time.Now())
-	require.True(t, ok, msg)
-	closing := &app.ClosingEvent{}
-	events <- closing
-
-	// FrameEvent renders and triggers close when quitRequested is set.
-	s.quitRequested = true
-	events <- app.FrameEvent{
+func frameEvent() event.Event { //nolint:ireturn // window loop step
+	return app.FrameEvent{
 		Now:    time.Now(),
 		Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1},
 		Size:   image.Pt(900, 640),
 		Frame:  func(*op.Ops) {},
 	}
+}
 
-	cancel()
-	events <- app.DestroyEvent{}
+func TestRunWindowLoopFocusLoss(t *testing.T) {
+	s, err := newState(runConfig{}, nil)
+	require.NoError(t, err)
+	s.sendKey("a", keyboard.Press, time.Now())
+	require.True(t, s.physicalPressed["a"])
 
-	require.NoError(t, <-done)
+	invalidated, _ := runWindowSteps(t, s, func() event.Event {
+		return app.ConfigEvent{Config: app.Config{Focused: false}}
+	})
 	assert.False(t, s.physicalPressed["a"])
-	assert.True(t, s.quitConfirmOpen)
-	assert.Positive(t, invalidated)
-	assert.Contains(t, performed, system.ActionClose)
+	assert.Equal(t, 1, invalidated)
+}
+
+func TestRunWindowLoopContextCancel(t *testing.T) {
+	s, err := newState(runConfig{}, nil)
+	require.NoError(t, err)
+	ok, msg := s.applyEditedConfig("[global.remaps]\na = 'b'\n", time.Now())
+	require.True(t, ok, msg)
+	ctx, cancel := context.WithCancel(t.Context())
+	performed := make(chan system.Action, 1)
+	invalidated := 0
+	step := 0
+	drv := windowDriver{
+		nextEvent: func() event.Event {
+			step++
+			if step == 1 {
+				cancel()
+				assert.Equal(t, system.ActionClose, <-performed)
+				return closingEvent()
+			}
+			return app.DestroyEvent{}
+		},
+		invalidate: func() { invalidated++ },
+		perform:    func(a system.Action) { performed <- a },
+	}
+	require.NoError(t, runWindowLoop(ctx, drv, s))
+	assert.False(t, s.quitConfirmOpen)
+	assert.Zero(t, invalidated)
+}
+
+func TestRunWindowLoopClosing(t *testing.T) {
+	const edited = "[global.remaps]\na = 'b'\n"
+
+	t.Run("no changes", func(t *testing.T) {
+		s, err := newState(runConfig{}, nil)
+		require.NoError(t, err)
+		invalidated, _ := runWindowSteps(t, s, closingEvent)
+		assert.True(t, s.quitRequested)
+		assert.Zero(t, invalidated)
+	})
+
+	t.Run("discard", func(t *testing.T) {
+		s, err := newState(runConfig{}, nil)
+		require.NoError(t, err)
+		ok, msg := s.applyEditedConfig(edited, time.Now())
+		require.True(t, ok, msg)
+		invalidated, performed := runWindowSteps(t, s,
+			closingEvent,
+			func() event.Event {
+				assert.True(t, s.quitConfirmOpen)
+				assert.False(t, s.quitRequested)
+				s.btnQuitDiscard.Click()
+				return frameEvent()
+			},
+			closingEvent,
+		)
+		assert.Equal(t, []system.Action{system.ActionClose}, performed)
+		assert.Equal(t, 1, invalidated, "only the first close is aborted")
+		assert.False(t, s.quitConfirmOpen)
+	})
+
+	t.Run("late external edit", func(t *testing.T) {
+		s, err := newState(runConfig{}, nil)
+		require.NoError(t, err)
+		tempPath, err := s.ensureTempConfigFile()
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(tempPath, []byte(edited), 0o600))
+		invalidated, _ := runWindowSteps(t, s, closingEvent)
+		assert.Equal(t, 1, invalidated)
+		assert.True(t, s.quitConfirmOpen)
+		assert.Equal(t, edited, s.configSource)
+	})
+
+	t.Run("late invalid external edit", func(t *testing.T) {
+		s, err := newState(runConfig{}, nil)
+		require.NoError(t, err)
+		tempPath, err := s.ensureTempConfigFile()
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(tempPath, []byte("[global]\nbad = 1\n"), 0o600))
+		invalidated, _ := runWindowSteps(t, s, closingEvent)
+		assert.Equal(t, 1, invalidated)
+		assert.False(t, s.quitRequested)
+		assert.Equal(t, dialogEditor, s.dialog)
+	})
 }
 
 func TestGUIEditorCmd(t *testing.T) {
