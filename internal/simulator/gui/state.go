@@ -56,7 +56,7 @@ type guiState struct {
 
 	session        *simulator.Session
 	keyboardLayout ui.KeyboardLayout
-	editorCmd      func(string) *exec.Cmd
+	editorCmd      func(string) (*exec.Cmd, error)
 
 	configPath      string
 	configFormat    formats.Format
@@ -158,7 +158,7 @@ func newState(cfg runConfig, invalidate func()) (*guiState, error) {
 		invalidate:      invalidate,
 		session:         sess,
 		keyboardLayout:  cfg.keyboardLayout,
-		editorCmd:       ui.DefaultEditorCmd,
+		editorCmd:       guiEditorCmd,
 		configPath:      configPath,
 		configFormat:    cfg.configFormat,
 		configSource:    cfg.customSource,

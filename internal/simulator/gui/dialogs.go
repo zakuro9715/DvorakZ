@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"image/color"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -253,6 +255,81 @@ func (s *guiState) applyInlineEditor(now time.Time) bool {
 	return true
 }
 
+const defaultTerminalExecFlag = "-e"
+
+type terminalSpec struct {
+	name string
+	args []string
+}
+
+var unixTerminals = []terminalSpec{
+	{name: "x-terminal-emulator", args: []string{defaultTerminalExecFlag}},
+	{name: "gnome-terminal", args: []string{"--wait", "--"}},
+	{name: "konsole", args: []string{"--nofork", defaultTerminalExecFlag}},
+	{name: "xfce4-terminal", args: []string{"--disable-server", "-x"}},
+	{name: "kitty", args: []string{defaultTerminalExecFlag}},
+	{name: "alacritty", args: []string{defaultTerminalExecFlag}},
+	{name: "wezterm", args: []string{"start", "--"}},
+	{name: "foot", args: []string{defaultTerminalExecFlag}},
+	{name: "ghostty", args: []string{defaultTerminalExecFlag}},
+	{name: "xterm", args: []string{defaultTerminalExecFlag}},
+}
+
+func terminalExecArgs(name string) []string {
+	base := strings.ToLower(filepath.Base(name))
+	for _, spec := range unixTerminals {
+		if spec.name == base {
+			return spec.args
+		}
+	}
+	return []string{defaultTerminalExecFlag}
+}
+
+// guiEditorCmd runs known GUI editors directly and wraps terminal editors in a terminal emulator.
+func guiEditorCmd(path string) (*exec.Cmd, error) {
+	cmd := ui.DefaultEditorCmd(path)
+	if ui.IsGUIEditor(cmd) {
+		return cmd, nil
+	}
+	return wrapTerminalEditor(runtime.GOOS, os.Getenv, exec.LookPath, cmd.Args)
+}
+
+func wrapTerminalEditor(
+	goos string,
+	getenv func(string) string,
+	lookPath func(string) (string, error),
+	editorArgs []string,
+) (*exec.Cmd, error) {
+	if goos == "windows" {
+		args := make([]string, 0, 4+len(editorArgs))
+		args = append(args, "/c", "start", "/wait", "")
+		args = append(args, editorArgs...)
+		return exec.Command("cmd", args...), nil
+	}
+	if fields := ui.SplitCommand(strings.TrimSpace(getenv("TERMINAL"))); len(fields) > 0 {
+		termArgs := fields[1:]
+		if len(termArgs) == 0 {
+			termArgs = terminalExecArgs(fields[0])
+		}
+		args := make([]string, 0, len(termArgs)+len(editorArgs))
+		args = append(args, termArgs...)
+		args = append(args, editorArgs...)
+		return exec.Command(fields[0], args...), nil
+	}
+	for _, spec := range unixTerminals {
+		if path, err := lookPath(spec.name); err == nil {
+			args := make([]string, 0, len(spec.args)+len(editorArgs))
+			args = append(args, spec.args...)
+			args = append(args, editorArgs...)
+			return exec.Command(path, args...), nil
+		}
+	}
+	return nil, fmt.Errorf(
+		`no terminal emulator found for %s; set TERMINAL or VISUAL (e.g. "code --wait"), or use Edit`,
+		filepath.Base(editorArgs[0]),
+	)
+}
+
 func (s *guiState) openExternalEditor(now time.Time) {
 	if s.externalEditorRunning {
 		s.showNotice(editorRunningNotice, now)
@@ -266,6 +343,11 @@ func (s *guiState) openExternalEditor(now time.Time) {
 		s.configErr = err.Error()
 		return
 	}
+	cmd, err := s.editorCmd(tempPath)
+	if err != nil {
+		s.configErr = err.Error()
+		return
+	}
 	if s.dialog == dialogEditor {
 		if err := os.WriteFile(tempPath, []byte(s.editorWidget.Text()), 0o600); err != nil {
 			s.configErr = err.Error()
@@ -273,11 +355,6 @@ func (s *guiState) openExternalEditor(now time.Time) {
 		}
 		s.closeInlineEditor()
 	}
-	cmdBuilder := s.editorCmd
-	if cmdBuilder == nil {
-		cmdBuilder = ui.DefaultEditorCmd
-	}
-	cmd := cmdBuilder(tempPath)
 	s.externalEditorRunning = true
 	go func() {
 		err := cmd.Run()

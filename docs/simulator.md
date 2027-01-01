@@ -41,7 +41,7 @@ configuration. Both `dvorakz simulator` and `simulator` share the same `--tui`,
 `--config`, `--format`, and `--keyboard` flags, plus config switching, inline and
 external editing, saving, virtual key holds, event logging, and output text
 preview. By default, it opens a native GUI window where **Edit** opens an inline
-editor, **Open Editor** launches `VISUAL` or `EDITOR` in the background, and
+editor, **Open Editor** launches `VISUAL` or `EDITOR` (running terminal editors in `TERMINAL` or a detected terminal emulator), and
 physical press and release events are captured directly from the window. Pass
 `--tui` to run the terminal UI instead.
 

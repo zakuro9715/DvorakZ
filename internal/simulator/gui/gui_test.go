@@ -402,12 +402,7 @@ func TestInlineAndExternalEditorAndSaveFlows(t *testing.T) {
 	assert.Empty(t, h.state.statusNotice)
 
 	// External editor flow: success, invalid reopen, late edit import.
-	h.state.editorCmd = func(string) *exec.Cmd {
-		if runtime.GOOS == "windows" {
-			return exec.Command("cmd", "/c", "exit", "0")
-		}
-		return exec.Command("true")
-	}
+	h.state.editorCmd = successfulEditorCmd
 	h.state.btnOpenEditor.Click()
 	h.frame()
 	assert.True(t, h.state.externalEditorRunning)
@@ -519,6 +514,13 @@ func TestSaveAsAndQuitConfirmFlows(t *testing.T) {
 	assert.Equal(t, "[global.remaps]\na = 'w'\n", string(saved))
 }
 
+func successfulEditorCmd(string) (*exec.Cmd, error) {
+	if runtime.GOOS == "windows" {
+		return exec.Command("cmd", "/c", "exit", "0"), nil
+	}
+	return exec.Command("true"), nil
+}
+
 func TestRunWindowLoop(t *testing.T) {
 	s, err := newState(runConfig{}, nil)
 	require.NoError(t, err)
@@ -566,6 +568,61 @@ func TestRunWindowLoop(t *testing.T) {
 	assert.True(t, s.quitConfirmOpen)
 	assert.Positive(t, invalidated)
 	assert.Contains(t, performed, system.ActionClose)
+}
+
+func TestGUIEditorCmd(t *testing.T) {
+	t.Setenv("VISUAL", "code --wait")
+	cmd, err := guiEditorCmd("config.toml")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"code", "--wait", "config.toml"}, cmd.Args)
+
+	t.Setenv("VISUAL", "vim")
+	t.Setenv("TERMINAL", "alacritty")
+	cmd, err = guiEditorCmd("config.toml")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alacritty", "-e", "vim", "config.toml"}, cmd.Args)
+
+	noLookPath := func(string) (string, error) { return "", errors.New("not found") }
+
+	cmd, err = wrapTerminalEditor("windows", func(string) string { return "" }, noLookPath, []string{"vim", "config.toml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"cmd", "/c", "start", "/wait", "", "vim", "config.toml"}, cmd.Args)
+
+	cmd, err = wrapTerminalEditor("linux", func(string) string { return "gnome-terminal" }, noLookPath, []string{"vim", "config.toml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gnome-terminal", "--wait", "--", "vim", "config.toml"}, cmd.Args)
+
+	cmd, err = wrapTerminalEditor("linux", func(string) string { return "my-term" }, noLookPath, []string{"vim", "config.toml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"my-term", "-e", "vim", "config.toml"}, cmd.Args)
+
+	cmd, err = wrapTerminalEditor("linux", func(string) string { return "wezterm start --" }, noLookPath, []string{"vim", "config.toml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"wezterm", "start", "--", "vim", "config.toml"}, cmd.Args)
+
+	cmd, err = wrapTerminalEditor("linux", func(string) string { return "" }, func(name string) (string, error) {
+		if name == "kitty" {
+			return "/usr/bin/kitty", nil
+		}
+		return "", errors.New("not found")
+	}, []string{"vim", "config.toml"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/usr/bin/kitty", "-e", "vim", "config.toml"}, cmd.Args)
+
+	_, err = wrapTerminalEditor("linux", func(string) string { return "" }, noLookPath, []string{"vim", "config.toml"})
+	require.ErrorContains(t, err, "no terminal emulator found for vim")
+
+	h := newTestHarness(t, runConfig{})
+	h.state.editorCmd = func(string) (*exec.Cmd, error) {
+		return nil, errors.New("no terminal emulator found")
+	}
+	h.state.openInlineEditor(h.now)
+	h.state.editorWidget.SetText("# draft")
+	h.state.openExternalEditor(h.now)
+	assert.False(t, h.state.externalEditorRunning)
+	assert.Contains(t, h.state.configErr, "no terminal emulator found")
+	assert.Equal(t, dialogEditor, h.state.dialog)
+	assert.Equal(t, "# draft", h.state.editorWidget.Text())
 }
 
 func TestGuiRemainingBranches(t *testing.T) {
@@ -663,12 +720,7 @@ func TestGuiRemainingBranches(t *testing.T) {
 	require.NoError(t, os.WriteFile(tmpPath3, []byte("[global.remaps]\na = 'z'\n"), 0o600))
 	hInc.state.openInlineEditor(h.now)
 	assert.Contains(t, hInc.state.editorWidget.Text(), "a = 'z'")
-	hInc.state.editorCmd = func(string) *exec.Cmd {
-		if runtime.GOOS == "windows" {
-			return exec.Command("cmd", "/c", "exit", "0")
-		}
-		return exec.Command("true")
-	}
+	hInc.state.editorCmd = successfulEditorCmd
 	hInc.state.openExternalEditor(h.now)
 	require.Eventually(t, func() bool {
 		hInc.state.extMu.Lock()
