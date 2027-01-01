@@ -3,7 +3,7 @@
 Key names follow the US layout, so on non-US keyboards a key's printed label can differ from its config name (for example, JIS `:` is `quote`). To find a key's config name on Windows, run:
 
 ```powershell
-.\dvorakz.exe --config empty.toml --debug=trace
+.\dvorakz.exe --no-config --debug=trace
 ```
 
 Press the key and read `key=...` from the `input` log line (`unsupported` keys cannot be used):
