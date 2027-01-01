@@ -13,6 +13,7 @@ Features are documented in the `docs/` directory. Follow the relevant documentat
 
 - Use the same repository-root path for both the label and destination of links to files and directories, such as `[/docs/testing.md](/docs/testing.md)`.
 - Provide the same configuration samples in both TOML and DVK, except for format-specific ones.
+- Align columns in Markdown tables.
 
 ## Testing
 

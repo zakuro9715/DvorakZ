@@ -62,12 +62,12 @@ dvorakz simulator --format toml
 Set `--keyboard` to the active layout for character-based input and the text
 preview.
 
-| Value | Layout |
-| --- | --- |
-| `us` | US QWERTY (default) |
-| `jis` | Japanese JIS |
-| `de` | German QWERTZ |
-| `fr` | French AZERTY (legacy) |
+| Value | Layout                 |
+| ----- | ---------------------- |
+| `us`  | US QWERTY (default)    |
+| `jis` | Japanese JIS           |
+| `de`  | German QWERTZ          |
+| `fr`  | French AZERTY (legacy) |
 
 ```sh
 dvorakz simulator --keyboard=jis --config config.dvk
