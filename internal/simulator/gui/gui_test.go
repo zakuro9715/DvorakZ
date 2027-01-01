@@ -1067,3 +1067,18 @@ func TestImportTempEditReadError(t *testing.T) {
 	assert.Contains(t, h.state.configErr, "Read temp config:")
 	assert.Equal(t, unreadable, h.state.tempConfigPath)
 }
+
+func TestFlashTimerScheduledAfterSameFrameRelease(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	h.frame()
+	_, ok := h.router.WakeupTime()
+	assert.False(t, ok)
+
+	h.sendEvents(
+		key.Event{Name: "A", State: key.Press},
+		key.Event{Name: "A", State: key.Release},
+	)
+	wakeup, ok := h.router.WakeupTime()
+	assert.True(t, ok)
+	assert.False(t, wakeup.IsZero())
+}

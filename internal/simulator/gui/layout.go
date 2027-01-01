@@ -53,9 +53,7 @@ func (s *guiState) layout(gtx layout.Context) {
 		s.applyUpdate(s.session.Drain(), gtx.Now)
 	}
 	s.drainExternalEditor(gtx.Now)
-	if nextExpiry, ok := s.expireTimers(gtx.Now); ok {
-		gtx.Execute(op.InvalidateCmd{At: nextExpiry})
-	}
+	s.expireTimers(gtx.Now)
 
 	s.handleToolbarButtons(gtx)
 	if !s.dialogOpen() {
@@ -84,6 +82,10 @@ func (s *guiState) layout(gtx layout.Context) {
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	})
+
+	if nextExpiry, ok := s.expireTimers(gtx.Now); ok {
+		gtx.Execute(op.InvalidateCmd{At: nextExpiry})
+	}
 }
 
 func (s *guiState) handleToolbarButtons(gtx layout.Context) {
