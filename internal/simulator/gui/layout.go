@@ -144,7 +144,7 @@ func (s *guiState) handleToolbarButtons(gtx layout.Context) {
 }
 
 func (s *guiState) pollCaptureKeys(gtx layout.Context) {
-	for {
+	for !s.dialogOpen() {
 		ev, ok := gtx.Event(
 			key.Filter{Optional: allModifiers},
 			key.Filter{Name: key.NameTab, Optional: allModifiers},

@@ -1108,3 +1108,14 @@ func TestInlineEditorSameFrameEditAndSave(t *testing.T) {
 	assert.Equal(t, "[global.remaps]\na = 'c'\n", h.state.configSource)
 	assert.Equal(t, "c", h.state.bindings["a"].Label)
 }
+
+func TestPollCaptureKeysStopsWhenModalOpens(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	h.frame()
+	h.sendEvents(
+		key.Event{Name: "O", Modifiers: key.ModCtrl, State: key.Press},
+		key.Event{Name: "A", State: key.Press},
+	)
+	assert.Equal(t, dialogPicker, h.state.dialog)
+	assert.False(t, h.state.physicalPressed["a"])
+}
