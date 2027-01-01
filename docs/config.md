@@ -616,6 +616,10 @@ Prefix keys are always buffered until the sequence completes, times out, or is i
 
 See also [/examples/multi-tap.toml](/examples/multi-tap.toml).
 
+#### Non-US keyboards
+
+Key names follow the US layout, so on non-US keyboards a key's printed label can differ from its config name (for example, JIS `:` is `quote`). See [/docs/non-us-keyboards.md](/docs/non-us-keyboards.md) for mappings and how to check key names.
+
 ### Tap-dance
 
 `tap-dance` runs one target per tap for a sequence of two or more taps within a timeout.
