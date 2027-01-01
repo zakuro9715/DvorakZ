@@ -456,6 +456,7 @@ func TestWriteConfigFileAndSameFile(t *testing.T) {
 	assert.False(t, ui.SameFile(target, filepath.Join(dir, "missing.toml")))
 
 	require.Error(t, ui.WriteConfigFile(filepath.Join(target, "child.toml"), "x"))
+	require.ErrorContains(t, ui.WriteConfigFile(dir, "a = 'b'\n"), "non-regular file")
 
 	if runtime.GOOS == "windows" || os.Getuid() == 0 {
 		return

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,13 +105,19 @@ func writeConfigFile(path, source string) error {
 // replaceFile swaps in the new content at once, so that a failed write keeps the
 // old file and other programs never read a partial one.
 func replaceFile(path, source string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("cannot overwrite non-regular file %q", path)
+	}
 	// Renaming would also replace a read-only file, so check for write access.
 	existing, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
-	info, statErr := existing.Stat()
-	if err := errors.Join(statErr, existing.Close()); err != nil {
+	if err := existing.Close(); err != nil {
 		return err
 	}
 	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
