@@ -35,16 +35,14 @@ export default defineConfig({
       { text: 'Docs', link: '/docs/config' },
     ],
 
-    sidebar: [
-      {
-        text: 'Summary',
-        items: [{ text: 'Dashboard', link: '/dashboard' }],
-      },
-      {
-        text: 'Dev Documentation',
-        items: createSidebar('docs'),
-      },
-    ],
+    sidebar: {
+      '/docs/': [
+        {
+          text: 'Documentation',
+          items: createSidebar('docs'),
+        },
+      ],
+    },
 
     socialLinks: [
       { icon: 'github', link: 'https://github.com/zakuro9715/DvorakZ' },
