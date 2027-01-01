@@ -1,0 +1,14 @@
+// An omitted definition inherits the source layout before remaps.
+src { a b }
+
+layer {
+  remaps {
+    b: x
+  }
+}
+
+// Input:
+// a b c
+
+// Output:
+// a x c

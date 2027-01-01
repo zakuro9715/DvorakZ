@@ -1,0 +1,54 @@
+default: base
+
+base {}
+
+app {
+  exe: b.exe
+  not {}
+  not { exe: bin/c.exe }
+  not { title: ( }
+  not { class: C, layer: base }
+  layer: base
+}
+
+app { exe: d.exe, layer: base }
+
+app {
+  exe: D.exe
+  not { title: Draft }
+  layer: base
+}
+
+app {
+  exe: e.exe
+  not { exe: bin/e.exe }
+  layer: base
+}
+
+app {
+  not {}
+  layer: base
+}
+
+// Expected:
+// [invalid-not.dvk:7, 3]: app[0].not[0] requires exe, class, or title
+//    7 |   not {}
+//      |   ^^^
+// [invalid-not.dvk:8, 14]: app[0].not[1].exe must be a file name or an absolute path, got "bin/c.exe"
+//    8 |   not { exe: bin/c.exe }
+//      |              ^^^^^^^^^
+// [invalid-not.dvk:9, 16]: app[0].not[2].title is not a valid regular expression: error parsing regexp: missing closing ): `(`
+//    9 |   not { title: ( }
+//      |                ^
+// [invalid-not.dvk:10, 19]: unsupported app[0].not[3] field "layer"
+//   10 |   not { class: C, layer: base }
+//      |                   ^^^^^
+// [invalid-not.dvk:16, 1]: duplicate application condition
+//   16 | app {
+//      | ^^^
+// [invalid-not.dvk:24, 14]: app[3].not[0].exe must be a file name or an absolute path, got "bin/e.exe"
+//   24 |   not { exe: bin/e.exe }
+//      |              ^^^^^^^^^
+// [invalid-not.dvk:29, 3]: app[4].not[0] requires exe, class, or title
+//   29 |   not {}
+//      |   ^^^

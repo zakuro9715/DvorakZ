@@ -1,0 +1,29 @@
+default: only
+
+only {}
+
+app {
+  not { exe: game.exe }
+  not { class: ConsoleWindowClass }
+  layer: only
+}
+
+app {
+  not { exe: game.exe }
+  layer: only
+}
+
+app {
+  title: GitHub
+  layer: only
+  not { class: Popup }
+}
+
+// Expected:
+// default: only
+// layers:
+//   only: {}
+// apps:
+//   not(exe[ignore-case](game.exe)) not(class[ignore-case](ConsoleWindowClass)) -> only
+//   not(exe[ignore-case](game.exe)) -> only
+//   title[regex](GitHub) not(class[ignore-case](Popup)) -> only

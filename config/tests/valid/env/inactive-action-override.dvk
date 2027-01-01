@@ -1,0 +1,54 @@
+default: base
+
+global {
+  actions {
+    act: _
+    env X=1 { act: a }
+  }
+  remaps {
+    env X=1 { g: (@act, _) }
+  }
+}
+
+base {
+  actions {
+    env X=1 { combo: (@act, _) }
+  }
+  remaps {
+    env X=1 { k: (@act, _) }
+  }
+}
+
+env X=1 {
+  global {
+    actions {
+      a: @b
+      b: @a
+      c: @d
+      d: @c
+      env X=1 {
+        a: c
+        c: e
+        d: f
+      }
+    }
+  }
+}
+
+env Y=1 {
+  base {
+    actions {
+      p: _
+      env Y=1 { p: x }
+    }
+    remaps { m: (@p, _) }
+  }
+}
+
+// Expected:
+// default: base
+// global:
+//   actions:
+//     act: passthrough
+// layers:
+//   base: {}

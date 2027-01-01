@@ -1,0 +1,14 @@
+src { a b c }
+
+global {
+  def { b @emit _ }
+  actions {
+    emit: send-keys x
+  }
+}
+
+// Input:
+// a b c
+
+// Output:
+// b x c

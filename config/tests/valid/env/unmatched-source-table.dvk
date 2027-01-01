@@ -1,0 +1,13 @@
+// The same applies to src with a matching condition of its own.
+env X!=1 {
+  env Y { src { 1 2 } }
+}
+
+global {
+  remaps { a: b }
+}
+
+// Expected:
+// global:
+//   remaps:
+//     a -> b

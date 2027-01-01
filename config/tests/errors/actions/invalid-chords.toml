@@ -1,0 +1,31 @@
+[src]
+def = "a b"
+
+[global.actions]
+single = "C-"
+keys = { keys = "C-C-a" }
+send = { send-keys = "C-ctrl" }
+multi = ["C-x", "Q-a"]
+
+[base]
+def = ["C-ctrl", { send-keys = "C-LC-a" }]
+
+# Expected:
+# [invalid-chords.toml:5, 11]: unsupported key "C-"
+#    5 | single = "C-"
+#      |           ^^
+# [invalid-chords.toml:6, 18]: duplicate modifier in key "C-C-a"
+#    6 | keys = { keys = "C-C-a" }
+#      |                  ^^^^^
+# [invalid-chords.toml:7, 23]: send-keys key "C-ctrl" cannot modify itself
+#    7 | send = { send-keys = "C-ctrl" }
+#      |                       ^^^^^^
+# [invalid-chords.toml:8, 17]: unsupported key "Q-a"
+#    8 | multi = ["C-x", "Q-a"]
+#      |                 ^^^^^
+# [invalid-chords.toml:11, 8]: layer key "C-ctrl" cannot modify itself
+#   11 | def = ["C-ctrl", { send-keys = "C-LC-a" }]
+#      |        ^^^^^^^^
+# [invalid-chords.toml:11, 33]: duplicate modifier in send-keys key "C-LC-a"
+#   11 | def = ["C-ctrl", { send-keys = "C-LC-a" }]
+#      |                                 ^^^^^^

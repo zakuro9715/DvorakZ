@@ -1,0 +1,14 @@
+[global.unknown.a]
+b = 1
+
+[global.taps."a b"]
+to = "c"
+unknown = { d = 1 }
+
+# Expected:
+# [unsupported-nested-fields.toml:1, 9]: unsupported global field "unknown"
+#    1 | [global.unknown.a]
+#      |         ^^^^^^^
+# [unsupported-nested-fields.toml:6, 1]: unsupported tap option "unknown"
+#    6 | unknown = { d = 1 }
+#      | ^^^^^^^

@@ -3,6 +3,7 @@ package env
 import (
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -260,3 +261,35 @@ default = 'base'
 exe = 'firefox.exe'
 layer = 'firefox'
 `
+
+func TestEnvironmentKeyErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name, config, input, format string
+	}{
+		{"key event", "[global.remaps]\na = 'b'\n", "a:down a:up", "simulate event %#v: %v"},
+		{"delayed event", "[global.remaps]\na = ['10ms', { send-keys = 'b' }]\n", "a 10ms", "delayed event failed: %v"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tester := new(mockTestingT)
+			tester.On("Helper").Maybe()
+			tester.On("Fatalf", tc.format, mock.MatchedBy(func(args []any) bool {
+				return fmt.Sprint(args[len(args)-1]) == "release failed"
+			})).Once()
+			environment := New(tester)
+			environment.keyboard = keyboard.NewSimulatedKeyboard(config.Config{}, failOnRelease{})
+			environment.Config(tc.config).Simulate(tc.input)
+			tester.AssertExpectations(t)
+		})
+	}
+}
+
+func TestEnvironmentAdvanceClockOverflow(t *testing.T) {
+	tester := new(mockTestingT)
+	tester.On("Helper").Maybe()
+	tester.On("Fatalf", "simulated clock overflow advancing time", []any(nil)).Once()
+	environment := New(tester).Advance(math.MaxInt64).Advance(1)
+	tester.AssertExpectations(t)
+	if environment.now != math.MaxInt64 {
+		t.Errorf("now = %d, want the time before the overflow", environment.now)
+	}
+}

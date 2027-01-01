@@ -1,0 +1,11 @@
+default {
+  remaps {
+    caps: ctrl
+  }
+}
+
+// Input:
+// caps a
+
+// Output:
+// ctrl a

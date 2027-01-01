@@ -1,0 +1,44 @@
+default: base
+
+base {}
+
+// Ignored entries keep their index.
+app {
+  env WORK=1 { exe: a.exe, layer: base }
+}
+
+app {}
+
+app {
+  env WORK=1 { exe: b.exe }
+  layer: base
+}
+
+app {
+  not { env WORK=1 { exe: c.exe } }
+  layer: base
+}
+
+app {
+  class: Frame
+  not { env WORK=1 { exe: d.exe } }
+  not {}
+  layer: base
+}
+
+// Expected:
+// [env-conditional-entries.dvk:10, 1]: app[1].layer must be a non-empty string layer name
+//   10 | app {}
+//      | ^^^
+// [env-conditional-entries.dvk:10, 1]: app[1] requires exe, class, title, or not
+//   10 | app {}
+//      | ^^^
+// [env-conditional-entries.dvk:12, 1]: app[2] requires exe, class, title, or not
+//   12 | app {
+//      | ^^^
+// [env-conditional-entries.dvk:17, 1]: app[3] requires exe, class, title, or not
+//   17 | app {
+//      | ^^^
+// [env-conditional-entries.dvk:25, 3]: app[4].not[1] requires exe, class, or title
+//   25 |   not {}
+//      |   ^^^

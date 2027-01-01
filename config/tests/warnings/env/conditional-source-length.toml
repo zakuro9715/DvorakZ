@@ -1,0 +1,14 @@
+[src]
+def = "a b"
+"def:env:X=1" = "c d"
+"def:env:X=2" = "e f"
+
+["env:X".global]
+def = "1"
+
+# Expected:
+# [conditional-source-length.toml:7, 7]: source and layer definitions have different lengths: 2 and 1 (when X=1)
+#    7 | def = "1"
+#      |       ^^^
+#   src: c d
+#   def: 1 <missing>

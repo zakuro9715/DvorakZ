@@ -1,0 +1,22 @@
+default: base
+
+base {}
+
+app { class: "", layer: base }
+
+app { layer: base }
+
+app { class: Editor, layer: base }
+
+app { class: EDITOR, layer: base }
+
+// Expected:
+// [invalid-class.dvk:5, 15]: app[0].class must be a non-empty string
+//    5 | app { class: "", layer: base }
+//      |               ^
+// [invalid-class.dvk:7, 1]: app[1] requires exe, class, title, or not
+//    7 | app { layer: base }
+//      | ^^^
+// [invalid-class.dvk:11, 1]: duplicate application condition
+//   11 | app { class: EDITOR, layer: base }
+//      | ^^^

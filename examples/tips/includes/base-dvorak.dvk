@@ -1,0 +1,8 @@
+src { r t y }
+
+global {
+  def { p y f }
+  remaps {
+    caps: ctrl
+  }
+}

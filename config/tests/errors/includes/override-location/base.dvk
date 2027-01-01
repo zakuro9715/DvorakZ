@@ -1,0 +1,8 @@
+global {
+  remaps {
+    a: keys b
+  }
+  taps {
+    a b { timeout: 1s }
+  }
+}

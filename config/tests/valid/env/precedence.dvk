@@ -1,0 +1,41 @@
+global {
+  remaps {
+    env A=1 {
+      // Conditional beats unconditional even when unconditional appears later.
+      a: 1
+      // Same condition count: later in source wins.
+      b: 1
+      c: 1
+    }
+    a: 0
+    env B=2 {
+      b: 2
+      env A=1 B=2 {
+        // More conditions beat fewer conditions regardless of order.
+        c: 2
+      }
+    }
+  }
+  actions {
+    // Action tables at depth 3 replace whole instead of merging.
+    act: send-keys a
+  }
+  env A=1 {
+    actions {
+      act: keys b
+    }
+  }
+}
+
+// Env:
+// A=1
+// B=2
+
+// Expected:
+// global:
+//   actions:
+//     act: keys(b)
+//   remaps:
+//     a -> 1
+//     b -> 2
+//     c -> 2

@@ -2,8 +2,16 @@ global {
   actions {
     character: unicode é
     code-point: unicode U+00E9
+    lowercase-code-point: unicode U+1f600
+    text: unicode " a # こんにちは　"
+    joined: unicode 👨 U+200D 👩
+    literal-code-point: unicode U +00E9
+    prefix-only: unicode U+
+    not-hex: unicode U+XYZ
+    two-code-points: unicode "U+0061 U+0062"
+    symbols: unicode "{x}" "\"\\" "//" @ "a b" ""
     quoted: unicode "Hello, {世界} // \"x\""
-    joined: unicode na U+00EF ve
+    mixed: unicode na U+00EF ve
     call: (unicode é)
     combo: (send-keys a, unicode ✓, @character)
   }
@@ -19,7 +27,15 @@ global {
 //     character: unicode("é")
 //     code-point: unicode("é")
 //     combo: multi(send-keys(a), unicode("✓"), unicode("é"))
-//     joined: unicode("naïve")
+//     joined: unicode("👨\u200d👩")
+//     literal-code-point: unicode("U+00E9")
+//     lowercase-code-point: unicode("😀")
+//     mixed: unicode("naïve")
+//     not-hex: unicode("U+XYZ")
+//     prefix-only: unicode("U+")
 //     quoted: unicode("Hello, {世界} // \"x\"")
+//     symbols: unicode("{x}\"\\//@a b")
+//     text: unicode(" a # こんにちは\u3000")
+//     two-code-points: unicode("U+0061 U+0062")
 //   remaps:
 //     a -> inline(unicode("é"))

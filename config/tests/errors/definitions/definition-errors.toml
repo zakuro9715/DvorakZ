@@ -1,0 +1,47 @@
+default = "base"
+
+[src]
+def = "1 2 3"
+
+[base]
+def = "a"
+def-ctrl-ctrl = "a b c"
+def-invalid = "a b c"
+def-ctrl = "a C-C-b c"
+
+[empty-block]
+def = ""
+
+[other]
+def = "bad"
+def-ctrl = ["badkey", { send-keys = "a" }, "_"]
+
+# Expected:
+# [definition-errors.toml:7, 7]: source and layer definitions have different lengths: 3 and 1
+#    7 | def = "a"
+#      |       ^^^
+#   src: 1 2         3
+#   def: a <missing> <missing>
+# [definition-errors.toml:8, 1]: duplicate modifier in shifting definition key "def-ctrl-ctrl"
+#    8 | def-ctrl-ctrl = "a b c"
+#      | ^^^^^^^^^^^^^
+# [definition-errors.toml:9, 1]: unsupported shifting definition key "def-invalid"
+#    9 | def-invalid = "a b c"
+#      | ^^^^^^^^^^^
+# [definition-errors.toml:10, 15]: duplicate modifier in layer key "C-C-b"
+#   10 | def-ctrl = "a C-C-b c"
+#      |               ^^^^^
+# [definition-errors.toml:13, 7]: empty-block.def must contain at least one key
+#   13 | def = ""
+#      |       ^^
+# [definition-errors.toml:16, 7]: source and layer definitions have different lengths: 3 and 1
+#   16 | def = "bad"
+#      |       ^^^^^
+#   src: 1   2         3
+#   def: bad <missing> <missing>
+# [definition-errors.toml:16, 8]: unsupported layer key "bad"
+#   16 | def = "bad"
+#      |        ^^^
+# [definition-errors.toml:17, 13]: unsupported layer key "badkey"
+#   17 | def-ctrl = ["badkey", { send-keys = "a" }, "_"]
+#      |             ^^^^^^^^

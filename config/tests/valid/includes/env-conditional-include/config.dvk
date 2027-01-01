@@ -1,0 +1,22 @@
+env ENABLE_EXTRA=1 {
+  include { extra.dvk }
+}
+
+env NEVER=1 {
+  include { does-not-exist.dvk }
+}
+
+global {
+  remaps {
+    a: b
+  }
+}
+
+// Env:
+// ENABLE_EXTRA=1
+
+// Expected:
+// global:
+//   remaps:
+//     a -> b
+//     x -> y

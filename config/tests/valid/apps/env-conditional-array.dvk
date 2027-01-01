@@ -1,0 +1,24 @@
+default: base
+
+base {}
+work {}
+
+app { exe: a.exe, layer: work }
+
+// This block has more conditions, but its entry is not active.
+env HOME=1 {
+  app {
+    env WORK=1 { exe: b.exe, layer: work }
+  }
+}
+
+// Env:
+// HOME=1
+
+// Expected:
+// default: base
+// layers:
+//   base: {}
+//   work: {}
+// apps:
+//   exe[ignore-case](a.exe) -> work

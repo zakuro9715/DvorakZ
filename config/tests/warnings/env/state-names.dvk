@@ -1,0 +1,43 @@
+src { 1 2 }
+
+env KB=a {
+  src { 1 2 3 }
+}
+
+global {
+  def { a b }
+  actions {
+    env ON {
+      act: send-keys x
+    }
+    env P=1 Q=2 {
+      both: send-keys badkey
+    }
+  }
+  remaps {
+    k: @act
+    env MODE!=dev {
+      m: badkey
+    }
+  }
+}
+
+// Env:
+// ON=yes
+// MODE=dev
+
+// Expected:
+// [state-names.dvk:8, 7]: source and layer definitions have different lengths: 3 and 2 (when KB=a)
+//    8 |   def { a b }
+//      |       ^^^^^^^
+//   src: 1 2 3
+//   def: a b <missing>
+// [state-names.dvk:14, 23]: unsupported send-keys key "badkey" (when P=1 and Q=2)
+//   14 |       both: send-keys badkey
+//      |                       ^^^^^^
+// [state-names.dvk:18, 8]: undefined action "act" (when ON is empty)
+//   18 |     k: @act
+//      |        ^^^^
+// [state-names.dvk:20, 10]: unsupported remap destination key "badkey" (when MODE is empty)
+//   20 |       m: badkey
+//      |          ^^^^^^

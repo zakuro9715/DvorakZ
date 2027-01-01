@@ -1,0 +1,6 @@
+include { missing.dvk }
+
+// Expected:
+// [missing-include.dvk:1, 11]: include "missing.dvk" does not exist
+//    1 | include { missing.dvk }
+//      |           ^^^^^^^^^^^

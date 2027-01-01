@@ -1,0 +1,19 @@
+default: base
+
+base {}
+
+// Matching treats U+017F as the letter s when case is ignored.
+app {
+  class: ſ
+  layer: base
+}
+
+app {
+  class: S
+  layer: base
+}
+
+// Expected:
+// [duplicate-unicode-case.dvk:11, 1]: duplicate application condition
+//   11 | app {
+//      | ^^^

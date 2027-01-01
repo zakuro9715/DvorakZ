@@ -1,0 +1,4 @@
+app {
+  exe: a.exe
+  layer: work
+}

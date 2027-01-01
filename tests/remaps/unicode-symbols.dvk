@@ -1,0 +1,24 @@
+src { a b 1 }
+
+global {
+  actions {
+    copy: keys ⌃ c
+  }
+  remaps {
+    ⌃a: home
+    ⌃⇧←: end
+    "⌃{": ⇥
+    ⏯️: @copy
+    2: ⏎
+  }
+}
+
+layer {
+  def { ← → ⌫ }
+  def-⌃ { ↑ ↓ ⎋ }
+}
+
+// Input:
+// a b 1 C-a C-S-left C-S-leftbracket mediaplaypause 2 C-1
+// Output:
+// left right bspc ctrl home ctrl ctrl:down shift:down ctrl:up shift:up end shift:down ctrl:down shift:up ctrl:up ctrl:down shift:down ctrl:up shift:up tab shift:down ctrl:down shift:up ctrl:up ctrl:down c ctrl:up enter ctrl esc ctrl

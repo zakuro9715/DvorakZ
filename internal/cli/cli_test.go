@@ -18,6 +18,7 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -349,6 +350,89 @@ func TestSimulatorSubcommand(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestColorOutputDisabled(t *testing.T) {
+	device, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = device.Close() }()
+	t.Setenv("NO_COLOR", "")
+	if !colorOutput(device) {
+		t.Error("a character device must use colors")
+	}
+	t.Setenv("NO_COLOR", "1")
+	if colorOutput(device) {
+		t.Error("NO_COLOR must disable colors")
+	}
+}
+
+func TestRunDoesNotStartWithoutConfigOrLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	run := func(content string) error {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return Run(t.Context(), []string{"dvorakz", "--config", path, "--debug"}, func(context.Context, config.Config, <-chan config.Config, logging.Options) error {
+			t.Error("runner must not start")
+			return nil
+		})
+	}
+	if err := run("[global.remaps]\na = 'badkey'\n"); err == nil || !strings.Contains(err.Error(), "badkey") {
+		t.Errorf("Run() error = %v, want an invalid configuration error", err)
+	}
+	closeStderr(t)
+	if err := run(""); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("Run() error = %v, want %v", err, os.ErrClosed)
+	}
+}
+
+// closeStderr replaces os.Stderr with a closed file until the test ends.
+func closeStderr(t *testing.T) {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stderr
+	os.Stderr = file
+	t.Cleanup(func() { os.Stderr = original })
+}
+
+func TestWatchConfigStops(t *testing.T) {
+	changed := config.Config{DefaultLayer: "changed"}
+
+	t.Run("canceled before the update is received", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			ticks := make(chan time.Time)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				watchConfig(ctx, "config.toml", "", func() (config.Config, error) { return changed, nil }, config.Config{}, make(chan config.Config), ticks, nil, &warningReporter{output: io.Discard})
+			}()
+			ticks <- time.Now()
+			synctest.Wait()
+			cancel()
+			<-done
+		})
+	})
+
+	t.Run("log write failure", func(t *testing.T) {
+		closeStderr(t)
+		ticks := make(chan time.Time, 1)
+		ticks <- time.Now()
+		updates := make(chan config.Config, 1)
+		watchConfig(t.Context(), "config.toml", "", func() (config.Config, error) { return changed, nil }, config.Config{}, updates, ticks, os.Stderr, &warningReporter{output: io.Discard})
+		if got := <-updates; got.DefaultLayer != changed.DefaultLayer {
+			t.Errorf("update = %#v, want %#v", got, changed)
+		}
+	})
 }
 
 func TestResolveSimulatorBinary(t *testing.T) {

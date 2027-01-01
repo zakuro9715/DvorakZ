@@ -1,0 +1,6 @@
+global {
+  remaps {
+    C-a: home
+    C-e: end
+  }
+}

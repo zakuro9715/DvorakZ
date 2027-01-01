@@ -1,0 +1,7 @@
+env X=2 { include { base.dvk, "" } }
+env X!=3 { include {} }
+
+// Expected:
+// [overridden-includes.dvk:1, 31]: include path must be a non-empty string (when X=2)
+//    1 | env X=2 { include { base.dvk, "" } }
+//      |                               ^^

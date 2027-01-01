@@ -1,0 +1,29 @@
+[global.remaps]
+a = "{,}x"
+b = "{unknown}"
+"{'}x" = "a"
+c = { send-keys = "{,}x" }
+e = ["{,}x"]
+
+[global.tap-dance]
+d = ["{,}x", "y"]
+
+# Expected:
+# [invalid-escaped-keys.toml:2, 6]: "{,}x" must be enclosed by one pair of braces
+#    2 | a = "{,}x"
+#      |      ^^^^
+# [invalid-escaped-keys.toml:3, 6]: unsupported remap destination key "unknown"
+#    3 | b = "{unknown}"
+#      |      ^^^^^^^^^
+# [invalid-escaped-keys.toml:4, 1]: "{'}x" must be enclosed by one pair of braces
+#    4 | "{'}x" = "a"
+#      | ^^^^^^
+# [invalid-escaped-keys.toml:5, 20]: "{,}x" must be enclosed by one pair of braces
+#    5 | c = { send-keys = "{,}x" }
+#      |                    ^^^^
+# [invalid-escaped-keys.toml:6, 6]: "{,}x" must be enclosed by one pair of braces
+#    6 | e = ["{,}x"]
+#      |      ^^^^^^
+# [invalid-escaped-keys.toml:9, 6]: "{,}x" must be enclosed by one pair of braces
+#    9 | d = ["{,}x", "y"]
+#      |      ^^^^^^

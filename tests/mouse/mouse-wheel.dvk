@@ -1,0 +1,38 @@
+global {
+  actions {
+    scroll-fast: wheel up 3
+    scroll-fine: wheel down 0.5
+    scroll-left: wheel left
+    delayed: (wheel up 0.25, 10ms, wheel right 2)
+  }
+  remaps {
+    wheelup: up
+    wheeldown: down
+    wheelleft: left
+    wheelright: right
+    C-wheelup: C-=
+    k: wheelup
+    j: @scroll-fast
+    C-n: @scroll-fine
+    h: @scroll-left
+    d: @delayed
+  }
+}
+
+// Input:
+// wheelup wheeldown wheelleft wheelright
+// C-wheelup
+// k:down k:down k:up
+// j:down j:down j:up
+// C-n
+// h
+// d:down 10ms d:up
+
+// Output:
+// up down left right
+// ctrl:down = ctrl:up
+// wheelup:down wheelup:down wheelup:up
+// wheelup:360 wheelup:360
+// ctrl:down ctrl:up wheeldown:60 ctrl:down ctrl:up
+// wheelleft:120
+// wheelup:30 wheelright:240

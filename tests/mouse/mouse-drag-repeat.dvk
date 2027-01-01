@@ -1,0 +1,18 @@
+global {
+  actions {
+    click: send-keys mouseleft
+  }
+  remaps {
+    f: mouseleft
+    g: @click
+  }
+}
+
+// Input:
+// f:down f:down f:down f:up
+// g:down g:down g:up
+
+// Output:
+// mouseleft:down mouseleft:up
+// mouseleft:down mouseleft:up
+// mouseleft:down mouseleft:up

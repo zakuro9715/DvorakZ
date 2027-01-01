@@ -955,8 +955,8 @@ hyper = { keys = ['ctrl', 'shift', 'alt'] }
 ```dvk
 global {
     actions {
-        copy: C-c
-        abc: keys a b c
+        copy: (ctrl c)   // ctrl:down c:down c:up ctrl:up
+        abc: keys a b c  // a:down b:down c:down c:up b:up a:up
         hyper: keys ctrl shift alt
     }
 }
@@ -983,7 +983,7 @@ global {
     actions {
         send-abc1: send-keys a b c
         send-abc2: send-keys a b c
-        modifier: send-keys ctrl c
+        modifier: send-keys ctrl c // ctrl:down ctrl:up c:down c:up
         save: send-keys C-x C-s
     }
 }
@@ -1009,6 +1009,8 @@ global {
         a: @abc
     }
 }
+
+// Holding `a` sends `a:down a:up b:down b:up c:down c:up a:down a:up ...` until `a` is released.
 ```
 
 #### unicode
@@ -1028,9 +1030,9 @@ joined = { unicode = ['na', 'U+00EF', 've'] } # naïve
 global {
     actions {
         e-acute: unicode é
-        code-point: unicode U+00E9
-        hello: unicode "Hello, 世界"
-        joined: unicode na U+00EF ve
+        code-point: unicode U+00E9 // é
+        hello: unicode こんにちは
+        joined: unicode na U+00EF ve // naïve
     }
 }
 ```
@@ -1124,7 +1126,7 @@ layer {}
 
 global {
     actions {
-        toggle-layer: layer-toggle layer
+        toggle-layer: layer-toggle layer // toggle layer while the trigger key is held
     }
 }
 ```
@@ -1608,6 +1610,7 @@ global {
         nav-while-held: (layer-toggle nav, _)
     }
     remaps {
+        // Keep Left Ctrl working normally while activating `nav` while held.
         lctl: @nav-while-held
     }
 }
@@ -1645,7 +1648,9 @@ global {
         keep-key: passthrough
     }
     remaps {
+        // Keep `esc` unchanged across every layer, even if a layer remaps it.
         esc: @keep-key
+        // Remap `a` -> `b` globally; `def` in `layer` below locks it in as `b`.
         a: b
     }
 }
@@ -1653,7 +1658,7 @@ global {
 src { a b }
 
 layer {
-    def { _ @keep-key }
+    def { _ @keep-key } // `b` skips `remaps`
     remaps {
         esc: x
         b: y
@@ -1688,6 +1693,7 @@ global {
         block: noop
     }
     remaps {
+        // Suppress Right Alt to the OS and use it strictly as a `RM-*` chord trigger.
         ralt: @block
         RM-h: left
         RM-j: down
@@ -1734,7 +1740,9 @@ global {
         nav-after-hold: (200ms, layer-toggle nav)
     }
     remaps {
+        // Pause between key sequences while an application responds.
         f13: @quit
+        // Activate `nav` only when held for at least 200ms.
         f14: @nav-after-hold
     }
 }
@@ -1757,8 +1765,8 @@ RC-a = 'end'  # Takes precedence for Right Ctrl + a
 ```dvk
 global {
     remaps {
-        C-a: home
-        RC-a: end
+        C-a: home  // Matches either Ctrl + a
+        RC-a: end  // Takes precedence for Right Ctrl + a
     }
 }
 ```
@@ -1808,12 +1816,13 @@ caps = '@keep-caps'
 ```
 
 ```dvk
-include { base-dvorak.toml, emacs-nav.toml }
+include { base-dvorak.dvk, emacs-nav.dvk }
 
 global {
     actions {
         keep-caps: passthrough
     }
+    // Override a single binding on this machine to pass through unchanged.
     remaps {
         caps: @keep-caps
     }

@@ -1,0 +1,11 @@
+global {
+  remaps {
+    %: a
+    S-5: b
+  }
+}
+
+// Expected:
+// [duplicate-shifted-symbol.dvk:4, 5]: duplicate remap source key "S-5"
+//    4 |     S-5: b
+//      |     ^^^

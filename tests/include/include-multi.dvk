@@ -1,0 +1,14 @@
+include {
+  support/src-def-123.dvk
+  support/default-main.dvk
+  support/main-def-abc.dvk
+  support/global-actions.dvk
+}
+
+// Input:
+// 1 2 3
+// x
+
+// Output:
+// a b c
+// a b c

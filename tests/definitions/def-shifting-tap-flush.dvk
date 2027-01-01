@@ -1,0 +1,41 @@
+// Shifting def selection is rechecked after a short-circuit flushes a pending tap prefix that held the shift key.
+default: base
+
+src { 1 2 }
+
+global {
+  def { a _ }
+  def-k { @gx _ }
+  actions {
+    gx: x
+  }
+  remaps {
+    k: d
+  }
+  taps {
+    d e: z
+  }
+}
+
+base {
+  def-m { _ @ly }
+  actions {
+    ly: y
+  }
+  remaps {
+    m: f
+  }
+  taps {
+    f e: z
+  }
+}
+
+// Input:
+// # Global: flushing the buffered k emits d, so k is no longer a logical shift key and 1 resolves with def.
+// k:down 1 k:up
+// # Layer: flushing the buffered m emits f, so m is no longer a logical shift key and 2 resolves without def-m.
+// m:down 2 m:up
+
+// Output:
+// d:down a d:up
+// f:down 2 f:up

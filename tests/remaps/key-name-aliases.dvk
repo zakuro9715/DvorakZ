@@ -1,0 +1,13 @@
+global {
+  // Configuration and input aliases resolve case-insensitively.
+  remaps {
+    CapsLock: Escape
+    Escape: CapsLock
+  }
+}
+
+// Input:
+// caps ESC
+
+// Output:
+// esc caps

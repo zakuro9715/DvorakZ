@@ -1,0 +1,47 @@
+default: base
+
+env OTHER=1 {
+  default: missing_layer
+  global {
+    actions {
+      undef: @missing_action
+      to_missing: layer-switch missing_layer
+    }
+    remaps {
+      a: @missing_remap_action
+    }
+  }
+}
+
+base {}
+
+z {
+  actions {
+    onlyLocal: a
+  }
+}
+
+global {
+  env ON=1 {
+    actions {
+      bad: @onlyLocal
+    }
+  }
+}
+
+// Expected:
+// [undefined-references.dvk:4, 12]: default references undefined layer "missing_layer" (when OTHER=1)
+//    4 |   default: missing_layer
+//      |            ^^^^^^^^^^^^^
+// [undefined-references.dvk:7, 14]: undefined action "missing_action" (when OTHER=1)
+//    7 |       undef: @missing_action
+//      |              ^^^^^^^^^^^^^^^
+// [undefined-references.dvk:8, 32]: layer-switch references undefined layer "missing_layer" (when OTHER=1)
+//    8 |       to_missing: layer-switch missing_layer
+//      |                                ^^^^^^^^^^^^^
+// [undefined-references.dvk:11, 10]: undefined action "missing_remap_action" (when OTHER=1)
+//   11 |       a: @missing_remap_action
+//      |          ^^^^^^^^^^^^^^^^^^^^^
+// [undefined-references.dvk:27, 12]: undefined action "onlyLocal" (when ON=1)
+//   27 |       bad: @onlyLocal
+//      |            ^^^^^^^^^^

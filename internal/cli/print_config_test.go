@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zyedidia/highlight"
+
 	"github.com/zakuro9715/DvorakZ/config"
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
@@ -237,5 +239,12 @@ func TestPrintHighlightedConfigWriteError(t *testing.T) {
 	}
 	if err := printHighlightedConfig(output, path, formats.Auto, formats.Auto); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("error = %v, want %v", err, os.ErrClosed)
+	}
+}
+
+func TestHighlightConfigInvalidSyntax(t *testing.T) {
+	got := highlightConfig("a = 1", func() (*highlight.Def, error) { return nil, errors.New("invalid syntax") })
+	if got != "a = 1" {
+		t.Errorf("highlightConfig() = %q, want the unchanged input", got)
 	}
 }

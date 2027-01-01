@@ -1,0 +1,22 @@
+src { 1 2 3 }
+
+env LAYOUT=alt {
+  src { 4 5 6 }
+}
+
+global {
+  def { a b c }
+  env LAYOUT=alt {
+    def { d e f }
+    def-shift { g h i }
+  }
+}
+
+// Env:
+// LAYOUT=alt
+
+// Input:
+// 1 2 3 4 5 6 S-4
+
+// Output:
+// 1 2 3 d e f shift:down shift:up g shift:down shift:up

@@ -1,0 +1,27 @@
+global {
+  // A definition action emits its exact sequence before the final stage.
+  remaps {
+    b: x
+    c: y
+  }
+}
+
+src { a }
+
+layer {
+  def { @emit }
+  remaps {
+    a: q
+    b: w
+    c: z
+  }
+  actions {
+    emit: send-keys b c
+  }
+}
+
+// Input:
+// a b c
+
+// Output:
+// b c x y

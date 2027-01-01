@@ -1,0 +1,67 @@
+default: base
+
+src { 1 2 3 }
+
+env LAYOUT=jis {
+  src { 1 2 3 4 }
+}
+
+base {
+  def { a b c }
+  env LAYOUT=jis {
+    def { a b c d }
+  }
+}
+
+global {
+  actions {
+    shared: send-keys s
+  }
+}
+
+env LAYOUT=jis {
+  // Explicit empty conditional layer is preserved when matched; inactive implicit parent is pruned.
+  extra {}
+  global {
+    // Cross-branch symbols in inactive branches are accepted.
+    actions {
+      act: send-keys z
+    }
+  }
+}
+
+env UNSET=1 {
+  pruned {
+    remaps {
+      p: q
+    }
+  }
+}
+
+env OTHER=1 {
+  global {
+    remaps {
+      k: @act
+      m: @shared
+      s: layer-switch extra
+    }
+  }
+  include { unused.dvk }
+  extra {
+    remaps {
+      n: @from-unused-include
+    }
+  }
+}
+
+// Expected:
+// default: base
+// global:
+//   actions:
+//     shared: send-keys(s)
+// layers:
+//   base:
+//     def:
+//       1 -> a
+//       2 -> b
+//       3 -> c

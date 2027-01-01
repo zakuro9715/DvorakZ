@@ -1,0 +1,52 @@
+// Verify multi actions: event order across send-keys steps,
+// @action composition with local shadowing, one-shot layer macros,
+// sequential layer switches, and noop steps.
+default: base
+
+global {
+  actions {
+    ctrl-c: send-keys ctrl c
+    ctrl-c-then-a: (@ctrl-c, send-keys a)
+    noop-then-z: (noop, send-keys z)
+    shared: send-keys q
+    to-third: (layer-switch second, layer-switch third)
+  }
+  remaps {
+    1: @ctrl-c-then-a
+    2: @noop-then-z
+    3: @to-third
+  }
+}
+
+src { a b }
+
+base {
+  def { m n }
+  actions {
+    shared: send-keys w
+    go-second: (@shared, layer-switch second)
+  }
+  remaps {
+    4: @go-second
+  }
+}
+
+second {
+  def { x y }
+  actions {
+    oneshot-e: (send-keys e, layer-switch base)
+  }
+  remaps {
+    5: @oneshot-e
+  }
+}
+
+third {
+  def { p r }
+}
+
+// Input:
+// 1 2 4 a 5 a 3 a
+
+// Output:
+// ctrl c a z w x e m p

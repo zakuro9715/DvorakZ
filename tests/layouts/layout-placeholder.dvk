@@ -1,0 +1,15 @@
+// Placeholders preserve keys for the subsequent remap stage.
+src { a b c }
+
+layer {
+  def { _ x _ }
+  remaps {
+    a: z
+  }
+}
+
+// Input:
+// a b c d
+
+// Output:
+// z x c d

@@ -1,0 +1,78 @@
+default: base
+
+env VAR_NAME=value {
+  default: alt
+}
+
+src { 1 2 3 }
+
+env VAR_NAME=value {
+  src { 4 5 6 }
+}
+
+global {
+  def { a b c }
+  env VAR_NAME=value {
+    def { d e f }
+    def-shift { g h i }
+    actions {
+      act: send-keys y
+    }
+  }
+  remaps {
+    a: b
+    c: d
+    env VAR_NAME=value {
+      a: x
+    }
+  }
+  actions {
+    act: send-keys x
+  }
+}
+
+base {
+  remaps {
+    env VAR_NAME=value {
+      m: n
+    }
+  }
+}
+
+alt {
+  def { p q r }
+}
+
+// Env:
+// VAR_NAME=value
+
+// Expected:
+// default: alt
+// global:
+//   actions:
+//     act: send-keys(y)
+//   def:
+//     4 -> d
+//     5 -> e
+//     6 -> f
+//   shifted-def:
+//     S:
+//       4 -> g
+//       5 -> h
+//       6 -> i
+//   remaps:
+//     a -> x
+//     c -> d
+// layers:
+//   alt:
+//     def:
+//       4 -> p
+//       5 -> q
+//       6 -> r
+//   base:
+//     def:
+//       4 -> 4
+//       5 -> 5
+//       6 -> 6
+//     remaps:
+//       m -> n

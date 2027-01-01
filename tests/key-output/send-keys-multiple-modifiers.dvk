@@ -1,0 +1,15 @@
+// Each modifier is tapped in order before A and B.
+global {
+  remaps {
+    x: @emit
+  }
+  actions {
+    emit: send-keys rctrl rshift ralt lmet rmet a b
+  }
+}
+
+// Input:
+// x
+
+// Output:
+// rctrl rshift ralt lmet rmet a b

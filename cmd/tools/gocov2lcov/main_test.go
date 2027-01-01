@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestConvert(t *testing.T) {
@@ -126,5 +127,29 @@ func TestRunResolvesModulePaths(t *testing.T) {
 	want := "SF:" + filepath.ToSlash(filepath.Join(absolute, "main.go")) + "\nDA:1,1\nLF:1\nLH:1\nend_of_record\n"
 	if string(got) != want {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestRunInvalidInput(t *testing.T) {
+	dir := t.TempDir()
+	output := filepath.Join(dir, "report.info")
+	if err := run([]string{filepath.Join(dir, "missing.out"), output}); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("run(missing input) returned %v, want %v", err, os.ErrNotExist)
+	}
+	input := filepath.Join(dir, "invalid.out")
+	if err := os.WriteFile(input, []byte("mode: invalid\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{input, output}); err == nil {
+		t.Error("run(invalid profile) succeeded")
+	}
+	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("output must not be created for invalid input: %v", err)
+	}
+}
+
+func TestConvertReadFailure(t *testing.T) {
+	if err := convert(iotest.ErrReader(io.ErrClosedPipe), io.Discard, "", ""); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("got error %v, want %v", err, io.ErrClosedPipe)
 	}
 }

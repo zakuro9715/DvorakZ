@@ -2,10 +2,10 @@
 remaps = { "{,}" = "{.}" }
 
 [src]
-def = ["a", "b", "c"]
+def = ["a", "b", "c", "d", "e"]
 
 [symbols]
-def = "{,}|{'}|\u0061"
+def = "{,}|{'}|{[}|{]}|\u0061"
 
 # Expected:
 # default: symbols
@@ -17,4 +17,6 @@ def = "{,}|{'}|\u0061"
 #     def:
 #       a -> ,
 #       b -> quote
-#       c -> a
+#       c -> [
+#       d -> ]
+#       e -> a

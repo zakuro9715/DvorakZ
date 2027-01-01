@@ -1,0 +1,10 @@
+include = "base.toml"
+
+[global.tap-dance]
+"a a" = { timeout = "2s" }
+"a a a" = { timeout = "3s" }
+
+# Expected:
+# [errors/includes/tap-dance-duplicate-override/config.toml:4, 9]: tap-dance entry "a a" requires a "to" field
+#    4 | "a a" = { timeout = "2s" }
+#      |         ^^^^^^^^^^^^^^^^^^

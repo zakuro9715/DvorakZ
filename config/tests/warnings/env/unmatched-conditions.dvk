@@ -1,0 +1,96 @@
+default: base
+
+src { 1 2 }
+
+base {
+  def { a b }
+}
+
+env OTHER=1 {
+  src { 1 badsrc }
+  extra { unknown_meta: 1 }
+  global {
+    unknown_global: true
+    def { a baddef }
+    def-badshift { a b }
+    actions {
+      bad_act: send-keys badkey
+      dup_pass: (_, _)
+      partial: keys a
+      env X=1 { partial: keys badkey }
+    }
+    remaps {
+      A: b
+      S-a: c
+    }
+    taps {
+      x y { timeout: not-a-duration }
+      u v {
+        timeout: 500ms
+        env X=1 { timeout: 600ms }
+      }
+    }
+    tap-dance {
+      t {
+        timeout: 500ms
+        env X=1 { timeout: 600ms }
+      }
+    }
+  }
+}
+
+// Overridden values are checked in the states where they apply.
+global {
+  actions {
+    self_ref: a
+    env OTHER=1 { self_ref: @self_ref }
+  }
+  taps {
+    p q {
+      to: r
+      env OTHER=1 { timeout: bad-duration }
+      env LATER=1 { timeout: bad-table-duration }
+    }
+  }
+}
+
+// Expected:
+// [unmatched-conditions.dvk:10, 11]: unsupported source layer key "badsrc" (when OTHER=1)
+//   10 |   src { 1 badsrc }
+//      |           ^^^^^^
+// [unmatched-conditions.dvk:11, 11]: unsupported extra field "unknown_meta" (when OTHER=1)
+//   11 |   extra { unknown_meta: 1 }
+//      |           ^^^^^^^^^^^^
+// [unmatched-conditions.dvk:13, 5]: unsupported global field "unknown_global" (when OTHER=1)
+//   13 |     unknown_global: true
+//      |     ^^^^^^^^^^^^^^
+// [unmatched-conditions.dvk:14, 13]: unsupported layer key "baddef" (when OTHER=1)
+//   14 |     def { a baddef }
+//      |             ^^^^^^
+// [unmatched-conditions.dvk:15, 5]: unsupported shifting definition key "def-badshift" (when OTHER=1)
+//   15 |     def-badshift { a b }
+//      |     ^^^^^^^^^^^^
+// [unmatched-conditions.dvk:17, 26]: unsupported send-keys key "badkey" (when OTHER=1)
+//   17 |       bad_act: send-keys badkey
+//      |                          ^^^^^^
+// [unmatched-conditions.dvk:18, 17]: multi-action can contain only one passthrough step (when OTHER=1)
+//   18 |       dup_pass: (_, _)
+//      |                 ^^^^^^
+// [unmatched-conditions.dvk:20, 31]: unsupported key "badkey" (when OTHER=1 and X=1)
+//   20 |       env X=1 { partial: keys badkey }
+//      |                               ^^^^^^
+// [unmatched-conditions.dvk:24, 7]: duplicate remap source key "S-a" (when OTHER=1)
+//   24 |       S-a: c
+//      |       ^^^
+// [unmatched-conditions.dvk:27, 22]: invalid tap timeout duration "not-a-duration" (when OTHER=1)
+//   27 |       x y { timeout: not-a-duration }
+//      |                      ^^^^^^^^^^^^^^
+// [unmatched-conditions.dvk:46, 29]: circular action reference "self_ref" (when OTHER=1)
+//   46 |     env OTHER=1 { self_ref: @self_ref }
+//      |                             ^^^^^^^^^
+// [unmatched-conditions.dvk:51, 30]: invalid tap timeout duration "bad-duration" (when OTHER=1)
+//   51 |       env OTHER=1 { timeout: bad-duration }
+//      |                              ^^^^^^^^^^^^
+// [unmatched-conditions.dvk:52, 30]: invalid tap timeout duration "bad-table-duration" (when LATER=1)
+//   52 |       env LATER=1 { timeout: bad-table-duration }
+//      |                              ^^^^^^^^^^^^^^^^^^

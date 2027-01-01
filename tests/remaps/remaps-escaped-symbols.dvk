@@ -1,0 +1,13 @@
+global {
+  // Braced remap keys and values exchange comma and semicolon.
+  remaps {
+    {,}: {;}
+    {;}: {,}
+  }
+}
+
+// Input:
+// comma semicolon
+
+// Output:
+// semicolon comma

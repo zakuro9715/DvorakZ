@@ -1,0 +1,27 @@
+global {
+  actions {
+    one-arg: send-keys a b c
+    alias: @one-arg
+    str: noop
+    arr: (noop,)
+    multi: (noop, noop, send-keys x y z)
+    multi-alias: @multi
+  }
+  remaps {
+    a: @one-arg
+    b: @str
+    c: @arr
+    d: @multi
+    e: @alias
+    f: @multi-alias
+  }
+}
+
+// Input:
+// a b c d e f
+
+// Output:
+// a b c
+// x y z
+// a b c
+// x y z

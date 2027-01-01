@@ -1,0 +1,15 @@
+global {
+  // Repeating a held `keys` action with multiple keys repeats all keys in order and releases them in reverse order.
+  actions {
+    aaa: (a a a)
+  }
+  remaps {
+    x: @aaa
+  }
+}
+
+// Input:
+// x
+
+// Output:
+// a:down a:down a:down a:up

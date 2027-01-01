@@ -1,0 +1,31 @@
+global {
+  remaps {
+    ⌃⌃a: b
+    ⌘⊞a: b
+    ⌃⌃: b
+    ⌃-: b
+    C-a: x
+    ⌃a: y
+    "a{": b
+  }
+}
+
+// Expected:
+// [invalid-unicode-symbols.dvk:3, 5]: duplicate modifier in remap source key "⌃⌃a"
+//    3 |     ⌃⌃a: b
+//      |     ^^^
+// [invalid-unicode-symbols.dvk:4, 5]: duplicate modifier in remap source key "⌘⊞a"
+//    4 |     ⌘⊞a: b
+//      |     ^^^
+// [invalid-unicode-symbols.dvk:5, 5]: remap source key "⌃⌃" cannot modify itself
+//    5 |     ⌃⌃: b
+//      |     ^^
+// [invalid-unicode-symbols.dvk:6, 5]: unsupported remap source key "⌃-"
+//    6 |     ⌃-: b
+//      |     ^^
+// [invalid-unicode-symbols.dvk:8, 5]: duplicate remap source key "⌃a"
+//    8 |     ⌃a: y
+//      |     ^^
+// [invalid-unicode-symbols.dvk:9, 5]: unsupported remap source key "a{"
+//    9 |     "a{": b
+//      |     ^^^^

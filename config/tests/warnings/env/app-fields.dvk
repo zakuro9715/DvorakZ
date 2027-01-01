@@ -1,0 +1,29 @@
+default: base
+
+base {}
+
+// Invalid values are reported, but not a field that is missing in some environments.
+app {
+  exe: a.exe
+  layer: base
+  env W=1 { layer: "" }
+}
+
+app {
+  env W=1 { exe {} }
+  env W!=1 { exe: b.exe }
+  layer: base
+}
+
+app {
+  env W!=1 { exe: c.exe }
+  layer: base
+}
+
+// Expected:
+// [app-fields.dvk:9, 21]: app[0].layer must be a non-empty string layer name (when W=1)
+//    9 |   env W=1 { layer: "" }
+//      |                     ^
+// [app-fields.dvk:13, 17]: app[1].exe must not be empty (when W=1)
+//   13 |   env W=1 { exe {} }
+//      |                 ^^

@@ -1,0 +1,13 @@
+global {
+  // The mapped modifier remains held across a mapped tap.
+  remaps {
+    caps: ctrl
+    a: b
+  }
+}
+
+// Input:
+// caps:down a caps:up
+
+// Output:
+// C-b

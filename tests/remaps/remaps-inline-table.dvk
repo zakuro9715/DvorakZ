@@ -1,0 +1,13 @@
+// A single-line remaps block maps multiple keys.
+global {
+  remaps {
+    a: e
+    c: d
+  }
+}
+
+// Input:
+// a c
+
+// Output:
+// e d

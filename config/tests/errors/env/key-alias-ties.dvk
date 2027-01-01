@@ -1,0 +1,38 @@
+global {
+  remaps {
+    esc: a
+    escape: b
+    env X=1 {
+      "bad{key": a
+      badkey: a
+    }
+  }
+  tap-dance {
+    d: a b
+    d d: c e
+    p p q: a b c
+    env X=1 {
+      p q: a b
+    }
+  }
+}
+
+// Env:
+// X=1
+
+// Expected:
+// [key-alias-ties.dvk:4, 5]: duplicate remap source key "escape"
+//    4 |     escape: b
+//      |     ^^^^^^
+// [key-alias-ties.dvk:6, 7]: unsupported remap source key "bad{key"
+//    6 |       "bad{key": a
+//      |       ^^^^^^^^^
+// [key-alias-ties.dvk:7, 7]: unsupported remap source key "badkey"
+//    7 |       badkey: a
+//      |       ^^^^^^
+// [key-alias-ties.dvk:12, 5]: duplicate tap-dance sequence "d d"
+//   12 |     d d: c e
+//      |     ^^^
+// [key-alias-ties.dvk:15, 7]: tap-dance sequence "p q" conflicts with tap-dance sequence "p p q"
+//   15 |       p q: a b
+//      |       ^^^

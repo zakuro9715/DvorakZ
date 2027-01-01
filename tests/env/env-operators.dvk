@@ -1,0 +1,31 @@
+global {
+  remaps {
+    env FLAG {
+      a: 1
+    }
+    env MISSING {
+      b: 2
+    }
+    env MODE!=prod {
+      c: 3
+    }
+    env A=1 B=2 {
+      d: 4
+    }
+    env A=1 B=2 {
+      e: 5
+    }
+  }
+}
+
+// Env:
+// FLAG=yes
+// MODE=dev
+// A=1
+// B=2
+
+// Input:
+// a b c d e
+
+// Output:
+// 1 b 3 4 5

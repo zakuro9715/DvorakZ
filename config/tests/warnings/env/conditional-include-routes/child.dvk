@@ -1,0 +1,10 @@
+global {
+  remaps {
+    env A=3 {
+      a: badkey
+      env C!=1 {
+        b: unreachablekey
+      }
+    }
+  }
+}

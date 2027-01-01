@@ -1,0 +1,6 @@
+include = "a.toml"
+
+# Expected:
+# [errors/includes/cycle-include/a.toml:1, 11]: include cycle through "errors/includes/cycle-include/config.toml"
+#    1 | include = "config.toml"
+#      |           ^^^^^^^^^^^^^

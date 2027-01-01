@@ -1,0 +1,28 @@
+global {
+  remaps {
+    a: b
+    env MODE=work {
+      a: c
+    }
+  }
+  actions {
+    act: send-keys x
+  }
+  env MODE=work {
+    actions {
+      act: send-keys y
+    }
+    remaps {
+      k: @act
+    }
+  }
+}
+
+// Env:
+// MODE=work
+
+// Input:
+// a k
+
+// Output:
+// c y

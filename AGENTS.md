@@ -12,6 +12,7 @@ DvorakZ is a keyboard remapper.
 Features are documented in the `docs/` directory. Follow the relevant documentation when adding a new feature.
 
 - Use the same repository-root path for both the label and destination of links to files and directories, such as `[/docs/testing.md](/docs/testing.md)`.
+- Provide the same configuration samples in both TOML and DVK, except for format-specific ones.
 
 ## Testing
 

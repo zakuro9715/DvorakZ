@@ -1,0 +1,10 @@
+[src]
+def = "1 1 badkey"
+
+# Expected:
+# [invalid-source.toml:2, 10]: duplicate source layer key "1"
+#    2 | def = "1 1 badkey"
+#      |          ^
+# [invalid-source.toml:2, 12]: unsupported source layer key "badkey"
+#    2 | def = "1 1 badkey"
+#      |            ^^^^^^

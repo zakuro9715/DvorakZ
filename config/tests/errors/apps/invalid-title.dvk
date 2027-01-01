@@ -1,0 +1,34 @@
+default: base
+
+base {}
+
+app {
+  title: ""
+  layer: base
+}
+
+app {
+  title: (GitHub
+  layer: base
+}
+
+app {
+  title: GitHub
+  layer: base
+}
+
+app {
+  title: GitHub
+  layer: base
+}
+
+// Expected:
+// [invalid-title.dvk:6, 11]: app[0].title must be a non-empty string
+//    6 |   title: ""
+//      |           ^
+// [invalid-title.dvk:11, 10]: app[1].title is not a valid regular expression: error parsing regexp: missing closing ): `(GitHub`
+//   11 |   title: (GitHub
+//      |          ^^^^^^^
+// [invalid-title.dvk:20, 1]: duplicate application condition
+//   20 | app {
+//      | ^^^

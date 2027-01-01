@@ -1,0 +1,12 @@
+// Definitions can exchange punctuation keys.
+src { , {;} ' \ }
+
+layer {
+  def { {;} , \ ' }
+}
+
+// Input:
+// comma semicolon quote backslash
+
+// Output:
+// semicolon comma backslash quote
