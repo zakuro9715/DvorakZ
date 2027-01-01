@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  A keyboard remaper, not only dvorak.
+  Easy and powerful keyboard customizer. Not only Dvorak.
 </p>
 
 
