@@ -885,7 +885,7 @@ Limits apply to multi-actions.
 
 See also [/examples/multi.toml](/examples/multi.toml).
 
-### Pause / Resume / Exit
+### Pause, Resume, Exit
 
 Use [`pause`](#pause), [`resume`](#resume), and [`exit`](#exit) to control DvorakZ.
 
@@ -1191,7 +1191,7 @@ remaps. Running multi-actions continue through any remaining steps and delays,
 including when one of their steps is `pause`. Held keys and temporary layers
 keep their usual release behavior.
 
-See [Pause / Resume / Exit](#pause--resume--exit) for details.
+See [Pause, Resume, Exit](#pause-resume-exit) for details.
 
 #### resume
 
@@ -1201,7 +1201,7 @@ press-time handling through release. A `resume` step in a running multi-action
 re-enables remapping before the sequence continues. If remapping is already
 active, the step leaves the state unchanged.
 
-See [Pause / Resume / Exit](#pause--resume--exit) for details.
+See [Pause, Resume, Exit](#pause-resume-exit) for details.
 
 #### exit
 
@@ -1220,7 +1220,7 @@ global {
 }
 ```
 
-See [Pause / Resume / Exit](#pause--resume--exit) for details.
+See [Pause, Resume, Exit](#pause-resume-exit) for details.
 
 #### clipboard
 
