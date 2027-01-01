@@ -28,14 +28,8 @@ dvorakz simulator --config config.toml
 dvorakz simulator --tui --config config.toml
 ```
 
-`dvorakz simulator` launches the `simulator` executable (located next to
-`dvorakz` or in `PATH`). Build both executables with `task build` (or
-`go build -o ./ ./cmd/dvorakz ./cmd/simulator`). You can also run `cmd/simulator` directly:
-
-```sh
-go run ./cmd/simulator --config config.toml
-go run ./cmd/simulator --tui --config config.toml
-```
+`dvorakz simulator` runs the companion `simulator` executable from the same
+directory or `PATH` (build both with `task build`, or run `go run ./cmd/simulator`).
 
 A positional path also works. Without a path, the simulator starts with an empty
 configuration. Both `dvorakz simulator` and `simulator` share the same `--tui`,
