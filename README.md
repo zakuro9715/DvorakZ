@@ -54,6 +54,8 @@ AI-generated code is also welcome; however, please manually verify that it works
 
 **We needs macOS and Linux implementation** You can use AI.
 
+#220
+
 ## Docs
 
 https://zakuro9715.github.io/DvorakZ/
