@@ -307,7 +307,7 @@ func handleHookEvent(simulated *keyboard.SimulatedKeyboard, timer *hookTimer, fo
 	eventType := eventTypeName(kind)
 	key := keys.New(uint16(event.VirtualKey), uint16(event.ScanCode), event.Flags&keyeventfExtendedKey != 0)
 	if logOptions.Level == logging.Trace {
-		debugf(logOptions.Output, "input sc=0x%02X key=%s (%s)", event.ScanCode, keys.Name(key), eventType)
+		debugf(logOptions.Output, "%s", formatInputEvent(event, key, eventType))
 	}
 	handled, err := simulated.Handle(keyboard.Event{Key: key, Kind: kind}, time.Now())
 	timer.sync(simulated.NextDeadline())
@@ -366,6 +366,19 @@ func eventTypeName(kind keyboard.EventKind) string {
 		return "up"
 	}
 	return "down"
+}
+
+func formatInputEvent(event *keyboardHook, key keys.Key, eventType string) string {
+	ext := ""
+	if event.Flags&keyeventfExtendedKey != 0 {
+		ext = " ext"
+	}
+	name := keys.Name(key)
+	state := eventType
+	if _, ok := keys.Lookup(name); !ok {
+		state += ", unsupported"
+	}
+	return fmt.Sprintf("input sc=0x%02X vk=0x%02X%s key=%s (%s)", event.ScanCode, event.VirtualKey, ext, name, state)
 }
 
 func debugf(output io.Writer, format string, args ...any) {

@@ -230,10 +230,10 @@ func testRunScenario(t *testing.T, scenario string, level logging.Level) {
 
 func checkTraceEvents(t *testing.T, log string) {
 	t.Helper()
-	want := "input sc=0x1E key=a (down)\noutput sc=0x1E key=a (down) passed through\n" +
-		"input sc=0x4D key=right (down)\noutput key=b (down) sent\n" +
-		"input sc=0x4D key=right (up)\noutput key=b (up) sent\n" +
-		"input sc=0x2E key=c (down)\noutput sc=0x2E key=c (down) passed through"
+	want := "input sc=0x1E vk=0x00 key=a (down)\noutput sc=0x1E key=a (down) passed through\n" +
+		"input sc=0x4D vk=0x00 ext key=right (down)\noutput key=b (down) sent\n" +
+		"input sc=0x4D vk=0x00 ext key=right (up)\noutput key=b (up) sent\n" +
+		"input sc=0x2E vk=0x00 key=c (down)\noutput sc=0x2E key=c (down) passed through"
 	var lines []string
 	for line := range strings.SplitSeq(log, "\n") {
 		line = strings.TrimPrefix(line, "dvorakz: debug: ")
@@ -566,5 +566,40 @@ func testRunExitAction(t *testing.T, debug io.Writer) {
 	}
 	if !unhooked || !slices.Equal(sent, want) {
 		t.Errorf("unhooked = %t, sent = %v, want true and %v", unhooked, sent, want)
+	}
+}
+
+func TestFormatInputEvent(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		event     keyboardHook
+		eventType string
+		want      string
+	}{
+		{
+			name:      "jis colon",
+			event:     keyboardHook{ScanCode: keys.Quote, VirtualKey: 0xBA}, // VK_OEM_1
+			eventType: "down",
+			want:      "input sc=0x28 vk=0xBA key=quote (down)",
+		},
+		{
+			name:      "extended key",
+			event:     keyboardHook{ScanCode: keys.ArrowRight, VirtualKey: 0x27, Flags: keyeventfExtendedKey}, // VK_RIGHT
+			eventType: "up",
+			want:      "input sc=0x4D vk=0x27 ext key=right (up)",
+		},
+		{
+			name:      "unsupported key",
+			event:     keyboardHook{ScanCode: 0x7E, VirtualKey: 0xFF}, // unknown scan code
+			eventType: "down",
+			want:      "input sc=0x7E vk=0xFF key=0x7E (down, unsupported)",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := keys.New(uint16(tc.event.VirtualKey), uint16(tc.event.ScanCode), tc.event.Flags&keyeventfExtendedKey != 0)
+			if got := formatInputEvent(&tc.event, key, tc.eventType); got != tc.want {
+				t.Errorf("formatInputEvent() = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
