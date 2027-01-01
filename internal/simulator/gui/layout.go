@@ -12,6 +12,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
@@ -20,7 +21,11 @@ import (
 	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 )
 
-const monoTypeface = "Go Mono"
+const (
+	monoTypeface     = "Go Mono"
+	previewRows      = 4
+	maxPreviewHeight = 1 << 20
+)
 
 var (
 	colBg           = color.NRGBA{R: 0x16, G: 0x19, B: 0x20, A: 0xff}
@@ -344,14 +349,6 @@ func (s *guiState) layoutCapturePanel(gtx layout.Context) layout.Dimensions {
 		hint := material.Caption(s.theme, "Type keys to simulate remapping, or click / right-click keys above.  |  Ctrl+O: config  |  Ctrl+Q: quit")
 		hint.Color = colMuted
 
-		text := s.textBuf.Text()
-		cursor := s.textBuf.Cursor()
-		previewStr := text[:cursor] + "|" + text[cursor:]
-		previewLbl := material.Body1(s.theme, previewStr)
-		previewLbl.Font = font.Font{Typeface: monoTypeface}
-		previewLbl.Color = colFg
-		previewLbl.MaxLines = 4
-
 		headerChildren := []layout.FlexChild{layout.Rigid(title.Layout)}
 		if s.textBuf.CapsLock() {
 			headerChildren = append(headerChildren, layout.Rigid(pillBadge(s.theme, "CAPS", colSurfaceAlt, colWarn)))
@@ -370,11 +367,48 @@ func (s *guiState) layoutCapturePanel(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(layout.Spacer{Height: unit.Dp(6)}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return widget.Border{Color: colBorder, CornerRadius: unit.Dp(4), Width: 1}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.UniformInset(unit.Dp(8)).Layout(gtx, previewLbl.Layout)
+					return layout.UniformInset(unit.Dp(8)).Layout(gtx, s.layoutPreview)
 				})
 			}),
 		)
 	})
+}
+
+// layoutPreview shows at most previewRows lines and keeps the caret visible.
+func (s *guiState) layoutPreview(gtx layout.Context) layout.Dimensions {
+	content := s.textBuf.Text()
+	cursor := s.textBuf.Cursor()
+	beforeCaret := content[:cursor] + "|"
+
+	call, size := s.recordPreviewText(gtx, beforeCaret+content[cursor:])
+	_, caretSize := s.recordPreviewText(gtx, beforeCaret)
+	_, maxSize := s.recordPreviewText(gtx, strings.Repeat("|\n", previewRows-1)+"|")
+
+	height, offset := previewViewport(size.Y, caretSize.Y, maxSize.Y)
+	size.Y = height
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	defer op.Offset(image.Pt(0, -offset)).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+	return layout.Dimensions{Size: size}
+}
+
+// previewViewport returns the visible height and the scroll offset that puts the caret line in it.
+func previewViewport(textHeight, caretBottom, maxHeight int) (height, offset int) {
+	height = min(textHeight, maxHeight)
+	return height, max(caretBottom-height, 0)
+}
+
+func (s *guiState) recordPreviewText(gtx layout.Context, content string) (op.CallOp, image.Point) {
+	lbl := material.Body1(s.theme, content)
+	lbl.Font = font.Font{Typeface: monoTypeface}
+	lbl.Color = colFg
+	// Wrapping between words could move the caret when text follows it.
+	lbl.WrapPolicy = text.WrapGraphemes
+	gtx.Constraints.Min.Y = 0
+	gtx.Constraints.Max.Y = maxPreviewHeight
+	macro := op.Record(gtx.Ops)
+	dims := lbl.Layout(gtx)
+	return macro.Stop(), dims.Size
 }
 
 func (s *guiState) styledButton(btn *widget.Clickable, text string, primary bool) layout.Widget {

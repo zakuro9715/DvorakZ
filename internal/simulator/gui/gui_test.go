@@ -703,6 +703,51 @@ func TestGUIEditorCmd(t *testing.T) {
 	assert.Equal(t, "# draft", h.state.editorWidget.Text())
 }
 
+func TestPreviewKeepsCaretVisible(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	layoutPreview := func() int {
+		h.ops.Reset()
+		return h.state.layoutPreview(layout.Context{
+			Ops:         &h.ops,
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Constraints{Max: image.Pt(400, 400)},
+		}).Size.Y
+	}
+	tap := func(name string) {
+		h.state.sendKey(name, keyboard.Press, h.now)
+		h.state.sendKey(name, keyboard.Release, h.now)
+	}
+
+	heights := make([]int, 0, previewRows+2)
+	heights = append(heights, layoutPreview())
+	for range previewRows + 1 {
+		tap(ui.KeyEnter)
+		heights = append(heights, layoutPreview())
+	}
+	assert.Less(t, heights[0], heights[previewRows-1])
+	assert.Equal(t, heights[previewRows-1], heights[previewRows])
+	assert.Equal(t, heights[previewRows-1], heights[previewRows+1])
+}
+
+func TestPreviewViewport(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		text, caret, limit     int
+		wantHeight, wantOffset int
+	}{
+		{name: "fits", text: 30, caret: 20, limit: 40, wantHeight: 30},
+		{name: "caret at end", text: 60, caret: 60, limit: 40, wantHeight: 40, wantOffset: 20},
+		{name: "caret in the middle", text: 80, caret: 50, limit: 40, wantHeight: 40, wantOffset: 10},
+		{name: "caret at start", text: 80, caret: 10, limit: 40, wantHeight: 40},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			height, offset := previewViewport(tc.text, tc.caret, tc.limit)
+			assert.Equal(t, tc.wantHeight, height)
+			assert.Equal(t, tc.wantOffset, offset)
+		})
+	}
+}
+
 func TestGuiRemainingBranches(t *testing.T) {
 	// Default config name when customPath is empty and customSource is non-empty.
 	h := newTestHarness(t, runConfig{
