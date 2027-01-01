@@ -18,31 +18,42 @@ import (
 func TestRunSimulatorModes(t *testing.T) {
 	var gotTUI []tui.Option
 	var gotGUI []gui.Option
+	var tuiCalls, guiCalls int
 	tuiRun := func(_ context.Context, opts ...tui.Option) error {
+		tuiCalls++
 		gotTUI = opts
 		return nil
 	}
 	guiRun := func(_ context.Context, opts ...gui.Option) error {
+		guiCalls++
 		gotGUI = opts
 		return nil
 	}
 
 	// Default launches GUI.
 	require.NoError(t, run(t.Context(), []string{"simulator"}, tuiRun, guiRun))
+	assert.Equal(t, 1, guiCalls)
+	assert.Zero(t, tuiCalls)
 	assert.Empty(t, gotGUI)
 	assert.Nil(t, gotTUI)
 
 	require.NoError(t, run(t.Context(), []string{"simulator", "--keyboard=jis"}, tuiRun, guiRun))
+	assert.Equal(t, 2, guiCalls)
+	assert.Zero(t, tuiCalls)
 	assert.Len(t, gotGUI, 1)
 	assert.Nil(t, gotTUI)
 
 	// --tui launches TUI.
 	gotGUI = nil
 	require.NoError(t, run(t.Context(), []string{"simulator", "--tui"}, tuiRun, guiRun))
+	assert.Equal(t, 2, guiCalls)
+	assert.Equal(t, 1, tuiCalls)
 	assert.Nil(t, gotGUI)
 	assert.Empty(t, gotTUI)
 
 	require.NoError(t, run(t.Context(), []string{"simulator", "--tui", "--keyboard=jis"}, tuiRun, guiRun))
+	assert.Equal(t, 2, guiCalls)
+	assert.Equal(t, 2, tuiCalls)
 	assert.Nil(t, gotGUI)
 	assert.Len(t, gotTUI, 1)
 
