@@ -43,6 +43,15 @@ destination cannot keep up.
 .\dvorakz.exe --debug=trace
 ```
 
+## Supported platforms
+
+- Windows
+- macOS and Linux (not yet. welcome PR)
+
+## Contribution Guide
+
+AI-generated code is also welcome; however, please manually verify that it works.
+
 ## Docs
 
 https://zakuro9715.github.io/DvorakZ/
