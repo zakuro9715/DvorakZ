@@ -153,3 +153,10 @@ func expandHome(path string) (string, error) {
 func formatLabel(format formats.Format) string {
 	return strings.ToUpper(string(format))
 }
+
+func toggleFormat(format formats.Format) formats.Format {
+	if format.Canonical() == formats.TOML {
+		return formats.DVK
+	}
+	return formats.TOML
+}

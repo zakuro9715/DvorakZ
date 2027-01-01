@@ -7,12 +7,12 @@ import (
 )
 
 // DefaultConfigName returns the file name used for configuration text without a path.
-// formats.Auto selects TOML.
+// formats.Auto selects DVK.
 func DefaultConfigName(format formats.Format) string {
-	if format.Canonical() == formats.DVK {
-		return "config.dvk"
+	if format.Canonical() == formats.TOML {
+		return "config.toml"
 	}
-	return "config.toml"
+	return "config.dvk"
 }
 
 // WithClock overrides the clock and timer scheduler used by the simulator session.

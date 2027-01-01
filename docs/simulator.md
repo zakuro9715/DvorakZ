@@ -24,8 +24,8 @@ Windows input behavior such as IME composition in the remapper itself.
 ## GUI and Terminal
 
 ```sh
-dvorakz simulator --config config.toml
-dvorakz simulator --tui --config config.toml
+dvorakz simulator --config config.dvk
+dvorakz simulator --tui --config config.dvk
 ```
 
 `dvorakz simulator` runs the companion `simulator` executable from the same
@@ -50,12 +50,13 @@ The GUI window cannot capture some physical keys correctly:
 Use the virtual keyboard for these keys, or `--tui` in a terminal that reports
 individual key events. The virtual keyboard has no numpad.
 
-The file extension selects the format. Use `--format dvk` or `--format toml` to
-override it, or to choose the format of a new configuration. Saving does not
-convert between formats.
+The file extension selects the format, defaulting to DVK when no file is
+specified. Use **Format** in the simulator or `--format toml` / `--format dvk`
+to switch formats without changing the file name. Saving does not convert
+between formats.
 
 ```sh
-dvorakz simulator --format dvk
+dvorakz simulator --format toml
 ```
 
 Set `--keyboard` to the active layout for character-based input and the text
@@ -69,7 +70,7 @@ preview.
 | `fr` | French AZERTY (legacy) |
 
 ```sh
-dvorakz simulator --keyboard=jis --config config.toml
+dvorakz simulator --keyboard=jis --config config.dvk
 ```
 
 For example, the JIS `:` key maps to the physical key `quote`. An output
@@ -88,7 +89,7 @@ release it.
 ## Browser
 
 Choose a preset or paste a self-contained configuration into
-**Configuration**. Select **TOML** or **DVK** under **Format**. Edits are validated and applied automatically when
+**Configuration**. Select **DVK** or **TOML** under **Format**. Edits are validated and applied automatically when
 valid. The browser editor cannot resolve includes from your local filesystem.
 Use the terminal simulator for configurations split across local files.
 
