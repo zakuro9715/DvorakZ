@@ -52,6 +52,8 @@ destination cannot keep up.
 
 AI-generated code is also welcome; however, please manually verify that it works.
 
+**We needs macOS and Linux implementation** You can use AI.
+
 ## Docs
 
 https://zakuro9715.github.io/DvorakZ/
