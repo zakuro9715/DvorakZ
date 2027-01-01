@@ -27,6 +27,8 @@ If more than one exists, choose one in the terminal or use `--config <path>`.
 .\dvorakz.exe --config C:\path\to\config.toml
 ```
 
+Use `--config -` to read from standard input, with `--format toml` for TOML.
+
 Pass `--debug` to log configuration loading, hook lifecycle, remapped input
 events, and each key event sent by the remapper.
 

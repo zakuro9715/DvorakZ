@@ -16,6 +16,12 @@ func WithLookupEnv(fn func(string) (string, bool)) Option {
 	return withLookupEnv(fn)
 }
 
+// WithData uses data as the contents of the root configuration file instead of reading it from disk.
+// Included files are still read from disk, relative to the path of the root file.
+func WithData(data []byte) Option {
+	return withData(data)
+}
+
 // WithWarnings also validates the configuration under other environment variable values and
 // passes any problems found there to fn. It is called only when the configuration is valid
 // in the current environment.

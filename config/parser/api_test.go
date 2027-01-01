@@ -568,6 +568,17 @@ func TestWriteResolvedFileWriteError(t *testing.T) {
 	}
 }
 
+func TestWithData(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing.toml")
+	data := parser.WithData([]byte("[global.remaps]\na = 'b'\n"))
+	cfg, err := parser.LoadFile(path, data)
+	require.NoError(t, err)
+	assert.Len(t, cfg.Global.Remaps, 1)
+	var output strings.Builder
+	require.NoError(t, parser.WriteResolvedFile(&output, path, data))
+	assert.Contains(t, output.String(), "a = 'b'")
+}
+
 func TestWriteResolvedFileMissing(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "missing.toml")

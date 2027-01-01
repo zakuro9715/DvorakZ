@@ -28,7 +28,7 @@ func TestLoadConfigUsesSeparateDisplayPath(t *testing.T) {
 		t.Fatalf("write configuration: %v", err)
 	}
 
-	_, err := loadConfig(configPath, "config.toml", formats.Auto, &warningReporter{output: io.Discard})
+	_, err := loadConfig(configPath, "config.toml", formats.Auto)
 	validation, ok := errors.AsType[*diag.ValidationError](err)
 	if !ok || len(validation.Unwrap()) != 1 {
 		t.Fatalf("loadConfig() error = %v, want one diagnostic", err)
@@ -63,7 +63,7 @@ func TestConfigWarningsDoNotStopLoading(t *testing.T) {
 	load := func(want string) {
 		t.Helper()
 		output.Reset()
-		cfg, err := loadConfig(path, "config.toml", formats.Auto, warnings)
+		cfg, err := loadConfig(path, "config.toml", formats.Auto, parser.WithWarningCheck(&warnings.check))
 		if err != nil || len(cfg.Global.Remaps) != 1 {
 			t.Fatalf("loadConfig() = %v, %v, want one remap", cfg, err)
 		}
@@ -117,7 +117,9 @@ func TestWatchConfigAppliesMappingBeforeWarnings(t *testing.T) {
 		var output strings.Builder
 		warnings := &warningReporter{output: &output}
 		write("b", "bad1")
-		load := func() (config.Config, error) { return loadConfig(path, "", formats.Auto, warnings) }
+		load := func() (config.Config, error) {
+			return loadConfig(path, "", formats.Auto, parser.WithWarningCheck(&warnings.check))
+		}
 		initial, err := load()
 		if err != nil {
 			t.Fatal(err)
@@ -168,7 +170,9 @@ func TestWatchConfigDoesNotWaitForSlowCheck(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				load := func() (config.Config, error) { return loadConfig(path, "", formats.Auto, warnings) }
+				load := func() (config.Config, error) {
+					return loadConfig(path, "", formats.Auto, parser.WithWarningCheck(&warnings.check))
+				}
 				watchConfig(ctx, path, "", load, config.Config{}, updates, ticks, nil, warnings)
 			}()
 			ticks <- time.Now()
@@ -224,7 +228,9 @@ func TestReloadConfigKeepsActiveMappingWhenInvalid(t *testing.T) {
 			t.Fatal(err)
 		}
 		warnings := &warningReporter{output: io.Discard}
-		load := func() (config.Config, error) { return loadConfig(path, "", formats.Auto, warnings) }
+		load := func() (config.Config, error) {
+			return loadConfig(path, "", formats.Auto, parser.WithWarningCheck(&warnings.check))
+		}
 		initial, err := load()
 		if err != nil {
 			t.Fatal(err)
@@ -296,7 +302,7 @@ func TestFormatReloadErrorRendersSyntaxLocation(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[global]\nremaps = ]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := loadConfig(path, "config.toml", formats.Auto, &warningReporter{output: io.Discard})
+	_, err := loadConfig(path, "config.toml", formats.Auto)
 	syntax, ok := errors.AsType[*diag.SyntaxError](err)
 	if !ok || syntax.Location().Path != path {
 		t.Fatalf("loadConfig() = %v, want syntax error with actual path", err)

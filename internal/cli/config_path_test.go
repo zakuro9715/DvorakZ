@@ -1,10 +1,17 @@
 package cli
 
 import (
+	"context"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
+
+	"github.com/zakuro9715/DvorakZ/config"
+	"github.com/zakuro9715/DvorakZ/internal/logging"
 )
 
 func TestResolveConfigPath(t *testing.T) {
@@ -123,6 +130,55 @@ func TestConfigPathArguments(t *testing.T) {
 				t.Errorf("unexpected configuration output %q", output.String())
 			}
 		})
+	}
+}
+
+func TestConfigFromStdin(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "base.dvk"), []byte("global { remaps { c: d } }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	const dvk = "include { base.dvk }\nglobal { remaps { a: b } }\n"
+	run := func(input io.Reader, runner Runner, args ...string) (string, error) {
+		var output strings.Builder
+		command := newCommand(runner)
+		command.Reader = input
+		command.Writer = &output
+		err := command.Run(t.Context(), append([]string{"dvorakz"}, args...))
+		return output.String(), err
+	}
+
+	for _, args := range [][]string{{"--config", "-"}, {"-"}} {
+		output, err := run(strings.NewReader(dvk), nil, append(args, "--print-config")...)
+		if err != nil || !strings.Contains(output, "a: b") || !strings.Contains(output, "c: d") {
+			t.Errorf("%q printed %q, %v, want both remaps", args, output, err)
+		}
+	}
+	output, err := run(strings.NewReader("[global.remaps]\na = 'b'\n"), nil, "--format=toml", "--print-config", "-")
+	if err != nil || !strings.Contains(output, "a = 'b'") {
+		t.Errorf("TOML output = %q, %v", output, err)
+	}
+
+	started := false
+	_, err = run(strings.NewReader(dvk), func(_ context.Context, cfg config.Config, _ <-chan config.Config, _ logging.Options) error {
+		started = true
+		if len(cfg.Global.Remaps) != 2 {
+			t.Errorf("remaps = %v, want two", cfg.Global.Remaps)
+		}
+		return nil
+	}, "-")
+	if err != nil || !started {
+		t.Errorf("started = %t, error = %v", started, err)
+	}
+
+	_, err = run(strings.NewReader("unknown {"), nil, "-")
+	if err == nil || !strings.Contains(FormatError(err, false), "[<stdin>:1") {
+		t.Errorf("error = %v, want <stdin> location", err)
+	}
+	_, err = run(iotest.ErrReader(errors.New("broken")), nil, "-")
+	if err == nil || err.Error() != "read config from standard input: broken" {
+		t.Errorf("error = %v, want read error", err)
 	}
 }
 
