@@ -28,8 +28,8 @@ Simplify code within the agreed scope. Remove compatibility shims for authorized
    - Remove unnecessary abstractions, indirection, redundant state, and
      compatibility shims.
    - When making a breaking change, update all callers, tests,
-     [/examples](/examples), and docs ([/docs/config.md](/docs/config.md),
-     [/docs/internal](/docs/internal)) in full—do not leave transitional
+     [/examples](/examples), and docs ([/docs/config.md](/docs/config.md))
+     in full—do not leave transitional
      aliases or legacy branches.
    - Simplify affected tests and docs alongside production code so mocks,
      scaffolding, and doc caveats disappear with the complexity.
