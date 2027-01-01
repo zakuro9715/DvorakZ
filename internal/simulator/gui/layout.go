@@ -183,7 +183,7 @@ func (s *guiState) layoutStatusBar(gtx layout.Context) layout.Dimensions {
 	}
 
 	btnRow := []layout.FlexChild{
-		layout.Rigid(s.styledButton(&s.btnConfig, "Config: "+configLabel, false)),
+		layout.Flexed(1, s.configButton("Config: "+configLabel)),
 		layout.Rigid(s.styledButton(&s.btnEdit, "Edit", false)),
 		layout.Rigid(s.styledButton(&s.btnOpenEditor, "Open Editor", false)),
 		layout.Rigid(s.styledButton(&s.btnSaveAs, "Save As", false)),
@@ -409,6 +409,24 @@ func (s *guiState) recordPreviewText(gtx layout.Context, content string) (op.Cal
 	macro := op.Record(gtx.Ops)
 	dims := lbl.Layout(gtx)
 	return macro.Stop(), dims.Size
+}
+
+func (s *guiState) configButton(label string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		b := material.ButtonLayout(s.theme, &s.btnConfig)
+		b.Background = colSurfaceAlt
+		b.CornerRadius = unit.Dp(4)
+		return b.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: unit.Dp(5), Bottom: unit.Dp(5), Left: unit.Dp(10), Right: unit.Dp(10)}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				lbl := material.Body2(s.theme, label)
+				lbl.TextSize = unit.Sp(12)
+				lbl.Color = colFg
+				lbl.MaxLines = 1
+				lbl.Truncator = "…"
+				return lbl.Layout(gtx)
+			})
+		})
+	}
 }
 
 func (s *guiState) styledButton(btn *widget.Clickable, text string, primary bool) layout.Widget {

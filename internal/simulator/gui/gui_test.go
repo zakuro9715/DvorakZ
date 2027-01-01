@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -1396,4 +1397,43 @@ func TestControlAndUnknownLogEvents(t *testing.T) {
 
 	badge, _ := logBadgeStyle("unknown")
 	assert.Equal(t, "[CTRL]", badge)
+}
+
+func TestToolbarActionsRemainClickableWithLongConfigPath(t *testing.T) {
+	short := newTestHarness(t, runConfig{customPath: "config.toml"})
+	shortDims := short.state.layoutStatusBar(layout.Context{
+		Ops:         &short.ops,
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Max: image.Pt(900, 400)},
+	})
+
+	longPath := "/" + strings.Repeat("segment/", 25) + "config.toml"
+	h := newTestHarness(t, runConfig{customPath: longPath})
+	var router input.Router
+	var ops op.Ops
+	renderStatus := func(evs ...event.Event) (layout.Dimensions, bool) {
+		if len(evs) > 0 {
+			router.Queue(evs...)
+		}
+		ops.Reset()
+		gtx := layout.Context{
+			Ops:         &ops,
+			Now:         h.now,
+			Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+			Constraints: layout.Constraints{Max: image.Pt(900, 400)},
+			Source:      router.Source(),
+		}
+		clicked := h.state.btnSaveAs.Clicked(gtx)
+		dims := h.state.layoutStatusBar(gtx)
+		router.Frame(&ops)
+		return dims, clicked
+	}
+
+	dims, _ := renderStatus()
+	assert.Equal(t, shortDims.Size.Y, dims.Size.Y)
+	assert.Equal(t, 900, dims.Size.X)
+
+	renderStatus(pointer.Event{Kind: pointer.Press, Source: pointer.Mouse, Buttons: pointer.ButtonPrimary, Position: f32.Pt(float32(dims.Size.X-10), 12)})
+	_, clicked := renderStatus(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(float32(dims.Size.X-10), 12)})
+	assert.True(t, clicked)
 }
