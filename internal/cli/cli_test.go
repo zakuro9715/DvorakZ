@@ -332,12 +332,17 @@ func TestSimulatorSubcommand(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotArgs []string
+			calls := 0
 			command := newCommandWithSimulator(nil, func(_ context.Context, args []string) error {
+				calls++
 				gotArgs = args
 				return nil
 			})
 			if err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...)); err != nil {
 				t.Fatalf("simulator failed: %v", err)
+			}
+			if calls != 1 {
+				t.Fatalf("got %d runner calls, want 1", calls)
 			}
 			if !reflect.DeepEqual(gotArgs, tt.want) {
 				t.Fatalf("got args %v, want %v", gotArgs, tt.want)
