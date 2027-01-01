@@ -54,7 +54,9 @@ AI-generated code is also welcome; however, please manually verify that it works
 
 **We needs macOS and Linux implementation** You can use AI.
 
-#220
+https://github.com/zakuro9715/DvorakZ/issues/220
+
+
 
 ## Docs
 
