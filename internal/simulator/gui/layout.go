@@ -55,6 +55,14 @@ func (s *guiState) layout(gtx layout.Context) {
 	s.drainExternalEditor(gtx.Now)
 	s.expireTimers(gtx.Now)
 
+	if s.dialog == dialogEditor {
+		for {
+			if _, ok := s.editorWidget.Update(gtx); !ok {
+				break
+			}
+		}
+	}
+
 	s.handleToolbarButtons(gtx)
 	if !s.dialogOpen() {
 		s.pollCaptureKeys(gtx)

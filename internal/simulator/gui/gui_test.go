@@ -1082,3 +1082,29 @@ func TestFlashTimerScheduledAfterSameFrameRelease(t *testing.T) {
 	assert.True(t, ok)
 	assert.False(t, wakeup.IsZero())
 }
+
+func TestInlineEditorSameFrameEditAndSave(t *testing.T) {
+	const initial = "[global.remaps]\na = 'b'\n"
+	h := newTestHarness(t, runConfig{customSource: initial})
+	h.state.openInlineEditor(h.now)
+	h.ops.Reset()
+	focusGtx := layout.Context{
+		Ops:         &h.ops,
+		Now:         h.now,
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(h.size),
+		Source:      h.router.Source(),
+	}
+	h.state.layout(focusGtx)
+	focusGtx.Execute(key.FocusCmd{Tag: &h.state.editorWidget})
+	h.router.Frame(&h.ops)
+
+	pos := len("[global.remaps]\na = '")
+	h.sendEvents(
+		key.EditEvent{Range: key.Range{Start: pos, End: pos + 1}, Text: "c"},
+		key.Event{Name: "S", Modifiers: key.ModCtrl, State: key.Press},
+	)
+	assert.Equal(t, dialogNone, h.state.dialog)
+	assert.Equal(t, "[global.remaps]\na = 'c'\n", h.state.configSource)
+	assert.Equal(t, "c", h.state.bindings["a"].Label)
+}
