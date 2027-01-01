@@ -4,12 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
-	"unicode"
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
@@ -17,6 +14,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 )
 
 const (
@@ -31,67 +29,6 @@ type editorFinishedMsg struct {
 
 type noticeExpireMsg struct {
 	seq uint64
-}
-
-// splitCommand splits a command line on whitespace outside single or double quotes.
-// Backslashes are kept as is because they separate Windows paths.
-func splitCommand(command string) []string {
-	var quote rune
-	var fields []string
-	var field strings.Builder
-	flush := func() {
-		if field.Len() > 0 {
-			fields = append(fields, field.String())
-			field.Reset()
-		}
-	}
-	for _, r := range command {
-		switch {
-		case quote != 0 && r == quote:
-			quote = 0
-		case quote == 0 && (r == '"' || r == '\''):
-			quote = r
-		case quote == 0 && unicode.IsSpace(r):
-			flush()
-		default:
-			field.WriteRune(r)
-		}
-	}
-	flush()
-	return fields
-}
-
-func resolveEditorCommand(getenv func(string) string, lookPath func(string) (string, error)) (string, []string) {
-	for _, envName := range []string{"VISUAL", "EDITOR"} {
-		value := strings.TrimSpace(getenv(envName))
-		if value == "" {
-			continue
-		}
-		// An unquoted path may contain spaces.
-		if _, err := lookPath(value); err == nil {
-			return value, nil
-		}
-		if fields := splitCommand(value); len(fields) > 0 {
-			return fields[0], fields[1:]
-		}
-	}
-	if runtime.GOOS == "windows" {
-		return "notepad", nil
-	}
-	for _, candidate := range []string{"nvim", "vim", "nano", "vi"} {
-		if _, err := lookPath(candidate); err == nil {
-			return candidate, nil
-		}
-	}
-	return "vi", nil
-}
-
-func defaultEditorCmd(path string) *exec.Cmd {
-	name, args := resolveEditorCommand(os.Getenv, exec.LookPath)
-	cmdArgs := make([]string, 0, len(args)+1)
-	cmdArgs = append(cmdArgs, args...)
-	cmdArgs = append(cmdArgs, path)
-	return exec.Command(name, cmdArgs...)
 }
 
 func (m *model) ensureTempConfigFile() (string, error) {
@@ -230,24 +167,6 @@ func (m *model) applyTUIEditor() tea.Cmd {
 	return cmd
 }
 
-// isGUIEditor reports whether cmd is known to open its own window. Other editors
-// get the terminal, which also works for a GUI editor but blocks the simulator.
-func isGUIEditor(cmd *exec.Cmd) bool {
-	name := strings.ToLower(filepath.Base(cmd.Path))
-	switch extension := filepath.Ext(name); extension {
-	case ".exe", ".cmd", ".bat":
-		name = strings.TrimSuffix(name, extension)
-	}
-	switch name {
-	case "code", "code-insiders", "codium", "vscodium", "cursor", "windsurf", "zed", "zeditor",
-		"subl", "sublime_text", "gvim", "mvim", "gedit", "gnome-text-editor", "kate", "kwrite",
-		"mousepad", "xed", "pluma", "geany", "bbedit", "mate", "notepad", "notepad++":
-		return true
-	default:
-		return false
-	}
-}
-
 func (m *model) openConfigEditor() tea.Cmd {
 	if m.externalEditorRunning {
 		return m.showNotice(editorRunningNotice)
@@ -268,13 +187,13 @@ func (m *model) openConfigEditor() tea.Cmd {
 	}
 	cmdBuilder := m.editorCmd
 	if cmdBuilder == nil {
-		cmdBuilder = defaultEditorCmd
+		cmdBuilder = ui.DefaultEditorCmd
 	}
 	cmd := cmdBuilder(tempPath)
 	finished := func(err error) tea.Msg {
 		return editorFinishedMsg{err: err}
 	}
-	if !isGUIEditor(cmd) {
+	if !ui.IsGUIEditor(cmd) {
 		return tea.Batch(m.releaseHeldKeys(), tea.ExecProcess(cmd, finished))
 	}
 	m.externalEditorRunning = true
@@ -386,42 +305,6 @@ func (m *model) reloadSourceAt(path string, format formats.Format) (tea.Cmd, err
 	return m.applyUpdate(*res.Update), nil
 }
 
-func writeConfigFile(path, source string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	target, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return os.WriteFile(path, []byte(source), 0o644) // There is no file to protect yet.
-	}
-	return replaceFile(target, source)
-}
-
-// replaceFile swaps in the new content at once, so that a failed write keeps the
-// old file and other programs never read a partial one.
-func replaceFile(path, source string) error {
-	// Renaming would also replace a read-only file, so check for write access.
-	existing, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	info, statErr := existing.Stat()
-	if err := errors.Join(statErr, existing.Close()); err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(temp.Name()) }()
-	_, err = temp.WriteString(source)
-	err = errors.Join(err, temp.Sync(), temp.Close(), os.Chmod(temp.Name(), info.Mode().Perm()))
-	if err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
-}
-
 // currentFormat returns the format of the current configuration text.
 func (m model) currentFormat() formats.Format {
 	path := m.configPath
@@ -434,7 +317,7 @@ func (m model) currentFormat() formats.Format {
 
 // formatFor keeps an explicit format only for the file it was given for.
 func (m model) formatFor(path string) formats.Format {
-	if path == m.configPath || sameFile(path, m.configPath) {
+	if path == m.configPath || ui.SameFile(path, m.configPath) {
 		return m.configFormat
 	}
 	return formats.Auto
@@ -449,13 +332,9 @@ func (m model) checkSaveFormat(path string, format formats.Format) error {
 	}
 	if current := m.currentFormat(); destination != current {
 		return fmt.Errorf("cannot save %s text as a %s file; use a .%s file name",
-			formatLabel(current), formatLabel(destination), current)
+			ui.FormatLabel(current), ui.FormatLabel(destination), current)
 	}
 	return nil
-}
-
-func formatLabel(format formats.Format) string {
-	return strings.ToUpper(string(format))
 }
 
 func (m *model) saveToPath(path string) (tea.Cmd, error) {
@@ -463,7 +342,7 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 		return nil, errors.New("file path is empty")
 	}
 	cleanPath := filepath.Clean(path)
-	if sameFile(cleanPath, m.configPath) {
+	if ui.SameFile(cleanPath, m.configPath) {
 		if err := m.checkDiskChanges(); err != nil {
 			return nil, err
 		}
@@ -479,7 +358,7 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 			return nil, errors.New(res.Error)
 		}
 	}
-	if err := writeConfigFile(cleanPath, m.configSource); err != nil {
+	if err := ui.WriteConfigFile(cleanPath, m.configSource); err != nil {
 		return nil, err
 	}
 	var reloadCmd tea.Cmd
@@ -494,7 +373,7 @@ func (m *model) saveToPath(path string) (tea.Cmd, error) {
 	m.draftDirty = false
 	m.configErr = ""
 	m.cleanupTempFile()
-	return tea.Batch(reloadCmd, m.showNotice("Saved: "+displayConfigPath(cleanPath))), nil
+	return tea.Batch(reloadCmd, m.showNotice("Saved: "+ui.DisplayConfigPath(cleanPath))), nil
 }
 
 func (m *model) saveDraft() tea.Cmd {
@@ -560,7 +439,7 @@ func (m *model) openSaveAs() tea.Cmd {
 	defaultName := simulator.DefaultConfigName(m.currentFormat())
 	initialPath := defaultName
 	if m.configPath != "" {
-		initialPath = displayConfigPath(m.configPath)
+		initialPath = ui.DisplayConfigPath(m.configPath)
 	}
 	m.saveAsInput = newSaveAsInput(initialPath, defaultName, m.width)
 	m.dialog = dialogSaveAs
@@ -590,13 +469,7 @@ func (m *model) updateSaveAsInput(msg tea.Msg) tea.Cmd {
 // overwritesOtherFile reports whether path is an existing file other than the current config.
 func (m model) overwritesOtherFile(path string) bool {
 	target, err := os.Stat(path)
-	return err == nil && !target.IsDir() && !sameFile(path, m.configPath)
-}
-
-func sameFile(a, b string) bool {
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
-	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+	return err == nil && !target.IsDir() && !ui.SameFile(path, m.configPath)
 }
 
 // checkDiskChanges fails once for each version of the current file that another
@@ -609,23 +482,11 @@ func (m *model) checkDiskChanges() error {
 	}
 	m.overwriteSource = disk
 	m.overwriteWarned = true
-	return errors.New(displayConfigPath(m.configPath) + " changed on disk. Save again to overwrite.")
-}
-
-// expandHome replaces a leading "~" directory with the home directory.
-func expandHome(path string) (string, error) {
-	if path != "~" && !strings.HasPrefix(path, "~/") && !strings.HasPrefix(path, "~"+string(filepath.Separator)) {
-		return path, nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, path[1:]), nil
+	return errors.New(ui.DisplayConfigPath(m.configPath) + " changed on disk. Save again to overwrite.")
 }
 
 func (m *model) confirmSaveAs() tea.Cmd {
-	input, err := expandHome(strings.TrimSpace(m.saveAsInput.Value()))
+	input, err := ui.ExpandHome(strings.TrimSpace(m.saveAsInput.Value()))
 	if err != nil {
 		m.saveAsErr = "Save config: " + err.Error()
 		return nil
@@ -633,7 +494,7 @@ func (m *model) confirmSaveAs() tea.Cmd {
 	path := filepath.Clean(input)
 	if m.overwritePath != path && m.overwritesOtherFile(path) {
 		m.overwritePath = path
-		m.saveAsErr = displayConfigPath(path) + " already exists. Save again to overwrite."
+		m.saveAsErr = ui.DisplayConfigPath(path) + " already exists. Save again to overwrite."
 		return nil
 	}
 	m.overwritePath = ""

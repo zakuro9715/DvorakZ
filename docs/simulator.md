@@ -1,12 +1,13 @@
 # Simulator
 
 Use the simulator to test a DvorakZ configuration without installing a Windows
-keyboard hook or sending keystrokes to other applications. It runs in a terminal
-or in the [browser simulator](https://zakuro9715.github.io/DvorakZ/simulator.html).
+keyboard hook or sending keystrokes to other applications. It runs as a native
+GUI window (default), in a terminal (`--tui`), or in the
+[browser simulator](https://zakuro9715.github.io/DvorakZ/simulator.html).
 
 ## What you can test
 
-Both versions use the DvorakZ configuration parser and remapping engine. You
+All modes use the DvorakZ configuration parser and remapping engine. You
 can test remaps, layers, modifier combinations, tap and hold behavior, delayed
 actions, and the pause, resume, and exit actions. Use **Reset** to restart the
 simulation after an exit action.
@@ -20,21 +21,34 @@ remapper. The simulator can parse configurations with application rules, but
 it does not simulate foreground window changes. Test app-specific layers and
 Windows input behavior such as IME composition in the remapper itself.
 
-## Terminal
+## GUI and Terminal
 
 ```sh
 dvorakz simulator --config config.toml
+dvorakz simulator --tui --config config.toml
 ```
 
+`dvorakz simulator` runs the companion `simulator` executable from the same
+directory or `PATH` (build both with `task build`, or run `go run ./cmd/simulator`).
+
 A positional path also works. Without a path, the simulator starts with an empty
-configuration. Use **Config** or **Ctrl+O** to choose another TOML or DVK file. Relative
-`include` paths are resolved from the configuration file. Use **Edit** to modify
-the configuration and apply it to the simulator, then **Save** or **Save As** to write
-it to disk. **Open Editor** uses `VISUAL` or `EDITOR` when configured and reads
-edits when the editor command exits. Known GUI editors can run alongside the
-simulator. If the editor launcher returns immediately, use its wait option,
-such as `code --wait`. Otherwise, edits are read only when you save, quit, or
-open another configuration.
+configuration. Both `dvorakz simulator` and `simulator` share the same `--tui`,
+`--config`, `--format`, and `--keyboard` flags, plus config switching, inline and
+external editing, saving, virtual key holds, event logging, and output text
+preview. By default, it opens a native GUI window where **Edit** opens an inline
+editor, **Open Editor** launches `VISUAL` or `EDITOR` (running terminal editors in `TERMINAL` or a detected terminal emulator), and
+physical press and release events are captured directly from the window. Pass
+`--tui` to run the terminal UI instead.
+
+The GUI window cannot capture some physical keys correctly:
+
+- Caps Lock, Insert, Menu, Pause, and Print Screen are not detected.
+- Left and right modifiers are not distinguished.
+- Numpad digits act as the number row.
+- With `jis`, `de`, or `fr`, some symbol keys are ignored or act as another key.
+
+Use the virtual keyboard for these keys, or `--tui` in a terminal that reports
+individual key events. The virtual keyboard has no numpad.
 
 The file extension selects the format. Use `--format dvk` or `--format toml` to
 override it, or to choose the format of a new configuration. Saving does not

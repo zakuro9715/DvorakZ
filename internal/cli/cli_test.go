@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -16,7 +18,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/diag"
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
-	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 	"github.com/zakuro9715/DvorakZ/keys"
 )
 
@@ -319,110 +320,131 @@ func assertErrorOutput(t *testing.T, got, want string) {
 }
 
 func TestSimulatorSubcommand(t *testing.T) {
-	var gotOpts []tui.Option
-	simRunner := func(_ context.Context, opts ...tui.Option) error {
-		gotOpts = opts
-		return nil
-	}
-
-	command := newCommandWithSimulator(nil, simRunner)
-	if err := command.Run(t.Context(), []string{"dvorakz", "simulator"}); err != nil {
-		t.Fatalf("simulator without config failed: %v", err)
-	}
-	if len(gotOpts) != 0 {
-		t.Fatalf("got %d options without --config, want 0", len(gotOpts))
-	}
-
-	command = newCommandWithSimulator(nil, simRunner)
-	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--keyboard=jis"}); err != nil {
-		t.Fatalf("simulator with --keyboard failed: %v", err)
-	}
-	if len(gotOpts) != 1 {
-		t.Fatalf("got %d options with --keyboard, want 1", len(gotOpts))
-	}
-
-	command = newCommandWithSimulator(nil, simRunner)
-	err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--keyboard=unknown"})
-	if err == nil || !strings.Contains(err.Error(), "unknown keyboard layout") {
-		t.Fatalf("got %v, want unknown keyboard layout error", err)
-	}
-
-	cfgPath := filepath.Join(t.TempDir(), "custom.toml")
-	if err := os.WriteFile(cfgPath, []byte("[global.remaps]\na = 'b'\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	command = newCommandWithSimulator(nil, simRunner)
-	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", cfgPath}); err != nil {
-		t.Fatalf("simulator with --config failed: %v", err)
-	}
-	if len(gotOpts) != 1 {
-		t.Fatalf("got %d options with --config, want 1", len(gotOpts))
-	}
-
-	gotOpts = nil
-	missingPath := filepath.Join(t.TempDir(), "missing.toml")
-	command = newCommandWithSimulator(nil, simRunner)
-	if err := command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", missingPath}); err != nil {
-		t.Fatalf("simulator with missing --config failed: %v", err)
-	}
-	if len(gotOpts) != 1 {
-		t.Fatalf("got %d options with missing --config, want 1", len(gotOpts))
-	}
-
-	dirPath := t.TempDir()
-	command = newCommandWithSimulator(nil, simRunner)
-	err = command.Run(t.Context(), []string{"dvorakz", "simulator", "--config", dirPath})
-	if err == nil || !strings.Contains(err.Error(), dirPath) {
-		t.Fatalf("got error %v, want read error mentioning %q", err, dirPath)
-	}
-}
-
-func TestSimulatorFormat(t *testing.T) {
-	for _, tt := range []struct {
-		args    []string
-		options int
-		err     string
-	}{
-		{args: []string{"simulator", "--format=dvk"}, options: 1},
-		{args: []string{"--format=toml", "simulator"}, options: 1},
-		{args: []string{"simulator", "--format=yaml"}, err: "unsupported config format"},
-	} {
-		got := 0
-		command := newCommandWithSimulator(nil, func(_ context.Context, opts ...tui.Option) error {
-			got = len(opts)
-			return nil
-		})
-		err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...))
-		if tt.err == "" && err != nil || tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)) {
-			t.Fatalf("%v: got error %v, want %q", tt.args, err, tt.err)
-		}
-		if got != tt.options {
-			t.Fatalf("%v: got %d options, want %d", tt.args, got, tt.options)
-		}
-	}
-}
-
-func TestSimulatorConfigArgument(t *testing.T) {
-	// A directory cannot be read as a file, so the error shows which path was used.
-	path := t.TempDir()
 	for _, tt := range []struct {
 		name string
 		args []string
-		want string
+		want []string
 	}{
-		{"flag before subcommand", []string{"--config", path, "simulator"}, path},
-		{"flag after subcommand", []string{"simulator", "--config", path}, path},
-		{"positional", []string{"simulator", path}, path},
-		{"both forms", []string{"--config", path, "simulator", path}, "cannot combine"},
-		{"too many", []string{"simulator", path, path}, "at most one"},
-		{"empty", []string{"simulator", ""}, "cannot be empty"},
+		{"no args", []string{"simulator"}, nil},
+		{"tui and keyboard", []string{"simulator", "--tui", "--keyboard=jis"}, []string{"--tui", "--keyboard=jis"}},
+		{"root config and format", []string{"--config", "a.toml", "--format=dvk", "simulator", "--tui"}, []string{"--config", "a.toml", "--format", "dvk", "--tui"}},
+		{"positional path", []string{"simulator", "custom.toml"}, []string{"custom.toml"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			command := newCommandWithSimulator(nil, func(context.Context, ...tui.Option) error { return nil })
-			err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...))
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("got error %v, want it to contain %q", err, tt.want)
+			var gotArgs []string
+			calls := 0
+			command := newCommandWithSimulator(nil, func(_ context.Context, args []string) error {
+				calls++
+				gotArgs = args
+				return nil
+			})
+			if err := command.Run(t.Context(), append([]string{"dvorakz"}, tt.args...)); err != nil {
+				t.Fatalf("simulator failed: %v", err)
+			}
+			if calls != 1 {
+				t.Fatalf("got %d runner calls, want 1", calls)
+			}
+			if !reflect.DeepEqual(gotArgs, tt.want) {
+				t.Fatalf("got args %v, want %v", gotArgs, tt.want)
 			}
 		})
+	}
+}
+
+func TestResolveSimulatorBinary(t *testing.T) {
+	dir := t.TempDir()
+	name := simulatorBinaryName()
+	sibling := filepath.Join(dir, name)
+	exePath := filepath.Join(dir, "dvorakz")
+
+	// Falls back to PATH when sibling does not exist.
+	got, err := resolveSimulatorBinary(exePath, func(bin string) (string, error) {
+		if bin != name {
+			t.Fatalf("lookPath got %q, want %q", bin, name)
+		}
+		return "/usr/local/bin/" + name, nil
+	})
+	if err != nil || got != "/usr/local/bin/"+name {
+		t.Fatalf("got (%q, %v), want PATH match", got, err)
+	}
+
+	// Skips a directory with the simulator binary name.
+	if err := os.Mkdir(sibling, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, err = resolveSimulatorBinary(exePath, func(string) (string, error) {
+		return "", exec.ErrNotFound
+	})
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("got %v, want not found error", err)
+	}
+	if err := os.Remove(sibling); err != nil {
+		t.Fatal(err)
+	}
+
+	// Prefers sibling file next to dvorakz over PATH.
+	if err := os.WriteFile(sibling, []byte("bin"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err = resolveSimulatorBinary(exePath, func(string) (string, error) {
+		t.Fatal("lookPath should not be called when sibling exists")
+		return "", nil
+	})
+	if err != nil || got != sibling {
+		t.Fatalf("got (%q, %v), want %q", got, err, sibling)
+	}
+}
+
+func TestHelperSimulatorProcess(_ *testing.T) {
+	if os.Getenv("DVORAKZ_TEST_SIMULATOR_HELPER") == "1" {
+		os.Exit(0)
+	}
+}
+
+func TestRunSimulatorProcessWith(t *testing.T) {
+	dir := t.TempDir()
+	testBin, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(testBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	simBin := filepath.Join(dir, simulatorBinaryName())
+	if err := os.WriteFile(simBin, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	exePath := filepath.Join(dir, "dvorakz")
+	t.Setenv("DVORAKZ_TEST_SIMULATOR_HELPER", "1")
+
+	err = runSimulatorProcessWith(
+		t.Context(),
+		[]string{"-test.run=^TestHelperSimulatorProcess$"},
+		func() (string, error) { return exePath, nil },
+		exec.LookPath,
+	)
+	if err != nil {
+		t.Fatalf("runSimulatorProcessWith failed: %v", err)
+	}
+
+	err = runSimulatorProcessWith(
+		t.Context(),
+		nil,
+		func() (string, error) { return "", errors.New("boom") },
+		exec.LookPath,
+	)
+	if err == nil || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("got %v, want executable error", err)
+	}
+
+	err = runSimulatorProcessWith(
+		t.Context(),
+		nil,
+		func() (string, error) { return filepath.Join(t.TempDir(), "dvorakz"), nil },
+		func(string) (string, error) { return "", exec.ErrNotFound },
+	)
+	if err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("got %v, want not found error", err)
 	}
 }

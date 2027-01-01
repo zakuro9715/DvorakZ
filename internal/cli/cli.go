@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -23,7 +25,6 @@ import (
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/config/parser"
 	"github.com/zakuro9715/DvorakZ/internal/logging"
-	"github.com/zakuro9715/DvorakZ/internal/simulator/tui"
 )
 
 // Runner starts the platform-specific remapping backend.
@@ -52,14 +53,14 @@ func (m *debugMode) String() string { return string(*m) }
 func (m *debugMode) Get() any       { return m.String() }
 func (*debugMode) IsBoolFlag() bool { return true }
 
-type simulatorRunner func(ctx context.Context, opts ...tui.Option) error
+type simulatorRunner func(ctx context.Context, args []string) error
 
 func runCLI(ctx context.Context, args []string, runner Runner) error {
 	return newCommand(runner).Run(ctx, args)
 }
 
 func newCommand(runner Runner) *urfavecli.Command {
-	return newCommandWithSimulator(runner, tui.Run)
+	return newCommandWithSimulator(runner, runSimulatorProcess)
 }
 
 func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecli.Command {
@@ -90,15 +91,9 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 		},
 		Commands: []*urfavecli.Command{
 			{
-				Name:  "simulator",
-				Usage: "launch interactive terminal keyboard simulator",
-				Flags: []urfavecli.Flag{
-					&urfavecli.StringFlag{
-						Name:  "keyboard",
-						Value: "us",
-						Usage: "keyboard layout for terminal input and output preview (us, jis, de, fr)",
-					},
-				},
+				Name:            "simulator",
+				Usage:           "launch interactive keyboard simulator",
+				SkipFlagParsing: true,
 				Action: func(ctx context.Context, command *urfavecli.Command) error {
 					return runSimulator(ctx, command, simRunner)
 				},
@@ -111,37 +106,61 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 }
 
 func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner simulatorRunner) error {
-	configPath, err := configArgument(command)
+	var args []string
+	if command.IsSet("config") {
+		args = append(args, "--config", command.String("config"))
+	}
+	if command.IsSet("format") {
+		args = append(args, "--format", command.String("format"))
+	}
+	args = append(args, command.Args().Slice()...)
+	return simRunner(ctx, args)
+}
+
+func simulatorBinaryName() string {
+	if runtime.GOOS == "windows" {
+		return "simulator.exe"
+	}
+	return "simulator"
+}
+
+func resolveSimulatorBinary(executablePath string, lookPath func(string) (string, error)) (string, error) {
+	name := simulatorBinaryName()
+	if executablePath != "" {
+		candidate := filepath.Join(filepath.Dir(executablePath), name)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate, nil
+		}
+	}
+	if path, err := lookPath(name); err == nil {
+		return path, nil
+	}
+	return "", fmt.Errorf("simulator executable %q not found next to dvorakz or in PATH", name)
+}
+
+func runSimulatorProcess(ctx context.Context, args []string) error {
+	return runSimulatorProcessWith(ctx, args, os.Executable, exec.LookPath)
+}
+
+func runSimulatorProcessWith(
+	ctx context.Context,
+	args []string,
+	executable func() (string, error),
+	lookPath func(string) (string, error),
+) error {
+	exePath, err := executable()
+	if err != nil {
+		return fmt.Errorf("resolve executable path: %w", err)
+	}
+	binPath, err := resolveSimulatorBinary(exePath, lookPath)
 	if err != nil {
 		return err
 	}
-	var opts []tui.Option
-	if command.IsSet("keyboard") {
-		opt, err := tui.WithKeyboardLayout(command.String("keyboard"))
-		if err != nil {
-			return err
-		}
-		opts = append(opts, opt)
-	}
-	if name := command.String("format"); name != "" {
-		format, err := formats.Parse(name)
-		if err != nil {
-			return err
-		}
-		opts = append(opts, tui.WithConfigFormat(format))
-	}
-	if configPath == "" {
-		return simRunner(ctx, opts...)
-	}
-	cleanPath := filepath.Clean(configPath)
-	data, err := os.ReadFile(cleanPath)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return simRunner(ctx, append(opts, tui.WithInitialConfig(cleanPath, ""))...)
-		}
-		return fmt.Errorf("read config %q: %w", cleanPath, err)
-	}
-	return simRunner(ctx, append(opts, tui.WithInitialConfig(cleanPath, string(data)))...)
+	cmd := exec.CommandContext(ctx, binPath, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
 }
 
 // configArgument returns the configuration path given as --config or as a

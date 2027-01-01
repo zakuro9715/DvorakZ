@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 )
 
 const (
@@ -18,10 +19,10 @@ const (
 
 func TestIsConfigFileName(t *testing.T) {
 	for _, name := range []string{"a.toml", "a.dvk", "a.DVK", "a.dvorakz"} {
-		assert.True(t, isConfigFileName(name), name)
+		assert.True(t, ui.IsConfigFileName(name), name)
 	}
 	for _, name := range []string{"a.txt", "a.yaml", "dvk"} {
-		assert.False(t, isConfigFileName(name), name)
+		assert.False(t, ui.IsConfigFileName(name), name)
 	}
 }
 

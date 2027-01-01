@@ -14,7 +14,7 @@ tasks:
     env:
       GOOS: '{{.TARGET_GOOS}}'
     cmds:
-      - go build {{.CLI_ARGS}} ./cmd/dvorakz
+      - go build -o ./ {{.CLI_ARGS}} ./cmd/dvorakz ./cmd/simulator
 
   build.win:
     cmds:

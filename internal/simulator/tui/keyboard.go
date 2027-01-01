@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 )
 
 type keyHitbox struct {
@@ -50,13 +51,13 @@ func renderVirtualKeyboard(params keyboardRenderParams) keyboardRender {
 		unitCols = 3.0
 	}
 
-	mainCluster, mainHits, mainWidth := renderCluster(mainKeyboardRows, unitCols, params.keyHeight, 0, params)
+	mainCluster, mainHits, mainWidth := renderCluster(ui.MainKeyboardRows(), unitCols, params.keyHeight, 0, params)
 	content := mainCluster
 	hitboxes := mainHits
 
 	if showNav {
 		const clusterGap = 2
-		navCluster, navHits, _ := renderCluster(navKeyboardRows, unitCols, params.keyHeight, mainWidth+clusterGap, params)
+		navCluster, navHits, _ := renderCluster(ui.NavKeyboardRows(), unitCols, params.keyHeight, mainWidth+clusterGap, params)
 		gap := strings.Repeat(" ", clusterGap)
 		content = lipgloss.JoinHorizontal(lipgloss.Top, mainCluster, gap, navCluster)
 		hitboxes = append(hitboxes, navHits...)
@@ -72,7 +73,7 @@ func renderVirtualKeyboard(params keyboardRenderParams) keyboardRender {
 }
 
 func renderCluster(
-	rows [][]keySpec,
+	rows [][]ui.KeySpec,
 	unitCols float64,
 	keyHeight int,
 	originX int,
@@ -89,10 +90,10 @@ func renderCluster(
 		rowY := rowIdx * keyHeight
 
 		for _, spec := range row {
-			rowUnits += spec.width
+			rowUnits += spec.Width
 			nextCol := int(math.Round(rowUnits * unitCols))
 			cellWidth := max(nextCol-prevCol, 3)
-			if spec.spacer {
+			if spec.Spacer {
 				cells = append(cells, renderSpacerCell(cellWidth, keyHeight))
 			} else {
 				cells = append(cells, renderKeyCap(spec, cellWidth, keyHeight, params))
@@ -101,7 +102,7 @@ func renderCluster(
 					y1:      rowY,
 					x2:      originX + prevCol + cellWidth,
 					y2:      rowY + keyHeight,
-					keyName: spec.keyName,
+					keyName: spec.KeyName,
 				})
 			}
 			prevCol += cellWidth
@@ -124,12 +125,12 @@ func renderSpacerCell(width, height int) string {
 	return strings.Join(lines, "\n")
 }
 
-func renderKeyCap(spec keySpec, outerWidth, outerHeight int, params keyboardRenderParams) string {
+func renderKeyCap(spec ui.KeySpec, outerWidth, outerHeight int, params keyboardRenderParams) string {
 	innerWidth := max(outerWidth-2, 1)
 	innerHeight := max(outerHeight-2, 1)
 
-	physLabel := truncateCell(spec.label, innerWidth)
-	binding := params.bindings[spec.keyName]
+	physLabel := truncateCell(spec.Label, innerWidth)
+	binding := params.bindings[spec.KeyName]
 
 	body := physLabel
 	if innerHeight >= 2 {
@@ -142,7 +143,7 @@ func renderKeyCap(spec keySpec, outerWidth, outerHeight int, params keyboardRend
 		body = truncateCell(binding.Label, innerWidth)
 	}
 
-	style := keyCapStyle(spec.keyName, binding.Kind, params)
+	style := keyCapStyle(spec.KeyName, binding.Kind, params)
 	if outerHeight == 1 {
 		style = style.BorderTop(false).BorderBottom(false).BorderLeft(true).BorderRight(true)
 	}

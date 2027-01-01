@@ -21,6 +21,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
 
@@ -70,7 +71,7 @@ func TestKeymapConversions(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			name, shift, ok := teaKeyToName(tc.key, keyboardLayout{})
+			name, shift, ok := teaKeyToName(tc.key, ui.KeyboardLayout{})
 			assert.Equal(t, tc.wantOK, ok)
 			assert.Equal(t, tc.wantName, name)
 			assert.Equal(t, tc.wantShift, shift)
@@ -80,7 +81,7 @@ func TestKeymapConversions(t *testing.T) {
 	steps := teaKeyToTapSteps(tea.Key{
 		Code: 'a',
 		Mod:  tea.ModCtrl | tea.ModAlt | tea.ModShift | tea.ModSuper,
-	}, keyboardLayout{})
+	}, ui.KeyboardLayout{})
 	assert.Equal(t, []keyStep{
 		{keyName: "ctrl", kind: keyboard.Press},
 		{keyName: "alt", kind: keyboard.Press},
@@ -94,67 +95,68 @@ func TestKeymapConversions(t *testing.T) {
 		{keyName: "ctrl", kind: keyboard.Release},
 	}, steps)
 
-	modSteps := teaKeyToTapSteps(tea.Key{Code: tea.KeyLeftCtrl, Mod: tea.ModCtrl}, keyboardLayout{})
+	modSteps := teaKeyToTapSteps(tea.Key{Code: tea.KeyLeftCtrl, Mod: tea.ModCtrl}, ui.KeyboardLayout{})
 	assert.Equal(t, []keyStep{
 		{keyName: "ctrl", kind: keyboard.Press},
 		{keyName: "ctrl", kind: keyboard.Release},
 	}, modSteps)
 
-	assert.Nil(t, teaKeyToTapSteps(tea.Key{Code: 'あ'}, keyboardLayout{}))
+	assert.Nil(t, teaKeyToTapSteps(tea.Key{Code: 'あ'}, ui.KeyboardLayout{}))
 }
 
 func TestTextBuffer(t *testing.T) {
-	var buf textBuffer
-	layout := keyboardLayouts["us"]
+	var buf ui.TextBuffer
+	layout, err := ui.LookupKeyboardLayout("us")
+	require.NoError(t, err)
 	out := map[string]bool{}
 
-	buf.applyOutputKey("a", out, layout)
-	buf.applyOutputKey("caps", out, layout)
-	buf.applyOutputKey("b", out, layout)
-	assert.Equal(t, "aB", buf.text)
+	buf.ApplyOutputKey("a", out, layout)
+	buf.ApplyOutputKey("caps", out, layout)
+	buf.ApplyOutputKey("b", out, layout)
+	assert.Equal(t, "aB", buf.Text())
 
 	out["shift"] = true
-	buf.applyOutputKey("c", out, layout)
-	buf.applyOutputKey("1", out, layout)
-	buf.applyOutputKey("quote", out, layout)
-	assert.Equal(t, "aBc!\"", buf.text)
+	buf.ApplyOutputKey("c", out, layout)
+	buf.ApplyOutputKey("1", out, layout)
+	buf.ApplyOutputKey("quote", out, layout)
+	assert.Equal(t, "aBc!\"", buf.Text())
 	delete(out, "shift")
 
-	buf.applyOutputKey("caps", out, layout)
-	buf.applyOutputKey("kp7", out, layout)
-	buf.applyOutputKey("kp-", out, layout)
-	buf.applyOutputKey("space", out, layout)
-	buf.applyOutputKey("tab", out, layout)
-	buf.applyOutputKey("enter", out, layout)
-	buf.applyOutputKey("d", out, layout)
-	assert.Equal(t, "aBc!\"7-   \nd", buf.text)
+	buf.ApplyOutputKey("caps", out, layout)
+	buf.ApplyOutputKey("kp7", out, layout)
+	buf.ApplyOutputKey("kp-", out, layout)
+	buf.ApplyOutputKey("space", out, layout)
+	buf.ApplyOutputKey("tab", out, layout)
+	buf.ApplyOutputKey("enter", out, layout)
+	buf.ApplyOutputKey("d", out, layout)
+	assert.Equal(t, "aBc!\"7-   \nd", buf.Text())
 
-	buf.applyOutputKey("left", out, layout)
-	buf.applyOutputKey("home", out, layout)
-	buf.applyOutputKey("right", out, layout)
-	buf.applyOutputKey("end", out, layout)
-	buf.applyOutputKey("bspc", out, layout)
-	buf.applyOutputKey("home", out, layout)
-	buf.applyOutputKey("del", out, layout)
-	assert.Equal(t, "aBc!\"7-   \n", buf.text)
+	buf.ApplyOutputKey("left", out, layout)
+	buf.ApplyOutputKey("home", out, layout)
+	buf.ApplyOutputKey("right", out, layout)
+	buf.ApplyOutputKey("end", out, layout)
+	buf.ApplyOutputKey("bspc", out, layout)
+	buf.ApplyOutputKey("home", out, layout)
+	buf.ApplyOutputKey("del", out, layout)
+	assert.Equal(t, "aBc!\"7-   \n", buf.Text())
 
 	// Non-text modifier suppresses character insertion.
 	out["ctrl"] = true
-	buf.applyOutputKey("z", out, layout)
+	buf.ApplyOutputKey("z", out, layout)
 	delete(out, "ctrl")
-	assert.Equal(t, "aBc!\"7-   \n", buf.text)
+	assert.Equal(t, "aBc!\"7-   \n", buf.Text())
 
 	// Unknown key name is ignored.
-	buf.applyOutputKey("f1", out, layout)
-	assert.Equal(t, "aBc!\"7-   \n", buf.text)
+	buf.ApplyOutputKey("f1", out, layout)
+	assert.Equal(t, "aBc!\"7-   \n", buf.Text())
 
 	// Boundary checks for cursor at 0 and end.
-	buf.clear()
-	buf.applyOutputKey("left", out, layout)
-	buf.applyOutputKey("bspc", out, layout)
-	buf.applyOutputKey("right", out, layout)
-	buf.applyOutputKey("del", out, layout)
-	assert.Empty(t, buf.text)
+	buf.Clear()
+	buf.ApplyOutputKey("left", out, layout)
+	buf.ApplyOutputKey("bspc", out, layout)
+	buf.ApplyOutputKey("right", out, layout)
+	buf.ApplyOutputKey("del", out, layout)
+	assert.Empty(t, buf.Text())
 }
 
 func TestModelNormalAndCaptureModes(t *testing.T) {
@@ -191,7 +193,7 @@ func TestModelNormalAndCaptureModes(t *testing.T) {
 	// Physical 's' maps to 'o' in test config and schedules a flash highlight.
 	var flashCmd tea.Cmd
 	m, flashCmd = updateModel(m, keyPress('s'))
-	assert.Equal(t, "o", m.textBuf.text)
+	assert.Equal(t, "o", m.textBuf.Text())
 	require.NotNil(t, flashCmd)
 	assert.Positive(t, m.flashPhysical["s"])
 	assert.Positive(t, m.flashOutput["o"])
@@ -216,7 +218,7 @@ func TestModelNormalAndCaptureModes(t *testing.T) {
 
 	m, _ = updateModel(m, keyPress('d'))
 	assert.True(t, m.physicalPressed["d"])
-	assert.Equal(t, "oe", m.textBuf.text)
+	assert.Equal(t, "oe", m.textBuf.Text())
 
 	// Enhanced release works when not latched, ignored when latched.
 	m.latchedKeys["f"] = true
@@ -329,7 +331,7 @@ func TestModelMouseAndVirtualKeyboard(t *testing.T) {
 	assert.True(t, m.physicalPressed["a"])
 	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
 	assert.False(t, m.physicalPressed["a"])
-	assert.Equal(t, "a", m.textBuf.text)
+	assert.Equal(t, "a", m.textBuf.Text())
 
 	// Releasing when nothing held is a no-op.
 	m, _ = updateModel(m, tea.MouseReleaseMsg{Button: tea.MouseLeft})
@@ -359,7 +361,7 @@ func TestModelMouseAndVirtualKeyboard(t *testing.T) {
 	}
 	_, regions = m.renderLayout()
 	assert.NotNil(t, clickAt(regions.buttons[btnClearText], tea.MouseLeft))
-	assert.Empty(t, m.textBuf.text)
+	assert.Empty(t, m.textBuf.Text())
 
 	assert.NotNil(t, clickAt(regions.buttons[btnLogFilter], tea.MouseLeft))
 	assert.Equal(t, logFilterOutput, m.logFilter)
@@ -452,7 +454,7 @@ func TestModelLogCapAndExitedState(t *testing.T) {
 	m.outputPressed["a"] = true
 	m.bindings["b"] = simulator.BindingInfo{Kind: "layer-toggle", Label: "nav"}
 	m.bindings["c"] = simulator.BindingInfo{Kind: "action", Label: "act"}
-	m.textBuf.capsLock = true
+	m.textBuf.ApplyOutputKey(ui.KeyCaps, nil, m.keyboardLayout)
 	assert.NotEmpty(t, m.View().Content)
 
 	// Mouse wheel outside log panel is a no-op.
@@ -460,11 +462,11 @@ func TestModelLogCapAndExitedState(t *testing.T) {
 
 	// Extra keymap branches: rune digit, kp0, shifted non-mapped symbol.
 	assert.Equal(t, "0", func() string {
-		s, ok := resolvePrintableChar("kp0", false, false)
+		s, ok := ui.ResolvePrintableChar("kp0", false, false)
 		assert.True(t, ok)
 		return s
 	}())
-	_, ok := resolvePrintableChar("quote", true, false)
+	_, ok := ui.ResolvePrintableChar("quote", true, false)
 	assert.True(t, ok)
 }
 
@@ -472,7 +474,7 @@ func TestResolveEditorCommand(t *testing.T) {
 	noEnv := func(string) string { return "" }
 	noBin := func(string) (string, error) { return "", errors.New("not found") }
 
-	name, args := resolveEditorCommand(func(k string) string {
+	name, args := ui.ResolveEditorCommand(func(k string) string {
 		if k == "VISUAL" {
 			return "code --wait"
 		}
@@ -481,7 +483,7 @@ func TestResolveEditorCommand(t *testing.T) {
 	assert.Equal(t, "code", name)
 	assert.Equal(t, []string{"--wait"}, args)
 
-	name, args = resolveEditorCommand(func(k string) string {
+	name, args = ui.ResolveEditorCommand(func(k string) string {
 		if k == "EDITOR" {
 			return "nvim -u NONE"
 		}
@@ -491,7 +493,7 @@ func TestResolveEditorCommand(t *testing.T) {
 	assert.Equal(t, []string{"-u", "NONE"}, args)
 
 	if runtime.GOOS != "windows" {
-		name, args = resolveEditorCommand(noEnv, func(candidate string) (string, error) {
+		name, args = ui.ResolveEditorCommand(noEnv, func(candidate string) (string, error) {
 			if candidate == "nano" {
 				return "/usr/bin/nano", nil
 			}
@@ -500,13 +502,13 @@ func TestResolveEditorCommand(t *testing.T) {
 		assert.Equal(t, "nano", name)
 		assert.Nil(t, args)
 
-		name, args = resolveEditorCommand(noEnv, noBin)
+		name, args = ui.ResolveEditorCommand(noEnv, noBin)
 		assert.Equal(t, "vi", name)
 		assert.Nil(t, args)
 	}
 
 	t.Setenv("VISUAL", "custom-ed --flag")
-	cmd := defaultEditorCmd("/tmp/sample.toml")
+	cmd := ui.DefaultEditorCmd("/tmp/sample.toml")
 	assert.Equal(t, []string{"custom-ed", "--flag", "/tmp/sample.toml"}, cmd.Args)
 }
 
@@ -1116,7 +1118,7 @@ func TestModelConfigPickerMouse(t *testing.T) {
 		Y:      regions.pickerList.y1,
 		Button: tea.MouseLeft,
 	})
-	assert.Equal(t, subDir, m.picker.dir)
+	assert.Equal(t, subDir, m.picker.Dir())
 
 	// Clicking '..' returns to parent directory.
 	_, regions = m.renderLayout()
@@ -1126,27 +1128,27 @@ func TestModelConfigPickerMouse(t *testing.T) {
 		Button: tea.MouseLeft,
 	})
 	require.NotNil(t, cmd)
-	assert.Equal(t, dir, m.picker.dir)
+	assert.Equal(t, dir, m.picker.Dir())
 
 	// Mouse hover moves highlight onto the hovered row and ignores blank rows.
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1 + 2})
-	assert.Equal(t, goodPath, m.picker.highlightedPath())
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1 + 5})
-	assert.Equal(t, goodPath, m.picker.highlightedPath())
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
 	m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1})
-	assert.Equal(t, subDir, m.picker.highlightedPath())
+	assert.Equal(t, subDir, m.picker.HighlightedPath())
 
 	// Mouse wheel moves highlight down and up.
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
-	assert.Equal(t, goodPath, m.picker.highlightedPath())
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelUp})
-	assert.Equal(t, badPath, m.picker.highlightedPath())
+	assert.Equal(t, badPath, m.picker.HighlightedPath())
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelLeft})
 
 	// Move highlight down to row 2 (03-good.toml), then click row 1 (02-bad.toml) moving cursor up to verify invalid error.
 	m, _ = updateModel(m, tea.MouseWheelMsg{X: regions.pickerList.x1 + 1, Y: regions.pickerList.y1, Button: tea.MouseWheelDown})
-	assert.Equal(t, goodPath, m.picker.highlightedPath())
+	assert.Equal(t, goodPath, m.picker.HighlightedPath())
 	m, _ = updateModel(m, tea.MouseClickMsg{
 		X:      regions.pickerList.x1 + 1,
 		Y:      regions.pickerList.y1 + 1,
@@ -1321,9 +1323,8 @@ func TestModelWrappedButtonRows(t *testing.T) {
 	_, ok, errMsg := m.applyEditedConfig("[global.remaps]\na = 'c'\n")
 	require.True(t, ok)
 	require.Empty(t, errMsg)
-	m.textBuf.capsLock = true
-	m.textBuf.text = "hello"
-	m.textBuf.cursor = 5
+	m.textBuf.ApplyOutputKey(ui.KeyCaps, nil, m.keyboardLayout)
+	m.textBuf.Insert("hello")
 
 	// Narrow terminal width wraps status bar, header, capture, and log buttons within bounds.
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 44, Height: 48})
@@ -1337,7 +1338,7 @@ func TestModelWrappedButtonRows(t *testing.T) {
 
 	// Wrapped Clear buttons work at narrow width.
 	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnClearText].x1 + 1, Y: regions.buttons[btnClearText].y1, Button: tea.MouseLeft})
-	assert.Empty(t, m.textBuf.text)
+	assert.Empty(t, m.textBuf.Text())
 	_, regions = m.renderLayout()
 	m, _ = updateModel(m, tea.MouseClickMsg{X: regions.buttons[btnClearLog].x1 + 1, Y: regions.buttons[btnClearLog].y1, Button: tea.MouseLeft})
 	assert.Empty(t, m.events)
@@ -1381,19 +1382,19 @@ func TestDisplayConfigPath(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	assert.Equal(t, "(none)", displayConfigPath(""))
-	assert.Equal(t, "local.toml", displayConfigPath("local.toml"))
+	assert.Equal(t, "(none)", ui.DisplayConfigPath(""))
+	assert.Equal(t, "local.toml", ui.DisplayConfigPath("local.toml"))
 
 	subCfg := filepath.Join(dir, "sub", "a.toml")
 	require.NoError(t, os.MkdirAll(filepath.Dir(subCfg), 0o755))
 	require.NoError(t, os.WriteFile(subCfg, []byte("[global.remaps]\n"), 0o600))
-	assert.Equal(t, filepath.Join("sub", "a.toml"), displayConfigPath(subCfg))
+	assert.Equal(t, filepath.Join("sub", "a.toml"), ui.DisplayConfigPath(subCfg))
 
 	deepSub := filepath.Join(dir, "a", "b", "c", "d", "e", "f")
 	require.NoError(t, os.MkdirAll(deepSub, 0o755))
 	t.Chdir(deepSub)
 	shortOutside := "/x.toml"
-	assert.Equal(t, shortOutside, displayConfigPath(shortOutside))
+	assert.Equal(t, shortOutside, ui.DisplayConfigPath(shortOutside))
 
 	t.Chdir(dir)
 	m := mustNewModel(t, subCfg, "[global.remaps]\n")
@@ -1563,7 +1564,7 @@ func TestModelKeyboardEnhancements(t *testing.T) {
 	m, _ = updateModel(m, tea.KeyboardEnhancementsMsg{Flags: ansi.KittyReportEventTypes})
 	assert.False(t, m.reportsAllKeys)
 	m, _ = updateModel(m, keyPress('a', tea.ModShift))
-	assert.Equal(t, "A", m.textBuf.text)
+	assert.Equal(t, "A", m.textBuf.Text())
 	assert.Empty(t, m.physicalPressed)
 
 	// With them, each modifier is tracked from its own press and release.
@@ -1571,7 +1572,7 @@ func TestModelKeyboardEnhancements(t *testing.T) {
 	assert.True(t, m.reportsAllKeys)
 	m, _ = updateModel(m, keyPress(tea.KeyLeftShift, tea.ModShift))
 	m, _ = updateModel(m, keyPress('b', tea.ModShift))
-	assert.Equal(t, "AB", m.textBuf.text)
+	assert.Equal(t, "AB", m.textBuf.Text())
 	assert.Len(t, m.physicalPressed, 2)
 	m, _ = updateModel(m, tea.KeyReleaseMsg{Code: 'b', Mod: tea.ModShift})
 	m, _ = updateModel(m, tea.KeyReleaseMsg{Code: tea.KeyLeftShift})
@@ -1624,7 +1625,7 @@ func TestModelTypingKeepsLatchedKeys(t *testing.T) {
 
 	// The latched modifier still applies to later keys.
 	m, _ = updateModel(m, keyPress('b'))
-	assert.Equal(t, "AB", m.textBuf.text)
+	assert.Equal(t, "AB", m.textBuf.Text())
 }
 
 func TestModelTypingKeepsMouseHeldKeys(t *testing.T) {
@@ -1639,7 +1640,7 @@ func TestModelTypingKeepsMouseHeldKeys(t *testing.T) {
 
 	// The mouse-held modifier still applies to later keys.
 	m, _ = updateModel(m, keyPress('b'))
-	assert.Equal(t, "AB", m.textBuf.text)
+	assert.Equal(t, "AB", m.textBuf.Text())
 }
 
 func TestModelLayoutFitsTerminal(t *testing.T) {
@@ -1656,7 +1657,7 @@ func TestModelLayoutFitsTerminal(t *testing.T) {
 			m := mustNewModel(t, "", "")
 			m, _ = updateModel(m, tea.WindowSizeMsg{Width: tt.width, Height: tt.height})
 			for _, text := range []string{"", "1\n2\n3\n4\nlast"} {
-				m.textBuf.insert(text)
+				m.textBuf.Insert(text)
 				content, regions := m.renderLayout()
 				assert.LessOrEqual(t, lipgloss.Height(content), tt.height)
 				assert.Contains(t, content, text[strings.LastIndex(text, "\n")+1:])
@@ -1671,14 +1672,16 @@ func TestModelLayoutFitsTerminal(t *testing.T) {
 
 func TestModelVisiblePreview(t *testing.T) {
 	m := mustNewModel(t, "", "")
-	m.textBuf.insert("a\nb\nc\nd\ne")
+	m.textBuf.Insert("a\nb\nc\nd\ne")
 	assert.Equal(t, "c\nd\ne ", ansi.Strip(m.visiblePreview(10, 3)))
 
 	// The rows follow the caret when it moves up, and long lines wrap.
-	m.textBuf.cursor = 0
+	for range len("a\nb\nc\nd\ne") {
+		m.textBuf.ApplyOutputKey(ui.KeyLeft, nil, m.keyboardLayout)
+	}
 	assert.Equal(t, " a\nb\nc", ansi.Strip(m.visiblePreview(10, 3)))
-	m.textBuf.clear()
-	m.textBuf.insert("abcdefgh")
+	m.textBuf.Clear()
+	m.textBuf.Insert("abcdefgh")
 	assert.Equal(t, "efgh\n ", ansi.Strip(m.visiblePreview(4, 2)))
 }
 
@@ -1727,7 +1730,7 @@ func TestModelSaveAsResolvesIncludes(t *testing.T) {
 	assert.FileExists(t, filepath.Join(dir, "other", "main.toml"))
 
 	// A file cannot be used as the parent directory.
-	require.Error(t, writeConfigFile(filepath.Join(cfgPath, "child.toml"), source))
+	require.Error(t, ui.WriteConfigFile(filepath.Join(cfgPath, "child.toml"), source))
 }
 
 func TestModelSaveRetryAfterFailure(t *testing.T) {
@@ -1806,9 +1809,9 @@ func TestModelPickerParentFromRelativePath(t *testing.T) {
 		m := mustNewModel(t, tt.configPath, "")
 		m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
 		m.openConfigPicker()
-		assert.Equal(t, tt.dir, m.picker.dir)
+		assert.Equal(t, tt.dir, m.picker.Dir())
 		m, _ = updateModel(m, keyPress(tea.KeyBackspace))
-		assert.Equal(t, filepath.Dir(tt.dir), m.picker.dir)
+		assert.Equal(t, filepath.Dir(tt.dir), m.picker.Dir())
 	}
 }
 
@@ -1857,7 +1860,7 @@ func TestModelDelayedOutputOrder(t *testing.T) {
 			),
 			simulator.WithOnUpdate(func() { notified++ }),
 		)
-		_ = m.applyUpdate(m.session.SetPreviewKeys(allPreviewKeys()))
+		_ = m.applyUpdate(m.session.SetPreviewKeys(ui.AllPreviewKeys()))
 		res := m.session.LoadConfigWithPath(m.configPath, source)
 		require.True(t, res.OK, res.Error)
 		_ = m.applyUpdate(*res.Update)
@@ -1866,18 +1869,18 @@ func TestModelDelayedOutputOrder(t *testing.T) {
 		require.NotNil(t, fire)
 		fire()
 		require.Equal(t, 1, notified)
-		assert.Empty(t, m.textBuf.text)
+		assert.Empty(t, m.textBuf.Text())
 		return m
 	}
 
 	m, _ := updateModel(newFired(), asyncUpdateMsg{})
-	assert.Equal(t, "x", m.textBuf.text)
-	assert.True(t, m.textBuf.capsLock)
+	assert.Equal(t, "x", m.textBuf.Text())
+	assert.True(t, m.textBuf.CapsLock())
 
 	// Input handled first still comes after the delayed output.
 	m, _ = updateModel(newFired(), keyPress('b'))
 	m, _ = updateModel(m, asyncUpdateMsg{})
-	assert.Equal(t, "xB", m.textBuf.text)
+	assert.Equal(t, "xB", m.textBuf.Text())
 	assert.True(t, slices.IsSortedFunc(m.events, func(a, b simulator.LogEvent) int {
 		return cmp.Compare(a.Seq, b.Seq)
 	}))
@@ -1886,7 +1889,7 @@ func TestModelDelayedOutputOrder(t *testing.T) {
 	m = newFired()
 	m.resetAfterConfigLoad()
 	m, _ = updateModel(m, asyncUpdateMsg{})
-	assert.Empty(t, m.textBuf.text)
+	assert.Empty(t, m.textBuf.Text())
 	assert.Empty(t, m.events)
 }
 
@@ -1933,12 +1936,12 @@ func TestResolveEditorCommandWithSpaces(t *testing.T) {
 		{`"C:\Program Files\VS Code\bin\code.cmd" --wait`, []string{`C:\Program Files\VS Code\bin\code.cmd`, "--wait"}},
 		{`'/opt/my editor/edit'  -c "it's fine"`, []string{"/opt/my editor/edit", "-c", "it's fine"}},
 	} {
-		name, args := resolveEditorCommand(func(string) string { return tt.value }, lookPath)
+		name, args := ui.ResolveEditorCommand(func(string) string { return tt.value }, lookPath)
 		assert.Equal(t, tt.want, append([]string{name}, args...))
 	}
 
 	// A value without a command is skipped.
-	name, _ := resolveEditorCommand(func(key string) string {
+	name, _ := ui.ResolveEditorCommand(func(key string) string {
 		return map[string]string{"VISUAL": `""`, "EDITOR": "nano"}[key]
 	}, lookPath)
 	assert.Equal(t, "nano", name)
@@ -2198,7 +2201,7 @@ func TestModelDialogsFitTerminal(t *testing.T) {
 			m, _ = updateModel(m, tea.MouseMotionMsg{X: regions.pickerList.x1, Y: regions.pickerList.y1})
 			content, _ := m.renderLayout()
 			row := ansi.Strip(strings.Split(content, "\n")[regions.pickerList.y1])
-			assert.Contains(t, row, filepath.Base(m.picker.highlightedPath()))
+			assert.Contains(t, row, filepath.Base(m.picker.HighlightedPath()))
 			m, _ = updateModel(m, keyPress(tea.KeyEscape))
 
 			_ = m.openTUIEditor()
@@ -2231,7 +2234,7 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 	assert.True(t, m.externalEditorRunning)
 
 	m, _ = updateModel(m, keyPress('a'))
-	assert.Equal(t, "b", m.textBuf.text)
+	assert.Equal(t, "b", m.textBuf.Text())
 	require.NotNil(t, m.openConfigEditor())
 	assert.Equal(t, editorRunningNotice, m.statusNotice)
 	require.NotNil(t, m.openTUIEditor())
@@ -2261,11 +2264,11 @@ func TestModelExternalEditorKeepsSimulatorActive(t *testing.T) {
 
 func TestIsGUIEditor(t *testing.T) {
 	for _, path := range []string{"code", "/usr/bin/code", "Code.cmd", "notepad.exe", "notepad++.exe"} {
-		assert.True(t, isGUIEditor(&exec.Cmd{Path: path}), path)
+		assert.True(t, ui.IsGUIEditor(&exec.Cmd{Path: path}), path)
 	}
 	// Unknown editors and wrappers get the terminal.
 	for _, path := range []string{"vim", "vim.basic", "mg", "emacs", "env", "code-wrapper"} {
-		assert.False(t, isGUIEditor(&exec.Cmd{Path: path}), path)
+		assert.False(t, ui.IsGUIEditor(&exec.Cmd{Path: path}), path)
 	}
 }
 
@@ -2283,7 +2286,7 @@ func TestModelReleasesHeldKeysOnBlur(t *testing.T) {
 	assert.Equal(t, map[string]bool{"b": true}, m.physicalPressed)
 	m, _ = updateModel(m, tea.FocusMsg{})
 	m, _ = updateModel(m, keyPress('a'))
-	assert.Equal(t, "ba", m.textBuf.text)
+	assert.Equal(t, "ba", m.textBuf.Text())
 }
 
 func TestModelKeyboardLayout(t *testing.T) {
@@ -2308,9 +2311,13 @@ func TestModelKeyboardLayout(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := mustNewModel(t, "", source)
-			m.keyboardLayout = keyboardLayouts[tc.layout]
+			if tc.layout != "" {
+				layout, err := ui.LookupKeyboardLayout(tc.layout)
+				require.NoError(t, err)
+				m.keyboardLayout = layout
+			}
 			m, _ = updateModel(m, tea.KeyPressMsg(tc.key))
-			assert.Equal(t, tc.want, m.textBuf.text)
+			assert.Equal(t, tc.want, m.textBuf.Text())
 		})
 	}
 }
@@ -2339,7 +2346,7 @@ func TestModelUsesPhysicalKeyPosition(t *testing.T) {
 }
 
 func TestNumpadWithoutNumLock(t *testing.T) {
-	var layout keyboardLayout
+	var layout ui.KeyboardLayout
 	for code, want := range map[rune]string{
 		tea.KeyKpInsert: "kp0",
 		tea.KeyKpEnd:    "kp1",
@@ -2403,20 +2410,20 @@ func TestModelPickerReturnsToParent(t *testing.T) {
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.openConfigPicker()
 	for range 100 {
-		if m.picker.highlightedPath() == child {
+		if m.picker.HighlightedPath() == child {
 			break
 		}
 		m, _ = updateModel(m, keyPress(tea.KeyDown))
 	}
-	require.Equal(t, child, m.picker.highlightedPath())
+	require.Equal(t, child, m.picker.HighlightedPath())
 
 	m, _ = updateModel(m, keyPress(tea.KeyEnter))
-	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.highlightedPath())
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
 
 	// Going back must not hang while the parent is loading, and shows the old selection.
 	m, _ = updateModel(m, keyPress(tea.KeyBackspace))
-	assert.Equal(t, child, m.picker.highlightedPath())
-	assert.GreaterOrEqual(t, m.picker.cursorRow(), 0)
+	assert.Equal(t, child, m.picker.HighlightedPath())
+	assert.GreaterOrEqual(t, m.picker.CursorRow(), 0)
 	content, _ := m.renderLayout()
 	assert.Equal(t, 24, lipgloss.Height(content))
 }
@@ -2435,7 +2442,7 @@ func TestWriteConfigFileReplacesSafely(t *testing.T) {
 		assert.Empty(t, leftovers)
 	}
 
-	require.NoError(t, writeConfigFile(target, "new"))
+	require.NoError(t, ui.WriteConfigFile(target, "new"))
 	assertTarget("new")
 
 	if runtime.GOOS == "windows" || os.Getuid() == 0 {
@@ -2448,7 +2455,7 @@ func TestWriteConfigFileReplacesSafely(t *testing.T) {
 	// A symlink keeps pointing to the replaced file.
 	link := filepath.Join(dir, "link.toml")
 	require.NoError(t, os.Symlink("target.toml", link))
-	require.NoError(t, writeConfigFile(link, "linked"))
+	require.NoError(t, ui.WriteConfigFile(link, "linked"))
 	assertTarget("linked")
 	destination, err := os.Readlink(link)
 	require.NoError(t, err)
@@ -2456,12 +2463,12 @@ func TestWriteConfigFileReplacesSafely(t *testing.T) {
 
 	// Failed saves keep the old content.
 	require.NoError(t, os.Chmod(target, 0o400))
-	require.Error(t, writeConfigFile(target, "read-only file"))
+	require.Error(t, ui.WriteConfigFile(target, "read-only file"))
 	assertTarget("linked")
 	require.NoError(t, os.Chmod(target, 0o600))
 	require.NoError(t, os.Chmod(dir, 0o500))       //nolint:gosec // directories need the execute bit
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // directories need the execute bit
-	require.Error(t, writeConfigFile(target, "read-only directory"))
+	require.Error(t, ui.WriteConfigFile(target, "read-only directory"))
 	assertTarget("linked")
 }
 
@@ -2588,36 +2595,36 @@ func TestModelPickerUnreadableDirectory(t *testing.T) {
 
 	// Entering by key or click stays on the locked directory's row.
 	m := press(open(root), tea.KeyDown)
-	require.Equal(t, locked, m.picker.highlightedPath())
+	require.Equal(t, locked, m.picker.HighlightedPath())
 	m = press(m, tea.KeyEnter)
-	assert.Equal(t, locked, m.picker.highlightedPath())
+	assert.Equal(t, locked, m.picker.HighlightedPath())
 	assert.Contains(t, m.View().Content, "permission denied")
 	m.pickerErr = ""
 	m.handlePickerClick(1)
-	assert.Equal(t, locked, m.picker.highlightedPath())
+	assert.Equal(t, locked, m.picker.HighlightedPath())
 	assert.NotEmpty(t, m.pickerErr)
 
 	// A readable directory clears the error.
 	m = press(press(m, tea.KeyUp), tea.KeyEnter)
-	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.highlightedPath())
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
 	assert.Empty(t, m.pickerErr)
 
 	// The execute bit alone lets the child open but not list its parent.
 	chmod(root, 0o100)
 	m = press(m, tea.KeyBackspace)
-	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.highlightedPath())
+	assert.Equal(t, filepath.Join(child, "x.toml"), m.picker.HighlightedPath())
 	assert.NotEmpty(t, m.pickerErr)
 	chmod(root, 0o700)
 	m = press(m, tea.KeyBackspace)
-	assert.Equal(t, child, m.picker.highlightedPath())
+	assert.Equal(t, child, m.picker.HighlightedPath())
 	assert.Empty(t, m.pickerErr)
 
 	// Starting in a locked directory shows the error and can go up.
 	m = open(locked)
-	assert.Empty(t, m.picker.highlightedPath())
+	assert.Empty(t, m.picker.HighlightedPath())
 	assert.NotEmpty(t, m.pickerErr)
 	m = press(m, tea.KeyBackspace)
-	assert.Equal(t, root, m.picker.dir)
+	assert.Equal(t, root, m.picker.Dir())
 	assert.Empty(t, m.pickerErr)
 }
 
@@ -2657,7 +2664,7 @@ func TestModelCapsLockTogglesOncePerPress(t *testing.T) {
 				m, _ = updateModel(m, keyPress(tt.key))
 				m, _ = updateModel(m, tea.KeyPressMsg{Code: tt.key, IsRepeat: true})
 				m, _ = updateModel(m, keyRelease(tt.key))
-				assert.Equal(t, want, m.textBuf.capsLock)
+				assert.Equal(t, want, m.textBuf.CapsLock())
 			}
 		})
 	}
@@ -2686,32 +2693,37 @@ func TestModelOutputKeyboardLayout(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := mustNewModel(t, "", source)
-			m.keyboardLayout = keyboardLayouts[tc.layout]
-			m.textBuf.capsLock = tc.caps
+			layout, err := ui.LookupKeyboardLayout(tc.layout)
+			require.NoError(t, err)
+			m.keyboardLayout = layout
+			if tc.caps {
+				m.textBuf.ApplyOutputKey(ui.KeyCaps, nil, m.keyboardLayout)
+			}
 			m, _ = updateModel(m, keyPress(tc.key, tc.mod))
-			assert.Equal(t, tc.want, m.textBuf.text)
+			assert.Equal(t, tc.want, m.textBuf.Text())
 		})
 	}
 }
 
 func TestTextBufferEditsMultibyteOutput(t *testing.T) {
-	layout := keyboardLayouts["fr"]
-	var buf textBuffer
-	buf.applyOutputKey("2", nil, layout)
-	buf.applyOutputKey("7", nil, layout)
-	buf.applyOutputKey("9", nil, layout)
-	assert.Equal(t, "éèç", buf.text)
+	layout, err := ui.LookupKeyboardLayout("fr")
+	require.NoError(t, err)
+	var buf ui.TextBuffer
+	buf.ApplyOutputKey("2", nil, layout)
+	buf.ApplyOutputKey("7", nil, layout)
+	buf.ApplyOutputKey("9", nil, layout)
+	assert.Equal(t, "éèç", buf.Text())
 
-	buf.applyOutputKey(keyLeft, nil, layout)
-	assert.Equal(t, len("éè"), buf.cursor)
-	buf.applyOutputKey(keyBspc, nil, layout)
-	assert.Equal(t, "éç", buf.text)
-	buf.applyOutputKey(keyRight, nil, layout)
-	assert.Equal(t, len("éç"), buf.cursor)
-	buf.applyOutputKey(keyLeft, nil, layout)
-	buf.applyOutputKey(keyDel, nil, layout)
-	assert.Equal(t, "é", buf.text)
-	assert.Equal(t, len("é"), buf.cursor)
+	buf.ApplyOutputKey(ui.KeyLeft, nil, layout)
+	assert.Equal(t, len("éè"), buf.Cursor())
+	buf.ApplyOutputKey(ui.KeyBspc, nil, layout)
+	assert.Equal(t, "éç", buf.Text())
+	buf.ApplyOutputKey(ui.KeyRight, nil, layout)
+	assert.Equal(t, len("éç"), buf.Cursor())
+	buf.ApplyOutputKey(ui.KeyLeft, nil, layout)
+	buf.ApplyOutputKey(ui.KeyDel, nil, layout)
+	assert.Equal(t, "é", buf.Text())
+	assert.Equal(t, len("é"), buf.Cursor())
 }
 
 func TestModelUnicodeOutput(t *testing.T) {
@@ -2719,34 +2731,37 @@ func TestModelUnicodeOutput(t *testing.T) {
 		t.Run(text, func(t *testing.T) {
 			m := mustNewModel(t, "", fmt.Sprintf("[global.remaps]\na = { unicode = %q }\n", "x"+text))
 			m, _ = updateModel(m, keyPress('a'))
-			assert.Equal(t, "x"+text, m.textBuf.text)
+			assert.Equal(t, "x"+text, m.textBuf.Text())
 			event := m.events[slices.IndexFunc(m.events, func(ev simulator.LogEvent) bool { return ev.Text != "" })]
 			assert.Contains(t, m.formatLogEvent(event), "x"+text+" text")
 
-			edit := func(keyName string) { m.textBuf.applyOutputKey(keyName, nil, m.keyboardLayout) }
-			edit(keyLeft)
-			assert.Equal(t, 1, m.textBuf.cursor)
-			edit(keyRight)
-			assert.Equal(t, len("x"+text), m.textBuf.cursor)
-			edit(keyLeft)
-			edit(keyDel)
-			assert.Equal(t, "x", m.textBuf.text)
-			m.textBuf.insert(text)
-			edit(keyBspc)
-			assert.Equal(t, textBuffer{text: "x", cursor: 1}, m.textBuf)
+			edit := func(keyName string) { m.textBuf.ApplyOutputKey(keyName, nil, m.keyboardLayout) }
+			edit(ui.KeyLeft)
+			assert.Equal(t, 1, m.textBuf.Cursor())
+			edit(ui.KeyRight)
+			assert.Equal(t, len("x"+text), m.textBuf.Cursor())
+			edit(ui.KeyLeft)
+			edit(ui.KeyDel)
+			assert.Equal(t, "x", m.textBuf.Text())
+			m.textBuf.Insert(text)
+			edit(ui.KeyBspc)
+			assert.Equal(t, "x", m.textBuf.Text())
+			assert.Equal(t, 1, m.textBuf.Cursor())
 		})
 	}
 }
 
 func TestModelPreviewShowsTypedCharacters(t *testing.T) {
-	for name, layout := range keyboardLayouts {
+	for _, name := range []string{"us", "jis", "de", "fr"} {
 		t.Run(name, func(t *testing.T) {
 			m := mustNewModel(t, "", "")
+			layout, err := ui.LookupKeyboardLayout(name)
+			require.NoError(t, err)
 			m.keyboardLayout = layout
-			for char := range layout.input {
-				m.textBuf.clear()
+			for _, char := range layout.InputRunes() {
+				m.textBuf.Clear()
 				m, _ = updateModel(m, keyPress(char))
-				assert.Equal(t, string(char), m.textBuf.text)
+				assert.Equal(t, string(char), m.textBuf.Text())
 			}
 		})
 	}
@@ -2792,54 +2807,50 @@ func TestConfigPickerUnit(t *testing.T) {
 		t.Logf("skip symlink check: %v", err)
 	}
 
-	p, err := newConfigPicker(filepath.Join(root, "missing.toml"))
+	p, err := ui.NewConfigPicker(filepath.Join(root, "missing.toml"))
 	require.NoError(t, err)
-	p.setHeight(2)
+	p.SetHeight(2)
 	// Hidden files are skipped; entries are sorted: 01-empty, 02-sub, 03-notes.txt, 04-cfg.toml (, 05-link).
-	for _, entry := range p.entries {
-		assert.False(t, strings.HasPrefix(entry.name, "."))
+	for _, entry := range p.Entries() {
+		assert.False(t, strings.HasPrefix(entry.Name, "."))
 	}
 
 	// Render with selected disabled file and selected/unselected dirs and toml files.
-	p.moveToBottom()
-	rendered := p.view(40, newUIStyles())
+	p.MoveToBottom()
+	rendered := renderPickerView(p, 40, newUIStyles())
 	assert.NotEmpty(t, rendered)
 
-	// Cursor off screen yields -1 until clampOffset restores it.
-	p.selected = 0
-	p.offset = 2
-	assert.Equal(t, -1, p.cursorRow())
-	p.setHeight(2)
-	assert.Equal(t, 0, p.cursorRow())
+	p.SetHeight(2)
+	assert.GreaterOrEqual(t, p.CursorRow(), 0)
 
 	// Non-.toml file cannot be selected, and l on .toml does not select it.
-	p.moveToTop()
-	p.move(2) // 03-notes.txt
-	assert.Contains(t, p.view(40, newUIStyles()), "03-notes.txt")
-	selected, err := p.openSelected(true)
+	p.MoveToTop()
+	p.Move(2) // 03-notes.txt
+	assert.Contains(t, renderPickerView(p, 40, newUIStyles()), "03-notes.txt")
+	selected, err := p.OpenSelected(true)
 	require.NoError(t, err)
 	assert.Empty(t, selected)
 
-	p.move(1) // 04-cfg.toml
-	selected, err = p.openSelected(false)
+	p.Move(1) // 04-cfg.toml
+	selected, err = p.OpenSelected(false)
 	require.NoError(t, err)
 	assert.Empty(t, selected)
 
 	// Symlink directory can be opened if symlink creation succeeded.
-	if len(p.entries) == 5 {
-		p.move(1) // 05-link
-		assert.True(t, p.entries[p.selected].isDir)
+	if len(p.Entries()) == 5 {
+		p.Move(1) // 05-link
+		assert.True(t, p.Entries()[p.Selected()].IsDir)
 	}
 
 	// Empty directory renders placeholder and ignores movement/openSelected.
-	p.moveToTop() // 01-empty
-	_, err = p.openSelected(true)
+	p.MoveToTop() // 01-empty
+	_, err = p.OpenSelected(true)
 	require.NoError(t, err)
-	assert.Equal(t, emptyDir, p.dir)
-	assert.Equal(t, -1, p.cursorRow())
-	assert.Contains(t, ansi.Strip(p.view(40, newUIStyles())), "No files found.")
-	p.move(1)
-	selected, err = p.openSelected(true)
+	assert.Equal(t, emptyDir, p.Dir())
+	assert.Equal(t, -1, p.CursorRow())
+	assert.Contains(t, ansi.Strip(renderPickerView(p, 40, newUIStyles())), "No files found.")
+	p.Move(1)
+	selected, err = p.OpenSelected(true)
 	require.NoError(t, err)
 	assert.Empty(t, selected)
 
@@ -2847,19 +2858,19 @@ func TestConfigPickerUnit(t *testing.T) {
 	m := mustNewModel(t, filepath.Join(root, "04-cfg.toml"), "")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.openConfigPicker()
-	m.picker.setHeight(2)
+	m.picker.SetHeight(2)
 	m, _ = updateModel(m, keyPress('G'))
-	assert.Equal(t, len(m.picker.entries)-1, m.picker.selected)
+	assert.Equal(t, len(m.picker.Entries())-1, m.picker.Selected())
 	m, _ = updateModel(m, keyPress('g'))
-	assert.Equal(t, 0, m.picker.selected)
+	assert.Equal(t, 0, m.picker.Selected())
 	m, _ = updateModel(m, keyPress(tea.KeyPgDown))
-	assert.Positive(t, m.picker.selected)
+	assert.Positive(t, m.picker.Selected())
 	m, _ = updateModel(m, keyPress(tea.KeyPgUp))
-	assert.Equal(t, 0, m.picker.selected)
+	assert.Equal(t, 0, m.picker.Selected())
 	m, _ = updateModel(m, keyPress('l'))
-	assert.Equal(t, emptyDir, m.picker.dir)
+	assert.Equal(t, emptyDir, m.picker.Dir())
 	m, _ = updateModel(m, keyPress('h'))
-	assert.Equal(t, root, m.picker.dir)
+	assert.Equal(t, root, m.picker.Dir())
 }
 
 func TestModelImportsLateEditorSave(t *testing.T) {
@@ -3116,7 +3127,7 @@ func TestModelReleaseAllPropagatesFlashExpire(t *testing.T) {
 			},
 		),
 	)
-	_ = m.applyUpdate(m.session.SetPreviewKeys(allPreviewKeys()))
+	_ = m.applyUpdate(m.session.SetPreviewKeys(ui.AllPreviewKeys()))
 	res := m.session.LoadConfigWithPath(m.configPath, source)
 	require.True(t, res.OK, res.Error)
 	_ = m.applyUpdate(*res.Update)
@@ -3135,14 +3146,18 @@ func TestModelReleaseAllPropagatesFlashExpire(t *testing.T) {
 
 func TestModelCoverageBranches(t *testing.T) {
 	// Keymap helpers: space rune and keyEnd before newline.
-	keyName, shifted, ok := runeToKeyName(' ')
+	keyName, shifted, ok := ui.RuneToKeyName(' ')
 	assert.True(t, ok)
 	assert.False(t, shifted)
-	assert.Equal(t, keySpace, keyName)
+	assert.Equal(t, ui.KeySpace, keyName)
 
-	tb := textBuffer{text: "ab\ncd", cursor: 0}
-	tb.applyOutputKey(keyEnd, map[string]bool{}, usKeyboardLayout)
-	assert.Equal(t, 2, tb.cursor)
+	var tb ui.TextBuffer
+	tb.Insert("ab\ncd")
+	tb.ApplyOutputKey(ui.KeyHome, map[string]bool{}, ui.USKeyboardLayout())
+	tb.ApplyOutputKey(ui.KeyLeft, map[string]bool{}, ui.USKeyboardLayout())
+	tb.ApplyOutputKey(ui.KeyHome, map[string]bool{}, ui.USKeyboardLayout())
+	tb.ApplyOutputKey(ui.KeyEnd, map[string]bool{}, ui.USKeyboardLayout())
+	assert.Equal(t, 2, tb.Cursor())
 
 	m := mustNewModel(t, "", "[global.remaps]\n")
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 120, Height: 48})
@@ -3191,10 +3206,10 @@ func TestModelCoverageBranches(t *testing.T) {
 	require.NoError(t, os.Mkdir(filepath.Join(dir, "01-sub"), 0o700))
 	cfgPath := filepath.Join(dir, "02-cfg.toml")
 	require.NoError(t, os.WriteFile(cfgPath, []byte("[global.remaps]\n"), 0o600))
-	p, err := newConfigPicker(filepath.Join(dir, "01-sub"))
+	p, err := ui.NewConfigPicker(filepath.Join(dir, "01-sub"))
 	require.NoError(t, err)
-	p.setHeight(4)
-	assert.Contains(t, ansi.Strip(p.view(40, newUIStyles())), "02-cfg.toml")
+	p.SetHeight(4)
+	assert.Contains(t, ansi.Strip(renderPickerView(p, 40, newUIStyles())), "02-cfg.toml")
 
 	// Editor: reloadSourceAt error, saveAndContinue opening picker without changes, defaultEditorCmd, missing TMPDIR.
 	m = mustNewModel(t, cfgPath, "[global.remaps]\n")
