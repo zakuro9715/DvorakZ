@@ -452,8 +452,6 @@ global {
 
 See also [/examples/remaps-with-modifiers.toml](/examples/remaps-with-modifiers.toml).
 
-See [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md) for runtime details
-
 #### Capital Letter
 
 `remaps` supports capital letters. You can use capital letters as source and destination keys.
@@ -590,8 +588,6 @@ Prefix keys are always buffered until the sequence completes, times out, or is i
 
 See also [/examples/multi-tap.toml](/examples/multi-tap.toml).
 
-See [/docs/internal/multi-tap.md](/docs/internal/multi-tap.md) for runtime details.
-
 ### Tap-dance
 
 `tap-dance` runs one target per tap for a sequence of two or more taps within a timeout.
@@ -621,8 +617,6 @@ layer {
 - `timeout` (default `"200ms"`): Maximum press-to-press interval between consecutive taps (`d > 0`).
 
 See also [/examples/tap-dance.toml](/examples/tap-dance.toml).
-
-See [/docs/internal/tap-dance.md](/docs/internal/tap-dance.md) for runtime details.
 
 ### Base layer and layer stack
 
@@ -1542,7 +1536,7 @@ In `.toml`, an [`[[app]]`](#layer-switching) entry, or a table in the array of i
 
 Problems that would occur with other values of the variables are printed as warnings. Run `dvorakz --print-config` to see the resolved configuration.
 
-See also [/examples/env-conditional.toml](/examples/env-conditional.toml) and [/docs/internal/env-conditional.md](/docs/internal/env-conditional.md).
+See also [/examples/env-conditional.toml](/examples/env-conditional.toml).
 
 ## Tips
 
@@ -1710,8 +1704,6 @@ global {
 ```
 
 See the runnable example in [/examples/tips/dedicated-modifier.toml](/examples/tips/dedicated-modifier.toml).
-
-See also [/docs/internal/remaps-with-modifiers.md](/docs/internal/remaps-with-modifiers.md).
 
 ### Delayed macros and hold-delayed layer toggles
 

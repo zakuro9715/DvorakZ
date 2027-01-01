@@ -61,11 +61,12 @@ https://zakuro9715.github.io/DvorakZ/
 make
 ```
 
-On Linux, `task test` requires the GTK 3 and Ayatana AppIndicator development
-packages to compile the tray package. On Ubuntu, install them with:
+On Linux, `task test` requires the GTK 3, Ayatana AppIndicator, and Gio GUI
+development packages to compile the tray and GUI simulator packages. On
+Ubuntu, install them with:
 
 ```sh
-sudo apt-get install libgtk-3-dev libayatana-appindicator3-dev
+sudo apt-get install libgtk-3-dev libayatana-appindicator3-dev libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libxcursor-dev libxfixes-dev libgles2-mesa-dev libegl1-mesa-dev libvulkan-dev libffi-dev
 ```
 
 ### Tasks

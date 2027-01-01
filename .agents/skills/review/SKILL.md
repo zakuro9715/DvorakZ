@@ -25,7 +25,7 @@ Keep edits within the authorized scope.
    leave the target ambiguous.
 2. Read context. Inspect callers, related tests (`*_test.go`,
    [/tests](/tests), [/config/tests](/config/tests)), and docs
-   ([/docs/config.md](/docs/config.md), [/docs/internal](/docs/internal)).
+   ([/docs/config.md](/docs/config.md)).
 3. Look for simplifications.
    - Remove or flatten unnecessary abstractions, indirection, redundant
      or mutable state, needless concurrency/locking, and scattered boundaries.

@@ -4,11 +4,11 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/zakuro9715/DvorakZ/config/formats"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 )
 
 // Option configures the terminal simulator program.
@@ -18,7 +18,7 @@ type runConfig struct {
 	customPath     string
 	customSource   string
 	configFormat   formats.Format
-	keyboardLayout keyboardLayout
+	keyboardLayout ui.KeyboardLayout
 	programOpts    []tea.ProgramOption
 }
 
@@ -39,9 +39,9 @@ func WithConfigFormat(format formats.Format) Option {
 
 // WithKeyboardLayout interprets terminal input using the named physical keyboard layout.
 func WithKeyboardLayout(name string) (Option, error) {
-	layout, ok := keyboardLayouts[name]
-	if !ok {
-		return nil, fmt.Errorf("unknown keyboard layout %q (expected us, jis, de, or fr)", name)
+	layout, err := ui.LookupKeyboardLayout(name)
+	if err != nil {
+		return nil, err
 	}
 	return func(c *runConfig) {
 		c.keyboardLayout = layout

@@ -44,10 +44,6 @@ export default defineConfig({
         text: 'Dev Documentation',
         items: createSidebar('dev/docs'),
       },
-      {
-        text: 'Internal Documents',
-        items: createSidebar('dev/docs/internal'),
-      },
     ],
 
     socialLinks: [
