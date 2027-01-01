@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,29 @@ func TestRunPassesConfigurationAndDebugFlagToRunner(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
+	}
+}
+
+func TestRunWithoutConfig(t *testing.T) {
+	started := false
+	err := cli.Run(t.Context(), []string{"dvorakz", "--no-config", "--debug"}, func(_ context.Context, cfg config.Config, updates <-chan config.Config, logOptions logging.Options) error {
+		started = true
+		if want := config.NewConfig("", config.Layer{}, nil); !reflect.DeepEqual(cfg, want) {
+			t.Errorf("config = %+v, want an empty configuration", cfg)
+		}
+		if updates != nil {
+			t.Error("expected no configuration updates")
+		}
+		if logOptions.Level != logging.Debug || logOptions.Output != os.Stderr {
+			t.Errorf("runner received level=%v, output=%v", logOptions.Level, logOptions.Output)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !started {
+		t.Error("runner did not start")
 	}
 }
 

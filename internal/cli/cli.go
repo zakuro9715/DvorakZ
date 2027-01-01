@@ -74,6 +74,10 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 				Name:  "config",
 				Usage: "path to configuration file",
 			},
+			&urfavecli.BoolFlag{
+				Name:  "no-config",
+				Usage: "run with an empty configuration",
+			},
 			&urfavecli.StringFlag{
 				Name:  "format",
 				Usage: "configuration file format (dvk, dvorakz, or toml), ignoring its extension",
@@ -107,6 +111,10 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 
 func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner simulatorRunner) error {
 	var args []string
+	// The simulator rejects conflicts, because only it parses the remaining arguments.
+	if command.Bool("no-config") {
+		args = append(args, "--no-config")
+	}
 	if command.IsSet("config") {
 		args = append(args, "--config", command.String("config"))
 	}
@@ -163,6 +171,19 @@ func runSimulatorProcessWith(
 	return cmd.Run()
 }
 
+// checkNoConfig rejects --no-config when any of the conflicting flags is set.
+func checkNoConfig(command *urfavecli.Command, conflicts ...string) error {
+	if !command.Bool("no-config") {
+		return nil
+	}
+	for _, name := range conflicts {
+		if command.IsSet(name) {
+			return fmt.Errorf("cannot combine --no-config with --%s", name)
+		}
+	}
+	return nil
+}
+
 // configArgument returns the configuration path given as --config or as a
 // positional argument, or an empty string when there is none.
 func configArgument(command *urfavecli.Command) (string, error) {
@@ -183,6 +204,12 @@ func configArgument(command *urfavecli.Command) (string, error) {
 }
 
 func run(ctx context.Context, command *urfavecli.Command, runner Runner, printing printFlag) error {
+	if err := checkNoConfig(command, "config", "format", "print-config"); err != nil {
+		return err
+	}
+	if command.Bool("no-config") {
+		return runWithoutConfig(ctx, command, runner)
+	}
 	if _, err := formats.Parse(command.Args().First()); printing.enabled && err == nil {
 		return fmt.Errorf("unexpected argument %q; use --print-config=<format> to select the output format", command.Args().First())
 	}
@@ -222,19 +249,12 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 	if err != nil {
 		return err
 	}
+	logOptions, err := startLog(command, "loaded config from "+configPath)
+	if err != nil {
+		return err
+	}
 	updates := make(chan config.Config)
-	var logOptions logging.Options
-	debug := command.String("debug")
-	if debug == debugTrace {
-		logOptions.Level = logging.Trace
-	}
-	if debug == debugTrace || debug == "true" {
-		logOptions.Output = os.Stderr
-		if _, err := fmt.Fprintf(logOptions.Output, "dvorakz: debug: loaded config from %s\n", configPath); err != nil {
-			return fmt.Errorf("write debug log: %w", err)
-		}
-	}
-	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := notifyStop(ctx)
 	ticker := time.NewTicker(time.Second)
 	done := make(chan struct{})
 	go func() {
@@ -246,6 +266,41 @@ func run(ctx context.Context, command *urfavecli.Command, runner Runner, printin
 	//nolint:forbidigo
 	fmt.Printf("DvorakZ remapping configured keys; press Ctrl+C to stop.\n")
 	return runner(ctx, loaded, updates, logOptions)
+}
+
+func runWithoutConfig(ctx context.Context, command *urfavecli.Command, runner Runner) error {
+	if command.Args().Present() {
+		return errors.New("cannot combine --no-config with a configuration file")
+	}
+	logOptions, err := startLog(command, "using empty config")
+	if err != nil {
+		return err
+	}
+	ctx, cancel := notifyStop(ctx)
+	defer cancel()
+	//nolint:forbidigo
+	fmt.Printf("DvorakZ running with an empty configuration; press Ctrl+C to stop.\n")
+	return runner(ctx, config.NewConfig("", config.Layer{}, nil), nil, logOptions)
+}
+
+func notifyStop(ctx context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+}
+
+// startLog returns the logging options selected by --debug and logs message when logging is enabled.
+func startLog(command *urfavecli.Command, message string) (logging.Options, error) {
+	var options logging.Options
+	debug := command.String("debug")
+	if debug == debugTrace {
+		options.Level = logging.Trace
+	}
+	if debug == debugTrace || debug == "true" {
+		options.Output = os.Stderr
+		if _, err := fmt.Fprintf(options.Output, "dvorakz: debug: %s\n", message); err != nil {
+			return options, fmt.Errorf("write debug log: %w", err)
+		}
+	}
+	return options, nil
 }
 
 func watchConfig(ctx context.Context, path, displayPath string, load func() (config.Config, error), previous config.Config, updates chan<- config.Config, ticks <-chan time.Time, log io.Writer, warnings *warningReporter) {
