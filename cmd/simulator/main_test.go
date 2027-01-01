@@ -102,6 +102,17 @@ func TestConfigFromStdin(t *testing.T) {
 	require.ErrorContains(t, command.Run(t.Context(), []string{"simulator", "--config", "-"}), "read config from standard input: broken")
 }
 
+func TestNoConfigStartsWithoutOptions(t *testing.T) {
+	calls := 0
+	guiRun := func(_ context.Context, opts ...gui.Option) error {
+		calls++
+		assert.Empty(t, opts)
+		return nil
+	}
+	require.NoError(t, run(t.Context(), []string{"simulator", "--no-config"}, nil, guiRun))
+	assert.Equal(t, 1, calls)
+}
+
 func TestConfigArgumentErrors(t *testing.T) {
 	tuiRun := func(context.Context, ...tui.Option) error { return nil }
 	guiRun := func(context.Context, ...gui.Option) error { return nil }
@@ -113,6 +124,9 @@ func TestConfigArgumentErrors(t *testing.T) {
 		{"both forms", []string{"--config", "a.toml", "b.toml"}, "cannot combine"},
 		{"too many", []string{"a.toml", "b.toml"}, "at most one"},
 		{"empty", []string{""}, "cannot be empty"},
+		{"no config with flag", []string{"--no-config", "--config", "a.toml"}, "cannot combine --no-config with --config"},
+		{"no config with format", []string{"--no-config", "--format=dvk"}, "cannot combine --no-config with --format"},
+		{"no config with path", []string{"--no-config", "a.toml"}, "cannot combine --no-config with a configuration file"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			err := run(t.Context(), append([]string{"simulator"}, tt.args...), tuiRun, guiRun)

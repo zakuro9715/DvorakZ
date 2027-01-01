@@ -335,6 +335,8 @@ func TestSimulatorSubcommand(t *testing.T) {
 		{"no args", []string{"simulator"}, nil},
 		{"tui and keyboard", []string{"simulator", "--tui", "--keyboard=jis"}, []string{"--tui", "--keyboard=jis"}},
 		{"root config and format", []string{"--config", "a.toml", "--format=dvk", "simulator", "--tui"}, []string{"--config", "a.toml", "--format", "dvk", "--tui"}},
+		{"no config", []string{"--no-config", "simulator", "--tui"}, []string{"--no-config", "--tui"}},
+		{"no config with path", []string{"--no-config", "simulator", "custom.toml"}, []string{"--no-config", "custom.toml"}},
 		{"positional path", []string{"simulator", "custom.toml"}, []string{"custom.toml"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -391,6 +393,13 @@ func TestRunDoesNotStartWithoutConfigOrLog(t *testing.T) {
 	}
 	closeStderr(t)
 	if err := run(""); !errors.Is(err, os.ErrClosed) {
+		t.Errorf("Run() error = %v, want %v", err, os.ErrClosed)
+	}
+	err := Run(t.Context(), []string{"dvorakz", "--no-config", "--debug"}, func(context.Context, config.Config, <-chan config.Config, logging.Options) error {
+		t.Error("runner must not start")
+		return nil
+	})
+	if !errors.Is(err, os.ErrClosed) {
 		t.Errorf("Run() error = %v, want %v", err, os.ErrClosed)
 	}
 }

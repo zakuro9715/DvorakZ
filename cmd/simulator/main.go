@@ -45,6 +45,10 @@ func newCommand(tr tuiRunner, gr guiRunner) *urfavecli.Command {
 				Name:  "config",
 				Usage: "path to configuration file, or - for standard input",
 			},
+			&urfavecli.BoolFlag{
+				Name:  "no-config",
+				Usage: "start with an empty configuration",
+			},
 			&urfavecli.StringFlag{
 				Name:  "format",
 				Usage: "configuration file format (dvk, dvorakz, or toml), ignoring its extension",
@@ -122,6 +126,17 @@ func launchWithOptions[Opt any](
 
 func configArgument(command *urfavecli.Command) (string, error) {
 	args := command.Args()
+	if command.Bool("no-config") {
+		for _, name := range []string{"config", "format"} {
+			if command.IsSet(name) {
+				return "", fmt.Errorf("cannot combine --no-config with --%s", name)
+			}
+		}
+		if args.Present() {
+			return "", errors.New("cannot combine --no-config with a configuration file")
+		}
+		return "", nil
+	}
 	if args.Len() > 1 {
 		return "", errors.New("expected at most one configuration file")
 	}

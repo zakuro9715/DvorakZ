@@ -110,6 +110,10 @@ func TestConfigPathArguments(t *testing.T) {
 		{name: "config flag", args: []string{"--config", path, "--print-config"}},
 		{name: "both forms", args: []string{"--config=", path}, wantError: "cannot combine a positional configuration file with --config"},
 		{name: "multiple paths", args: []string{path, path}, wantError: "expected at most one configuration file"},
+		{name: "no config with flag", args: []string{"--no-config", "--config", path}, wantError: "cannot combine --no-config with --config"},
+		{name: "no config with format", args: []string{"--no-config", "--format=dvk"}, wantError: "cannot combine --no-config with --format"},
+		{name: "no config with printing", args: []string{"--no-config", "--print-config"}, wantError: "cannot combine --no-config with --print-config"},
+		{name: "no config with path", args: []string{"--no-config", path}, wantError: "cannot combine --no-config with a configuration file"},
 		{name: "empty path", args: []string{""}, wantError: "configuration file path cannot be empty"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
