@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -3219,4 +3220,36 @@ func TestModelCoverageBranches(t *testing.T) {
 		assert.Nil(t, m.openConfigEditor())
 		assert.NotEmpty(t, m.configErr)
 	}
+}
+
+func TestModelTimedMessages(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := mustNewModel(t, "", "")
+
+		m, _ = updateModel(m, m.showNotice("saved")())
+		assert.Empty(t, m.statusNotice)
+
+		m, _ = updateModel(m, m.flashButton(btnClearLog)())
+		assert.Equal(t, btnNone, m.activeBtn)
+	})
+}
+
+func TestModelExternalEditorWriteFailure(t *testing.T) {
+	m := mustNewModel(t, "", "")
+	_ = m.openTUIEditor()
+	// A directory cannot be written as a file.
+	m.tempConfigPath = t.TempDir()
+	assert.Nil(t, m.openConfigEditor())
+	assert.NotEmpty(t, m.configErr)
+	assert.Equal(t, dialogEditor, m.dialog)
+}
+
+func TestConfigPickerShowsUnselectableFile(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "01-config.toml"), nil, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "02-notes.txt"), nil, 0o600))
+	p, err := newConfigPicker(filepath.Join(dir, "01-config.toml"))
+	require.NoError(t, err)
+	p.setHeight(2)
+	assert.Equal(t, "> 01-config.toml\n  02-notes.txt", ansi.Strip(p.view(40, newUIStyles())))
 }

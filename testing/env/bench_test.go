@@ -158,6 +158,7 @@ func TestRunBenchmarkStepsOutputError(t *testing.T) {
 		input  string
 	}{
 		{name: "focus", config: focusFlushConfig, input: "a focus:firefox.exe"},
+		{name: "delay", config: "[global.remaps]\na = ['10ms', { send-keys = 'b' }]\n", input: "a 10ms"},
 		{name: "handle release", config: "[global.remaps]\na = 'b'\n", input: "a"},
 		{name: "reset held key", config: "[global.remaps]\na = 'b'\n", input: "a:down"},
 	}

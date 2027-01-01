@@ -136,3 +136,10 @@ func TestIsConsoleRejectsOtherStreams(t *testing.T) {
 		t.Error("expected only consoles to support interactive input")
 	}
 }
+
+func TestResolveConfigPathRequiresExecutable(t *testing.T) {
+	_, err := resolveConfigPath(t.Context(), "", "", nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "executable path is empty") {
+		t.Errorf("resolveConfigPath() error = %v, want an empty executable path error", err)
+	}
+}
