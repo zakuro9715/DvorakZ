@@ -2,21 +2,18 @@
 [global.taps."a b"."env:X=1"]
 to = "c"
 
+# An ignored override does not replace the entry it would override.
+[global.taps]
+"g h" = "a"
+"g h:env:ON=1" = { "to:env:X=1" = "b" }
+
 [global.tap-dance.d]
 "to:env:X=1" = ["e", "f"]
-
-[global.remaps.g."env:X=1"]
-send-keys = "h"
-
-# An ignored override does not replace the entry it would override.
-[global.actions]
-act = { keys = "a" }
-"act:env:ON=1" = { "keys:env:X=1" = "b" }
 
 # Env:
 # ON=1
 
 # Expected:
 # global:
-#   actions:
-#     act: keys(a)
+#   taps:
+#     [g, h] (200ms) -> a
