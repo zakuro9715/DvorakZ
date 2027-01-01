@@ -1302,6 +1302,23 @@ func TestModalShortcutsIgnoreKeyRelease(t *testing.T) {
 	}
 }
 
+func TestEditorEscapeStopsSameFrameSave(t *testing.T) {
+	const initial = "[global.remaps]\na = 'b'\n"
+	h := newTestHarness(t, runConfig{customSource: initial})
+	h.state.openInlineEditor(h.now)
+	h.state.editorWidget.SetText("[global.remaps]\na = 'c'\n")
+	h.frame()
+
+	h.sendEvents(
+		key.Event{Name: key.NameEscape, State: key.Press},
+		key.Event{Name: "S", Modifiers: key.ModCtrl, State: key.Press},
+	)
+	assert.Equal(t, dialogNone, h.state.dialog)
+	assert.False(t, h.state.draftDirty)
+	assert.Equal(t, initial, h.state.configSource)
+	assert.Equal(t, "b", h.state.bindings["a"].Label)
+}
+
 func TestLateInvalidEditReturnsToEditor(t *testing.T) {
 	const invalid = "[global]\nbad = 1\n"
 	writeLateEdit := func(t *testing.T, s *guiState) {

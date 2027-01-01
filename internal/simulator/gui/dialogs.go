@@ -909,7 +909,7 @@ func (s *guiState) pollModalCancel(gtx layout.Context, onCancel func()) {
 }
 
 func (s *guiState) pollEditorKeys(gtx layout.Context) {
-	for {
+	for s.dialog == dialogEditor && !s.quitConfirmOpen {
 		ev, ok := gtx.Event(
 			key.Filter{Name: key.NameEscape},
 			key.Filter{Name: "S", Required: key.ModCtrl},
