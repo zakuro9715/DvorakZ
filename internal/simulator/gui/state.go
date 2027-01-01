@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	maxLogEntries         = 300
 	keyFlashDuration      = 150 * time.Millisecond
 	noticeDuration        = 2 * time.Second
 	editorRunningNotice   = "Finish editing in the external editor first."
@@ -322,7 +321,7 @@ func (s *guiState) toggleLogFilter() {
 }
 
 func (s *guiState) applyUpdate(update simulator.Update, now time.Time) {
-	replayOutput := maps.Clone(s.outputPressed)
+	prevOutput := s.outputPressed
 	justExited := update.State.Exited && !s.state.Exited
 	s.state = update.State
 	if update.Bindings != nil {
@@ -343,14 +342,11 @@ func (s *guiState) applyUpdate(update simulator.Update, now time.Time) {
 	expiry := now.Add(keyFlashDuration)
 	for _, ev := range update.Events {
 		s.recordPressFlash(ev, expiry)
-		s.textBuf.ApplyOutputEvent(ev, replayOutput, s.keyboardLayout)
 	}
+	s.textBuf.ApplyUpdate(prevOutput, update.Events, s.keyboardLayout)
 
 	if len(update.Events) > 0 {
-		s.events = append(s.events, update.Events...)
-		if len(s.events) > maxLogEntries {
-			s.events = slices.Clone(s.events[len(s.events)-maxLogEntries:])
-		}
+		s.events = ui.AppendLogEvents(s.events, update.Events)
 	}
 }
 

@@ -187,9 +187,33 @@ func TestTextBuffer(t *testing.T) {
 	assert.Equal(t, "xA", buf.Text())
 	assert.True(t, buf.CapsLock())
 	assert.False(t, replay["a"])
+	assert.Equal(t, 2, buf.CursorUTF16())
+
+	// CursorUTF16 counts UTF-16 code units for BMP and surrogate-pair characters.
+	buf.Clear()
+	assert.Equal(t, 0, buf.CursorUTF16())
+	buf.Insert("aé😀b")
+	assert.Equal(t, 5, buf.CursorUTF16())
+	buf.ApplyOutputKey(ui.KeyLeft, out, us)
+	assert.Equal(t, 4, buf.CursorUTF16())
+	buf.ApplyOutputKey(ui.KeyLeft, out, us)
+	assert.Equal(t, 2, buf.CursorUTF16())
+
+	// ApplyUpdate replays events starting from nil or existing prevOutput.
+	var replayBuf ui.TextBuffer
+	replayBuf.ApplyUpdate(nil, []simulator.LogEvent{
+		{Source: simulator.SourceSynthetic, Kind: "press", Key: "a"},
+		{Source: simulator.SourceSynthetic, Kind: "release", Key: "a"},
+	}, us)
+	assert.Equal(t, "a", replayBuf.Text())
+
+	replayBuf.ApplyUpdate(map[string]bool{ui.KeyShift: true}, []simulator.LogEvent{
+		{Source: simulator.SourceSynthetic, Kind: "press", Key: "b"},
+	}, us)
+	assert.Equal(t, "aB", replayBuf.Text())
 }
 
-func TestFilterLogEvents(t *testing.T) {
+func TestFilterAndAppendLogEvents(t *testing.T) {
 	events := []simulator.LogEvent{
 		{Seq: 1, Source: simulator.SourceInput, Key: "a", Kind: "press"},
 		{Seq: 2, Source: simulator.SourceSynthetic, Key: "b", Kind: "press"},
@@ -199,6 +223,18 @@ func TestFilterLogEvents(t *testing.T) {
 	filtered := ui.FilterLogEvents(events, true)
 	require.Len(t, filtered, 2)
 	assert.Equal(t, simulator.SourceSynthetic, filtered[0].Source)
+
+	assert.Nil(t, ui.AppendLogEvents(nil, nil))
+	log := ui.AppendLogEvents(nil, events)
+	assert.Len(t, log, 3)
+
+	bulk := make([]simulator.LogEvent, ui.MaxLogEntries+5)
+	for i := range bulk {
+		bulk[i] = simulator.LogEvent{Seq: uint64(i + 1)}
+	}
+	trimmed := ui.AppendLogEvents(nil, bulk)
+	require.Len(t, trimmed, ui.MaxLogEntries)
+	assert.Equal(t, uint64(6), trimmed[0].Seq)
 }
 
 func TestConfigPicker(t *testing.T) {

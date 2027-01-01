@@ -2,17 +2,20 @@ import { withBase } from 'vitepress'
 import type {
   ConfigFormat,
   ConfigResult,
+  KeyboardLayoutData,
   SimulatorBridge,
+  TextBufferState,
   Update,
 } from './types'
 
 interface RawSimulatorAPI {
-  setPreviewKeys(keysJSON: string): string
+  keyboardLayout(): string
   loadConfig(source: string, format: ConfigFormat): string
   handleKey(keyName: string, pressed: boolean): string
   releaseAll(): string
   reset(): string
   snapshot(): string
+  clearText(): string
   setOnUpdate(callback: ((updateJSON: string) => void) | null): void
 }
 
@@ -100,8 +103,8 @@ function parseOrThrow<T>(raw: string): T {
 
 function wrapBridge(api: RawSimulatorAPI): SimulatorBridge {
   return {
-    setPreviewKeys(keys) {
-      return parseOrThrow<Update>(api.setPreviewKeys(JSON.stringify(keys)))
+    keyboardLayout() {
+      return parseOrThrow<KeyboardLayoutData>(api.keyboardLayout())
     },
     loadConfig(source, format) {
       return JSON.parse(api.loadConfig(source, format)) as ConfigResult
@@ -117,6 +120,9 @@ function wrapBridge(api: RawSimulatorAPI): SimulatorBridge {
     },
     snapshot() {
       return parseOrThrow<Update>(api.snapshot())
+    },
+    clearText() {
+      return parseOrThrow<TextBufferState>(api.clearText())
     },
     setOnUpdate(handler) {
       if (!handler) {

@@ -1,12 +1,18 @@
 package ui
 
 import (
+	"maps"
+	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/rivo/uniseg"
 
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
 )
+
+// MaxLogEntries is the maximum number of simulator events kept in frontend logs.
+const MaxLogEntries = 300
 
 const (
 	eventPress   = "press"
@@ -26,6 +32,11 @@ func (b TextBuffer) Text() string { return b.text }
 // Cursor returns the current UTF-8 byte cursor offset.
 func (b TextBuffer) Cursor() int { return b.cursor }
 
+// CursorUTF16 returns the current cursor offset in UTF-16 code units.
+func (b TextBuffer) CursorUTF16() int {
+	return len(utf16.Encode([]rune(b.text[:b.cursor])))
+}
+
 // CapsLock reports whether Caps Lock state is active in the preview buffer.
 func (b TextBuffer) CapsLock() bool { return b.capsLock }
 
@@ -39,6 +50,17 @@ func (b *TextBuffer) Clear() {
 func (b *TextBuffer) Insert(s string) {
 	b.text = b.text[:b.cursor] + s + b.text[b.cursor:]
 	b.cursor += len(s)
+}
+
+// ApplyUpdate replays events into the buffer starting from prevOutput.
+func (b *TextBuffer) ApplyUpdate(prevOutput map[string]bool, events []simulator.LogEvent, layout KeyboardLayout) {
+	replayOutput := maps.Clone(prevOutput)
+	if replayOutput == nil {
+		replayOutput = make(map[string]bool)
+	}
+	for _, ev := range events {
+		b.ApplyOutputEvent(ev, replayOutput, layout)
+	}
 }
 
 // ApplyOutputEvent applies a simulator log event to the text preview and tracks held output keys.
@@ -139,4 +161,15 @@ func filterLogEvents(events []simulator.LogEvent, outputOnly bool) []simulator.L
 		}
 	}
 	return filtered
+}
+
+func appendLogEvents(events, added []simulator.LogEvent) []simulator.LogEvent {
+	if len(added) == 0 {
+		return events
+	}
+	events = append(events, added...)
+	if len(events) > MaxLogEntries {
+		events = slices.Clone(events[len(events)-MaxLogEntries:])
+	}
+	return events
 }

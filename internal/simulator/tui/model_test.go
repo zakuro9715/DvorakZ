@@ -22,6 +22,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/internal/simtest"
 	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -404,8 +405,8 @@ func TestModelLogCapAndExitedState(t *testing.T) {
 	m.latchedKeys["caps"] = true
 
 	// Build > 300 events to verify trimming.
-	events := make([]simulator.LogEvent, maxLogEntries+6)
-	for i := range maxLogEntries + 5 {
+	events := make([]simulator.LogEvent, ui.MaxLogEntries+6)
+	for i := range ui.MaxLogEntries + 5 {
 		events[i] = simulator.LogEvent{
 			Seq:    uint64(i + 1),
 			Source: simulator.SourceSynthetic,
@@ -413,7 +414,7 @@ func TestModelLogCapAndExitedState(t *testing.T) {
 			Kind:   "press",
 		}
 	}
-	events[maxLogEntries+5] = simulator.LogEvent{
+	events[ui.MaxLogEntries+5] = simulator.LogEvent{
 		Seq:     999,
 		Source:  simulator.SourceControl,
 		Kind:    "error",
@@ -434,7 +435,7 @@ func TestModelLogCapAndExitedState(t *testing.T) {
 		Events: events,
 	})
 
-	assert.Len(t, m.events, maxLogEntries)
+	assert.Len(t, m.events, ui.MaxLogEntries)
 	assert.Empty(t, m.latchedKeys)
 	rendered := m.View().Content
 	assert.Contains(t, rendered, "PAUSED")
@@ -3267,4 +3268,62 @@ func TestConfigPickerShowsUnselectableFile(t *testing.T) {
 	require.NoError(t, err)
 	p.SetHeight(2)
 	assert.Equal(t, "> 01-config.toml\n  02-notes.txt", ansi.Strip(renderPickerView(p, 40, newUIStyles())))
+}
+
+type tuiParityDriver struct {
+	m model
+}
+
+func (d *tuiParityDriver) PressKey(keyName string) {
+	d.m.sendKey(keyName, keyboard.Press)
+}
+
+func (d *tuiParityDriver) ReleaseKey(keyName string) {
+	if !d.m.latchedKeys[keyName] && d.m.physicalPressed[keyName] {
+		d.m.sendKey(keyName, keyboard.Release)
+	}
+}
+
+func (d *tuiParityDriver) PressVirtualKey(keyName string) {
+	d.m.pressVirtualKey(keyName)
+}
+
+func (d *tuiParityDriver) ReleaseVirtualKey(string) {
+	d.m.releaseMouseHeld()
+}
+
+func (d *tuiParityDriver) ToggleLatch(keyName string) {
+	d.m.toggleLatch(keyName)
+}
+
+func (d *tuiParityDriver) ReleaseAll()      { d.m.releaseAllKeys() }
+func (d *tuiParityDriver) Reset()           { d.m.resetEngine() }
+func (d *tuiParityDriver) ClearText()       { d.m.clearTextBuffer() }
+func (d *tuiParityDriver) ClearLog()        { d.m.clearLog() }
+func (d *tuiParityDriver) ToggleLogFilter() { d.m.toggleLogFilter() }
+
+func (d *tuiParityDriver) Snapshot() simtest.Snapshot {
+	return simtest.Snapshot{
+		State:           d.m.state,
+		Text:            d.m.textBuf.Text(),
+		Cursor:          d.m.textBuf.Cursor(),
+		CapsLock:        d.m.textBuf.CapsLock(),
+		PhysicalPressed: simtest.SortedKeys(d.m.physicalPressed),
+		OutputPressed:   simtest.SortedKeys(d.m.outputPressed),
+		LatchedKeys:     simtest.SortedKeys(d.m.latchedKeys),
+		Events:          slices.Clone(d.m.events),
+		FilteredEvents:  slices.Clone(ui.FilterLogEvents(d.m.events, d.m.logFilter == logFilterOutput)),
+	}
+}
+
+func TestParityWithReference(t *testing.T) {
+	simtest.RunParitySuite(t, func(t *testing.T, cfg simtest.Config) simtest.Driver {
+		t.Helper()
+		layout, err := ui.LookupKeyboardLayout(cfg.LayoutName)
+		require.NoError(t, err)
+		m, err := newModel(cfg.Path, cfg.Source, cfg.Format)
+		require.NoError(t, err)
+		m.keyboardLayout = layout
+		return &tuiParityDriver{m: m}
+	})
 }

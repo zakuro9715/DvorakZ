@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ import (
 
 	"github.com/zakuro9715/DvorakZ/config/formats"
 	"github.com/zakuro9715/DvorakZ/internal/simulator"
+	"github.com/zakuro9715/DvorakZ/internal/simulator/internal/simtest"
 	"github.com/zakuro9715/DvorakZ/internal/simulator/ui"
 	"github.com/zakuro9715/DvorakZ/keyboard"
 )
@@ -276,13 +278,13 @@ f3 = "exit"
 	assert.Empty(t, h.state.latchedKeys)
 	h.frame()
 
-	// Log capping above maxLogEntries.
+	// Log capping above ui.MaxLogEntries.
 	h.state.resetEngine(h.now)
-	for range maxLogEntries + 10 {
+	for range ui.MaxLogEntries + 10 {
 		h.state.sendKey("a", 0, h.now)
 		h.state.sendKey("a", 1, h.now)
 	}
-	assert.Len(t, h.state.events, maxLogEntries)
+	assert.Len(t, h.state.events, ui.MaxLogEntries)
 }
 
 func TestConfigPickerFlow(t *testing.T) {
@@ -1506,4 +1508,70 @@ func TestGuiToggleFormat(t *testing.T) {
 	assert.NotEmpty(t, hSrc.state.editorErr)
 	assert.Equal(t, formats.TOML, hSrc.state.currentFormat())
 	hSrc.state.cancelInlineEditor()
+}
+
+type guiParityDriver struct {
+	state *guiState
+	now   time.Time
+}
+
+func (d *guiParityDriver) PressKey(keyName string) {
+	d.state.hardwareHeld[keyName] = true
+	d.state.sendKey(keyName, keyboard.Press, d.now)
+}
+
+func (d *guiParityDriver) ReleaseKey(keyName string) {
+	delete(d.state.hardwareHeld, keyName)
+	if !d.state.latchedKeys[keyName] && !d.state.mouseHeld[keyName] && d.state.physicalPressed[keyName] {
+		d.state.sendKey(keyName, keyboard.Release, d.now)
+	}
+}
+
+func (d *guiParityDriver) PressVirtualKey(keyName string) {
+	d.state.pressVirtualKey(keyName, d.now)
+}
+
+func (d *guiParityDriver) ReleaseVirtualKey(keyName string) {
+	d.state.releaseMouseKey(keyName, d.now)
+}
+
+func (d *guiParityDriver) ToggleLatch(keyName string) {
+	d.state.toggleLatch(keyName, d.now)
+}
+
+func (d *guiParityDriver) ReleaseAll()      { d.state.releaseAllKeys(d.now) }
+func (d *guiParityDriver) Reset()           { d.state.resetEngine(d.now) }
+func (d *guiParityDriver) ClearText()       { d.state.textBuf.Clear() }
+func (d *guiParityDriver) ClearLog()        { d.state.clearLog() }
+func (d *guiParityDriver) ToggleLogFilter() { d.state.toggleLogFilter() }
+
+func (d *guiParityDriver) Snapshot() simtest.Snapshot {
+	return simtest.Snapshot{
+		State:           d.state.state,
+		Text:            d.state.textBuf.Text(),
+		Cursor:          d.state.textBuf.Cursor(),
+		CapsLock:        d.state.textBuf.CapsLock(),
+		PhysicalPressed: simtest.SortedKeys(d.state.physicalPressed),
+		OutputPressed:   simtest.SortedKeys(d.state.outputPressed),
+		LatchedKeys:     simtest.SortedKeys(d.state.latchedKeys),
+		Events:          slices.Clone(d.state.events),
+		FilteredEvents:  slices.Clone(ui.FilterLogEvents(d.state.events, d.state.logOutputOnly)),
+	}
+}
+
+func TestParityWithReference(t *testing.T) {
+	simtest.RunParitySuite(t, func(t *testing.T, cfg simtest.Config) simtest.Driver {
+		t.Helper()
+		layout, err := ui.LookupKeyboardLayout(cfg.LayoutName)
+		require.NoError(t, err)
+		s, err := newState(runConfig{
+			customPath:     cfg.Path,
+			customSource:   cfg.Source,
+			configFormat:   cfg.Format,
+			keyboardLayout: layout,
+		}, nil)
+		require.NoError(t, err)
+		t.Cleanup(s.closeSession)
+		return &guiParityDriver{state: s, now: time.Unix(100, 0)}
+	})
 }

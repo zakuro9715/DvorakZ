@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { MAIN_KEYBOARD_ROWS, NAV_KEYBOARD_ROWS, type KeySpec } from './keymap'
-import type { BindingInfo } from './types'
+import type { BindingInfo, KeySpec } from './types'
 
 const props = defineProps<{
+  mainRows: KeySpec[][]
+  navRows: KeySpec[][]
   bindings: Record<string, BindingInfo>
   physicalPressed: ReadonlySet<string>
   outputPressed: ReadonlySet<string>
@@ -89,7 +90,7 @@ function onContextMenu(spec: KeySpec) {
       <div class="vk-board" role="group" aria-label="Virtual ANSI TKL Keyboard">
         <div class="vk-cluster">
           <div
-            v-for="(row, rowIndex) in MAIN_KEYBOARD_ROWS"
+            v-for="(row, rowIndex) in mainRows"
             :key="`main-${rowIndex}`"
             class="vk-row"
           >
@@ -131,7 +132,7 @@ function onContextMenu(spec: KeySpec) {
 
         <div class="vk-cluster">
           <div
-            v-for="(row, rowIndex) in NAV_KEYBOARD_ROWS"
+            v-for="(row, rowIndex) in navRows"
             :key="`nav-${rowIndex}`"
             class="vk-row"
           >

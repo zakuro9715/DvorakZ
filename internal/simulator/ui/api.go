@@ -112,3 +112,8 @@ func ToggleFormat(format formats.Format) formats.Format {
 func FilterLogEvents(events []simulator.LogEvent, outputOnly bool) []simulator.LogEvent {
 	return filterLogEvents(events, outputOnly)
 }
+
+// AppendLogEvents appends added events to events and trims the oldest entries past MaxLogEntries.
+func AppendLogEvents(events, added []simulator.LogEvent) []simulator.LogEvent {
+	return appendLogEvents(events, added)
+}
