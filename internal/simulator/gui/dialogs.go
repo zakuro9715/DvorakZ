@@ -416,7 +416,14 @@ func (s *guiState) importTempEdit(now time.Time) bool {
 		return true
 	}
 	data, err := os.ReadFile(s.tempConfigPath)
-	if err != nil || string(data) == s.configSource {
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		s.configErr = "Read temp config: " + err.Error()
+		return false
+	}
+	if string(data) == s.configSource {
 		return true
 	}
 	if ok, errMsg := s.applyEditedConfig(string(data), now); !ok {

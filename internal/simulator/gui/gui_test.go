@@ -1053,3 +1053,17 @@ func TestKeyCapPointerRoutingDistinctTags(t *testing.T) {
 	renderBoth(pointer.Event{Kind: pointer.Release, Source: pointer.Mouse, Position: f32.Pt(80, 20)})
 	assert.False(t, h.state.mouseHeld["s"])
 }
+
+func TestImportTempEditReadError(t *testing.T) {
+	h := newTestHarness(t, runConfig{})
+	missing := filepath.Join(t.TempDir(), "missing.toml")
+	h.state.tempConfigPath = missing
+	assert.True(t, h.state.importTempEdit(h.now))
+	assert.Empty(t, h.state.configErr)
+
+	unreadable := t.TempDir()
+	h.state.tempConfigPath = unreadable
+	assert.False(t, h.state.importTempEdit(h.now))
+	assert.Contains(t, h.state.configErr, "Read temp config:")
+	assert.Equal(t, unreadable, h.state.tempConfigPath)
+}
