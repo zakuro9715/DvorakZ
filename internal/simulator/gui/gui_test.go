@@ -764,6 +764,14 @@ func TestPreviewKeepsCaretVisible(t *testing.T) {
 	assert.Less(t, heights[0], heights[previewRows-1])
 	assert.Equal(t, heights[previewRows-1], heights[previewRows])
 	assert.Equal(t, heights[previewRows-1], heights[previewRows+1])
+
+	h.ops.Reset()
+	tightHeight := h.state.layoutPreview(layout.Context{
+		Ops:         &h.ops,
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Constraints{Max: image.Pt(400, 30)},
+	}).Size.Y
+	assert.Equal(t, 30, tightHeight)
 }
 
 func TestPreviewViewport(t *testing.T) {

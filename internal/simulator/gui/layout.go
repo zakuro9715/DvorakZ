@@ -384,7 +384,7 @@ func (s *guiState) layoutPreview(gtx layout.Context) layout.Dimensions {
 	_, caretSize := s.recordPreviewText(gtx, beforeCaret)
 	_, maxSize := s.recordPreviewText(gtx, strings.Repeat("|\n", previewRows-1)+"|")
 
-	height, offset := previewViewport(size.Y, caretSize.Y, maxSize.Y)
+	height, offset := previewViewport(size.Y, caretSize.Y, min(maxSize.Y, gtx.Constraints.Max.Y))
 	size.Y = height
 	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
 	defer op.Offset(image.Pt(0, -offset)).Push(gtx.Ops).Pop()
