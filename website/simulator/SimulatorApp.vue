@@ -374,22 +374,17 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
     <div class="sim-status-section">
       <div class="sim-toolbar">
-        <label class="sim-preset-label">
-          <span>Preset</span>
-          <select
-            :value="selectedPresetId"
-            :disabled="loading || Boolean(loadError)"
-            @change="selectPreset(($event.target as HTMLSelectElement).value)"
-          >
-            <option
-              v-for="preset in PRESETS"
-              :key="preset.id"
-              :value="preset.id"
-            >
-              {{ preset.name }}
-            </option>
-          </select>
-        </label>
+        <select
+          class="sim-select"
+          aria-label="Preset"
+          :value="selectedPresetId"
+          :disabled="loading || Boolean(loadError)"
+          @change="selectPreset(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="preset in PRESETS" :key="preset.id" :value="preset.id">
+            {{ preset.name }}
+          </option>
+        </select>
         <button
           type="button"
           class="sim-btn"
@@ -636,15 +631,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
   font-size: 0.85rem;
 }
 
-.sim-preset-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  color: var(--vp-c-text-2);
-}
-
-.sim-preset-label select {
+.sim-select {
   border: 1px solid var(--vp-c-divider);
   border-radius: 6px;
   padding: 0.3rem 0.55rem;
@@ -985,7 +972,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
 .sim-log {
   height: 190px;
-  min-height: 120px;
+  min-height: 52px;
   resize: vertical;
   overflow-y: auto;
   border-radius: 8px;
@@ -994,6 +981,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
   padding: 0.5rem;
   font-family: var(--vp-font-family-mono);
   font-size: 0.8rem;
+  line-height: 1.4;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
@@ -1001,7 +989,7 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
 .sim-log-empty {
   color: var(--vp-c-text-2);
-  padding: 0.5rem;
+  padding: 0.2rem 0.4rem;
 }
 
 .sim-log-row {
