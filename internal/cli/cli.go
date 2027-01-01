@@ -110,10 +110,11 @@ func newCommandWithSimulator(runner Runner, simRunner simulatorRunner) *urfavecl
 }
 
 func runSimulator(ctx context.Context, command *urfavecli.Command, simRunner simulatorRunner) error {
-	if err := checkNoConfig(command, "config", "format"); err != nil {
-		return err
-	}
 	var args []string
+	// The simulator rejects conflicts, because only it parses the remaining arguments.
+	if command.Bool("no-config") {
+		args = append(args, "--no-config")
+	}
 	if command.IsSet("config") {
 		args = append(args, "--config", command.String("config"))
 	}

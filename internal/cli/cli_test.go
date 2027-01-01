@@ -329,7 +329,8 @@ func TestSimulatorSubcommand(t *testing.T) {
 		{"no args", []string{"simulator"}, nil},
 		{"tui and keyboard", []string{"simulator", "--tui", "--keyboard=jis"}, []string{"--tui", "--keyboard=jis"}},
 		{"root config and format", []string{"--config", "a.toml", "--format=dvk", "simulator", "--tui"}, []string{"--config", "a.toml", "--format", "dvk", "--tui"}},
-		{"no config", []string{"--no-config", "simulator", "--tui"}, []string{"--tui"}},
+		{"no config", []string{"--no-config", "simulator", "--tui"}, []string{"--no-config", "--tui"}},
+		{"no config with path", []string{"--no-config", "simulator", "custom.toml"}, []string{"--no-config", "custom.toml"}},
 		{"positional path", []string{"simulator", "custom.toml"}, []string{"custom.toml"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -350,17 +351,6 @@ func TestSimulatorSubcommand(t *testing.T) {
 				t.Fatalf("got args %v, want %v", gotArgs, tt.want)
 			}
 		})
-	}
-}
-
-func TestSimulatorRejectsNoConfigConflict(t *testing.T) {
-	command := newCommandWithSimulator(nil, func(context.Context, []string) error {
-		t.Error("simulator must not start")
-		return nil
-	})
-	err := command.Run(t.Context(), []string{"dvorakz", "--no-config", "--config", "a.toml", "simulator"})
-	if want := "cannot combine --no-config with --config"; err == nil || err.Error() != want {
-		t.Errorf("got error %v, want %q", err, want)
 	}
 }
 
