@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"unicode/utf16"
 
 	"github.com/rivo/uniseg"
 
@@ -25,6 +26,11 @@ func (b TextBuffer) Text() string { return b.text }
 
 // Cursor returns the current UTF-8 byte cursor offset.
 func (b TextBuffer) Cursor() int { return b.cursor }
+
+// CursorUTF16 returns the current cursor offset in UTF-16 code units.
+func (b TextBuffer) CursorUTF16() int {
+	return len(utf16.Encode([]rune(b.text[:b.cursor])))
+}
 
 // CapsLock reports whether Caps Lock state is active in the preview buffer.
 func (b TextBuffer) CapsLock() bool { return b.capsLock }

@@ -39,12 +39,31 @@ export interface BindingInfo {
   detail?: string
 }
 
+export interface KeySpec {
+  keyName?: string
+  label: string
+  width?: number
+  spacer?: boolean
+}
+
+export interface KeyboardLayoutData {
+  mainRows: KeySpec[][]
+  navRows: KeySpec[][]
+}
+
+export interface TextBufferState {
+  text: string
+  cursor: number
+  capsLock: boolean
+}
+
 export interface Update {
   state: StateSnapshot
   bindings: Record<string, BindingInfo>
   physicalPressed: string[]
   outputPressed: string[]
   events: LogEvent[]
+  textBuffer: TextBufferState
 }
 
 export interface Diagnostic {
@@ -65,11 +84,12 @@ export interface ConfigResult {
 }
 
 export interface SimulatorBridge {
-  setPreviewKeys(keys: string[]): Update
+  keyboardLayout(): KeyboardLayoutData
   loadConfig(source: string, format: ConfigFormat): ConfigResult
   handleKey(keyName: string, pressed: boolean): Update
   releaseAll(): Update
   reset(): Update
   snapshot(): Update
+  clearText(): TextBufferState
   setOnUpdate(handler: ((update: Update) => void) | null): void
 }

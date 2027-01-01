@@ -1,21 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import VirtualKeyboard from './VirtualKeyboard.vue'
-import {
-  ALL_PREVIEW_KEYS,
-  applyOutputKeyToText,
-  codeToKeyName,
-  insertText,
-  type TextBufferState,
-} from './keymap'
+import { codeToKeyName } from './keymap'
 import { PRESETS } from './presets'
 import type {
   BindingInfo,
   ConfigFormat,
   Diagnostic,
+  KeySpec,
   LogEvent,
   SimulatorBridge,
   StateSnapshot,
+  TextBufferState,
   Update,
 } from './types'
 import { loadSimulator } from './wasm'
@@ -53,6 +49,8 @@ const state = ref<StateSnapshot>({
   activeModifiers: [],
 })
 const bindings = ref<Record<string, BindingInfo>>({})
+const mainRows = ref<KeySpec[][]>([])
+const navRows = ref<KeySpec[][]>([])
 const physicalPressed = ref<Set<string>>(new Set())
 const outputPressed = ref<Set<string>>(new Set())
 // Keys held on the real keyboard, highlighted regardless of focus or engine state.
@@ -92,33 +90,15 @@ const filteredEvents = computed(() => {
 let configTimer: ReturnType<typeof setTimeout> | null = null
 
 function applyUpdate(update: Update) {
-  const replayOutput = new Set(outputPressed.value)
   state.value = update.state
   bindings.value = update.bindings
   physicalPressed.value = new Set(update.physicalPressed)
   outputPressed.value = new Set(update.outputPressed)
+  textBuffer.value = update.textBuffer
 
   if (update.state.exited && latchedKeys.value.size > 0) {
     latchedKeys.value = new Set()
   }
-
-  let nextBuffer = textBuffer.value
-  for (const ev of update.events) {
-    if (ev.text) {
-      nextBuffer = insertText(nextBuffer, ev.text)
-    } else if (
-      (ev.source === 'synthetic' || ev.source === 'passthrough') &&
-      ev.key
-    ) {
-      if (ev.kind === 'press') {
-        replayOutput.add(ev.key)
-        nextBuffer = applyOutputKeyToText(nextBuffer, ev.key, replayOutput)
-      } else if (ev.kind === 'release') {
-        replayOutput.delete(ev.key)
-      }
-    }
-  }
-  textBuffer.value = nextBuffer
 
   if (update.events.length > 0) {
     const merged = [...events.value, ...update.events]
@@ -229,11 +209,8 @@ function resetEngine() {
 }
 
 function clearTextBuffer() {
-  textBuffer.value = {
-    text: '',
-    cursor: 0,
-    capsLock: textBuffer.value.capsLock,
-  }
+  if (!bridge.value) return
+  textBuffer.value = bridge.value.clearText()
 }
 
 function clearLog() {
@@ -304,7 +281,9 @@ onMounted(async () => {
     sim.setOnUpdate((update) => {
       applyUpdate(update)
     })
-    applyUpdate(sim.setPreviewKeys(ALL_PREVIEW_KEYS))
+    const layout = sim.keyboardLayout()
+    mainRows.value = layout.mainRows
+    navRows.value = layout.navRows
     applyConfig(configSource.value)
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : String(err)
@@ -492,6 +471,8 @@ function sourceBadgeLabel(ev: LogEvent): string {
 
     <section class="sim-panel">
       <VirtualKeyboard
+        :main-rows="mainRows"
+        :nav-rows="navRows"
         :bindings="bindings"
         :physical-pressed="highlightedKeys"
         :output-pressed="outputPressed"

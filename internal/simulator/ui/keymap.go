@@ -43,10 +43,10 @@ const (
 
 // KeySpec describes a single cell in a virtual keyboard row.
 type KeySpec struct {
-	KeyName string
-	Label   string
-	Width   float64
-	Spacer  bool
+	KeyName string  `json:"keyName,omitempty"`
+	Label   string  `json:"label"`
+	Width   float64 `json:"width,omitempty"`
+	Spacer  bool    `json:"spacer,omitempty"`
 }
 
 var mainRows = [][]KeySpec{

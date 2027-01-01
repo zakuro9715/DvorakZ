@@ -187,6 +187,17 @@ func TestTextBuffer(t *testing.T) {
 	assert.Equal(t, "xA", buf.Text())
 	assert.True(t, buf.CapsLock())
 	assert.False(t, replay["a"])
+	assert.Equal(t, 2, buf.CursorUTF16())
+
+	// CursorUTF16 counts UTF-16 code units for BMP and surrogate-pair characters.
+	buf.Clear()
+	assert.Equal(t, 0, buf.CursorUTF16())
+	buf.Insert("aé😀b")
+	assert.Equal(t, 5, buf.CursorUTF16())
+	buf.ApplyOutputKey(ui.KeyLeft, out, us)
+	assert.Equal(t, 4, buf.CursorUTF16())
+	buf.ApplyOutputKey(ui.KeyLeft, out, us)
+	assert.Equal(t, 2, buf.CursorUTF16())
 }
 
 func TestFilterLogEvents(t *testing.T) {
