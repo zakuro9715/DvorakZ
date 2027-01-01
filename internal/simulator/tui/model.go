@@ -25,7 +25,6 @@ import (
 )
 
 const (
-	maxLogEntries    = 300
 	keyFlashDuration = 150 * time.Millisecond
 	keyCtrlC         = "ctrl+c"
 	keyCtrlQ         = "ctrl+q"
@@ -880,7 +879,7 @@ func (m *model) toggleLogFilter() {
 }
 
 func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
-	replayOutput := maps.Clone(m.outputPressed)
+	prevOutput := m.outputPressed
 	justExited := update.State.Exited && !m.state.Exited
 	m.state = update.State
 	if update.Bindings != nil {
@@ -903,14 +902,11 @@ func (m *model) applyUpdate(update simulator.Update) tea.Cmd {
 		if m.recordPressFlash(ev) {
 			flashed = true
 		}
-		m.textBuf.ApplyOutputEvent(ev, replayOutput, m.keyboardLayout)
 	}
+	m.textBuf.ApplyUpdate(prevOutput, update.Events, m.keyboardLayout)
 
 	if len(update.Events) > 0 {
-		m.events = append(m.events, update.Events...)
-		if len(m.events) > maxLogEntries {
-			m.events = slices.Clone(m.events[len(m.events)-maxLogEntries:])
-		}
+		m.events = ui.AppendLogEvents(m.events, update.Events)
 		m.syncLogViewportContent(true)
 	}
 

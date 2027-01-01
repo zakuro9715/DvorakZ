@@ -5,7 +5,6 @@ package main
 
 import (
 	"encoding/json"
-	"maps"
 	"sync"
 	"syscall/js"
 
@@ -73,17 +72,12 @@ func (w *wasmSession) applyUpdate(update simulator.Update) wasmUpdate {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	replayOutput := maps.Clone(w.outputPressed)
-	if replayOutput == nil {
-		replayOutput = make(map[string]bool)
-	}
+	prevOutput := w.outputPressed
 	w.outputPressed = make(map[string]bool, len(update.OutputPressed))
 	for _, key := range update.OutputPressed {
 		w.outputPressed[key] = true
 	}
-	for _, ev := range update.Events {
-		w.textBuf.ApplyOutputEvent(ev, replayOutput, w.layout)
-	}
+	w.textBuf.ApplyUpdate(prevOutput, update.Events, w.layout)
 	return wasmUpdate{
 		Update:     update,
 		TextBuffer: w.textBufferSnapshotLocked(),
